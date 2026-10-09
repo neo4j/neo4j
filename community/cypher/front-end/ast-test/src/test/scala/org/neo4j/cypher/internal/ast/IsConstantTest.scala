@@ -33,6 +33,8 @@ class IsConstantTest extends CypherFunSuite with AstConstructionTestSupport {
     varFor("n") -> false,
     listOf(literal(null), literal(false)) -> true,
     listOf(literal(null), varFor("n"), literal(false)) -> false,
+    sliceFull(listOf(literalInt(1), literalInt(2)), literalInt(0), literalInt(1)) -> true,
+    sliceFull(listOf(literalInt(1), literalInt(2)), literalInt(0), varFor("n")) -> false,
     mapOf(("k1", literal("a")), ("k2", literal("b")), ("k3", literal("c"))) -> true,
     mapOf(("k1", literal("a")), ("k2", varFor("b")), ("k3", literal("c"))) -> false,
     prop(mapOfInt(("k1", 1), ("k2", 2)), "k2") -> true,

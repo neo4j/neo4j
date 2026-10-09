@@ -29,7 +29,9 @@ case class ListLiteral(expressions: Seq[Expression])(val position: InputPosition
 
 case class ListSlice(list: Expression, from: Option[Expression], to: Option[Expression])(val position: InputPosition)
     extends Expression {
-  override def isConstantForQuery: Boolean = list.isConstantForQuery && from.forall(_.isConstantForQuery)
+
+  override def isConstantForQuery: Boolean =
+    list.isConstantForQuery && from.forall(_.isConstantForQuery) && to.forall(_.isConstantForQuery)
 }
 
 case class ContainerIndex(expr: Expression, idx: Expression)(val position: InputPosition)
