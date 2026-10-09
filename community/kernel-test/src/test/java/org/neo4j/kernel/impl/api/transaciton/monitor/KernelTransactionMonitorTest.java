@@ -46,7 +46,6 @@ import org.neo4j.logging.internal.NullLogService;
 import org.neo4j.monitoring.DatabaseHealth;
 import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.storageengine.api.TransactionIdStore;
-import org.neo4j.test.LatestVersions;
 import org.neo4j.time.FakeClock;
 
 class KernelTransactionMonitorTest {
@@ -55,8 +54,7 @@ class KernelTransactionMonitorTest {
         // given
         TransactionIdStore transactionIdStore = mock(TransactionIdStore.class);
         when(transactionIdStore.getHighestGapFreeClosedTransactionId()).thenReturn(10L);
-        when(transactionIdStore.getHighestEverClosedTransaction())
-                .thenReturn(new TransactionId(10, 10, LatestVersions.LATEST_KERNEL_VERSION, 10, 10, 10));
+        when(transactionIdStore.getHighestEverClosedTransaction()).thenReturn(new TransactionId(10, 10, 10));
 
         KernelTransactions kernelTransactions = mock(KernelTransactions.class);
         FakeClock clock = new FakeClock(100, MINUTES);
@@ -91,8 +89,7 @@ class KernelTransactionMonitorTest {
     void readOldestVisibilityBoundaries() {
         TransactionIdStore transactionIdStore = mock(TransactionIdStore.class);
         when(transactionIdStore.getHighestGapFreeClosedTransactionId()).thenReturn(1L);
-        when(transactionIdStore.getHighestEverClosedTransaction())
-                .thenReturn(new TransactionId(1, 1, LatestVersions.LATEST_KERNEL_VERSION, 1, 1, 1));
+        when(transactionIdStore.getHighestEverClosedTransaction()).thenReturn(new TransactionId(1, 1, 1));
 
         KernelTransactions kernelTransactions = mock(KernelTransactions.class);
         KernelTransactionMonitor transactionMonitor = new KernelTransactionMonitor(

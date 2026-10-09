@@ -24,7 +24,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -35,7 +34,6 @@ import static org.mockito.Mockito.when;
 import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.internal.helpers.Exceptions.contains;
 import static org.neo4j.io.pagecache.context.CursorContext.NULL_CONTEXT;
-import static org.neo4j.kernel.KernelVersion.DEFAULT_BOOTSTRAP_VERSION;
 import static org.neo4j.kernel.impl.api.CommandCommitListeners.NO_LISTENERS;
 import static org.neo4j.storageengine.api.TransactionApplicationMode.INTERNAL;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
@@ -174,15 +172,7 @@ class InternalTransactionCommitProcessTest {
         // THEN
         // we can't verify transactionCommitted since that's part of the TransactionAppender, which we have mocked
         verify(transactionIdStore)
-                .transactionClosed(
-                        eq(txId),
-                        anyLong(),
-                        any(KernelVersion.class),
-                        anyLong(),
-                        anyLong(),
-                        anyInt(),
-                        anyLong(),
-                        anyLong());
+                .transactionClosed(eq(txId), anyLong(), any(KernelVersion.class), anyLong(), anyLong(), anyLong());
     }
 
     @Test
@@ -258,14 +248,7 @@ class InternalTransactionCommitProcessTest {
                 new IdStoreTransactionIdGenerator(transactionIdStore));
         commitProcess.commit(transactionToApply, transactionWriteEvent, INTERNAL, EmptyMemoryTracker.INSTANCE);
 
-        verify(transactionIdStore)
-                .transactionCommitted(
-                        txId,
-                        appendIndex,
-                        DEFAULT_BOOTSTRAP_VERSION,
-                        FakeCommitment.CHECKSUM,
-                        FakeCommitment.TIMESTAMP,
-                        FakeCommitment.CONSENSUS_INDEX);
+        verify(transactionIdStore).transactionCommitted(txId, appendIndex, FakeCommitment.TIMESTAMP);
         verify(commandCommitListeners, never()).registerFailure(any(), any());
         verify(commandCommitListeners).registerSuccess(transactionToApply);
     }

@@ -52,7 +52,7 @@ public record StoreSnapshot(
         Stream<StoreResource> unrecoverableFiles,
         Path[] recoverableFiles,
         KernelVersion kernelVersion,
-        TransactionId lastAppliedTransactionId,
+        LegacyTransactionId lastAppliedTransactionId,
         long checkpointAppendIndex,
         StoreId storeId,
         Resource checkPointMutex,

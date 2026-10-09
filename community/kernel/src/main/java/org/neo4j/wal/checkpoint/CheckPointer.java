@@ -22,7 +22,7 @@ package org.neo4j.wal.checkpoint;
 import java.io.IOException;
 import java.util.function.BooleanSupplier;
 import org.neo4j.storageengine.api.TransactionId;
-import org.neo4j.wal.LogPosition;
+import org.neo4j.wal.AppendBatchInfo;
 
 /**
  * This interface represent a check pointer which is responsible to write check points in the transaction log.
@@ -102,20 +102,13 @@ public interface CheckPointer {
      * It is used by clustering to force checkpoint on logs after store copy.
      *
      * @param transactionId transaction id to checkpoint.
-     * @param appendIndex append index to checkpoint
-     * @param consensusIndex consensus index of the last closed batch to checkpoint, or
-     * {@link org.neo4j.storageengine.api.TransactionIdStore#UNKNOWN_CONSENSUS_INDEX} if not known
-     * @param position position of provided transaction id to checkpoint.
+     * @param lastBatch last closed batch to checkpoint, with the append index, consensus index, checksum and the
+     * position after the batch.
      * @param triggerInfo the info describing why check pointing has been triggered.
      * @return the append index used for the check pointing
      * @throws IOException if writing the check point fails
      */
-    long forceCheckPoint(
-            TransactionId transactionId,
-            long appendIndex,
-            long consensusIndex,
-            LogPosition position,
-            TriggerInfo triggerInfo)
+    long forceCheckPoint(TransactionId transactionId, AppendBatchInfo lastBatch, TriggerInfo triggerInfo)
             throws IOException;
 
     /**

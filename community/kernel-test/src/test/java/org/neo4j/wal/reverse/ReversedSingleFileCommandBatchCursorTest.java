@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.kernel.KernelVersionProviders.fixed;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHUNK_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION_WITHOUT_ENVELOPES;
@@ -356,7 +356,7 @@ class ReversedSingleFileCommandBatchCursorTest {
             throws IOException {
         TransactionLogWriter writer = (TransactionLogWriter) logFile.getTransactionLogWriter();
         FlushableLogPositionAwareChannel channel = writer.getChannel();
-        int previousChecksum = BASE_TX_CHECKSUM;
+        int previousChecksum = BASE_CHECKSUM;
         List<LogPosition> startPositions = new ArrayList<>(transactionCount);
         for (int i = 0; i < transactionCount; i++) {
             long txId = ++this.txId;
@@ -390,7 +390,7 @@ class ReversedSingleFileCommandBatchCursorTest {
                 txId,
                 txId,
                 UNKNOWN_CHUNK_ID,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 UNKNOWN_APPEND_INDEX,
                 LogAppendEvent.NULL);
     }

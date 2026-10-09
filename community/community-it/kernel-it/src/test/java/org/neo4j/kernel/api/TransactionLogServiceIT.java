@@ -37,7 +37,9 @@ import static org.neo4j.io.ByteUnit.kibiBytes;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
 import static org.neo4j.storageengine.api.LogVersionRepository.UNKNOWN_LOG_OFFSET;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION_WITHOUT_ENVELOPES;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT;
@@ -91,6 +93,7 @@ import org.neo4j.kernel.internal.GraphDatabaseAPI;
 import org.neo4j.kernel.monitoring.tracing.Tracers;
 import org.neo4j.lock.LockTracer;
 import org.neo4j.monitoring.Monitors;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.LogMetadataProvider;
 import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.storageengine.api.TransactionIdStore;
@@ -104,6 +107,7 @@ import org.neo4j.test.extension.RandomSupportExtension;
 import org.neo4j.test.extension.SkipOnSpd;
 import org.neo4j.test.utils.TestDirectory;
 import org.neo4j.util.concurrent.BinaryLatch;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogAppendEvent;
 import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogPosition;
@@ -290,7 +294,7 @@ class TransactionLogServiceIT {
                         ByteBuffer.allocate(5),
                         empty(),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte())));
     }
@@ -303,7 +307,7 @@ class TransactionLogServiceIT {
                         ByteBuffer.wrap(new byte[] {1, 2, 3, 4, 5}),
                         empty(),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte())));
     }
@@ -321,7 +325,7 @@ class TransactionLogServiceIT {
                         buffer,
                         empty(),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
             }
@@ -348,7 +352,7 @@ class TransactionLogServiceIT {
                         appendData,
                         OptionalLong.of(i + 7),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
                 appendData.rewind();
@@ -379,7 +383,7 @@ class TransactionLogServiceIT {
                         appendData,
                         OptionalLong.of(i + 7),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
                 appendData.rewind();
@@ -410,7 +414,7 @@ class TransactionLogServiceIT {
                         appendData,
                         OptionalLong.of(indexShift + i),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
                 appendData.rewind();
@@ -445,7 +449,7 @@ class TransactionLogServiceIT {
                     appendData,
                     OptionalLong.of(1),
                     Optional.of(LATEST_KERNEL_VERSION.version()),
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     UNKNOWN_LOG_OFFSET,
                     Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
             appendData.rewind();
@@ -454,7 +458,7 @@ class TransactionLogServiceIT {
                     appendData,
                     OptionalLong.of(2),
                     Optional.of(LATEST_KERNEL_VERSION.version()),
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     DEFAULT_LOG_SEGMENT_SIZE,
                     Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
         } finally {
@@ -491,7 +495,7 @@ class TransactionLogServiceIT {
                     appendData,
                     OptionalLong.of(1),
                     Optional.of(LATEST_KERNEL_VERSION.version()),
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     DEFAULT_LOG_SEGMENT_SIZE,
                     Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
         } finally {
@@ -521,7 +525,7 @@ class TransactionLogServiceIT {
                         appendData,
                         OptionalLong.of(transactionalShift + i),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
                 appendData.rewind();
@@ -553,7 +557,7 @@ class TransactionLogServiceIT {
                         appendData,
                         OptionalLong.of(transactionalShift + i),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
                 appendData.rewind();
@@ -582,7 +586,7 @@ class TransactionLogServiceIT {
                         appendData,
                         OptionalLong.empty(),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
                 if (previousPosition != null) {
@@ -614,7 +618,7 @@ class TransactionLogServiceIT {
                         appendData,
                         OptionalLong.of(i + 5),
                         Optional.of(LATEST_KERNEL_VERSION.version()),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         UNKNOWN_LOG_OFFSET,
                         Optional.of(LATEST_LOG_FORMAT.getVersionByte()));
                 if (firstPosition == null) {
@@ -632,7 +636,7 @@ class TransactionLogServiceIT {
                             appendData,
                             OptionalLong.of(5),
                             Optional.of(LATEST_KERNEL_VERSION.version()),
-                            BASE_TX_CHECKSUM,
+                            BASE_CHECKSUM,
                             UNKNOWN_LOG_OFFSET,
                             Optional.of(LATEST_LOG_FORMAT.getVersionByte())));
             assertEquals(
@@ -921,7 +925,7 @@ class TransactionLogServiceIT {
                     // Non-enveloped format doesn't care about checksum because it doesn't use that header field
                     // For now it will send UNKNOWN when starting in the middle of a file, and BASE for any other
                     // file since it is taken from the header.
-                    int expectedChecksum = first ? TransactionIdStore.UNKNOWN_TX_CHECKSUM : BASE_TX_CHECKSUM;
+                    int expectedChecksum = first ? TransactionIdStore.UNKNOWN_CHECKSUM : BASE_CHECKSUM;
                     assertThat(logChannel.previousChecksum()).isEqualTo(expectedChecksum);
                     first = false;
                 }
@@ -970,7 +974,16 @@ class TransactionLogServiceIT {
         assertThrows(
                 IllegalStateException.class,
                 () -> logService.appendCheckpoint(
-                        TransactionIdStore.UNKNOWN_TRANSACTION_ID, UNKNOWN_APPEND_INDEX, "Test"));
+                        new LegacyTransactionId(
+                                TransactionIdStore.UNKNOWN_TRANSACTION_ID,
+                                new AppendBatchInfo(
+                                        UNKNOWN_APPEND_INDEX,
+                                        LogPosition.UNSPECIFIED,
+                                        UNKNOWN_CONSENSUS_INDEX,
+                                        UNKNOWN_CHECKSUM,
+                                        KernelVersion.EARLIEST)),
+                        UNKNOWN_APPEND_INDEX,
+                        "Test"));
     }
 
     @Test
@@ -982,7 +995,8 @@ class TransactionLogServiceIT {
 
         var eofPosition = findEndOfFile(lastTransactionId.id());
 
-        logService.appendCheckpoint(lastTransactionId, lastTransactionId.appendIndex(), testReason);
+        logService.appendCheckpoint(
+                legacyTransactionId(lastTransactionId), lastTransactionId.appendIndex(), testReason);
 
         var checkpointInfo =
                 walService.getCheckpointFile().findLatestCheckpoint().orElseThrow();
@@ -1009,7 +1023,8 @@ class TransactionLogServiceIT {
 
         availabilityGuard.require(new AvailabilityRequirement("Database unavailable"));
         String testReason = "My unique last checkpoint2.";
-        logService.appendCheckpoint(lastTransactionId, lastTransactionId.appendIndex(), testReason);
+        logService.appendCheckpoint(
+                legacyTransactionId(lastTransactionId), lastTransactionId.appendIndex(), testReason);
 
         var checkpointInfo =
                 walService.getCheckpointFile().findLatestCheckpoint().orElseThrow();
@@ -1054,7 +1069,8 @@ class TransactionLogServiceIT {
         availabilityGuard.require(new AvailabilityRequirement("Database unavailable"));
 
         String testReason = "Checkpoint on empty log files should work since its full story copy.";
-        logService.appendCheckpoint(lastTransactionId, lastTransactionId.appendIndex(), testReason);
+        logService.appendCheckpoint(
+                legacyTransactionId(lastTransactionId), lastTransactionId.appendIndex(), testReason);
 
         LogTailInformation freshTail = getFreshLogTail();
         assertThat(lastTransactionId).isEqualTo(freshTail.getLastCommittedTransaction());
@@ -1095,7 +1111,8 @@ class TransactionLogServiceIT {
         availabilityGuard.require(new AvailabilityRequirement("Database unavailable"));
 
         String testReason = "Checkpoint at EOF when tx is rotated out";
-        logService.appendCheckpoint(lastTransactionId, lastTransactionId.appendIndex(), testReason);
+        logService.appendCheckpoint(
+                legacyTransactionId(lastTransactionId), lastTransactionId.appendIndex(), testReason);
 
         var checkpointInfo =
                 walService.getCheckpointFile().findLatestCheckpoint().orElseThrow();
@@ -1129,7 +1146,8 @@ class TransactionLogServiceIT {
         availabilityGuard.require(new AvailabilityRequirement("Database unavailable"));
 
         String testReason = "Find position for tx even when it has been rotated";
-        logService.appendCheckpoint(lastTransactionId, lastTransactionId.appendIndex(), testReason);
+        logService.appendCheckpoint(
+                legacyTransactionId(lastTransactionId), lastTransactionId.appendIndex(), testReason);
 
         var checkpointInfo =
                 walService.getCheckpointFile().findLatestCheckpoint().orElseThrow();
@@ -1151,7 +1169,7 @@ class TransactionLogServiceIT {
         var eofPosition = findEndOfFile(lastTransactionId.id());
         availabilityGuard.require(new AvailabilityRequirement("Database unavailable"));
         String testReason = "Checkpoint at end of file when tx doesn't exist";
-        var transactionId = new TransactionId(789, 798, LATEST_KERNEL_VERSION, 7, 8, 9);
+        var transactionId = new LegacyTransactionId(789, 798, LATEST_KERNEL_VERSION, 7, 8, 9);
         logService.appendCheckpoint(transactionId, transactionId.appendIndex(), testReason);
 
         var checkpointInfo =
@@ -1363,5 +1381,9 @@ class TransactionLogServiceIT {
             @Override
             public void refreshVisibilityBoundary() {}
         }
+    }
+
+    private LegacyTransactionId legacyTransactionId(TransactionId transactionId) {
+        return new LegacyTransactionId(transactionId, metadataProvider.getLastCommittedBatch());
     }
 }

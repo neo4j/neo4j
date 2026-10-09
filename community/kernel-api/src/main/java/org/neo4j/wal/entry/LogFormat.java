@@ -19,7 +19,7 @@
  */
 package org.neo4j.wal.entry;
 
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.util.Preconditions.checkArgument;
 import static org.neo4j.wal.entry.LogHeader.LOG_HEADER_VERSION_SIZE;
@@ -63,7 +63,7 @@ public enum LogFormat {
                     null,
                     getHeaderSize(),
                     UNKNOWN_LOG_SEGMENT_SIZE,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     null,
                     UNSPECIFIED_CREATION_TIME,
                     UNKNOWN_TX_ID);
@@ -119,7 +119,7 @@ public enum LogFormat {
                     null,
                     getHeaderSize(),
                     UNKNOWN_LOG_SEGMENT_SIZE,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     null,
                     UNSPECIFIED_CREATION_TIME,
                     UNKNOWN_TX_ID);
@@ -172,7 +172,7 @@ public enum LogFormat {
                     StoreIdentifier.newStoreIdentifier(storeId),
                     getHeaderSize(),
                     UNKNOWN_LOG_SEGMENT_SIZE,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     null,
                     UNSPECIFIED_CREATION_TIME,
                     UNKNOWN_TX_ID);
@@ -219,7 +219,7 @@ public enum LogFormat {
                     storeIdentifier,
                     getHeaderSize(),
                     UNKNOWN_LOG_SEGMENT_SIZE,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     null,
                     creationTime,
                     UNKNOWN_TX_ID);
@@ -247,7 +247,7 @@ public enum LogFormat {
                     StoreIdentifier.newStoreIdentifier(storeId),
                     getHeaderSize(),
                     UNKNOWN_LOG_SEGMENT_SIZE,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     null,
                     UNSPECIFIED_CREATION_TIME,
                     UNKNOWN_TX_ID);
@@ -295,7 +295,7 @@ public enum LogFormat {
                     storeIdentifier,
                     getHeaderSize(),
                     UNKNOWN_LOG_SEGMENT_SIZE,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     null,
                     creationTime,
                     UNKNOWN_TX_ID);

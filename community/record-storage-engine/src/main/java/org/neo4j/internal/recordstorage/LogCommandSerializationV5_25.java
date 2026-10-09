@@ -49,6 +49,8 @@ class LogCommandSerializationV5_25 extends LogCommandSerializationV5_11 {
             new LogCommandSerializationV5_25(KernelVersion.V2026_08);
     static final LogCommandSerializationV5_25 V2026_10_INSTANCE =
             new LogCommandSerializationV5_25(KernelVersion.V2026_10);
+    static final LogCommandSerializationV5_25 V2026_11_INSTANCE =
+            new LogCommandSerializationV5_25(KernelVersion.V2026_11);
 
     LogCommandSerializationV5_25(KernelVersion kernelVersion) {
         super(kernelVersion);

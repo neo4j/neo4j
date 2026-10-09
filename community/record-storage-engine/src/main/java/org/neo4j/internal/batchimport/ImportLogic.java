@@ -694,14 +694,13 @@ public class ImportLogic implements Closeable {
         logMetadataProvider.setLastCommittedAndClosedTransactionId(
                 additionalInitialIds.lastCommittedTransactionId(),
                 additionalInitialIds.lastCommittedTransactionAppendIndex(),
-                logMetadataProvider.getLastCommittedTransaction().kernelVersion(),
-                additionalInitialIds.lastCommittedTransactionChecksum(),
+                logMetadataProvider.getLastCommittedBatch().kernelVersion(),
                 BASE_TX_COMMIT_TIMESTAMP,
-                UNKNOWN_CONSENSUS_INDEX,
                 additionalInitialIds.lastCommittedTransactionLogByteOffset(),
                 additionalInitialIds.lastCommittedTransactionLogVersion(),
                 additionalInitialIds.lastAppendIndex(),
-                UNKNOWN_CONSENSUS_INDEX);
+                UNKNOWN_CONSENSUS_INDEX,
+                additionalInitialIds.lastCommittedBatchChecksum());
         logMetadataProvider.setCheckpointLogVersion(additionalInitialIds.checkpointLogVersion());
         return BatchingNeoStores.batchingNeoStores(
                 fileSystem,

@@ -53,6 +53,7 @@ import org.neo4j.storageengine.api.LogMetadataProvider;
 import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.time.Stopwatch;
 import org.neo4j.util.VisibleForTesting;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.pruning.LogPruning;
 
@@ -143,16 +144,16 @@ public class CheckPointerImpl extends LifecycleAdapter implements CheckPointer {
     }
 
     @Override
-    public long forceCheckPoint(
-            TransactionId transactionId,
-            long appendIndex,
-            long consensusIndex,
-            LogPosition position,
-            TriggerInfo triggerInfo)
+    public long forceCheckPoint(TransactionId transactionId, AppendBatchInfo lastBatch, TriggerInfo triggerInfo)
             throws IOException {
         try (Resource lock = mutex.checkPoint()) {
             return checkpointByExternalParams(
-                    transactionId, appendIndex, position, position, appendIndex, consensusIndex, triggerInfo, false);
+                    transactionId,
+                    lastBatch.appendIndex(),
+                    lastBatch.logPositionAfter(),
+                    lastBatch,
+                    triggerInfo,
+                    false);
         }
     }
 
@@ -223,9 +224,12 @@ public class CheckPointerImpl extends LifecycleAdapter implements CheckPointer {
                 highestTransactionEver,
                 oldestNotVisibleTransactionInfo.appendIndex(),
                 oldestNotVisibleTransactionInfo.logPosition(),
-                lastClosedBatch.logPosition(),
-                lastClosedBatch.appendIndex(),
-                lastClosedBatch.consensusIndex(),
+                new AppendBatchInfo(
+                        lastClosedBatch.appendIndex(),
+                        lastClosedBatch.logPosition(),
+                        lastClosedBatch.consensusIndex(),
+                        lastClosedBatch.checksum(),
+                        lastClosedBatch.kernelVersion()),
                 triggerInfo,
                 skipLogPruning);
     }
@@ -234,9 +238,7 @@ public class CheckPointerImpl extends LifecycleAdapter implements CheckPointer {
             TransactionId transactionId,
             long oldestNotVisibleAppendIndex,
             LogPosition oldestNotCompletedPosition,
-            LogPosition checkpointedLogPosition,
-            long appendIndex,
-            long consensusIndex,
+            AppendBatchInfo lastBatch,
             TriggerInfo triggerInfo,
             boolean skipLogPruning)
             throws IOException {
@@ -246,11 +248,9 @@ public class CheckPointerImpl extends LifecycleAdapter implements CheckPointer {
         }
         return doCheckpoint(
                 transactionId,
-                appendIndex,
-                consensusIndex,
+                lastBatch,
                 oldestNotVisibleAppendIndex,
                 oldestNotCompletedPosition,
-                checkpointedLogPosition,
                 triggerInfo,
                 skipLogPruning);
     }
@@ -270,11 +270,9 @@ public class CheckPointerImpl extends LifecycleAdapter implements CheckPointer {
 
     private long doCheckpoint(
             TransactionId transactionId,
-            long appendIndex,
-            long consensusIndex,
+            AppendBatchInfo lastBatch,
             long oldestNotVisibleAppendIndex,
             LogPosition oldestNotCompletedPosition,
-            LogPosition checkpointedLogPosition,
             TriggerInfo triggerInfo,
             boolean skipLogPruning)
             throws IOException {
@@ -288,7 +286,12 @@ public class CheckPointerImpl extends LifecycleAdapter implements CheckPointer {
             // to contain all the fields and state to make checkpoint identical after store copy.
             // To make it still work we are using the oldest non-visible index instead of the last batch plus state
             var ongoingCheckpoint = new LatestCheckpointInfo(
-                    kernelVersion, transactionId, oldestNotVisibleAppendIndex, checkpointedLogPosition);
+                    kernelVersion,
+                    transactionId,
+                    oldestNotVisibleAppendIndex,
+                    lastBatch.logPositionAfter(),
+                    lastBatch.consensusIndex(),
+                    lastBatch.checksum());
             String checkpointReason = triggerInfo.describe(ongoingCheckpoint);
             /*
              * Check kernel health before going into waiting for transactions to be closed, to avoid
@@ -322,14 +325,12 @@ public class CheckPointerImpl extends LifecycleAdapter implements CheckPointer {
                     .checkPoint(
                             checkPointEvent,
                             transactionId,
-                            appendIndex,
-                            consensusIndex,
+                            lastBatch,
                             kernelVersion,
                             oldestNotCompletedPosition,
-                            checkpointedLogPosition,
                             clock.instant(),
                             checkpointReason);
-            threshold.checkPointHappened(appendIndex, checkpointedLogPosition);
+            threshold.checkPointHappened(lastBatch.appendIndex(), lastBatch.logPositionAfter());
             long durationMillis = startTime.elapsed(MILLISECONDS);
             checkPointEvent.checkpointCompleted(durationMillis);
             log.info(createCheckpointMessageDescription(checkPointEvent, checkpointReason, durationMillis));

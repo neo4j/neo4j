@@ -39,7 +39,7 @@ import static org.neo4j.configuration.GraphDatabaseSettings.data_directory;
 import static org.neo4j.configuration.GraphDatabaseSettings.initial_default_database;
 import static org.neo4j.configuration.GraphDatabaseSettings.pagecache_memory;
 import static org.neo4j.configuration.GraphDatabaseSettings.transaction_logs_root_path;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 
 import java.io.ByteArrayOutputStream;
@@ -258,7 +258,7 @@ class DumpCommandIT {
                     4,
                     4,
                     UNKNOWN_TX_SEQUENCE_NUMBER,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     new byte[] {0});
             // Required to push envelopes to stream
             writer.getChannel().putChecksum();

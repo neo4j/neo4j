@@ -60,7 +60,7 @@ import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.test.DoubleLatch;
 import org.neo4j.test.OnDemandJobScheduler;
 import org.neo4j.test.OtherThreadExecutor;
-import org.neo4j.wal.LogPosition;
+import org.neo4j.wal.AppendBatchInfo;
 
 class CheckPointSchedulerTest {
     private final CheckPointer checkPointer = mock(CheckPointer.class);
@@ -211,11 +211,7 @@ class CheckPointSchedulerTest {
 
             @Override
             public long forceCheckPoint(
-                    TransactionId transactionId,
-                    long appendIndex,
-                    long consensusIndex,
-                    LogPosition position,
-                    TriggerInfo triggerInfo) {
+                    TransactionId transactionId, AppendBatchInfo lastBatch, TriggerInfo triggerInfo) {
                 return 0;
             }
 
@@ -367,12 +363,7 @@ class CheckPointSchedulerTest {
         }
 
         @Override
-        public long forceCheckPoint(
-                TransactionId transactionId,
-                long appendIndex,
-                long consensusIndex,
-                LogPosition position,
-                TriggerInfo triggerInfo) {
+        public long forceCheckPoint(TransactionId transactionId, AppendBatchInfo lastBatch, TriggerInfo triggerInfo) {
             throw new UnsupportedOperationException();
         }
 
@@ -432,12 +423,7 @@ class CheckPointSchedulerTest {
         }
 
         @Override
-        public long forceCheckPoint(
-                TransactionId transactionId,
-                long appendIndex,
-                long consensusIndex,
-                LogPosition position,
-                TriggerInfo triggerInfo) {
+        public long forceCheckPoint(TransactionId transactionId, AppendBatchInfo lastBatch, TriggerInfo triggerInfo) {
             throw new UnsupportedOperationException("This should have not been called");
         }
 

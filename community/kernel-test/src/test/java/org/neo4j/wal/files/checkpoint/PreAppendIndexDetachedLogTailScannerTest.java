@@ -27,12 +27,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.fail_on_corrupted_log_files;
+import static org.neo4j.kernel.KernelVersion.DEFAULT_BOOTSTRAP_VERSION;
 import static org.neo4j.kernel.KernelVersionProviders.fixed;
 import static org.neo4j.logging.AssertableLogProvider.Level.INFO;
 import static org.neo4j.logging.LogAssertions.assertThat;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_COMMIT_TIMESTAMP;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TRANSACTION_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
@@ -65,6 +67,7 @@ import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.test.LatestVersions;
 import org.neo4j.test.extension.EphemeralNeo4jLayoutExtension;
 import org.neo4j.test.extension.Inject;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogIndexEncoding;
 import org.neo4j.wal.LogPosition;
@@ -120,6 +123,7 @@ class PreAppendIndexDetachedLogTailScannerTest {
     void writeCheckpoint(
             CheckpointFile separateCheckpointFile,
             TransactionId transactionId,
+            long consensusIndex,
             LogPosition logPosition,
             KernelVersion kernelVersion)
             throws IOException {
@@ -128,10 +132,13 @@ class PreAppendIndexDetachedLogTailScannerTest {
                 .checkPoint(
                         LogCheckPointEvent.NULL,
                         transactionId,
-                        transactionId.id() + 7,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                transactionId.id() + 7,
+                                logPosition,
+                                consensusIndex,
+                                UNKNOWN_CHECKSUM,
+                                DEFAULT_BOOTSTRAP_VERSION),
                         kernelVersion,
-                        logPosition,
                         logPosition,
                         Instant.now(),
                         "test");
@@ -533,22 +540,14 @@ class PreAppendIndexDetachedLogTailScannerTest {
                         commit(transactionId - 1),
                         start(),
                         commit(transactionId),
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                KernelVersion.V5_19,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                consensusIndex))));
+                        checkPoint(
+                                new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP),
+                                consensusIndex)));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(consensusIndex);
     }
 
@@ -567,22 +566,12 @@ class PreAppendIndexDetachedLogTailScannerTest {
                         commit(transactionId - 1),
                         start(999),
                         commit(transactionId),
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                KernelVersion.V5_19,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                UNKNOWN_CONSENSUS_INDEX))));
+                        checkPoint(new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP))));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(UNKNOWN_CONSENSUS_INDEX);
     }
 
@@ -602,22 +591,12 @@ class PreAppendIndexDetachedLogTailScannerTest {
                         commit(transactionId - 1),
                         start(consensusIndex),
                         commit(transactionId),
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                KernelVersion.V5_19,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                UNKNOWN_CONSENSUS_INDEX))));
+                        checkPoint(new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP))));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(consensusIndex);
     }
 
@@ -637,22 +616,12 @@ class PreAppendIndexDetachedLogTailScannerTest {
                         commit(transactionId)),
                 logFile(
                         KernelVersion.V5_0,
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                KernelVersion.V5_19,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                UNKNOWN_CONSENSUS_INDEX))));
+                        checkPoint(new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP))));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(consensusIndex);
     }
 
@@ -668,24 +637,14 @@ class PreAppendIndexDetachedLogTailScannerTest {
                         KernelVersion.V5_0,
                         start(consensusIndex),
                         commit(transactionId),
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                KernelVersion.V5_19,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                UNKNOWN_CONSENSUS_INDEX)),
+                        checkPoint(new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP)),
                         start(1001),
                         commit(transactionId + 1)));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(consensusIndex);
     }
 
@@ -716,7 +675,7 @@ class PreAppendIndexDetachedLogTailScannerTest {
                 logFileLife.add(walService);
                 LogFile logFile = walService.getLogFile();
                 var checkpointFile = walService.getCheckpointFile();
-                int previousChecksum = BASE_TX_CHECKSUM;
+                int previousChecksum = BASE_CHECKSUM;
                 try {
                     TransactionLogWriter logWriter = (TransactionLogWriter) logFile.getTransactionLogWriter();
                     LogEntryWriter<?> writer = logWriter.getWriter();
@@ -742,7 +701,11 @@ class PreAppendIndexDetachedLogTailScannerTest {
                             LogPosition logPosition = target != null ? positions.get(target) : currentPosition;
                             assert logPosition != null : "No registered log position for " + target;
                             writeCheckpoint(
-                                    checkpointFile, checkPointEntry.transactionId(), logPosition, kernelVersion);
+                                    checkpointFile,
+                                    checkPointEntry.transactionId(),
+                                    checkPointEntry.consensusIndex(),
+                                    logPosition,
+                                    kernelVersion);
                         } else if (entry instanceof PositionEntry) {
                             // Don't write anything, this entry is just for registering a position so that
                             // another CheckPointEntry can refer to it
@@ -773,7 +736,8 @@ class PreAppendIndexDetachedLogTailScannerTest {
 
     private record ChunkEndEntry(long txId) implements Entry {}
 
-    private record CheckPointEntry(Entry withPositionOfEntry, TransactionId transactionId) implements Entry {}
+    private record CheckPointEntry(Entry withPositionOfEntry, TransactionId transactionId, long consensusIndex)
+            implements Entry {}
 
     private record PositionEntry() implements Entry {}
 
@@ -806,7 +770,15 @@ class PreAppendIndexDetachedLogTailScannerTest {
     }
 
     private static CheckPointEntry checkPoint(Entry forEntry, TransactionId transactionId) {
-        return new CheckPointEntry(forEntry, transactionId);
+        return checkPoint(forEntry, transactionId, UNKNOWN_CONSENSUS_INDEX);
+    }
+
+    private static CheckPointEntry checkPoint(TransactionId transactionId, long consensusIndex) {
+        return checkPoint(null, transactionId, consensusIndex);
+    }
+
+    private static CheckPointEntry checkPoint(Entry forEntry, TransactionId transactionId, long consensusIndex) {
+        return new CheckPointEntry(forEntry, transactionId, consensusIndex);
     }
 
     private static PositionEntry position() {

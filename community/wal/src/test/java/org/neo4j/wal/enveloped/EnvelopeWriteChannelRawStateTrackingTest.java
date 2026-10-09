@@ -22,7 +22,7 @@ package org.neo4j.wal.enveloped;
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType.FULL;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
@@ -232,7 +232,7 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
         int dataSize = 25;
         // catchup: entries 1-5 arrive via directPutAll (store copy), entry 6 is then shipped raw
         var part1State = writeLogFileEntries(
-                segmentSize, 5, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_TX_CHECKSUM));
+                segmentSize, 5, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_CHECKSUM));
         try (var copyWriter = writeChannel(storeChannel(2L), segmentSize, buffer(segmentSize * 4))) {
             directCopyLogData(segmentSize, BASE_TX_ID, copyWriter);
             copyWriter.recoverState(part1State.lastChecksum(), part1State.lastAppendIndex(), TERM);

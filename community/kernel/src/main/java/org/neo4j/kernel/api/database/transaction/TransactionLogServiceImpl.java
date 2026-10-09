@@ -20,8 +20,8 @@
 package org.neo4j.kernel.api.database.transaction;
 
 import static java.util.Objects.requireNonNull;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_CHECKSUM;
 import static org.neo4j.util.Preconditions.checkState;
 import static org.neo4j.util.Preconditions.requirePositive;
 
@@ -41,8 +41,8 @@ import org.neo4j.logging.InternalLog;
 import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.storageengine.api.CommandReaderFactory;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.LogMetadataProvider;
-import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.AppendedChunkConsensusIndexLocator;
 import org.neo4j.wal.AppendedChunkLogVersionLocator;
@@ -133,7 +133,8 @@ public class TransactionLogServiceImpl implements TransactionLogService {
     }
 
     @Override
-    public void appendCheckpoint(TransactionId transactionId, long appendIndex, String reason) throws IOException {
+    public void appendCheckpoint(LegacyTransactionId transactionId, long appendIndex, String reason)
+            throws IOException {
         checkState(!availabilityGuard.isAvailable(), "Database should not be available.");
         long appendIndexToLookup = appendIndex + 1;
         var logHeader =
@@ -157,7 +158,10 @@ public class TransactionLogServiceImpl implements TransactionLogService {
                 appendIndex, position, transactionId, consensusIndex);
 
         checkPointer.forceCheckPoint(
-                transactionId, appendIndex, consensusIndex, position, new SimpleTriggerInfo(reason));
+                transactionId.toTransactionId(),
+                new AppendBatchInfo(
+                        appendIndex, position, consensusIndex, transactionId.checksum(), transactionId.kernelVersion()),
+                new SimpleTriggerInfo(reason));
     }
 
     private long lookupConsensusIndex(long appendIndex, VersionAwareLogEntryReader logEntryReader) throws IOException {
@@ -237,7 +241,7 @@ public class TransactionLogServiceImpl implements TransactionLogService {
         if (!logHeader.getLogFormatVersion().usesSegments()) {
             // Pre-envelope files doesn't need the checksum for the header on the receiver anyway, let's skip this
             // lookup
-            return UNKNOWN_TX_CHECKSUM;
+            return UNKNOWN_CHECKSUM;
         }
         try (CommandBatchCursor commandBatchCursor = transactionStore.getCommandBatches(startingAppendIndex)) {
             commandBatchCursor.next();
@@ -259,8 +263,14 @@ public class TransactionLogServiceImpl implements TransactionLogService {
     private AppendBatchInfo getAppendBatchInfo(long appendIndex) throws IOException {
         try (CommandBatchCursor commandBatchCursor = transactionStore.getCommandBatches(appendIndex)) {
             commandBatchCursor.next();
-            long consensusIndex = commandBatchCursor.get().commandBatch().consensusIndex();
-            return new AppendBatchInfo(appendIndex, commandBatchCursor.position(), consensusIndex);
+            var batch = commandBatchCursor.get();
+            var commandBatch = batch.commandBatch();
+            return new AppendBatchInfo(
+                    appendIndex,
+                    commandBatchCursor.position(),
+                    commandBatch.consensusIndex(),
+                    batch.checksum(),
+                    commandBatch.kernelVersion());
         } catch (NoSuchLogEntryException e) {
             throw new IllegalArgumentException("Append index " + appendIndex + " not found in transaction logs.", e);
         }

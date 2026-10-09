@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.checkpoint_logical_log_keep_threshold;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.checkpoint_logical_log_rotation_threshold;
+import static org.neo4j.kernel.KernelVersion.DEFAULT_BOOTSTRAP_VERSION;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.wal.checkpoint.CheckpointLogSerializationHelper.CHECKPOINT_REASON;
@@ -41,6 +43,7 @@ import org.neo4j.test.TestDatabaseManagementServiceBuilder;
 import org.neo4j.test.extension.DbmsExtension;
 import org.neo4j.test.extension.ExtensionCallback;
 import org.neo4j.test.extension.Inject;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.WALService;
 
 @DbmsExtension(configurationCallback = "configure")
@@ -91,10 +94,13 @@ public class CheckpointLogFileRotationIT {
         checkpointAppender.checkPoint(
                 NULL,
                 TRANSACTION_ID,
-                TRANSACTION_ID.id() + 77,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        TRANSACTION_ID.id() + 77,
+                        LOG_POSITION,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION),
                 LATEST_KERNEL_VERSION,
-                LOG_POSITION,
                 LOG_POSITION,
                 Instant.now(),
                 CHECKPOINT_REASON);

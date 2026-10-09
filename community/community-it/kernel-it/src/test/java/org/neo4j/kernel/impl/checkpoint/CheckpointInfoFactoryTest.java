@@ -32,10 +32,10 @@ import org.neo4j.configuration.Config;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.FileUtils;
 import org.neo4j.io.layout.DatabaseLayout;
-import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.database.DatabaseTracers;
 import org.neo4j.kernel.recovery.LogTailExtractor;
 import org.neo4j.memory.EmptyMemoryTracker;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.StorageEngineFactory;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.TransactionId;
@@ -61,8 +61,7 @@ class CheckpointInfoFactoryTest {
         LogPosition position = new LogPosition(0, 448);
         LogPosition positionAfterCheckpoint = new LogPosition(0, 640);
         LogPosition postReaderPosition = new LogPosition(0, 640);
-        var restoredTransactionId =
-                new TransactionId(73, 73, KernelVersion.V4_4, 614900954, 1645458411645L, UNKNOWN_CONSENSUS_INDEX);
+        var restoredTransactionId = new TransactionId(73, 73, 1645458411645L);
 
         prepareTestResources();
 
@@ -78,6 +77,8 @@ class CheckpointInfoFactoryTest {
         assertEquals(positionAfterCheckpoint, checkpointInfo.channelPositionAfterCheckpoint());
         assertEquals(postReaderPosition, checkpointInfo.checkpointFilePostReadPosition());
         assertEquals(restoredTransactionId, checkpointInfo.transactionId());
+        assertEquals(614900954, checkpointInfo.checksum());
+        assertEquals(UNKNOWN_CONSENSUS_INDEX, checkpointInfo.consensusIndex());
     }
 
     @Test
@@ -87,7 +88,7 @@ class CheckpointInfoFactoryTest {
         LogPosition position = new LogPosition(1, 2);
         LogPosition positionAfterCheckpoint = new LogPosition(3, 4);
         LogPosition postReaderPosition = new LogPosition(5, 6);
-        TransactionId transactionId = new TransactionId(6, 7, LATEST_KERNEL_VERSION, 7, 8, 9);
+        LegacyTransactionId transactionId = new LegacyTransactionId(6, 7, LATEST_KERNEL_VERSION, 7, 8, 9);
         var checkpointInfo = ofLogEntry(
                 new LogEntryDetachedCheckpointV5_0(
                         LatestVersions.LATEST_KERNEL_VERSION, transactionId, logPosition, 2, storeId, "checkpoint"),
@@ -100,7 +101,9 @@ class CheckpointInfoFactoryTest {
         assertEquals(logPosition, checkpointInfo.transactionLogPosition());
         assertEquals(storeId, checkpointInfo.storeId());
         assertEquals(position, checkpointInfo.checkpointEntryPosition());
-        assertEquals(transactionId, checkpointInfo.transactionId());
+        assertEquals(transactionId.toTransactionId(), checkpointInfo.transactionId());
+        assertEquals(transactionId.checksum(), checkpointInfo.checksum());
+        assertEquals(transactionId.consensusIndex(), checkpointInfo.consensusIndex());
         assertEquals(positionAfterCheckpoint, checkpointInfo.channelPositionAfterCheckpoint());
         assertEquals(postReaderPosition, checkpointInfo.checkpointFilePostReadPosition());
     }

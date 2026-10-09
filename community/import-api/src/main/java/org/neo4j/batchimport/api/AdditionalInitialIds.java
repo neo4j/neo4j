@@ -35,7 +35,7 @@ package org.neo4j.batchimport.api;
 public interface AdditionalInitialIds {
     long lastCommittedTransactionId();
 
-    int lastCommittedTransactionChecksum();
+    int lastCommittedBatchChecksum();
 
     long lastCommittedTransactionLogVersion();
 

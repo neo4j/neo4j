@@ -25,7 +25,7 @@ import static java.util.Arrays.copyOfRange;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
@@ -2230,7 +2230,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             throws IOException {
         // write first set of entries into the source log file
         final var part1State = writeLogFileEntries(
-                segmentSize, splitIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_TX_CHECKSUM));
+                segmentSize, splitIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_CHECKSUM));
         // setup enveloped write channel to push raw binary data into
         try (var copyWriter = writeChannel(storeChannel(2L), segmentSize, buffer(segmentSize))) {
             directCopyLogData(segmentSize, BASE_TX_ID, copyWriter);
@@ -2274,7 +2274,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             int segmentSize, int dataSize, int entryCount, int startIndex, int midIndex) throws IOException {
         // write full set of entries into the source log file
         final var initialState = writeLogFileEntries(
-                segmentSize, midIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_TX_CHECKSUM));
+                segmentSize, midIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_CHECKSUM));
 
         // start copy from point within range
         try (var copyWriter = writeChannel(storeChannel(2L), segmentSize, buffer(segmentSize))) {
@@ -2315,7 +2315,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
         final var splitIndex = 8;
         // write set of entries into the source log file that ends before padding range
         final var part1State = writeLogFileEntries(
-                segmentSize, splitIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_TX_CHECKSUM));
+                segmentSize, splitIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_CHECKSUM));
         assertThat(part1State.offset() % segmentSize)
                 .as("After setup, end offset of file should be in early part of segment, but not zero")
                 .isNotZero()
@@ -2351,7 +2351,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
         final var splitIndex = 8; // even number to get alignment we want
         // write set of entries into the source log file that ends aligned
         final var part1State = writeLogFileEntries(
-                segmentSize, splitIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_TX_CHECKSUM));
+                segmentSize, splitIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_CHECKSUM));
         assertThat(part1State.offset() % segmentSize)
                 .as("After setup, end offset of file should be on a segment boundary")
                 .isZero();
@@ -2389,7 +2389,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
         final var splitIndex = 8;
         // write set of entries into the source log file that ends with padding at next write
         final var part1State = writeLogFileEntries(
-                segmentSize, splitIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_TX_CHECKSUM));
+                segmentSize, splitIndex, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_CHECKSUM));
         assertThat(part1State.offset() % segmentSize)
                 .isNotZero()
                 .as("After setup, end offset should require padding to segment boundary")

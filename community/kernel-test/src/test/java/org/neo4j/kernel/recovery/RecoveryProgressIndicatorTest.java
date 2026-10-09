@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
 import static org.neo4j.io.pagecache.context.FixedVersionContextSupplier.EMPTY_CONTEXT_SUPPLIER;
 import static org.neo4j.kernel.recovery.IncompleteTransactionAction.STOP;
 import static org.neo4j.kernel.recovery.RecoveryStartupChecker.EMPTY_CHECKER;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT;
@@ -75,8 +75,8 @@ class RecoveryProgressIndicatorTest {
                         4,
                         EMPTY_BYTE_ARRAY),
                 emptyList(),
-                newCommitEntry(LATEST_KERNEL_VERSION, appendIndexAndTxId, 1L, BASE_TX_CHECKSUM + 1),
-                BASE_TX_CHECKSUM);
+                newCommitEntry(LATEST_KERNEL_VERSION, appendIndexAndTxId, 1L, BASE_CHECKSUM + 1),
+                BASE_CHECKSUM);
         LogPosition transactionLogPosition = new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize());
         int firstTxIdAfterLastCheckPoint = 10;
         RecoveryStartInformation startInformation = new RecoveryStartInformation(

@@ -57,6 +57,7 @@ import static org.neo4j.kernel.recovery.RecoveryHelpers.removeLastCheckpointReco
 import static org.neo4j.kernel.recovery.facade.RecoveryCriteria.ALL;
 import static org.neo4j.logging.LogAssertions.assertThat;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
@@ -177,6 +178,7 @@ import org.neo4j.time.Clocks;
 import org.neo4j.time.FakeClock;
 import org.neo4j.values.storable.CoordinateReferenceSystem;
 import org.neo4j.values.storable.Values;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.CheckpointInfo;
 import org.neo4j.wal.FlushableLogPositionAwareChannel;
 import org.neo4j.wal.LogFile;
@@ -2145,15 +2147,18 @@ class RecoveryIT {
         var checkpointFile =
                 db.getDependencyResolver().resolveDependency(WALService.class).getCheckpointFile();
         var appender = (DetachedCheckpointAppender) checkpointFile.getCheckpointAppender();
-        var transactionId = new TransactionId(100, 101, LATEST_KERNEL_VERSION, 101, 102, 103);
+        var transactionId = new TransactionId(100, 101, 102);
         appender.rotate();
         appender.checkPoint(
                 LogCheckPointEvent.NULL,
                 transactionId,
-                transactionId.id() + 1,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        transactionId.id() + 1,
+                        new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize()),
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize()),
                 new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize()),
                 Instant.now(),
                 "test1");
@@ -2161,10 +2166,13 @@ class RecoveryIT {
         appender.checkPoint(
                 LogCheckPointEvent.NULL,
                 transactionId,
-                transactionId.id() + 1,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        transactionId.id() + 1,
+                        new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize()),
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize()),
                 new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize()),
                 Instant.now(),
                 "test2");
@@ -2172,10 +2180,13 @@ class RecoveryIT {
         appender.checkPoint(
                 LogCheckPointEvent.NULL,
                 transactionId,
-                transactionId.id() + 1,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        transactionId.id() + 1,
+                        new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize()),
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize()),
                 new LogPosition(0, LATEST_LOG_FORMAT.getHeaderSize()),
                 Instant.now(),
                 "test3");

@@ -55,7 +55,7 @@ import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.LogHeaderReader;
 import org.neo4j.wal.entry.VersionAwareLogEntryReader;
-import org.neo4j.wal.entry.v202610.LogEntryDetachedCheckpointV2026_10;
+import org.neo4j.wal.entry.v202611.LogEntryDetachedCheckpointV2026_11;
 
 public class TxLogValidationUtils {
     private TxLogValidationUtils() {}
@@ -299,8 +299,8 @@ public class TxLogValidationUtils {
                     EmptyMemoryTracker.INSTANCE);
             LogEntry entry;
             while ((entry = entryReader.readLogEntry(reader)) != null) {
-                LogEntryDetachedCheckpointV2026_10 logEntry =
-                        assertInstanceOf(LogEntryDetachedCheckpointV2026_10.class, entry);
+                LogEntryDetachedCheckpointV2026_11 logEntry =
+                        assertInstanceOf(LogEntryDetachedCheckpointV2026_11.class, entry);
                 if (expectedKernelVersion != null) {
                     assertThat(logEntry.kernelVersion()).isEqualTo(expectedKernelVersion);
                 }

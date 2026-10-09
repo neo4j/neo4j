@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.neo4j.io.ByteUnit.KibiByte;
 import static org.neo4j.io.fs.ChecksumWriter.CHECKSUM_FACTORY;
 import static org.neo4j.io.fs.ReadableChannel.UNSPECIFIED_CONTENT_TYPE;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.LogVersionBridge.NO_MORE_CHANNELS;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
@@ -108,7 +108,7 @@ class EnvelopeReadChannelTest {
     private RandomSupport random;
 
     private static void writeZeroSegment(ByteBuffer buffer, int segmentSize) {
-        writeZeroSegment(buffer, segmentSize, BASE_TX_CHECKSUM);
+        writeZeroSegment(buffer, segmentSize, BASE_CHECKSUM);
     }
 
     private static void writeZeroSegment(ByteBuffer buffer, int segmentSize, int previousLogFileChecksum) {
@@ -174,7 +174,7 @@ class EnvelopeReadChannelTest {
         final var payloadChecksum = buildChecksum(
                 EnvelopeType.FULL,
                 payloadLength,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 (buffer) -> buffer.put(byteValue)
                         .putShort(shortValue)
                         .putInt(intValue)
@@ -187,7 +187,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             writeLogEnvelopeHeader(
-                    buffer, payloadChecksum, EnvelopeType.FULL, payloadLength, BASE_TX_CHECKSUM, START_INDEX);
+                    buffer, payloadChecksum, EnvelopeType.FULL, payloadLength, BASE_CHECKSUM, START_INDEX);
             buffer.put(byteValue);
             buffer.putShort(shortValue);
             buffer.putInt(intValue);
@@ -233,7 +233,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             checksums[1] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksums[0], bytes2, START_INDEX + 1);
             checksums[2] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksums[1], bytes3, START_INDEX + 2);
         });
@@ -266,7 +266,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes, START_INDEX);
         });
 
         final var logChannel = logChannel();
@@ -291,7 +291,7 @@ class EnvelopeReadChannelTest {
             writeZeroSegment(buffer, segmentSize);
 
             final var checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.BEGIN, BASE_TX_CHECKSUM, copyOfRange(bytes, 0, beginChunkSize), START_INDEX);
+                    buffer, EnvelopeType.BEGIN, BASE_CHECKSUM, copyOfRange(bytes, 0, beginChunkSize), START_INDEX);
             writeHeaderAndPayload(
                     buffer, EnvelopeType.END, checksum, copyOfRange(bytes, beginChunkSize, bytes.length), START_INDEX);
         });
@@ -317,7 +317,7 @@ class EnvelopeReadChannelTest {
             writeZeroSegment(buffer, segmentSize);
 
             final var checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.BEGIN, BASE_TX_CHECKSUM, copyOfRange(bytes, 0, beginChunkSize), START_INDEX);
+                    buffer, EnvelopeType.BEGIN, BASE_CHECKSUM, copyOfRange(bytes, 0, beginChunkSize), START_INDEX);
             writeHeaderAndPayload(
                     buffer, EnvelopeType.END, checksum, copyOfRange(bytes, beginChunkSize, bytes.length), START_INDEX);
         });
@@ -349,8 +349,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            final var checksum =
-                    writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            final var checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             buffer.put(new byte[zeros]);
             writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksum, bytes2, START_INDEX);
         });
@@ -382,8 +381,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            final var checksum =
-                    writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            final var checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
 
             final var beginChecksum =
                     buildChecksum(EnvelopeType.BEGIN, Long.BYTES, checksum, (crcBuffer) -> crcBuffer.putLong(l1));
@@ -425,8 +423,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            final var checksum =
-                    writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            final var checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             buffer.put(zeros);
 
             final var fullChecksum =
@@ -460,8 +457,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            final var checksum =
-                    writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            final var checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             buffer.put(zeros);
 
             final var fullChecksum =
@@ -539,7 +535,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes, START_INDEX);
             buffer.put(garbage); // Should be zero padding here
         });
 
@@ -567,14 +563,13 @@ class EnvelopeReadChannelTest {
             final var payloadChecksum = buildChecksum(
                     checksum,
                     EnvelopeType.FULL,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     LatestVersions.LATEST_KERNEL_VERSION.version(),
                     bytes,
                     START_INDEX,
                     CONTENT_TYPE,
                     TERM);
-            writeLogEnvelopeHeader(
-                    buffer, payloadChecksum, EnvelopeType.FULL, segmentSize, BASE_TX_CHECKSUM, START_INDEX);
+            writeLogEnvelopeHeader(buffer, payloadChecksum, EnvelopeType.FULL, segmentSize, BASE_CHECKSUM, START_INDEX);
             buffer.put(bytes);
         });
 
@@ -595,7 +590,7 @@ class EnvelopeReadChannelTest {
         final var bytes = bytes(random, beginSize);
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, BASE_CHECKSUM, bytes, START_INDEX);
         });
 
         final var logChannel = logChannel();
@@ -621,7 +616,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes, START_INDEX);
             buffer.put((byte) 13);
         });
 
@@ -655,7 +650,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(path1, buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            var checksum = writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, BASE_TX_CHECKSUM, bytes0, START_INDEX);
+            var checksum = writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, BASE_CHECKSUM, bytes0, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, checksum, bytes1, START_INDEX);
             endChecksum.setValue(checksum);
         });
@@ -693,7 +688,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(path1, buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            var checksum = writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, BASE_TX_CHECKSUM, bytes0, START_INDEX);
+            var checksum = writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, BASE_CHECKSUM, bytes0, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, checksum, bytes1, START_INDEX);
             endChecksum.setValue(checksum);
         });
@@ -752,7 +747,7 @@ class EnvelopeReadChannelTest {
             writeHeaderAndPayload(
                     buffer,
                     EnvelopeType.FULL,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     invalid,
                     LatestVersions.LATEST_KERNEL_VERSION.version(),
                     bytes,
@@ -785,7 +780,7 @@ class EnvelopeReadChannelTest {
             writeZeroSegment(buffer, segmentSize);
 
             var checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.BEGIN, BASE_TX_CHECKSUM, copyOfRange(bytes, 0, chunkSize), START_INDEX);
+                    buffer, EnvelopeType.BEGIN, BASE_CHECKSUM, copyOfRange(bytes, 0, chunkSize), START_INDEX);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.MIDDLE, checksum, copyOfRange(bytes, chunkSize, chunkSize * 2), START_INDEX);
             writeHeaderAndPayload(
@@ -814,7 +809,7 @@ class EnvelopeReadChannelTest {
             writeZeroSegment(buffer, segmentSize);
 
             var checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.BEGIN, BASE_TX_CHECKSUM, copyOfRange(bytes, 0, chunkSize), START_INDEX);
+                    buffer, EnvelopeType.BEGIN, BASE_CHECKSUM, copyOfRange(bytes, 0, chunkSize), START_INDEX);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.MIDDLE, checksum, copyOfRange(bytes, chunkSize, chunkSize * 2), START_INDEX);
             writeHeaderAndPayload(
@@ -844,13 +839,13 @@ class EnvelopeReadChannelTest {
         final var longValue = random.nextLong();
         final var mainPayloadLength = Long.BYTES;
         final var mainPayloadChecksum = buildChecksum(
-                EnvelopeType.FULL, mainPayloadLength, BASE_TX_CHECKSUM, (buffer) -> buffer.putLong(longValue));
+                EnvelopeType.FULL, mainPayloadLength, BASE_CHECKSUM, (buffer) -> buffer.putLong(longValue));
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             writeHeaderAndPayload(buffer, EnvelopeType.START_OFFSET, 0, new byte[startOffsetLength], 0);
             writeLogEnvelopeHeader(
-                    buffer, mainPayloadChecksum, EnvelopeType.FULL, mainPayloadLength, BASE_TX_CHECKSUM, START_INDEX);
+                    buffer, mainPayloadChecksum, EnvelopeType.FULL, mainPayloadLength, BASE_CHECKSUM, START_INDEX);
             buffer.putLong(longValue);
         });
 
@@ -880,8 +875,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(path1, buffer -> {
             writeZeroSegment(buffer, segmentSize);
             writeHeaderAndPayload(buffer, EnvelopeType.START_OFFSET, 0, new byte[startOffsetLength], 0);
-            endChecksum.setValue(
-                    writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX));
+            endChecksum.setValue(writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX));
         });
         writeSomeData(path2, buffer -> {
             writeZeroSegment(buffer, segmentSize, endChecksum.intValue());
@@ -910,13 +904,13 @@ class EnvelopeReadChannelTest {
         final var longValue = random.nextLong();
         final var mainPayloadLength = Long.BYTES;
         final var mainPayloadChecksum = buildChecksum(
-                EnvelopeType.FULL, mainPayloadLength, BASE_TX_CHECKSUM, (buffer) -> buffer.putLong(longValue));
+                EnvelopeType.FULL, mainPayloadLength, BASE_CHECKSUM, (buffer) -> buffer.putLong(longValue));
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             writeHeaderAndPayload(buffer, EnvelopeType.START_OFFSET, 0, new byte[startOffsetLength], 0);
             writeLogEnvelopeHeader(
-                    buffer, mainPayloadChecksum, EnvelopeType.FULL, mainPayloadLength, BASE_TX_CHECKSUM, START_INDEX);
+                    buffer, mainPayloadChecksum, EnvelopeType.FULL, mainPayloadLength, BASE_CHECKSUM, START_INDEX);
             buffer.putLong(longValue);
         });
 
@@ -948,7 +942,7 @@ class EnvelopeReadChannelTest {
         final var longValue = random.nextLong();
         final var mainPayloadLength = Long.BYTES;
         final var mainPayloadChecksum = buildChecksum(
-                EnvelopeType.FULL, mainPayloadLength, BASE_TX_CHECKSUM, (buffer) -> buffer.putLong(longValue));
+                EnvelopeType.FULL, mainPayloadLength, BASE_CHECKSUM, (buffer) -> buffer.putLong(longValue));
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
@@ -976,10 +970,7 @@ class EnvelopeReadChannelTest {
         final var firstPayloadLength = segmentSize - HEADER_SIZE;
         final var firstPayloadBytesValue = bytes(random, firstPayloadLength);
         final var firstPayloadChecksum = buildChecksum(
-                EnvelopeType.FULL,
-                firstPayloadLength,
-                BASE_TX_CHECKSUM,
-                (buffer) -> buffer.put(firstPayloadBytesValue));
+                EnvelopeType.FULL, firstPayloadLength, BASE_CHECKSUM, (buffer) -> buffer.put(firstPayloadBytesValue));
 
         // Second segment: OFFSET + FULL
         final var startOffsetLength = random.nextInt(1, 16);
@@ -996,7 +987,7 @@ class EnvelopeReadChannelTest {
             writeZeroSegment(buffer, segmentSize);
             // Write first segment:
             writeLogEnvelopeHeader(
-                    buffer, firstPayloadChecksum, EnvelopeType.FULL, firstPayloadLength, BASE_TX_CHECKSUM, START_INDEX);
+                    buffer, firstPayloadChecksum, EnvelopeType.FULL, firstPayloadLength, BASE_CHECKSUM, START_INDEX);
             buffer.put(firstPayloadBytesValue);
 
             // Write second segment:
@@ -1040,10 +1031,7 @@ class EnvelopeReadChannelTest {
         final var firstPayloadIntValue = random.nextInt();
         final var firstPayloadLength = Integer.BYTES;
         final var firstPayloadChecksum = buildChecksum(
-                EnvelopeType.FULL,
-                firstPayloadLength,
-                BASE_TX_CHECKSUM,
-                (buffer) -> buffer.putInt(firstPayloadIntValue));
+                EnvelopeType.FULL, firstPayloadLength, BASE_CHECKSUM, (buffer) -> buffer.putInt(firstPayloadIntValue));
 
         final var startOffsetLength = random.nextInt(1, 32);
 
@@ -1059,7 +1047,7 @@ class EnvelopeReadChannelTest {
             writeZeroSegment(buffer, segmentSize);
             // Write one payload:
             writeLogEnvelopeHeader(
-                    buffer, firstPayloadChecksum, EnvelopeType.FULL, firstPayloadLength, BASE_TX_CHECKSUM, START_INDEX);
+                    buffer, firstPayloadChecksum, EnvelopeType.FULL, firstPayloadLength, BASE_CHECKSUM, START_INDEX);
             buffer.putInt(firstPayloadIntValue);
 
             // Write the offset positioned wrong:
@@ -1128,7 +1116,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             checksums[1] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksums[0], bytes2, START_INDEX + 1);
             checksums[2] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksums[1], bytes3, START_INDEX + 2);
         });
@@ -1174,7 +1162,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             checksums[1] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksums[0], bytes2, START_INDEX + 1);
         });
 
@@ -1219,7 +1207,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(path1, buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            var checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            var checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksum, bytes2, START_INDEX + 1);
             endChecksum.setValue(checksum);
         });
@@ -1254,7 +1242,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            writeHeaderAndPayload(buffer, envelopeType, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            writeHeaderAndPayload(buffer, envelopeType, BASE_CHECKSUM, bytes, START_INDEX);
         });
 
         final var logChannel = logChannel();
@@ -1294,7 +1282,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_CHECKSUM, bytes, START_INDEX);
             writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, checksum, new byte[50], START_INDEX + 1);
         });
 
@@ -1345,7 +1333,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, version, bytes, START_INDEX, KERNEL_CONTENT_TYPE);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, version, bytes, START_INDEX, KERNEL_CONTENT_TYPE);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.BEGIN, checksum, version, bytes, START_INDEX + 1, UNSPECIFIED_CONTENT_TYPE);
             checksum = writeHeaderAndPayload(
@@ -1395,7 +1383,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, checksum, bytes, START_INDEX + 1);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.END, checksum, bytes, START_INDEX + 1);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, checksum, bytes, START_INDEX + 2);
@@ -1439,9 +1427,9 @@ class EnvelopeReadChannelTest {
         var firstEnvelopeChecksums = new IntArrayList();
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            entryChecksums.add(BASE_TX_CHECKSUM);
+            entryChecksums.add(BASE_CHECKSUM);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             firstEnvelopeChecksums.add(checksum);
             entryChecksums.add(checksum);
             checksum = writeHeaderAndPayload(
@@ -1532,7 +1520,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
             checksum = writeHeaderAndPayload(
@@ -1576,7 +1564,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
             checksum = writeHeaderAndPayload(
@@ -1618,8 +1606,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            final var checksum =
-                    writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            final var checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             buffer.put(zeros);
 
             final var fullChecksum =
@@ -1653,7 +1640,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
             checksum = writeHeaderAndPayload(
@@ -1691,7 +1678,7 @@ class EnvelopeReadChannelTest {
             writeZeroSegment(buffer, segmentSize);
             writeHeaderAndPayload(buffer, EnvelopeType.START_OFFSET, 0, new byte[TEST_DATA_SIZE], 0);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
             checksum = writeHeaderAndPayload(
@@ -1732,7 +1719,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
             checksum = writeHeaderAndPayload(
@@ -1781,7 +1768,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
             checksum = writeHeaderAndPayload(
@@ -1821,7 +1808,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
             checksum = writeHeaderAndPayload(
@@ -1879,7 +1866,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
 
             buffer.put(new byte[segmentSize * 4 - buffer.position()]); // pre-allocated space
@@ -1905,7 +1892,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
             checksum = writeHeaderAndPayload(
@@ -1947,7 +1934,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, KERNEL_VERSION, bytes, 2L, CONTENT_TYPE, 100L);
             checksum = writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, KERNEL_VERSION, bytes, 3L, CONTENT_TYPE, 101L);
             checksum = writeHeaderAndPayload(
@@ -1992,7 +1979,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_CHECKSUM, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, checksum, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.END, checksum, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, envelopeType, checksum, bytes, START_INDEX + 1);
@@ -2017,7 +2004,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_CHECKSUM, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, checksum, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.END, checksum, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, envelopeType, checksum, bytes, START_INDEX + 1);
@@ -2039,7 +2026,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_CHECKSUM, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, checksum, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.END, checksum, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(
@@ -2067,7 +2054,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksum, bytes, START_INDEX + 1);
             writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksum, bytes, START_INDEX + 2);
         });
@@ -2090,7 +2077,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_CHECKSUM, bytes, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, checksum, bytes, START_INDEX);
             writeHeaderAndPayload(buffer, EnvelopeType.END, checksum, bytes, START_INDEX);
         });
@@ -2118,7 +2105,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             int checksum =
-                    writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_TX_CHECKSUM, fullBytesPayload, START_INDEX);
+                    writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, BASE_CHECKSUM, fullBytesPayload, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, checksum, fullBytesPayload, START_INDEX);
             writeHeaderAndPayload(buffer, EnvelopeType.END, checksum, partialBytesPayload, START_INDEX);
 
@@ -2149,7 +2136,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             var checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, TEST_VERSION_1, bytes, START_INDEX + 1, CONTENT_TYPE);
+                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, TEST_VERSION_1, bytes, START_INDEX + 1, CONTENT_TYPE);
             writeHeaderAndPayload(
                     buffer, EnvelopeType.FULL, checksum, TEST_VERSION_2, bytes2, START_INDEX + 2, CONTENT_TYPE);
         });
@@ -2213,7 +2200,7 @@ class EnvelopeReadChannelTest {
         final byte TEST_VERSION_3 = (byte) 0x52;
         final byte TEST_VERSION_4 = (byte) 0x53;
 
-        final var checksum = new MutableInt(BASE_TX_CHECKSUM);
+        final var checksum = new MutableInt(BASE_CHECKSUM);
         var path1 = file(0);
         writeSomeData(path1, buffer -> {
             writeZeroSegment(buffer, segmentSize);
@@ -2313,7 +2300,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes, START_INDEX);
+            int checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes, START_INDEX);
             // ensure we don't reach end of file in read
             var zero = new byte[1];
             writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksum, zero, START_INDEX + 1);
@@ -2356,7 +2343,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = BASE_TX_CHECKSUM;
+            int checksum = BASE_CHECKSUM;
             for (int i = 0; i < numberOfGoodEnvelopes; ++i) {
                 checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksum, bytes, START_INDEX + i);
             }
@@ -2413,7 +2400,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            int checksum = BASE_TX_CHECKSUM;
+            int checksum = BASE_CHECKSUM;
             for (int i = 0; i < numberOfGoodEnvelopes; ++i) {
                 checksum = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksum, bytes, START_INDEX + i);
             }
@@ -2498,7 +2485,7 @@ class EnvelopeReadChannelTest {
                 .position(bytes7.length - Integer.BYTES)
                 .putInt(0x7c19290f);
         writeSomeData(buffer -> {
-            int checksum = BASE_TX_CHECKSUM;
+            int checksum = BASE_CHECKSUM;
             writeZeroSegment(buffer, segmentSize);
             checksum = writeHeaderAndPayload(
                     buffer,
@@ -2641,13 +2628,13 @@ class EnvelopeReadChannelTest {
         final var payloadChecksum = buildChecksum(
                 EnvelopeType.FULL,
                 payloadLength,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 (buffer) -> buffer.putInt(intValue).put(bytesValue).putLong(1L).putInt(intValue));
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
             writeLogEnvelopeHeader(
-                    buffer, payloadChecksum, EnvelopeType.FULL, payloadLength, BASE_TX_CHECKSUM, START_INDEX);
+                    buffer, payloadChecksum, EnvelopeType.FULL, payloadLength, BASE_CHECKSUM, START_INDEX);
             buffer.putInt(intValue);
             buffer.put(bytesValue);
             buffer.putLong(1L);
@@ -2679,11 +2666,7 @@ class EnvelopeReadChannelTest {
             writeZeroSegment(buffer, segmentSize);
 
             var checksum = writeHeaderAndPayload(
-                    buffer,
-                    EnvelopeType.BEGIN,
-                    BASE_TX_CHECKSUM,
-                    copyOfRange(bytesValue, 0, beginChunkSize),
-                    START_INDEX);
+                    buffer, EnvelopeType.BEGIN, BASE_CHECKSUM, copyOfRange(bytesValue, 0, beginChunkSize), START_INDEX);
             checksum = writeHeaderAndPayload(
                     buffer,
                     EnvelopeType.END,
@@ -2726,7 +2709,7 @@ class EnvelopeReadChannelTest {
         writeSomeData(path1, buffer -> {
             writeZeroSegment(buffer, segmentSize);
 
-            var checksum = writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, BASE_TX_CHECKSUM, bytes0, START_INDEX);
+            var checksum = writeHeaderAndPayload(buffer, EnvelopeType.BEGIN, BASE_CHECKSUM, bytes0, START_INDEX);
             checksum = writeHeaderAndPayload(buffer, EnvelopeType.MIDDLE, checksum, bytes1, START_INDEX);
             endChecksum.setValue(checksum);
         });
@@ -2759,7 +2742,7 @@ class EnvelopeReadChannelTest {
         // Non-preallocated: the file ends exactly at entry N's last byte, so the segment loads short.
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
         });
 
         var logChannel = logChannel();
@@ -2788,7 +2771,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             buffer.put(new byte[segmentSize - TEST_ENTRY_SIZE]); // preallocated zero tail of segment 1
         });
 
@@ -2827,7 +2810,7 @@ class EnvelopeReadChannelTest {
         // fails its checksum without checkTail moving the segment, so only payloadEndOffset shows the torn state.
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksums[0], bytes2, START_INDEX + 1);
             buffer.position(buffer.position() - TEST_DATA_SIZE / 2);
         });
@@ -2862,7 +2845,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             buffer.put(new byte[segmentSize - TEST_ENTRY_SIZE]); // zero-fill the rest of segment 1
             checksums[1] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, checksums[0], bytes2, START_INDEX + 1);
         });
@@ -2895,7 +2878,7 @@ class EnvelopeReadChannelTest {
         // point's segment offset, so only the segment check keeps the fast path from resuming at the END envelope.
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             checksums[1] = writeHeaderAndPayload(
                     buffer, EnvelopeType.BEGIN, checksums[0], copyOfRange(bytes2, 0, chunkSize), START_INDEX + 1);
             buffer.put(new byte[segmentSize]);
@@ -2935,7 +2918,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             buffer.put(new byte[segmentSize]);
         });
 
@@ -2968,7 +2951,7 @@ class EnvelopeReadChannelTest {
 
         writeSomeData(buffer -> {
             writeZeroSegment(buffer, segmentSize);
-            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_TX_CHECKSUM, bytes1, START_INDEX);
+            checksums[0] = writeHeaderAndPayload(buffer, EnvelopeType.FULL, BASE_CHECKSUM, bytes1, START_INDEX);
             buffer.put(new byte[segmentSize - TEST_ENTRY_SIZE]);
         });
 

@@ -28,7 +28,7 @@ import static org.neo4j.io.fs.ReadableChannel.BASE_TERM;
 import static org.neo4j.kernel.KernelVersion.VERSION_ENVELOPED_TRANSACTION_LOGS_GUARANTEED;
 import static org.neo4j.kernel.KernelVersionProviders.fixed;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION_PROVIDER;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT_PROVIDER;
@@ -243,7 +243,7 @@ class TransactionLogFilesTest {
                 1,
                 () -> 1L,
                 LATEST_KERNEL_VERSION_PROVIDER,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_LOG_FORMAT_PROVIDER,
                 UNKNOWN_TERM_PROVIDER)) {
             assertThat(channel.size()).isGreaterThanOrEqualTo(LATEST_LOG_FORMAT.getHeaderSize());
@@ -266,7 +266,7 @@ class TransactionLogFilesTest {
 
     private int writeEntryAndGetChecksum(LogFile logFile, KernelVersion kernelVersion, int payload) throws IOException {
         try (PhysicalLogVersionedStoreChannel channel = logFile.createLogChannelForVersion(
-                        1, () -> 1L, fixed(kernelVersion), BASE_TX_CHECKSUM, () -> V10, UNKNOWN_TERM_PROVIDER);
+                        1, () -> 1L, fixed(kernelVersion), BASE_CHECKSUM, () -> V10, UNKNOWN_TERM_PROVIDER);
                 EnvelopeWriteChannel envelopeWriteChannel = getEnvelopeChannel(channel)) {
             envelopeWriteChannel.beginChecksumForWriting();
             envelopeWriteChannel.putVersion(kernelVersion.version());
@@ -283,7 +283,7 @@ class TransactionLogFilesTest {
                 channel,
                 new NativeScopedBuffer(DEFAULT_LOG_SEGMENT_SIZE, ByteOrder.LITTLE_ENDIAN, INSTANCE),
                 DEFAULT_LOG_SEGMENT_SIZE,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 1,
                 BASE_TERM,
                 LogTracers.NULL,

@@ -109,15 +109,8 @@ public class SimpleMetaDataProvider implements MetadataProvider, LogMetadataProv
     }
 
     @Override
-    public void transactionCommitted(
-            long transactionId,
-            long appendIndex,
-            KernelVersion kernelVersion,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
-        transactionIdStore.transactionCommitted(
-                transactionId, appendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex);
+    public void transactionCommitted(long transactionId, long appendIndex, long commitTimestamp) {
+        transactionIdStore.transactionCommitted(transactionId, appendIndex, commitTimestamp);
     }
 
     @Override
@@ -157,13 +150,12 @@ public class SimpleMetaDataProvider implements MetadataProvider, LogMetadataProv
             long[] notClosedTransactions,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long byteOffset,
             long logVersion,
             long appendIndex,
             long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum,
             OpenTransactionMetadata earliestOpenTransactionMetadata,
             OutOfOrderSequence.NumberWithMeta lastClosedTxIdInfo) {
         transactionIdStore.setLastCommittedAndClosedTransactionId(
@@ -172,17 +164,21 @@ public class SimpleMetaDataProvider implements MetadataProvider, LogMetadataProv
                 notClosedTransactions,
                 transactionAppendIndex,
                 kernelVersion,
-                checksum,
                 commitTimestamp,
-                consensusIndex,
                 byteOffset,
                 logVersion,
                 appendIndex,
                 lastClosedBatchConsensusIndex,
+                lastClosedBatchChecksum,
                 earliestOpenTransactionMetadata,
                 lastClosedTxIdInfo);
         appendIndexProvider.setAppendIndex(appendIndex);
-        this.appendBatchInfo.set(appendIndex, LogPosition.UNSPECIFIED, lastClosedBatchConsensusIndex);
+        this.appendBatchInfo.set(
+                appendIndex,
+                LogPosition.UNSPECIFIED,
+                lastClosedBatchConsensusIndex,
+                lastClosedBatchChecksum,
+                kernelVersion);
     }
 
     @Override
@@ -190,26 +186,29 @@ public class SimpleMetaDataProvider implements MetadataProvider, LogMetadataProv
             long transactionId,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long byteOffset,
             long logVersion,
             long appendIndex,
-            long lastClosedBatchConsensusIndex) {
+            long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum) {
         transactionIdStore.setLastCommittedAndClosedTransactionId(
                 transactionId,
                 transactionAppendIndex,
                 kernelVersion,
-                checksum,
                 commitTimestamp,
-                consensusIndex,
                 byteOffset,
                 logVersion,
                 appendIndex,
-                lastClosedBatchConsensusIndex);
+                lastClosedBatchConsensusIndex,
+                lastClosedBatchChecksum);
         appendIndexProvider.setAppendIndex(appendIndex);
-        this.appendBatchInfo.set(appendIndex, LogPosition.UNSPECIFIED, lastClosedBatchConsensusIndex);
+        this.appendBatchInfo.set(
+                appendIndex,
+                LogPosition.UNSPECIFIED,
+                lastClosedBatchConsensusIndex,
+                lastClosedBatchChecksum,
+                kernelVersion);
     }
 
     @Override
@@ -219,18 +218,9 @@ public class SimpleMetaDataProvider implements MetadataProvider, LogMetadataProv
             KernelVersion kernelVersion,
             long logVersion,
             long byteOffset,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
+            long commitTimestamp) {
         transactionIdStore.transactionClosed(
-                transactionId,
-                appendIndex,
-                kernelVersion,
-                logVersion,
-                byteOffset,
-                checksum,
-                commitTimestamp,
-                consensusIndex);
+                transactionId, appendIndex, kernelVersion, logVersion, byteOffset, commitTimestamp);
     }
 
     @Override
@@ -241,9 +231,17 @@ public class SimpleMetaDataProvider implements MetadataProvider, LogMetadataProv
             boolean lastBatch,
             KernelVersion kernelVersion,
             LogPosition logPositionAfter,
-            long consensusIndex) {
+            long consensusIndex,
+            int checksum) {
         transactionIdStore.batchClosed(
-                transactionId, appendIndex, firstBatch, lastBatch, kernelVersion, logPositionAfter, consensusIndex);
+                transactionId,
+                appendIndex,
+                firstBatch,
+                lastBatch,
+                kernelVersion,
+                logPositionAfter,
+                consensusIndex,
+                checksum);
     }
 
     @Override
@@ -275,8 +273,10 @@ public class SimpleMetaDataProvider implements MetadataProvider, LogMetadataProv
             boolean lastBatch,
             LogPosition logPositionBefore,
             LogPosition logPositionAfter,
-            long consensusIndex) {
-        appendBatchInfo.offer(appendIndex, logPositionAfter, consensusIndex);
+            long consensusIndex,
+            int checksum,
+            KernelVersion kernelVersion) {
+        appendBatchInfo.offer(appendIndex, logPositionAfter, consensusIndex, checksum, kernelVersion);
     }
 
     @Override

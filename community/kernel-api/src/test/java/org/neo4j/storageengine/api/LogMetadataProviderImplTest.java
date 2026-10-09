@@ -53,16 +53,13 @@ class LogMetadataProviderImplTest {
         // GIVEN
         long version = 1L;
         long byteOffset = 777L;
-        int checksum = 5252;
         long timestamp = 1234;
-        long consensusIndex = 12345;
         long transactionId;
         LogMetadataProviderImpl metadataProvider = newMetadataProvider(LogTailLogVersionsMetadata.EMPTY_LOG_TAIL);
         transactionId = metadataProvider.getHighestGapFreeClosedTransactionId() + 1;
 
         // WHEN
-        metadataProvider.transactionClosed(
-                transactionId, 9, DEFAULT_BOOTSTRAP_VERSION, version, byteOffset, checksum, timestamp, consensusIndex);
+        metadataProvider.transactionClosed(transactionId, 9, DEFAULT_BOOTSTRAP_VERSION, version, byteOffset, timestamp);
         // long[] with the highest offered gap-free number and its meta data.
         var closedTransaction = metadataProvider.getHighestGapFreeClosedTransaction();
 
@@ -79,13 +76,7 @@ class LogMetadataProviderImplTest {
 
             @Override
             public TransactionId getLastCommittedTransaction() {
-                return new TransactionId(
-                        transactionId,
-                        transactionId + 2,
-                        DEFAULT_BOOTSTRAP_VERSION,
-                        checksum,
-                        timestamp,
-                        consensusIndex);
+                return new TransactionId(transactionId, transactionId + 2, timestamp);
             }
         };
 
@@ -115,7 +106,7 @@ class LogMetadataProviderImplTest {
     @Test
     void transactionCommittedMustBeAtomic() throws Throwable {
         LogMetadataProviderImpl store = newMetadataProvider();
-        store.transactionCommitted(2, 3, DEFAULT_BOOTSTRAP_VERSION, 2, 2, 2);
+        store.transactionCommitted(2, 3, 2);
         AtomicLong writeCount = new AtomicLong();
         AtomicLong fileReadCount = new AtomicLong();
         AtomicLong apiReadCount = new AtomicLong();
@@ -133,20 +124,19 @@ class LogMetadataProviderImplTest {
                 && currentTimeMillis() >= endTime);
         race.addContestants(3, () -> {
             long count = writeCount.incrementAndGet();
-            store.transactionCommitted(count, count + 1, DEFAULT_BOOTSTRAP_VERSION, (int) count, count, count);
+            store.transactionCommitted(count, count + 1, count);
         });
 
         race.addContestants(3, throwing(() -> {
             TransactionId transactionId = store.getLastCommittedTransaction();
             long id = transactionId.id();
-            long checksum = transactionId.checksum();
-            assertIdEqualsChecksum(id, checksum, "file");
+            assertIdEqualsCommitTimestamp(id, transactionId.commitTimestamp(), "file");
             fileReadCount.incrementAndGet();
         }));
 
         race.addContestants(3, () -> {
             TransactionId transaction = store.getLastCommittedTransaction();
-            assertIdEqualsChecksum(transaction.id(), transaction.checksum(), "API");
+            assertIdEqualsCommitTimestamp(transaction.id(), transaction.commitTimestamp(), "API");
             apiReadCount.incrementAndGet();
         });
 
@@ -158,14 +148,7 @@ class LogMetadataProviderImplTest {
         LogMetadataProviderImpl store = newMetadataProvider();
         int initialValue = 2;
         store.transactionClosed(
-                initialValue,
-                initialValue,
-                DEFAULT_BOOTSTRAP_VERSION,
-                initialValue,
-                initialValue,
-                initialValue,
-                initialValue,
-                initialValue);
+                initialValue, initialValue, DEFAULT_BOOTSTRAP_VERSION, initialValue, initialValue, initialValue);
         AtomicLong writeCount = new AtomicLong();
         AtomicLong fileReadCount = new AtomicLong();
         AtomicLong apiReadCount = new AtomicLong();
@@ -183,7 +166,7 @@ class LogMetadataProviderImplTest {
                 && currentTimeMillis() >= endTime);
         race.addContestants(3, () -> {
             long count = writeCount.incrementAndGet();
-            store.transactionCommitted(count, count + 1, DEFAULT_BOOTSTRAP_VERSION, (int) count, count, count);
+            store.transactionCommitted(count, count + 1, count);
         });
 
         race.addContestants(3, throwing(() -> {
@@ -242,8 +225,7 @@ class LogMetadataProviderImplTest {
 
         assertThat(metadataProvider.getHighestGapFreeClosedTransactionId()).isEqualTo(3L);
         assertThat(metadataProvider.getHighestGapFreeClosedTransaction())
-                .isEqualTo(new ClosedTransactionMetadata(
-                        new TransactionId(3, 9, DEFAULT_BOOTSTRAP_VERSION, 6, 7, 8), new LogPosition(4, 5)));
+                .isEqualTo(new ClosedTransactionMetadata(new TransactionId(3, 9, 7), new LogPosition(4, 5)));
     }
 
     @Test
@@ -255,23 +237,22 @@ class LogMetadataProviderImplTest {
                 40,
                 41,
                 DEFAULT_BOOTSTRAP_VERSION,
-                4444,
                 BASE_TX_COMMIT_TIMESTAMP,
-                7,
                 LogFormat.V9.getHeaderSize(),
                 0,
                 44,
-                UNKNOWN_CONSENSUS_INDEX);
+                UNKNOWN_CONSENSUS_INDEX,
+                4444);
 
         // WHEN
-        metadataProvider.transactionCommitted(42, 43, DEFAULT_BOOTSTRAP_VERSION, 6666, BASE_TX_COMMIT_TIMESTAMP, 8);
+        metadataProvider.transactionCommitted(42, 43, BASE_TX_COMMIT_TIMESTAMP);
 
         // THEN
         assertThat(metadataProvider.getLastCommittedTransaction())
-                .isEqualTo(new TransactionId(42, 43, DEFAULT_BOOTSTRAP_VERSION, 6666, BASE_TX_COMMIT_TIMESTAMP, 8));
+                .isEqualTo(new TransactionId(42, 43, BASE_TX_COMMIT_TIMESTAMP));
         assertThat(metadataProvider.getHighestGapFreeClosedTransaction())
                 .isEqualTo(new ClosedTransactionMetadata(
-                        new TransactionId(40, 41, DEFAULT_BOOTSTRAP_VERSION, 4444, BASE_TX_COMMIT_TIMESTAMP, 7),
+                        new TransactionId(40, 41, BASE_TX_COMMIT_TIMESTAMP),
                         new LogPosition(0, LogFormat.V9.getHeaderSize())));
     }
 
@@ -283,23 +264,22 @@ class LogMetadataProviderImplTest {
                 40,
                 41,
                 DEFAULT_BOOTSTRAP_VERSION,
-                4444,
                 BASE_TX_COMMIT_TIMESTAMP,
-                8,
                 LogFormat.V9.getHeaderSize(),
                 0,
                 44,
-                UNKNOWN_CONSENSUS_INDEX);
+                UNKNOWN_CONSENSUS_INDEX,
+                4444);
 
         // WHEN
-        metadataProvider.transactionCommitted(39, 40, DEFAULT_BOOTSTRAP_VERSION, 3333, BASE_TX_COMMIT_TIMESTAMP, 9);
+        metadataProvider.transactionCommitted(39, 40, BASE_TX_COMMIT_TIMESTAMP);
 
         // THEN
         assertThat(metadataProvider.getLastCommittedTransaction())
-                .isEqualTo(new TransactionId(40, 41, DEFAULT_BOOTSTRAP_VERSION, 4444, BASE_TX_COMMIT_TIMESTAMP, 8));
+                .isEqualTo(new TransactionId(40, 41, BASE_TX_COMMIT_TIMESTAMP));
         assertThat(metadataProvider.getHighestGapFreeClosedTransaction())
                 .isEqualTo(new ClosedTransactionMetadata(
-                        new TransactionId(40, 41, DEFAULT_BOOTSTRAP_VERSION, 4444, BASE_TX_COMMIT_TIMESTAMP, 8),
+                        new TransactionId(40, 41, BASE_TX_COMMIT_TIMESTAMP),
                         new LogPosition(0, LogFormat.V9.getHeaderSize())));
     }
 
@@ -360,10 +340,10 @@ class LogMetadataProviderImplTest {
         }
     }
 
-    private static void assertIdEqualsChecksum(long id, long checksum, String source) {
-        if (id != checksum) {
-            throw new AssertionError(
-                    "id (" + id + ") and checksum (" + checksum + ") from " + source + " should be identical");
+    private static void assertIdEqualsCommitTimestamp(long id, long commitTimestamp, String source) {
+        if (id != commitTimestamp) {
+            throw new AssertionError("id (" + id + ") and commit timestamp (" + commitTimestamp + ") from " + source
+                    + " should be identical");
         }
     }
 

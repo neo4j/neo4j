@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.neo4j.io.fs.ReadableChannel.BASE_TERM;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT;
@@ -217,7 +217,7 @@ class LogHeaderReaderTest {
                                 null,
                                 LogFormat.V6.getHeaderSize(),
                                 UNKNOWN_LOG_SEGMENT_SIZE,
-                                BASE_TX_CHECKSUM,
+                                BASE_CHECKSUM,
                                 null,
                                 UNSPECIFIED_CREATION_TIME,
                                 UNKNOWN_TX_ID);
@@ -263,7 +263,7 @@ class LogHeaderReaderTest {
                                 null,
                                 LogFormat.V7.getHeaderSize(),
                                 UNKNOWN_LOG_SEGMENT_SIZE,
-                                BASE_TX_CHECKSUM,
+                                BASE_CHECKSUM,
                                 null,
                                 UNSPECIFIED_CREATION_TIME,
                                 UNKNOWN_TX_ID);
@@ -309,7 +309,7 @@ class LogHeaderReaderTest {
                                 BASE_TERM,
                                 StoreIdentifier.newStoreIdentifier(storeId),
                                 UNKNOWN_LOG_SEGMENT_SIZE,
-                                BASE_TX_CHECKSUM,
+                                BASE_CHECKSUM,
                                 null,
                                 UNSPECIFIED_CREATION_TIME,
                                 UNKNOWN_TX_ID);
@@ -355,7 +355,7 @@ class LogHeaderReaderTest {
                                 BASE_TERM,
                                 StoreIdentifier.newStoreIdentifier(storeId),
                                 UNKNOWN_LOG_SEGMENT_SIZE,
-                                BASE_TX_CHECKSUM,
+                                BASE_CHECKSUM,
                                 null,
                                 UNSPECIFIED_CREATION_TIME,
                                 UNKNOWN_TX_ID);

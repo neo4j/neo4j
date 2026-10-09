@@ -22,7 +22,7 @@ package org.neo4j.wal.files;
 import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.kernel.impl.api.LeaseService.NO_LEASE;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHUNK_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 
@@ -46,6 +46,7 @@ import org.neo4j.storageengine.api.LogMetadataProvider;
 import org.neo4j.storageengine.api.MetadataProvider;
 import org.neo4j.storageengine.api.StorageEngineFactory;
 import org.neo4j.storageengine.api.TransactionId;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.CompleteCommandBatch;
 import org.neo4j.wal.LogAppendEvent;
 import org.neo4j.wal.LogFile;
@@ -204,7 +205,7 @@ public class TransactionLogInitializer {
                 upgradeTransactionId,
                 UNKNOWN_CHUNK_ID,
                 appendIndex,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 UNKNOWN_APPEND_INDEX,
                 LogAppendEvent.NULL);
         logFile.forceAfterAppend(LogAppendEvent.NULL);
@@ -213,13 +214,10 @@ public class TransactionLogInitializer {
                 walService,
                 reason,
                 position,
-                new TransactionId(
-                        upgradeTransactionId, appendIndex, kernelVersion, checksum, timestamp, consensusIndex),
-                appendIndex,
-                consensusIndex,
+                new TransactionId(upgradeTransactionId, appendIndex, timestamp),
+                new AppendBatchInfo(appendIndex, position, consensusIndex, checksum, kernelVersion),
                 kernelVersion);
-        logMetadataProvider.transactionCommitted(
-                upgradeTransactionId, appendIndex, kernelVersion, checksum, timestamp, consensusIndex);
+        logMetadataProvider.transactionCommitted(upgradeTransactionId, appendIndex, timestamp);
         return upgradeTransactionId;
     }
 
@@ -242,20 +240,11 @@ public class TransactionLogInitializer {
             String reason,
             LogPosition position,
             TransactionId transactionId,
-            long appendIndex,
-            long consensusIndex,
+            AppendBatchInfo lastBatch,
             KernelVersion version)
             throws IOException {
         var checkpointAppender = walService.getCheckpointFile().getCheckpointAppender();
         checkpointAppender.checkPoint(
-                LogCheckPointEvent.NULL,
-                transactionId,
-                appendIndex,
-                consensusIndex,
-                version,
-                position,
-                position,
-                Instant.now(),
-                reason);
+                LogCheckPointEvent.NULL, transactionId, lastBatch, version, position, Instant.now(), reason);
     }
 }

@@ -29,10 +29,12 @@ import static org.neo4j.configuration.GraphDatabaseInternalSettings.ignore_corru
 import static org.neo4j.configuration.GraphDatabaseSettings.DEFAULT_DATABASE_NAME;
 import static org.neo4j.configuration.GraphDatabaseSettings.SYSTEM_DATABASE_NAME;
 import static org.neo4j.io.pagecache.PageCache.PAGE_SIZE;
+import static org.neo4j.kernel.KernelVersion.DEFAULT_BOOTSTRAP_VERSION;
 import static org.neo4j.logging.LogAssertions.assertThat;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHUNK_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TRANSACTION_ID;
@@ -113,6 +115,7 @@ import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
 import org.neo4j.test.extension.RandomSupportExtension;
 import org.neo4j.test.extension.SkipOnSpd;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.CompleteCommandBatch;
 import org.neo4j.wal.FlushableLogPositionAwareChannel;
 import org.neo4j.wal.InMemoryVersionableReadableClosablePositionAwareChannel;
@@ -238,10 +241,16 @@ class RecoveryCorruptedTransactionLogIT {
                     .checkPoint(
                             LogCheckPointEvent.NULL,
                             transactionIdStore.getLastCommittedTransaction(),
-                            transactionIdStore.getLastCommittedTransaction().id() + 1,
-                            UNKNOWN_CONSENSUS_INDEX,
+                            new AppendBatchInfo(
+                                    transactionIdStore
+                                                    .getLastCommittedTransaction()
+                                                    .id()
+                                            + 1,
+                                    logOffsetBeforeTestTransactions,
+                                    UNKNOWN_CONSENSUS_INDEX,
+                                    UNKNOWN_CHECKSUM,
+                                    DEFAULT_BOOTSTRAP_VERSION),
                             kernelVersion(),
-                            logOffsetBeforeTestTransactions,
                             logOffsetBeforeTestTransactions,
                             Instant.now(),
                             "Fallback checkpoint.");
@@ -290,10 +299,16 @@ class RecoveryCorruptedTransactionLogIT {
                     .checkPoint(
                             LogCheckPointEvent.NULL,
                             transactionIdStore.getLastCommittedTransaction(),
-                            transactionIdStore.getLastCommittedTransaction().id() + 1,
-                            UNKNOWN_CONSENSUS_INDEX,
+                            new AppendBatchInfo(
+                                    transactionIdStore
+                                                    .getLastCommittedTransaction()
+                                                    .id()
+                                            + 1,
+                                    logOffsetBeforeTestTransactions,
+                                    UNKNOWN_CONSENSUS_INDEX,
+                                    UNKNOWN_CHECKSUM,
+                                    DEFAULT_BOOTSTRAP_VERSION),
                             kernelVersion(),
-                            logOffsetBeforeTestTransactions,
                             logOffsetBeforeTestTransactions,
                             Instant.now(),
                             "Fallback checkpoint.");
@@ -338,10 +353,16 @@ class RecoveryCorruptedTransactionLogIT {
                     .checkPoint(
                             LogCheckPointEvent.NULL,
                             transactionIdStore.getLastCommittedTransaction(),
-                            transactionIdStore.getLastCommittedTransaction().id() + 1,
-                            UNKNOWN_CONSENSUS_INDEX,
+                            new AppendBatchInfo(
+                                    transactionIdStore
+                                                    .getLastCommittedTransaction()
+                                                    .id()
+                                            + 1,
+                                    logOffsetBeforeTestTransactions,
+                                    UNKNOWN_CONSENSUS_INDEX,
+                                    UNKNOWN_CHECKSUM,
+                                    DEFAULT_BOOTSTRAP_VERSION),
                             kernelVersion(),
-                            logOffsetBeforeTestTransactions,
                             logOffsetBeforeTestTransactions,
                             Instant.now(),
                             "Fallback checkpoint.");
@@ -464,10 +485,13 @@ class RecoveryCorruptedTransactionLogIT {
                 .checkPoint(
                         LogCheckPointEvent.NULL,
                         transactionIdStore.getLastCommittedTransaction(),
-                        transactionIdStore.getLastCommittedTransaction().id() + 7,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                transactionIdStore.getLastCommittedTransaction().id() + 7,
+                                logOffsetBeforeTestTransactions,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                DEFAULT_BOOTSTRAP_VERSION),
                         kernelVersion(),
-                        logOffsetBeforeTestTransactions,
                         logOffsetBeforeTestTransactions,
                         Instant.now(),
                         "Fallback checkpoint.");
@@ -739,10 +763,13 @@ class RecoveryCorruptedTransactionLogIT {
                 checkpointAppender.checkPoint(
                         LogCheckPointEvent.NULL,
                         UNKNOWN_TRANSACTION_ID,
-                        UNKNOWN_TRANSACTION_ID.id() + 8,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                UNKNOWN_TRANSACTION_ID.id() + 8,
+                                new LogPosition(0, HEADER_OFFSET),
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                DEFAULT_BOOTSTRAP_VERSION),
                         kernelVersion(),
-                        new LogPosition(0, HEADER_OFFSET),
                         new LogPosition(0, HEADER_OFFSET),
                         Instant.now(),
                         "test" + i);
@@ -1568,7 +1595,7 @@ class RecoveryCorruptedTransactionLogIT {
                     1000,
                     1001,
                     UNKNOWN_CHUNK_ID,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     UNKNOWN_APPEND_INDEX,
                     LogAppendEvent.NULL);
         }

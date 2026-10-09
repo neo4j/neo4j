@@ -23,8 +23,9 @@ import static org.neo4j.io.fs.ReadableChannel.BASE_TERM;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
 import static org.neo4j.storageengine.api.LogVersionRepository.BASE_TX_LOG_BYTE_OFFSET;
 import static org.neo4j.storageengine.api.LogVersionRepository.INITIAL_LOG_VERSION;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TRANSACTION_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.emptyVersionedTransaction;
 
 import java.util.Optional;
 import org.neo4j.configuration.Config;
@@ -35,8 +36,8 @@ import org.neo4j.wal.entry.LogFormat;
 
 public class EmptyLogTailMetadata implements LogTailMetadata {
     static final LogPosition START_POSITION = new LogPosition(INITIAL_LOG_VERSION, BASE_TX_LOG_BYTE_OFFSET);
-    public static final AppendBatchInfo EMPTY_APPEND_BATCH_INFO =
-            new AppendBatchInfo(BASE_APPEND_INDEX, START_POSITION, UNKNOWN_CONSENSUS_INDEX);
+    public static final AppendBatchInfo EMPTY_APPEND_BATCH_INFO = new AppendBatchInfo(
+            BASE_APPEND_INDEX, START_POSITION, UNKNOWN_CONSENSUS_INDEX, BASE_CHECKSUM, KernelVersion.EARLIEST);
     private final KernelVersion kernelVersion;
     private final Config config;
 
@@ -77,7 +78,7 @@ public class EmptyLogTailMetadata implements LogTailMetadata {
 
     @Override
     public TransactionId getLastCommittedTransaction() {
-        return emptyVersionedTransaction(kernelVersion);
+        return BASE_TRANSACTION_ID;
     }
 
     @Override
@@ -112,6 +113,7 @@ public class EmptyLogTailMetadata implements LogTailMetadata {
 
     @Override
     public AppendBatchInfo lastBatch() {
-        return EMPTY_APPEND_BATCH_INFO;
+        return new AppendBatchInfo(
+                BASE_APPEND_INDEX, START_POSITION, UNKNOWN_CONSENSUS_INDEX, BASE_CHECKSUM, kernelVersion);
     }
 }

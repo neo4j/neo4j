@@ -30,7 +30,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.wal.LogIndexEncoding.encodeLogIndex;
@@ -58,8 +58,7 @@ class CommittedCommandBatchRepresentationCursorTest {
     private static final LogEntry NULL_ENTRY = null;
     private static final LogEntryStart START_ENTRY =
             newStartEntry(LATEST_KERNEL_VERSION, 0L, 0L, 0, UNKNOWN_TX_SEQUENCE_NUMBER, 5, encodeLogIndex(2));
-    private static final LogEntryCommit COMMIT_ENTRY =
-            newCommitEntry(LATEST_KERNEL_VERSION, 42, 0, BASE_TX_CHECKSUM + 1);
+    private static final LogEntryCommit COMMIT_ENTRY = newCommitEntry(LATEST_KERNEL_VERSION, 42, 0, BASE_CHECKSUM + 1);
     private static final LogEntryCommand COMMAND_ENTRY = new LogEntryCommand(new TestCommand());
     private static final LogEntryChunkStart CHUNK_START = new LogEntryChunkStart(
             LATEST_KERNEL_VERSION,
@@ -69,8 +68,7 @@ class CommittedCommandBatchRepresentationCursorTest {
             UNKNOWN_APPEND_INDEX,
             UNKNOWN_TX_SEQUENCE_NUMBER,
             encodeLogIndex(42));
-    private static final LogEntryChunkEnd CHUNK_END =
-            new LogEntryChunkEnd(LATEST_KERNEL_VERSION, 12, 2, BASE_TX_CHECKSUM);
+    private static final LogEntryChunkEnd CHUNK_END = new LogEntryChunkEnd(LATEST_KERNEL_VERSION, 12, 2, BASE_CHECKSUM);
     private CommittedCommandBatchCursor cursor;
 
     @BeforeEach
@@ -129,7 +127,7 @@ class CommittedCommandBatchRepresentationCursorTest {
     void shouldCallTheVisitorWithTheFoundTransaction() throws IOException {
         // given
         when(entryReader.readLogEntry(channel)).thenReturn(START_ENTRY, COMMAND_ENTRY, COMMIT_ENTRY);
-        when(channel.getChecksum()).thenReturn(BASE_TX_CHECKSUM);
+        when(channel.getChecksum()).thenReturn(BASE_CHECKSUM);
 
         // when
         cursor.next();
@@ -137,7 +135,7 @@ class CommittedCommandBatchRepresentationCursorTest {
         // then
         assertEquals(
                 new CompleteBatchRepresentation(
-                        START_ENTRY, singletonList(COMMAND_ENTRY.getCommand()), COMMIT_ENTRY, BASE_TX_CHECKSUM),
+                        START_ENTRY, singletonList(COMMAND_ENTRY.getCommand()), COMMIT_ENTRY, BASE_CHECKSUM),
                 cursor.get());
     }
 }

@@ -49,11 +49,10 @@ public class TransactionLogFilesProviders {
             return () -> overrides.lastCommittedChecksumProvider().getAsInt();
         }
         if (overrides.transactionIdStore() != null) {
-            return () ->
-                    overrides.transactionIdStore().getLastCommittedTransaction().checksum();
+            return () -> overrides.transactionIdStore().getLastCommittedBatch().checksum();
         }
 
-        return () -> logMetadataProvider.getLastCommittedTransaction().checksum();
+        return () -> logMetadataProvider.getLastCommittedBatch().checksum();
     }
 
     private LogVersionRepository setupLogVersionRepository() {

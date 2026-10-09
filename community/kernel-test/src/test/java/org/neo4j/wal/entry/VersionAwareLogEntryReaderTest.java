@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.neo4j.kernel.KernelVersion.VERSION_APPEND_INDEX_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_ENVELOPED_TRANSACTION_LOGS_GUARANTEED;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.test.LatestVersions.BINARY_VERSIONS;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
@@ -71,7 +71,7 @@ class VersionAwareLogEntryReaderTest {
     void shouldReadAStartLogEntry(KernelVersion kernelVersion) throws IOException {
         // given
         final LogEntryStart start =
-                newStartEntry(kernelVersion, 1, 2, 3, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_TX_CHECKSUM, new byte[] {4});
+                newStartEntry(kernelVersion, 1, 2, 3, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_CHECKSUM, new byte[] {4});
         final InMemoryClosableChannel channel = new InMemoryClosableChannel(true);
 
         writeEntry(channel, start, serializationSet(kernelVersion, BINARY_VERSIONS));
@@ -86,7 +86,7 @@ class VersionAwareLogEntryReaderTest {
 
     static String additionalDebugInfo(KernelVersion kernelVersion, LogEntry start) {
         final LogEntryStart recreatedStart =
-                newStartEntry(kernelVersion, 1, 2, 3, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_TX_CHECKSUM, new byte[] {4});
+                newStartEntry(kernelVersion, 1, 2, 3, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_CHECKSUM, new byte[] {4});
         return String.format(
                 """
 Additional debug information:
@@ -137,6 +137,7 @@ recreatedStart = %s,
         checksums.put(KernelVersion.V2026_07, -445395355);
         checksums.put(KernelVersion.V2026_08, -1401372467);
         checksums.put(KernelVersion.V2026_10, -1559117082);
+        checksums.put(KernelVersion.V2026_11, -1297431397);
 
         final LogEntryCommit commit = newCommitEntry(kernelVersion, 42, 21, checksums.get(kernelVersion));
         final InMemoryClosableChannel channel = new InMemoryClosableChannel(true);

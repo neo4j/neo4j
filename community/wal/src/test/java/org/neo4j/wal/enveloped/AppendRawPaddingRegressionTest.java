@@ -21,7 +21,7 @@ package org.neo4j.wal.enveloped;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.neo4j.io.fs.ReadableChannel.BASE_TERM;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
 import static org.neo4j.wal.enveloped.LatestVersions.LATEST_KERNEL_VERSION;
 
@@ -107,7 +107,7 @@ class AppendRawPaddingRegressionTest extends EnvelopeWriteChannelTestSupport {
     @Test
     void appendRawAcceptsDeadZonePaddingLargerThanHeaderSize() throws IOException {
         try (var storeChannel = srcStoreChannel()) {
-            writeV10Header(storeChannel, SEGMENT_SIZE, -1L, BASE_TERM, BASE_TX_CHECKSUM);
+            writeV10Header(storeChannel, SEGMENT_SIZE, -1L, BASE_TERM, BASE_CHECKSUM);
             try (var writer = createWriter(storeChannel, SEGMENT_SIZE, -1L)) {
                 // Entry 1: FULL envelope ending 33 bytes short of the segment boundary.
                 int payload = SEGMENT_SIZE - 33 - HEADER_SIZE;

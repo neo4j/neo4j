@@ -48,7 +48,7 @@ public class EmptyLogEntrySerializerV2026_06 extends LogEntrySerializer<LogEntry
             byte contentType = eChannel.getContentType();
             long appendIndex = eChannel.getAppendIndex();
             eChannel.goToEndOfEntry();
-            return new LogEntryEmpty(appendIndex, version, contentType);
+            return new LogEntryEmpty(appendIndex, version, contentType, eChannel.getChecksum());
         } else {
             throw new IllegalStateException(
                     "LogEntryEmpty should only have been injected for an envelope channel, or delegate to one, but channel was "

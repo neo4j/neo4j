@@ -72,13 +72,18 @@ public interface CommittedCommandBatchRepresentation {
             long timeWritten,
             long consensusIndex,
             long appendIndex) {
-        public BatchInformation(TransactionId transactionId, long appendIndex) {
+        public BatchInformation(
+                TransactionId transactionId,
+                long appendIndex,
+                int checksum,
+                long consensusIndex,
+                KernelVersion kernelVersion) {
             this(
                     transactionId.id(),
-                    transactionId.kernelVersion(),
-                    transactionId.checksum(),
+                    kernelVersion,
+                    checksum,
                     transactionId.commitTimestamp(),
-                    transactionId.consensusIndex(),
+                    consensusIndex,
                     appendIndex);
         }
     }

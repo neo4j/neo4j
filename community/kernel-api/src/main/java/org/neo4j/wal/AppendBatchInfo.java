@@ -19,4 +19,11 @@
  */
 package org.neo4j.wal;
 
-public record AppendBatchInfo(long appendIndex, LogPosition logPositionAfter, long consensusIndex) {}
+import org.neo4j.kernel.KernelVersion;
+
+public record AppendBatchInfo(
+        long appendIndex,
+        LogPosition logPositionAfter,
+        long consensusIndex,
+        int checksum,
+        KernelVersion kernelVersion) {}

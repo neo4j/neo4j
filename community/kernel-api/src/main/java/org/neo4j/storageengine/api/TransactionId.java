@@ -19,15 +19,7 @@
  */
 package org.neo4j.storageengine.api;
 
-import org.neo4j.kernel.KernelVersion;
-
 /**
  * Transaction id plus meta data that says something about its contents, for comparison.
  */
-public record TransactionId(
-        long id,
-        long appendIndex,
-        KernelVersion kernelVersion,
-        int checksum,
-        long commitTimestamp,
-        long consensusIndex) {}
+public record TransactionId(long id, long appendIndex, long commitTimestamp) {}

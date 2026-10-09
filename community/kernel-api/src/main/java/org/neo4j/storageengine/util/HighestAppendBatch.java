@@ -20,6 +20,7 @@
 package org.neo4j.storageengine.util;
 
 import java.util.concurrent.atomic.AtomicReference;
+import org.neo4j.kernel.KernelVersion;
 import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 
@@ -38,13 +39,19 @@ public class HighestAppendBatch {
      * Offers an append index. Will be accepted if this is higher than the current highest.
      * This method is thread-safe.
      */
-    public void offer(long appendIndex, LogPosition logPositionAfter, long consensusIndex) {
+    public void offer(
+            long appendIndex,
+            LogPosition logPositionAfter,
+            long consensusIndex,
+            int checksum,
+            KernelVersion kernelVersion) {
         AppendBatchInfo high = highest.getAcquire();
         if (appendIndex < high.appendIndex()) { // a higher appendIndex has already been offered
             return;
         }
 
-        AppendBatchInfo update = new AppendBatchInfo(appendIndex, logPositionAfter, consensusIndex);
+        AppendBatchInfo update =
+                new AppendBatchInfo(appendIndex, logPositionAfter, consensusIndex, checksum, kernelVersion);
         while (!highest.weakCompareAndSetRelease(high, update)) {
             high = highest.getAcquire();
             // Someone else set a higher appendIndex while we were trying to set this appendIndex
@@ -57,8 +64,13 @@ public class HighestAppendBatch {
     /**
      * Overrides the highest {@link AppendBatchInfo} value, no matter what it currently is. Used for initialization purposes.
      */
-    public final void set(long appendIndex, LogPosition logPositionAfter, long consensusIndex) {
-        highest.set(new AppendBatchInfo(appendIndex, logPositionAfter, consensusIndex));
+    public final void set(
+            long appendIndex,
+            LogPosition logPositionAfter,
+            long consensusIndex,
+            int checksum,
+            KernelVersion kernelVersion) {
+        highest.set(new AppendBatchInfo(appendIndex, logPositionAfter, consensusIndex, checksum, kernelVersion));
     }
 
     /**

@@ -22,7 +22,7 @@ package org.neo4j.kernel.diagnostics.providers;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.neo4j.logging.LogAssertions.assertThat;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT;
@@ -44,9 +44,9 @@ import org.neo4j.io.fs.filename.SequentialFileNameHelper;
 import org.neo4j.kernel.database.Database;
 import org.neo4j.logging.AssertableLogProvider;
 import org.neo4j.logging.InternalLog;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.StoreIdentifier;
-import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.storageengine.api.TransactionIdStore;
 import org.neo4j.test.LatestVersions;
 import org.neo4j.test.extension.Inject;
@@ -141,7 +141,7 @@ class TransactionRangeDiagnosticsTest {
         LogPosition checkpointLogPosition = new LogPosition(checkpointLogHighVersion, 34);
         LogPosition afterCheckpointLogPosition = new LogPosition(checkpointLogHighVersion, 36);
         LogPosition readerPostPosition = new LogPosition(checkpointLogHighVersion, 36);
-        TransactionId transactionId = new TransactionId(37, 42, LATEST_KERNEL_VERSION, 38, 39, 40);
+        LegacyTransactionId transactionId = new LegacyTransactionId(37, 42, LATEST_KERNEL_VERSION, 38, 39, 40);
         Database database = databaseWithLogFilesContainingLowestTxId(logs(
                 transactionLogsWithTransaction(txLogLowVersion, txLogHighVersion, 42),
                 checkpointLogsWithLastCheckpoint(
@@ -278,7 +278,7 @@ class TransactionRangeDiagnosticsTest {
                                 StoreIdentifier.newStoreIdentifier(
                                         new StoreId(12345, 56789, "engine-1", "format-1", 1, 1)),
                                 LATEST_LOG_FORMAT.getDefaultSegmentBlockSize(),
-                                BASE_TX_CHECKSUM,
+                                BASE_CHECKSUM,
                                 LATEST_KERNEL_VERSION,
                                 UNSPECIFIED_CREATION_TIME,
                                 UNKNOWN_TX_ID));

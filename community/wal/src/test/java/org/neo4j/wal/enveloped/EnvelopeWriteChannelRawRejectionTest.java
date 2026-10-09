@@ -22,7 +22,7 @@ package org.neo4j.wal.enveloped;
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType.START_OFFSET;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.MAX_ZERO_PADDING_SIZE;
@@ -69,8 +69,8 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .hasMessageContaining("index " + FIRST_INDEX)
                     .hasMessageContaining("term " + T1)
                     .hasMessageContaining(String.valueOf(doctored))
-                    .hasMessageContaining(String.valueOf(BASE_TX_CHECKSUM));
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+                    .hasMessageContaining(String.valueOf(BASE_CHECKSUM));
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -93,7 +93,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .hasMessageContaining("file position " + segmentSize)
                     .hasMessageContaining("index " + FIRST_INDEX)
                     .hasMessageContaining("term " + T1);
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -114,7 +114,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .hasMessageContaining("file position " + segmentSize)
                     .hasMessageContaining("index " + FIRST_INDEX)
                     .hasMessageContaining("term " + T1);
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -129,7 +129,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .hasMessageContaining("file position " + segmentSize)
                     .hasMessageContaining("has index " + FIRST_INDEX)
                     .hasMessageContaining("called with index " + (FIRST_INDEX + 7));
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -145,7 +145,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .hasMessageContaining("index " + FIRST_INDEX)
                     .hasMessageContaining("has term " + T1)
                     .hasMessageContaining("called with term " + (T1 + 37));
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -171,7 +171,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
     void rejectsFirstEnvelopeNotChainingFromSeedChecksum() throws IOException {
         int segmentSize = 128;
         ByteBuffer envelope = zeroBased(rawEntry(segmentSize, bytes(random, 20), T1));
-        int wrongSeed = BASE_TX_CHECKSUM + 1;
+        int wrongSeed = BASE_CHECKSUM + 1;
 
         try (var channel = writeChannel(storeChannel(0), segmentSize, wrongSeed, buffer(segmentSize * 8))) {
             assertThatThrownBy(() -> channel.appendRaw(chunks(envelope), FIRST_INDEX, T1))
@@ -180,7 +180,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .hasMessageContaining("file position " + segmentSize)
                     .hasMessageContaining("index " + FIRST_INDEX)
                     .hasMessageContaining("term " + T1)
-                    .hasMessageContaining(String.valueOf(BASE_TX_CHECKSUM))
+                    .hasMessageContaining(String.valueOf(BASE_CHECKSUM))
                     .hasMessageContaining(String.valueOf(wrongSeed));
             assertChecksum(channel.currentChecksum(), wrongSeed);
         }
@@ -219,7 +219,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("torn")
                     .hasMessageContaining(cut + " bytes");
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
 
         try (var channel = writeChannel(storeChannel(2), segmentSize, buffer(segmentSize * 8))) {
@@ -234,7 +234,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("torn")
                     .hasMessageContaining(cut + " bytes of an incomplete envelope");
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -252,7 +252,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("torn")
                     .hasMessageContaining(cut + " bytes of an incomplete envelope");
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -271,7 +271,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("torn")
                     .hasMessageContaining(cut + " bytes of an incomplete envelope");
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -370,7 +370,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .hasMessageContaining("payload length " + payloadLength)
                     .hasMessageContaining("index " + FIRST_INDEX)
                     .hasMessageContaining(String.valueOf(segmentSize - HEADER_SIZE));
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -417,7 +417,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .hasMessageContaining("padding")
                     .hasMessageContaining("index " + FIRST_INDEX)
                     .hasMessageContaining(String.valueOf(MAX_ZERO_PADDING_SIZE));
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 
@@ -487,7 +487,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("envelope type " + START_OFFSET.typeValue)
                     .hasMessageContaining("index " + FIRST_INDEX);
-            assertChecksum(channel.currentChecksum(), BASE_TX_CHECKSUM);
+            assertChecksum(channel.currentChecksum(), BASE_CHECKSUM);
         }
     }
 

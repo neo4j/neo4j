@@ -76,6 +76,7 @@ public enum KernelVersion {
     V2026_07(31), // 2026_07. Upgrade through RAFT possible, but controlled by feature setting
     V2026_08(32), // 2026_08. UUID types
     V2026_10(33), // 2026_10. Consensus index of the last closed batch in checkpoint entries
+    V2026_11(34), // 2026_11. Checksum and consensus index in checkpoint entries belong to the last closed batch
 
     // An unreleased future version.
     // This version is meant to be used when developing a new feature
@@ -86,7 +87,7 @@ public enum KernelVersion {
     public static final KernelVersion EARLIEST = V4_2;
     // The latest version should be kept private to be able to override it from tests.
     // getLatestVersion should be used when the latest version is required.
-    private static final KernelVersion LATEST = V2026_10;
+    private static final KernelVersion LATEST = V2026_11;
     public static final KernelVersion VERSION_IN_WHICH_TOKEN_INDEXES_ARE_INTRODUCED = V4_3_D4;
     public static final KernelVersion VERSION_RANGE_POINT_TEXT_INDEXES_ARE_INTRODUCED = V4_4;
     public static final KernelVersion VERSION_LITTLE_ENDIAN_TX_LOG_INTRODUCED = V5_0;
@@ -136,6 +137,7 @@ public enum KernelVersion {
     public static final KernelVersion VERSION_VECTOR_BINARY_DEFAULT = V2026_08;
     public static final KernelVersion VERSION_ONTOLOGY_STORE = GLORIOUS_FUTURE;
     public static final KernelVersion VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED = V2026_10;
+    public static final KernelVersion VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED = V2026_11;
     public static final KernelVersion VERSION_TYPE_CONSTRAINT_DEFAULT_VALUE_INTRODUCED = GLORIOUS_FUTURE;
 
     // Keep updated each time there is an new schema rule added

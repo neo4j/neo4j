@@ -25,7 +25,7 @@ import static org.neo4j.io.fs.ReadableChannel.BASE_TERM;
 import static org.neo4j.io.fs.ReadableChannel.UNSPECIFIED_CONTENT_TYPE;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
@@ -144,7 +144,7 @@ abstract class EnvelopeWriteChannelTestSupport {
                     throws IOException {
                 // header is just test bytes, but capture the seeded boundary state so tests can assert on it
                 NextLogHeader nextHeader =
-                        headerBuilder.build(new NextLogHeader(null, null, UNKNOWN_APPEND_INDEX, BASE_TX_CHECKSUM, -1));
+                        headerBuilder.build(new NextLogHeader(null, null, UNKNOWN_APPEND_INDEX, BASE_CHECKSUM, -1));
                 lastRotatedAppendIndex = nextHeader.lastAppendIndex();
                 lastRotatedPreviousChecksum = nextHeader.previousChecksum();
                 lastRotatedTerm = nextHeader.lastTerm();
@@ -177,7 +177,7 @@ abstract class EnvelopeWriteChannelTestSupport {
 
     static EnvelopeWriteChannel writeChannel(StoreChannel channel, int segmentSize, ScopedBuffer scopedBuffer)
             throws IOException {
-        return writeChannel(channel, segmentSize, BASE_TX_CHECKSUM, scopedBuffer);
+        return writeChannel(channel, segmentSize, BASE_CHECKSUM, scopedBuffer);
     }
 
     static EnvelopeWriteChannel writeChannel(
@@ -192,7 +192,7 @@ abstract class EnvelopeWriteChannelTestSupport {
             LogRotation logRotation,
             LogTracers logTracers)
             throws IOException {
-        return writeChannel(channel, segmentSize, BASE_TX_CHECKSUM, scopedBuffer, logRotation, logTracers);
+        return writeChannel(channel, segmentSize, BASE_CHECKSUM, scopedBuffer, logRotation, logTracers);
     }
 
     static EnvelopeWriteChannel writeChannel(
@@ -294,7 +294,7 @@ abstract class EnvelopeWriteChannelTestSupport {
     }
 
     static void assertEnvelopeContents(ByteBuffer data, EnvelopeChunk... envelopeChunks) {
-        assertEnvelopeContents(data, BASE_TX_CHECKSUM, envelopeChunks);
+        assertEnvelopeContents(data, BASE_CHECKSUM, envelopeChunks);
     }
 
     static void assertEnvelopeContents(ByteBuffer data, int initialChecksum, EnvelopeChunk... envelopeChunks) {
@@ -458,7 +458,7 @@ abstract class EnvelopeWriteChannelTestSupport {
 
     LogContinuityInfo writeLogFileEntries(
             int segmentSize, int newEntryCount, int dataSize, LogContinuityInfo startState) throws IOException {
-        int lastChecksum = BASE_TX_CHECKSUM;
+        int lastChecksum = BASE_CHECKSUM;
         long lastAppendIndex = BASE_TX_ID;
         try (var writer = writeChannel(
                 storeChannel(),
@@ -623,7 +623,7 @@ abstract class EnvelopeWriteChannelTestSupport {
 
     static void writeEnvelopeData(PhysicalLogVersionedStoreChannel storeChannel, int segmentSize, PayloadShape payload)
             throws IOException {
-        writeV10Header(storeChannel, segmentSize, -1L, BASE_TERM, BASE_TX_CHECKSUM);
+        writeV10Header(storeChannel, segmentSize, -1L, BASE_TERM, BASE_CHECKSUM);
         try (var writer = createWriter(storeChannel, segmentSize, -1L)) {
             for (long appendIndex = 0; appendIndex < ENTRY_COUNT; ++appendIndex) {
                 writer.beginChecksumForWriting();
@@ -660,7 +660,7 @@ abstract class EnvelopeWriteChannelTestSupport {
 
     static EnvelopeWriteChannel createWriter(PhysicalLogVersionedStoreChannel channel, int segmentSize, long lastIndex)
             throws IOException {
-        return createWriter(channel, segmentSize, lastIndex, BASE_TX_CHECKSUM, BASE_TERM);
+        return createWriter(channel, segmentSize, lastIndex, BASE_CHECKSUM, BASE_TERM);
     }
 
     static EnvelopeWriteChannel createWriter(

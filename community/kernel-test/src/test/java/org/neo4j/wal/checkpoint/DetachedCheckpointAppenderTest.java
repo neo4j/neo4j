@@ -24,9 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.RETURNS_MOCKS;
 import static org.mockito.Mockito.mock;
+import static org.neo4j.kernel.KernelVersion.DEFAULT_BOOTSTRAP_VERSION;
 import static org.neo4j.kernel.KernelVersionProviders.fixed;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_COMMIT_TIMESTAMP;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TRANSACTION_ID;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
@@ -57,6 +59,7 @@ import org.neo4j.test.LatestVersions;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.LifeExtension;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.LogFormat;
@@ -114,10 +117,13 @@ class DetachedCheckpointAppenderTest {
                 () -> checkpointAppender.checkPoint(
                         LogCheckPointEvent.NULL,
                         UNKNOWN_TRANSACTION_ID,
-                        BASE_APPEND_INDEX,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                BASE_APPEND_INDEX,
+                                logPosition,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                DEFAULT_BOOTSTRAP_VERSION),
                         LATEST_KERNEL_VERSION,
-                        logPosition,
                         logPosition,
                         Instant.now(),
                         "test"));
@@ -137,10 +143,13 @@ class DetachedCheckpointAppenderTest {
         assertDoesNotThrow(() -> appender.checkPoint(
                 LogCheckPointEvent.NULL,
                 UNKNOWN_TRANSACTION_ID,
-                BASE_APPEND_INDEX,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        UNSPECIFIED,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION),
                 LATEST_KERNEL_VERSION,
-                UNSPECIFIED,
                 UNSPECIFIED,
                 Instant.now(),
                 "test"));
@@ -157,30 +166,39 @@ class DetachedCheckpointAppenderTest {
         checkpointAppender.checkPoint(
                 LogCheckPointEvent.NULL,
                 UNKNOWN_TRANSACTION_ID,
-                BASE_APPEND_INDEX,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        logPosition1,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION),
                 LATEST_KERNEL_VERSION,
-                logPosition1,
                 logPosition1,
                 Instant.now(),
                 "first");
         checkpointAppender.checkPoint(
                 LogCheckPointEvent.NULL,
                 UNKNOWN_TRANSACTION_ID,
-                BASE_APPEND_INDEX,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        logPosition2,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION),
                 LATEST_KERNEL_VERSION,
-                logPosition2,
                 logPosition2,
                 Instant.now(),
                 "second");
         checkpointAppender.checkPoint(
                 LogCheckPointEvent.NULL,
                 UNKNOWN_TRANSACTION_ID,
-                BASE_APPEND_INDEX,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        logPosition3,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION),
                 LATEST_KERNEL_VERSION,
-                logPosition3,
                 logPosition3,
                 Instant.now(),
                 "third");
@@ -207,10 +225,13 @@ class DetachedCheckpointAppenderTest {
         checkpointAppender.checkPoint(
                 LogCheckPointEvent.NULL,
                 UNKNOWN_TRANSACTION_ID,
-                BASE_APPEND_INDEX,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        logPosition1,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION),
                 KernelVersion.V5_22,
-                logPosition1,
                 logPosition1,
                 Instant.now(),
                 "first");
@@ -218,10 +239,13 @@ class DetachedCheckpointAppenderTest {
         checkpointAppender.checkPoint(
                 LogCheckPointEvent.NULL,
                 UNKNOWN_TRANSACTION_ID,
-                BASE_APPEND_INDEX,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        logPosition2,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION),
                 LATEST_KERNEL_VERSION,
-                logPosition2,
                 logPosition2,
                 Instant.now(),
                 "second");
@@ -249,10 +273,13 @@ class DetachedCheckpointAppenderTest {
         checkpointAppender.checkPoint(
                 LogCheckPointEvent.NULL,
                 UNKNOWN_TRANSACTION_ID,
-                BASE_APPEND_INDEX,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        logPosition1,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION),
                 KernelVersion.V5_22,
-                logPosition1,
                 logPosition1,
                 Instant.now(),
                 "first");
@@ -264,10 +291,13 @@ class DetachedCheckpointAppenderTest {
         checkpointAppender.checkPoint(
                 LogCheckPointEvent.NULL,
                 UNKNOWN_TRANSACTION_ID,
-                BASE_APPEND_INDEX,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        logPosition2,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION),
                 LATEST_KERNEL_VERSION,
-                logPosition2,
                 logPosition2,
                 Instant.now(),
                 "second");

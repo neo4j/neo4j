@@ -34,8 +34,9 @@ import static org.neo4j.logging.AssertableLogProvider.Level.INFO;
 import static org.neo4j.logging.LogAssertions.assertThat;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_COMMIT_TIMESTAMP;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TRANSACTION_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
@@ -865,22 +866,14 @@ class DetachedLogTailScannerTest {
                         commit(transactionId - 1),
                         start(transactionId),
                         commit(transactionId),
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                LATEST_KERNEL_VERSION,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                consensusIndex))));
+                        checkPoint(
+                                new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP),
+                                consensusIndex)));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(consensusIndex);
     }
 
@@ -899,22 +892,12 @@ class DetachedLogTailScannerTest {
                         commit(transactionId - 1),
                         start(999),
                         commit(transactionId),
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                LATEST_KERNEL_VERSION,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                UNKNOWN_CONSENSUS_INDEX))));
+                        checkPoint(new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP))));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(UNKNOWN_CONSENSUS_INDEX);
     }
 
@@ -934,22 +917,12 @@ class DetachedLogTailScannerTest {
                         commit(transactionId - 1),
                         start(transactionId, consensusIndex),
                         commit(transactionId),
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                LATEST_KERNEL_VERSION,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                UNKNOWN_CONSENSUS_INDEX))));
+                        checkPoint(new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP))));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(consensusIndex);
     }
 
@@ -969,22 +942,12 @@ class DetachedLogTailScannerTest {
                         commit(transactionId)),
                 logFile(
                         KernelVersion.V5_0,
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                LATEST_KERNEL_VERSION,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                UNKNOWN_CONSENSUS_INDEX))));
+                        checkPoint(new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP))));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(consensusIndex);
     }
 
@@ -1000,24 +963,14 @@ class DetachedLogTailScannerTest {
                         KernelVersion.V5_0,
                         start(transactionId, consensusIndex),
                         commit(transactionId),
-                        checkPoint(new TransactionId(
-                                transactionId,
-                                transactionId,
-                                LATEST_KERNEL_VERSION,
-                                BASE_TX_CHECKSUM,
-                                BASE_TX_COMMIT_TIMESTAMP,
-                                UNKNOWN_CONSENSUS_INDEX)),
+                        checkPoint(new TransactionId(transactionId, transactionId, BASE_TX_COMMIT_TIMESTAMP)),
                         start(1001),
                         commit(transactionId + 1)));
 
         // when
         var logTailInformation = walService.getTailMetadata();
 
-        assertThat(logTailInformation
-                        .getLastCheckPoint()
-                        .orElseThrow()
-                        .transactionId()
-                        .consensusIndex())
+        assertThat(logTailInformation.getLastCheckPoint().orElseThrow().consensusIndex())
                 .isEqualTo(consensusIndex);
     }
 
@@ -1049,7 +1002,7 @@ class DetachedLogTailScannerTest {
                 logFileLife.add(walService);
                 LogFile logFile = walService.getLogFile();
                 var checkpointFile = walService.getCheckpointFile();
-                int previousChecksum = BASE_TX_CHECKSUM;
+                int previousChecksum = BASE_CHECKSUM;
                 try {
                     TransactionLogWriter logWriter = (TransactionLogWriter) logFile.getTransactionLogWriter();
                     LogEntryWriter<?> writer = logWriter.getWriter();
@@ -1081,7 +1034,11 @@ class DetachedLogTailScannerTest {
                                         target != null ? positions.get(target) : lastCommitEntryPosition;
                                 assert logPosition != null : "No registered log position for " + target;
                                 writeCheckpoint(
-                                        checkpointFile, checkPointEntry.transactionId(), logPosition, kernelVersion);
+                                        checkpointFile,
+                                        checkPointEntry.transactionId(),
+                                        checkPointEntry.consensusIndex(),
+                                        logPosition,
+                                        kernelVersion);
                             }
                             case PositionEntry ignore -> {
                                 // we don't write anything for registering positions for other CheckPointEntry
@@ -1128,6 +1085,7 @@ class DetachedLogTailScannerTest {
     void writeCheckpoint(
             CheckpointFile separateCheckpointFile,
             TransactionId transactionId,
+            long consensusIndex,
             LogPosition logPosition,
             KernelVersion kernelVersion)
             throws IOException {
@@ -1136,10 +1094,13 @@ class DetachedLogTailScannerTest {
                 .checkPoint(
                         LogCheckPointEvent.NULL,
                         transactionId,
-                        transactionId.appendIndex(),
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                transactionId.appendIndex(),
+                                logPosition,
+                                consensusIndex,
+                                UNKNOWN_CHECKSUM,
+                                LATEST_KERNEL_VERSION),
                         kernelVersion,
-                        logPosition,
                         logPosition,
                         Instant.now(),
                         "test");
@@ -1159,7 +1120,8 @@ class DetachedLogTailScannerTest {
 
     private record ChunkEndEntry(long txId) implements Entry {}
 
-    private record CheckPointEntry(Entry withPositionOfEntry, TransactionId transactionId) implements Entry {}
+    private record CheckPointEntry(Entry withPositionOfEntry, TransactionId transactionId, long consensusIndex)
+            implements Entry {}
 
     // Use class to ensure reference equality when we record several positions
     private static final class PositionEntry implements Entry {}
@@ -1195,7 +1157,15 @@ class DetachedLogTailScannerTest {
     }
 
     private static CheckPointEntry checkPoint(Entry forEntry, TransactionId transactionId) {
-        return new CheckPointEntry(forEntry, transactionId);
+        return checkPoint(forEntry, transactionId, UNKNOWN_CONSENSUS_INDEX);
+    }
+
+    private static CheckPointEntry checkPoint(TransactionId transactionId, long consensusIndex) {
+        return checkPoint(null, transactionId, consensusIndex);
+    }
+
+    private static CheckPointEntry checkPoint(Entry forEntry, TransactionId transactionId, long consensusIndex) {
+        return new CheckPointEntry(forEntry, transactionId, consensusIndex);
     }
 
     private static PositionEntry position() {

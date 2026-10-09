@@ -32,16 +32,16 @@ import org.neo4j.wal.LogPosition;
  * Keeps a latest transaction id. There's one counter for {@code committed transaction id} and one for
  * {@code closed transaction id}. The committed transaction id is for writing into a log before making
  * the changes to be made. After that the application of those transactions might be asynchronous and
- * completion of those are marked using {@link #transactionClosed(long, long, KernelVersion, long, long, int, long, long)}.
+ * completion of those are marked using {@link #transactionClosed(long, long, KernelVersion, long, long, long)}.
  * <p>
  * A transaction ID passes through a {@link TransactionIdStore} like this:
  * <ol>
  * <li>{@link #nextCommittingTransactionId()} is called and an id is returned to a committer.
  * At this point that id isn't visible from any getter.</li>
- * <li>{@link #transactionCommitted(long, long, KernelVersion, int, long, long)} is called with this id after the fact that the transaction
+ * <li>{@link #transactionCommitted(long, long, long)} is called with this id after the fact that the transaction
  * has been committed, i.e. written forcefully to a log. After this call the id may be visible from
  * {@link #getLastCommittedTransactionId()} if all ids before it have also been committed.</li>
- * <li>{@link #transactionClosed(long, long, KernelVersion, long, long, int, long, long)} is called with this id again, this time after all changes the
+ * <li>{@link #transactionClosed(long, long, KernelVersion, long, long, long)} is called with this id again, this time after all changes the
  * transaction imposes have been applied to the store.
  * </ol>
  */
@@ -53,7 +53,7 @@ public interface TransactionIdStore {
      */
     long BASE_TX_ID = 1;
 
-    int BASE_TX_CHECKSUM = 0xDEAD5EED;
+    int BASE_CHECKSUM = 0xDEAD5EED;
 
     /**
      * Timestamp value used initially for an empty database.
@@ -68,9 +68,9 @@ public interface TransactionIdStore {
     int UNKNOWN_CHUNK_ID = 0;
 
     /**
-     * CONSTANT FOR UNKNOWN TX CHECKSUM
+     * CONSTANT FOR UNKNOWN CHECKSUM
      */
-    int UNKNOWN_TX_CHECKSUM = 1;
+    int UNKNOWN_CHECKSUM = 1;
 
     /**
      * Timestamp value used when record in the metadata store is not present and there are no transactions in logs.
@@ -86,30 +86,15 @@ public interface TransactionIdStore {
 
     long UNKNOWN_TX_SEQUENCE_NUMBER = -1;
 
-    TransactionId UNKNOWN_TRANSACTION_ID = new TransactionId(
-            UNKNOWN_TX_ID,
-            UNKNOWN_APPEND_INDEX,
-            KernelVersion.EARLIEST,
-            UNKNOWN_TX_CHECKSUM,
-            UNKNOWN_TX_COMMIT_TIMESTAMP,
-            UNKNOWN_CONSENSUS_INDEX);
+    TransactionId UNKNOWN_TRANSACTION_ID =
+            new TransactionId(UNKNOWN_TX_ID, UNKNOWN_APPEND_INDEX, UNKNOWN_TX_COMMIT_TIMESTAMP);
 
-    TransactionId BASE_TRANSACTION_ID = emptyVersionedTransaction(KernelVersion.EARLIEST);
-
-    static TransactionId emptyVersionedTransaction(KernelVersion version) {
-        return new TransactionId(
-                BASE_TX_ID,
-                BASE_APPEND_INDEX,
-                version,
-                BASE_TX_CHECKSUM,
-                BASE_TX_COMMIT_TIMESTAMP,
-                UNKNOWN_CONSENSUS_INDEX);
-    }
+    TransactionId BASE_TRANSACTION_ID = new TransactionId(BASE_TX_ID, BASE_APPEND_INDEX, BASE_TX_COMMIT_TIMESTAMP);
 
     /**
      * @return the next transaction id for a committing transaction. The transaction id is incremented
      * with each call. Ids returned from this method will not be visible from {@link #getLastCommittedTransactionId()}
-     * until handed to {@link #transactionCommitted(long, long, KernelVersion, int, long, long)}.
+     * until handed to {@link #transactionCommitted(long, long, long)}.
      */
     long nextCommittingTransactionId();
 
@@ -120,34 +105,24 @@ public interface TransactionIdStore {
      *
      * @param transactionId the applied transaction id.
      * @param appendIndex the applied transaction append index.
-     * @param kernelVersion applied transaction kernel version
-     * @param checksum checksum of the transaction.
      * @param commitTimestamp the timestamp of the transaction commit.
-     * @param consensusIndex consensus index of the transaction.
      */
-    void transactionCommitted(
-            long transactionId,
-            long appendIndex,
-            KernelVersion kernelVersion,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex);
+    void transactionCommitted(long transactionId, long appendIndex, long commitTimestamp);
 
     /**
-     * @return highest seen {@link #transactionCommitted(long, long, KernelVersion, int, long, long)}  committed transaction id}.
+     * @return highest seen {@link #transactionCommitted(long, long, long)}  committed transaction id}.
      */
     long getLastCommittedTransactionId();
 
     /**
-     * Returns transaction information about the highest committed transaction, i.e.
-     * transaction id as well as checksum.
+     * Returns transaction information about the highest committed transaction.
      *
      * @return {@link TransactionId} describing the last (i.e. highest) committed transaction.
      */
     TransactionId getLastCommittedTransaction();
 
     /**
-     * @return highest seen gap-free {@link #transactionClosed(long, long, KernelVersion, long, long, int, long, long)}  closed transaction id}.
+     * @return highest seen gap-free {@link #transactionClosed(long, long, KernelVersion, long, long, long)}  closed transaction id}.
      */
     long getHighestGapFreeClosedTransactionId();
 
@@ -181,6 +156,7 @@ public interface TransactionIdStore {
      * @param kernelVersion the closed batch kernel version
      * @param logPositionAfter log position after closed batch
      * @param consensusIndex consensus index of the closed batch, or {@link #UNKNOWN_CONSENSUS_INDEX} if not known
+     * @param checksum checksum of the closed batch
      */
     void batchClosed(
             long transactionId,
@@ -189,34 +165,32 @@ public interface TransactionIdStore {
             boolean lastBatch,
             KernelVersion kernelVersion,
             LogPosition logPositionAfter,
-            long consensusIndex);
+            long consensusIndex,
+            int checksum);
 
     /**
      * Used by recovery, where last committed/closed transaction ids are set.
      *
      * @param transactionId transaction id that will be the last closed/committed id.
      * @param transactionAppendIndex append index to set sequence to
-     * @param kernelVersion kernel version of transaction that was last closed/committed
-     * @param checksum checksum of the transaction.
+     * @param kernelVersion kernel version of the last closed batch
      * @param commitTimestamp the timestamp of the transaction commit.
-     * @param consensusIndex consensus index of the transaction.
      * @param byteOffset offset in the log file where the committed entry has been written.
      * @param logVersion version of log the committed entry has been written into.
-     * @param lastClosedBatchConsensusIndex consensus index of the last closed batch, which may differ from
-     * {@code consensusIndex} if the last closed batch was a rollback or a not-yet-committed chunk of a bigger
-     * transaction.
+     * @param lastClosedBatchConsensusIndex consensus index of the last closed batch, which may belong to a
+     * rollback or a not-yet-committed chunk of a bigger transaction rather than to the last transaction.
+     * @param lastClosedBatchChecksum checksum of the last closed batch.
      */
     void setLastCommittedAndClosedTransactionId(
             long transactionId,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long byteOffset,
             long logVersion,
             long logsAppendIndex,
-            long lastClosedBatchConsensusIndex);
+            long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum);
 
     /**
      * Used by recovery, where last committed/closed transaction ids are set.
@@ -224,17 +198,15 @@ public interface TransactionIdStore {
      * @param lastCommitedTxId                transaction id that will be the last committed id.
      * @param lastClosedTxId                  transaction id that will be the last closed
      * @param transactionAppendIndex          append index to set sequence to
-     * @param kernelVersion                   kernel version of transaction that was last closed/committed
-     * @param checksum                        checksum of the transaction.
+     * @param kernelVersion                   kernel version of the last closed batch
      * @param commitTimestamp                 the timestamp of the transaction commit.
-     * @param consensusIndex                  consensus index of the transaction.
      * @param byteOffset                      offset in the log file where the committed entry has been written.
      * @param logVersion                      version of log the committed entry has been written into.
      * @param earliestOpenTransactionMetadata metadata about earliest still open transaction if any
      * @param lastClosedTxIdInfo              last closed tx id info
-     * @param lastClosedBatchConsensusIndex   consensus index of the last closed batch, which may differ from
-     * {@code consensusIndex} if the last closed batch was a rollback or a not-yet-committed chunk of a bigger
-     * transaction.
+     * @param lastClosedBatchConsensusIndex   consensus index of the last closed batch, which may belong to a
+     * rollback or a not-yet-committed chunk of a bigger transaction rather than to the last transaction.
+     * @param lastClosedBatchChecksum         checksum of the last closed batch.
      */
     void setLastCommittedAndClosedTransactionId(
             long lastCommitedTxId,
@@ -242,13 +214,12 @@ public interface TransactionIdStore {
             long[] notClosedTransactions,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long byteOffset,
             long logVersion,
             long logsAppendIndex,
             long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum,
             OpenTransactionMetadata earliestOpenTransactionMetadata,
             OutOfOrderSequence.NumberWithMeta lastClosedTxIdInfo);
 
@@ -261,9 +232,7 @@ public interface TransactionIdStore {
      * @param kernelVersion the applied transaction kernel version.
      * @param logVersion version of log the committed entry has been written into.
      * @param byteOffset offset in the log file where start writing the next log entry.
-     * @param checksum applied transaction checksum
      * @param commitTimestamp applied transaction commit timestamp
-     * @param consensusIndex consensus index of the transaction.
      */
     void transactionClosed(
             long transactionId,
@@ -271,12 +240,10 @@ public interface TransactionIdStore {
             KernelVersion kernelVersion,
             long logVersion,
             long byteOffset,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex);
+            long commitTimestamp);
 
     /**
-     * Unconditionally set last closed transaction info. Should be used for cases where last closed transaction info should be
+     * Unconditionally set last closed transaction and batch info. Should be used for cases where last closed transaction info should be
      * set or overwritten.
      *
      * @param transactionId new last closed transaction id.
@@ -284,9 +251,9 @@ public interface TransactionIdStore {
      * @param kernelVersion new last closed transaction kernel version.
      * @param logVersion new last closed transaction log version.
      * @param byteOffset new last closed transaction offset.
-     * @param checksum new last closed transaction checksum.
+     * @param checksum new last closed batch checksum.
      * @param commitTimestamp new last closed transaction commit timestamp.
-     * @param consensusIndex new last closed transaction consensus index.
+     * @param consensusIndex new last closed batch consensus index.
      */
     void resetLastClosedTransaction(
             long transactionId,
@@ -308,6 +275,8 @@ public interface TransactionIdStore {
      * @param logPositionBefore log position before entry with provided appendIndex
      * @param logPositionAfter log position after entry with provided appendIndex
      * @param consensusIndex consensus index of the batch, or {@link #UNKNOWN_CONSENSUS_INDEX} if not known
+     * @param checksum checksum of the batch
+     * @param kernelVersion kernel version of the batch
      */
     void appendBatch(
             long transactionId,
@@ -316,7 +285,9 @@ public interface TransactionIdStore {
             boolean lastBatch,
             LogPosition logPositionBefore,
             LogPosition logPositionAfter,
-            long consensusIndex);
+            long consensusIndex,
+            int checksum,
+            KernelVersion kernelVersion);
 
     /**
      * Returns information about last encountered appended registered batch.

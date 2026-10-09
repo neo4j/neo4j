@@ -32,6 +32,7 @@ import org.neo4j.kernel.database.Database;
 import org.neo4j.kernel.impl.store.segment.SegmentMetadataService;
 import org.neo4j.kernel.impl.store.segment.SegmentsMetadata;
 import org.neo4j.logging.InternalLog;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.SegmentsFilter;
 import org.neo4j.storageengine.api.StoreResource;
 import org.neo4j.storageengine.api.StoreSnapshot;
@@ -81,7 +82,14 @@ public class DefaultStoreSnapshotFactory implements StoreSnapshot.Factory {
         try {
             var latestCheckpointInfo = checkPointer.latestCheckPointInfo();
             var kernelVersion = latestCheckpointInfo.kernelVersion();
-            var lastCommittedTransactionId = latestCheckpointInfo.highestObservedClosedTransactionId();
+            var closedTransactionId = latestCheckpointInfo.highestObservedClosedTransactionId();
+            var lastCommittedTransactionId = new LegacyTransactionId(
+                    closedTransactionId.id(),
+                    closedTransactionId.appendIndex(),
+                    kernelVersion,
+                    latestCheckpointInfo.checksum(),
+                    closedTransactionId.commitTimestamp(),
+                    latestCheckpointInfo.consensusIndex());
             long appendIndex = latestCheckpointInfo.appendIndex();
 
             WALService walService = database.getDependencyResolver().resolveDependency(WALService.class);

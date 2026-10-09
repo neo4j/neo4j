@@ -33,9 +33,9 @@ import org.neo4j.io.fs.WritableChannel;
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.CommandReaderFactory;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.StoreIdSerialization;
-import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.LogPositionMarker;
 import org.neo4j.wal.entry.LogEntrySerializer;
@@ -81,7 +81,7 @@ import org.neo4j.wal.entry.v50.LogEntryDetachedCheckpointV5_0;
  *     </tr>
  *     <tr>
  *         <td>id(8) + checksum(4) + timestamp(8) + consensusIdx(8) = 28</td>
- *         <td>{@link TransactionId}</td>
+ *         <td>{@link LegacyTransactionId}</td>
  *         <td>transactionId</td>
  *     </tr>
  *     <tr>
@@ -130,7 +130,7 @@ public class DetachedCheckpointLogEntrySerializerV5_7 extends LogEntrySerializer
         StoreId storeId = StoreIdSerialization.deserializeWithFixedSize(ByteBuffer.wrap(storeIdBuffer));
         long txId = channel.getLong();
         var transactionId =
-                new TransactionId(txId, txId, version, channel.getInt(), channel.getLong(), channel.getLong());
+                new LegacyTransactionId(txId, txId, version, channel.getInt(), channel.getLong(), channel.getLong());
         short reasonBytesLength = channel.getShort();
         byte[] bytes = new byte[MAX_DESCRIPTION_LENGTH];
         channel.get(bytes, MAX_DESCRIPTION_LENGTH);
@@ -151,7 +151,7 @@ public class DetachedCheckpointLogEntrySerializerV5_7 extends LogEntrySerializer
         byte[] descriptionBytes = new byte[MAX_DESCRIPTION_LENGTH];
         System.arraycopy(reasonBytes, 0, descriptionBytes, 0, length);
         LogPosition logPosition = logEntry.getCheckpointedLogPosition();
-        TransactionId transactionId = logEntry.getTransactionId();
+        LegacyTransactionId transactionId = logEntry.getTransactionId();
         channel.putLong(logPosition.getLogVersion())
                 .putLong(logPosition.getByteOffset())
                 .putLong(logEntry.getCheckpointTime())

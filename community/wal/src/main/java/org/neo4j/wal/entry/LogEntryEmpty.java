@@ -31,22 +31,31 @@ import org.neo4j.string.Mask;
 public class LogEntryEmpty extends AbstractVersionAwareLogEntry {
     private final long appendIndex;
     private final byte contentType;
+    private final int checksum;
 
-    public LogEntryEmpty(long appendIndex, KernelVersion kernelVersion, byte contentType) {
+    public LogEntryEmpty(long appendIndex, KernelVersion kernelVersion, byte contentType, int checksum) {
         super(kernelVersion, EMPTY_TX);
         this.appendIndex = appendIndex;
         this.contentType = contentType;
+        this.checksum = checksum;
     }
 
     @Override
     public String toString(Mask mask) {
         return "LogEntryEmpty[" + "kernelVersion=" + kernelVersion() + ", appendIndex=" + appendIndex + ", contentType="
-                + contentType
+                + contentType + ", checksum=" + checksum
                 + ". NOTE this is not an actual entry, but injected instead of non-tx entries when reading the log]";
     }
 
     public long getAppendIndex() {
         return appendIndex;
+    }
+
+    /**
+     * @return the checksum of the log after this entry, as only enveloped logs produce this entry.
+     */
+    public int getChecksum() {
+        return checksum;
     }
 
     public byte getContentType() {

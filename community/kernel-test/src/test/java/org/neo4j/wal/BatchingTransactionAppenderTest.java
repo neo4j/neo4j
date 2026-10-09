@@ -50,7 +50,7 @@ import static org.neo4j.kernel.KernelVersionProviders.fixed;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
 import static org.neo4j.storageengine.api.Commitment.NO_COMMITMENT;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_COMMIT_TIMESTAMP;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
@@ -147,9 +147,15 @@ class BatchingTransactionAppenderTest {
     void setUp() {
         path = testDirectory.file("transactions");
         when(walService.getLogFile()).thenReturn(logFile);
+        when(transactionIdStore.getLastCommittedBatch())
+                .thenReturn(new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        LogPosition.UNSPECIFIED,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        BASE_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION));
         when(transactionIdStore.getLastCommittedTransaction())
-                .thenReturn(new TransactionId(
-                        BASE_TX_ID, BASE_APPEND_INDEX, DEFAULT_BOOTSTRAP_VERSION, BASE_TX_CHECKSUM, 1, 2));
+                .thenReturn(new TransactionId(BASE_TX_ID, BASE_APPEND_INDEX, 1));
     }
 
     @Test
@@ -168,13 +174,7 @@ class BatchingTransactionAppenderTest {
             long txId = 15;
             when(transactionIdStore.nextCommittingTransactionId()).thenReturn(txId);
             when(transactionIdStore.getLastCommittedTransaction())
-                    .thenReturn(new TransactionId(
-                            txId,
-                            txId + 2,
-                            DEFAULT_BOOTSTRAP_VERSION,
-                            BASE_TX_CHECKSUM,
-                            BASE_TX_COMMIT_TIMESTAMP,
-                            UNKNOWN_CONSENSUS_INDEX));
+                    .thenReturn(new TransactionId(txId, txId + 2, BASE_TX_COMMIT_TIMESTAMP));
             TransactionAppender appender = life.add(createTransactionAppender());
             CommandBatch transaction = new CompleteCommandBatch(
                     singleTestCommand(), 5, 12345, 7896, 123456, -1, Leases.NO_LEASES, null, ANONYMOUS);
@@ -255,9 +255,9 @@ class BatchingTransactionAppenderTest {
                 UNKNOWN_TX_SEQUENCE_NUMBER,
                 0,
                 additionalHeader);
-        LogEntryCommit commit = newCommitEntry(LATEST_KERNEL_VERSION, nextTxId, timeCommitted, BASE_TX_CHECKSUM + 1);
+        LogEntryCommit commit = newCommitEntry(LATEST_KERNEL_VERSION, nextTxId, timeCommitted, BASE_CHECKSUM + 1);
         CompleteBatchRepresentation transaction =
-                new CompleteBatchRepresentation(start, singleTestCommand(), commit, BASE_TX_CHECKSUM);
+                new CompleteBatchRepresentation(start, singleTestCommand(), commit, BASE_CHECKSUM);
 
         try (var writeChannel = getWriteChannel(fs, path, LATEST_KERNEL_VERSION)) {
             doReturn(new TransactionLogWriter(
@@ -270,13 +270,7 @@ class BatchingTransactionAppenderTest {
                     .getTransactionLogWriter();
 
             doReturn(nextTxId).when(transactionIdStore).nextCommittingTransactionId();
-            doReturn(new TransactionId(
-                            nextTxId,
-                            nextTxId + 2,
-                            DEFAULT_BOOTSTRAP_VERSION,
-                            BASE_TX_CHECKSUM,
-                            BASE_TX_COMMIT_TIMESTAMP,
-                            UNKNOWN_CONSENSUS_INDEX))
+            doReturn(new TransactionId(nextTxId, nextTxId + 2, BASE_TX_COMMIT_TIMESTAMP))
                     .when(transactionIdStore)
                     .getLastCommittedTransaction();
             TransactionAppender appender = life.add(new BatchingTransactionAppender(
@@ -335,9 +329,9 @@ class BatchingTransactionAppenderTest {
                 0,
                 additionalHeader);
         LogEntryCommit commit = newCommitEntry(
-                LATEST_KERNEL_VERSION, latestCommittedTxWhenStarted + 2, timeCommitted, BASE_TX_CHECKSUM + 1);
+                LATEST_KERNEL_VERSION, latestCommittedTxWhenStarted + 2, timeCommitted, BASE_CHECKSUM + 1);
         CompleteBatchRepresentation transaction =
-                new CompleteBatchRepresentation(start, singleTestCommand(), commit, BASE_TX_CHECKSUM);
+                new CompleteBatchRepresentation(start, singleTestCommand(), commit, BASE_CHECKSUM);
 
         assertThatThrownBy(() -> appender.register(
                         new CompleteTransaction(
@@ -362,7 +356,7 @@ class BatchingTransactionAppenderTest {
                 ReadableChannel.BASE_TERM,
                 StoreIdentifier.UNKNOWN,
                 512,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION,
                 UNSPECIFIED_CREATION_TIME,
                 UNKNOWN_TX_ID);
@@ -383,13 +377,7 @@ class BatchingTransactionAppenderTest {
 
         when(transactionIdStore.nextCommittingTransactionId()).thenReturn(txId);
         when(transactionIdStore.getLastCommittedTransaction())
-                .thenReturn(new TransactionId(
-                        txId,
-                        txId + 2,
-                        DEFAULT_BOOTSTRAP_VERSION,
-                        BASE_TX_CHECKSUM,
-                        BASE_TX_COMMIT_TIMESTAMP,
-                        UNKNOWN_CONSENSUS_INDEX));
+                .thenReturn(new TransactionId(txId, txId + 2, BASE_TX_COMMIT_TIMESTAMP));
         Mockito.reset(databasePanic);
         TransactionAppender appender = life.add(createTransactionAppender());
 
@@ -413,15 +401,7 @@ class BatchingTransactionAppenderTest {
         assertSame(failure, e);
         verify(transactionIdStore).nextCommittingTransactionId();
         verify(transactionIdStore, never())
-                .transactionClosed(
-                        eq(txId),
-                        anyLong(),
-                        eq(DEFAULT_BOOTSTRAP_VERSION),
-                        anyLong(),
-                        anyLong(),
-                        anyInt(),
-                        anyLong(),
-                        anyLong());
+                .transactionClosed(eq(txId), anyLong(), eq(DEFAULT_BOOTSTRAP_VERSION), anyLong(), anyLong(), anyLong());
         verify(databasePanic).panic(failure);
     }
 
@@ -450,15 +430,16 @@ class BatchingTransactionAppenderTest {
 
         TransactionMetadataCache metadataCache = new TransactionMetadataCache();
         TransactionIdStore transactionIdStore = mock(TransactionIdStore.class);
+        when(transactionIdStore.getLastCommittedBatch())
+                .thenReturn(new AppendBatchInfo(
+                        BASE_APPEND_INDEX,
+                        LogPosition.UNSPECIFIED,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        BASE_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION));
         when(transactionIdStore.nextCommittingTransactionId()).thenReturn(txId);
         when(transactionIdStore.getLastCommittedTransaction())
-                .thenReturn(new TransactionId(
-                        txId,
-                        txId + 2,
-                        DEFAULT_BOOTSTRAP_VERSION,
-                        BASE_TX_CHECKSUM,
-                        BASE_TX_COMMIT_TIMESTAMP,
-                        UNKNOWN_CONSENSUS_INDEX));
+                .thenReturn(new TransactionId(txId, txId + 2, BASE_TX_COMMIT_TIMESTAMP));
         TransactionAppender appender = life.add(new BatchingTransactionAppender(
                 walService, transactionIdStore, databasePanic, new SimpleAppendIndexProvider(), metadataCache));
 
@@ -483,15 +464,7 @@ class BatchingTransactionAppenderTest {
         assertSame(failure, e);
         verify(transactionIdStore).nextCommittingTransactionId();
         verify(transactionIdStore, never())
-                .transactionClosed(
-                        eq(txId),
-                        anyLong(),
-                        eq(DEFAULT_BOOTSTRAP_VERSION),
-                        anyLong(),
-                        anyLong(),
-                        anyInt(),
-                        anyLong(),
-                        anyLong());
+                .transactionClosed(eq(txId), anyLong(), eq(DEFAULT_BOOTSTRAP_VERSION), anyLong(), anyLong(), anyLong());
     }
 
     @Test
@@ -520,8 +493,8 @@ class BatchingTransactionAppenderTest {
             var transaction = new CompleteBatchRepresentation(
                     newStartEntry(LATEST_KERNEL_VERSION, 1, 2, 3, UNKNOWN_TX_SEQUENCE_NUMBER, 4, EMPTY_BYTE_ARRAY),
                     singleTestCommand(),
-                    newCommitEntry(LATEST_KERNEL_VERSION, 11, 1L, BASE_TX_CHECKSUM + 1),
-                    BASE_TX_CHECKSUM);
+                    newCommitEntry(LATEST_KERNEL_VERSION, 11, 1L, BASE_CHECKSUM + 1),
+                    BASE_CHECKSUM);
             CompleteTransaction batch = new CompleteTransaction(
                     transaction, NULL_CONTEXT, StoreCursors.NULL, transactionCommitment, transactionIdGenerator);
             assertThatThrownBy(() -> commitProcess.commit(
@@ -557,13 +530,7 @@ class BatchingTransactionAppenderTest {
             long txId = 15;
             when(transactionIdStore.nextCommittingTransactionId()).thenReturn(txId);
             when(transactionIdStore.getLastCommittedTransaction())
-                    .thenReturn(new TransactionId(
-                            txId,
-                            txId + 2,
-                            DEFAULT_BOOTSTRAP_VERSION,
-                            BASE_TX_CHECKSUM,
-                            BASE_TX_COMMIT_TIMESTAMP,
-                            UNKNOWN_CONSENSUS_INDEX));
+                    .thenReturn(new TransactionId(txId, txId + 2, BASE_TX_COMMIT_TIMESTAMP));
             TransactionAppender appender = life.add(createTransactionAppender());
 
             appender.register(

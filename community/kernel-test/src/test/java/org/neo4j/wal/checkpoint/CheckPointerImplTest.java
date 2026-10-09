@@ -37,6 +37,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.neo4j.io.pagecache.context.FixedVersionContextSupplier.EMPTY_CONTEXT_SUPPLIER;
 import static org.neo4j.kernel.impl.store.segment.SegmentMetadataService.EMPTY_METADATA_SERVICE;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 
@@ -142,10 +143,8 @@ class CheckPointerImplTest {
                 .checkPoint(
                         any(LogCheckPointEvent.class),
                         any(TransactionId.class),
-                        anyLong(),
-                        anyLong(),
+                        any(AppendBatchInfo.class),
                         any(KernelVersion.class),
-                        eq(logPosition),
                         eq(logPosition),
                         any(Instant.class),
                         any(String.class));
@@ -178,10 +177,8 @@ class CheckPointerImplTest {
                 .checkPoint(
                         any(LogCheckPointEvent.class),
                         any(TransactionId.class),
-                        anyLong(),
-                        anyLong(),
+                        any(AppendBatchInfo.class),
                         any(KernelVersion.class),
-                        eq(logPosition),
                         eq(logPosition),
                         any(Instant.class),
                         any(String.class));
@@ -213,10 +210,8 @@ class CheckPointerImplTest {
                 .checkPoint(
                         any(LogCheckPointEvent.class),
                         any(TransactionId.class),
-                        anyLong(),
-                        anyLong(),
+                        any(AppendBatchInfo.class),
                         any(KernelVersion.class),
-                        eq(logPosition),
                         eq(logPosition),
                         any(Instant.class),
                         any(String.class));
@@ -248,10 +243,8 @@ class CheckPointerImplTest {
                 .checkPoint(
                         any(LogCheckPointEvent.class),
                         any(TransactionId.class),
-                        anyLong(),
-                        anyLong(),
+                        any(AppendBatchInfo.class),
                         any(KernelVersion.class),
-                        eq(logPosition),
                         eq(logPosition),
                         any(Instant.class),
                         any(String.class));
@@ -283,10 +276,8 @@ class CheckPointerImplTest {
                 .checkPoint(
                         any(LogCheckPointEvent.class),
                         any(TransactionId.class),
-                        anyLong(),
-                        anyLong(),
+                        any(AppendBatchInfo.class),
                         any(KernelVersion.class),
-                        eq(logPosition),
                         eq(logPosition),
                         any(Instant.class),
                         any(String.class));
@@ -363,10 +354,8 @@ class CheckPointerImplTest {
                 .checkPoint(
                         any(LogCheckPointEvent.class),
                         any(TransactionId.class),
-                        anyLong(),
-                        anyLong(),
+                        any(AppendBatchInfo.class),
                         any(KernelVersion.class),
-                        eq(logPosition),
                         eq(logPosition),
                         any(Instant.class),
                         any(String.class));
@@ -406,10 +395,8 @@ class CheckPointerImplTest {
                 .checkPoint(
                         any(LogCheckPointEvent.class),
                         any(TransactionId.class),
-                        anyLong(),
-                        anyLong(),
+                        any(AppendBatchInfo.class),
                         any(KernelVersion.class),
-                        eq(logPosition),
                         eq(logPosition),
                         any(Instant.class),
                         contains(triggerName));
@@ -482,20 +469,32 @@ class CheckPointerImplTest {
     }
 
     private void mockTxIdStore() {
-        var otherCommitted = new TransactionId(
-                transactionId, TRANSACTION_APPEND_INDEX, LATEST_KERNEL_VERSION, 6, 7, UNKNOWN_CONSENSUS_INDEX);
+        var otherCommitted = new TransactionId(transactionId, TRANSACTION_APPEND_INDEX, 7);
         when(logMetadataProvider.getLastCommittedTransaction()).thenReturn(otherCommitted);
         when(logMetadataProvider.getHighestGapFreeClosedTransactionId())
                 .thenReturn(initialAppendIndex, transactionId, transactionId);
         when(logMetadataProvider.getLastCommittedBatch())
-                .thenReturn(new AppendBatchInfo(TRANSACTION_APPEND_INDEX, logPosition, UNKNOWN_CONSENSUS_INDEX));
+                .thenReturn(new AppendBatchInfo(
+                        TRANSACTION_APPEND_INDEX,
+                        logPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION));
         when(logMetadataProvider.getHighestEverClosedTransaction()).thenReturn(otherCommitted);
         when(logMetadataProvider.getLastClosedBatch())
                 .thenReturn(
                         new ClosedBatchMetadata(
-                                initialAppendIndex, LATEST_KERNEL_VERSION, logPosition, UNKNOWN_CONSENSUS_INDEX),
+                                initialAppendIndex,
+                                LATEST_KERNEL_VERSION,
+                                logPosition,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM),
                         new ClosedBatchMetadata(
-                                TRANSACTION_APPEND_INDEX, LATEST_KERNEL_VERSION, logPosition, UNKNOWN_CONSENSUS_INDEX));
+                                TRANSACTION_APPEND_INDEX,
+                                LATEST_KERNEL_VERSION,
+                                logPosition,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM));
     }
 
     private class CheckpointCountingLock extends ReentrantLock {
@@ -510,10 +509,8 @@ class CheckPointerImplTest {
                         .checkPoint(
                                 any(LogCheckPointEvent.class),
                                 any(TransactionId.class),
-                                anyLong(),
-                                anyLong(),
+                                any(AppendBatchInfo.class),
                                 any(KernelVersion.class),
-                                any(LogPosition.class),
                                 any(LogPosition.class),
                                 any(Instant.class),
                                 any(String.class));

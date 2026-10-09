@@ -20,7 +20,6 @@
 package org.neo4j.storageengine.util;
 
 import java.util.concurrent.atomic.AtomicReference;
-import org.neo4j.kernel.KernelVersion;
 import org.neo4j.storageengine.api.TransactionId;
 
 /**
@@ -40,27 +39,17 @@ public class HighestTransactionId {
      *
      * @param transactionId transaction id to compare for highest.
      * @param appendIndex transaction append index
-     * @param kernelVersion transaction kernel version.
-     * @param checksum checksum of the transaction.
      * @param commitTimestamp commit time for transaction with {@code transaction}.
-     * @param consensusIndex consensus index for transaction with {@code transaction}.
      * @return {@code true} if the given transaction id was higher than the current highest,
      * {@code false}.
      */
-    public boolean offer(
-            long transactionId,
-            long appendIndex,
-            KernelVersion kernelVersion,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
+    public boolean offer(long transactionId, long appendIndex, long commitTimestamp) {
         TransactionId high = highest.getAcquire();
         if (transactionId < high.id()) { // a higher id has already been offered
             return false;
         }
 
-        TransactionId update =
-                new TransactionId(transactionId, appendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex);
+        TransactionId update = new TransactionId(transactionId, appendIndex, commitTimestamp);
         while (!highest.weakCompareAndSetVolatile(high, update)) {
             high = highest.getAcquire();
             // Someone else set a higher id while we were trying to set this id
@@ -77,24 +66,14 @@ public class HighestTransactionId {
      *
      * @param transactionId id of the transaction.
      * @param appendIndex transaction append index
-     * @param kernelVersion transaction kernel version.
-     * @param checksum checksum of the transaction.
      * @param commitTimestamp commit time for transaction with {@code transaction}.
-     * @param consensusIndex consensus index for transaction with {@code transaction}.
      */
-    public final void set(
-            long transactionId,
-            long appendIndex,
-            KernelVersion kernelVersion,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
-        highest.set(new TransactionId(
-                transactionId, appendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex));
+    public final void set(long transactionId, long appendIndex, long commitTimestamp) {
+        highest.set(new TransactionId(transactionId, appendIndex, commitTimestamp));
     }
 
     /**
-     * @return the currently highest transaction together with its checksum.
+     * @return the currently highest transaction.
      */
     public TransactionId get() {
         return highest.get();

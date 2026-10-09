@@ -31,6 +31,7 @@ import static org.neo4j.kernel.KernelVersion.EARLIEST;
 import static org.neo4j.kernel.KernelVersion.VERSION_APPEND_INDEX_INTRODUCED;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.wal.LogVersionBridge.NO_MORE_CHANNELS;
 import static org.neo4j.wal.files.RangeLogVersionVisitor.UNKNOWN;
@@ -51,7 +52,6 @@ import org.neo4j.kernel.recovery.LogTailScannerMonitor;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.CommandReaderFactory;
 import org.neo4j.storageengine.api.StoreIdentifier;
-import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.wal.CheckpointInfo;
 import org.neo4j.wal.LogEntryCursor;
 import org.neo4j.wal.LogFile;
@@ -197,9 +197,10 @@ public class DetachedLogTailScanner {
                         commandReaderFactory,
                         binarySupportedKernelVersions,
                         walService.getLogFile(),
-                        checkpoint.kernelVersion(),
+                        checkpoint.batchKernelVersion(),
                         checkpoint.appendIndex(),
                         checkpoint.consensusIndex(),
+                        checkpoint.checksum(),
                         transactionLogPosition,
                         memoryTracker,
                         maxPosition,
@@ -258,6 +259,7 @@ public class DetachedLogTailScanner {
                         logFileVersion,
                         UNKNOWN_APPEND_INDEX,
                         UNKNOWN_CONSENSUS_INDEX,
+                        BASE_CHECKSUM,
                         startPosition,
                         memoryTracker,
                         maxPosition,
@@ -471,7 +473,7 @@ public class DetachedLogTailScanner {
             // can't find consensus index from transaction logs
             return checkpoint;
         }
-        // create new CheckpointInfo with new TransactionId which has proper consensus index
+        // create new CheckpointInfo with the proper consensus index
         return new CheckpointInfo(
                 checkpoint.oldestNotVisibleTransactionLogPosition(),
                 checkpoint.transactionLogPosition(),
@@ -481,14 +483,11 @@ public class DetachedLogTailScanner {
                 checkpoint.checkpointFilePostReadPosition(),
                 checkpoint.kernelVersion(),
                 checkpoint.kernelVersionByte(),
-                new TransactionId(
-                        checkpoint.transactionId().id(),
-                        checkpoint.transactionId().appendIndex(),
-                        checkpoint.transactionId().kernelVersion(),
-                        checkpoint.transactionId().checksum(),
-                        checkpoint.transactionId().commitTimestamp(),
-                        consensusIndex),
+                checkpoint.transactionId(),
                 checkpoint.appendIndex(),
+                consensusIndex,
+                checkpoint.checksum(),
+                checkpoint.batchKernelVersion(),
                 checkpoint.reason());
     }
 

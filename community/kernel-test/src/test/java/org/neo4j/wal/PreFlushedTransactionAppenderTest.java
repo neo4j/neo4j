@@ -22,8 +22,6 @@ package org.neo4j.wal;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -81,14 +79,7 @@ public class PreFlushedTransactionAppenderTest {
             LogPositionMetadata expected = createBelievableMetadata(appendIndex);
 
             // THEN - it has written and published the commitments from a batch of transactions
-            verify(transactionIdStore)
-                    .transactionCommitted(
-                            eq(appendIndex),
-                            eq(appendIndex),
-                            eq(LATEST_KERNEL_VERSION),
-                            eq(expected.checksum()),
-                            eq(0L),
-                            eq(0L));
+            verify(transactionIdStore).transactionCommitted(eq(appendIndex), eq(appendIndex), eq(0L));
 
             // THEN - The metadata cache is furnished with the correct LogPositions
             var txMetadata = metadataCache.getTransactionMetadata(appendIndex);
@@ -111,8 +102,7 @@ public class PreFlushedTransactionAppenderTest {
                 .hasMessageContaining("Attempted to publish transaction with invalid LogPositionMetadata: ");
 
         // THEN - nothing was published
-        verify(transactionIdStore, never())
-                .transactionCommitted(anyLong(), anyLong(), any(), anyInt(), anyLong(), anyLong());
+        verify(transactionIdStore, never()).transactionCommitted(anyLong(), anyLong(), anyLong());
 
         // THEN - no metadata was ever cached
         assertNull(metadataCache.getTransactionMetadata(FIRST_APPEND_INDEX));

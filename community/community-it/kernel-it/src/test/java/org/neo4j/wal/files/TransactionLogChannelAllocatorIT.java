@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.dynamic_read_only_failover;
 import static org.neo4j.configuration.GraphDatabaseSettings.DEFAULT_DATABASE_NAME;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION_PROVIDER;
@@ -164,7 +164,7 @@ class TransactionLogChannelAllocatorIT {
         try (var logChannel = fileAllocator.createLogChannel(
                 10,
                 1L,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
                 UNKNOWN_TERM_PROVIDER)) {
@@ -181,7 +181,7 @@ class TransactionLogChannelAllocatorIT {
         try (var channel = assertDoesNotThrow(() -> unreasonableAllocator.createLogChannel(
                 10,
                 1L,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
                 UNKNOWN_TERM_PROVIDER))) {}
@@ -203,7 +203,7 @@ class TransactionLogChannelAllocatorIT {
         try (PhysicalLogVersionedStoreChannel channel = unreasonableAllocator.createLogChannel(
                 10,
                 1L,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
                 UNKNOWN_TERM_PROVIDER)) {
@@ -223,7 +223,7 @@ class TransactionLogChannelAllocatorIT {
         try (PhysicalLogVersionedStoreChannel logChannel = fileAllocator.createLogChannel(
                 10,
                 1L,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
                 UNKNOWN_TERM_PROVIDER)) {
@@ -240,7 +240,7 @@ class TransactionLogChannelAllocatorIT {
         try (PhysicalLogVersionedStoreChannel channel = fileAllocator.createLogChannel(
                 11,
                 1L,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
                 UNKNOWN_TERM_PROVIDER)) {

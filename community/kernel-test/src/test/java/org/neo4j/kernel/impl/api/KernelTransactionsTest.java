@@ -59,7 +59,6 @@ import static org.neo4j.kernel.database.DatabaseIdFactory.from;
 import static org.neo4j.kernel.impl.api.KernelTransactionTestBase.mockedStorageReader;
 import static org.neo4j.kernel.impl.api.TransactionIdSequence.TRANSACTION_SEQUENCE_INITIAL_VALUE;
 import static org.neo4j.kernel.impl.api.chunk.TransactionRollbackProcess.EMPTY_ROLLBACK_PROCESS;
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.txstate.validation.TransactionValidatorFactory.EMPTY_VALIDATOR_FACTORY;
 import static org.neo4j.util.concurrent.Futures.combine;
 
@@ -865,9 +864,7 @@ class KernelTransactionsTest {
 
         TransactionIdStore transactionIdStore = mock(TransactionIdStore.class);
         KernelVersionProvider kernelVersionProvider = LatestVersions.LATEST_KERNEL_VERSION_PROVIDER;
-        when(transactionIdStore.getLastCommittedTransaction())
-                .thenReturn(
-                        new TransactionId(0, 1, kernelVersionProvider.kernelVersion(), 0, 0, UNKNOWN_CONSENSUS_INDEX));
+        when(transactionIdStore.getLastCommittedTransaction()).thenReturn(new TransactionId(0, 1, 0));
 
         DefaultTracers tracers = new DefaultTracers(
                 "null", NullLog.getInstance(), new Monitors(), mock(JobScheduler.class), clock, config);

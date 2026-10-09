@@ -22,7 +22,7 @@ package org.neo4j.wal.enveloped;
 import static java.lang.Math.max;
 import static org.neo4j.internal.helpers.Numbers.safeCastLongToInt;
 import static org.neo4j.io.ByteUnit.kibiBytes;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.UNSPECIFIED_INDEX;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.UNSPECIFIED_TERM;
 import static org.neo4j.wal.entry.TailUtils.checkTail;
@@ -85,7 +85,7 @@ public class EnvelopedLogTailChecker {
                     new LogPosition(0L, 0L),
                     UNSPECIFIED_INDEX,
                     UNSPECIFIED_TERM,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     0,
                     true,
                     false);

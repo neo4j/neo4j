@@ -46,6 +46,7 @@ import org.neo4j.storageengine.api.TransactionIdStore;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.LifeExtension;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.checkpoint.CheckpointFile;
@@ -54,6 +55,7 @@ import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogSegments;
 import org.neo4j.wal.entry.v202608.DetachedCheckpointLogEntrySerializerV2026_08;
 import org.neo4j.wal.entry.v202610.DetachedCheckpointLogEntrySerializerV2026_10;
+import org.neo4j.wal.entry.v202611.DetachedCheckpointLogEntrySerializerV2026_11;
 import org.neo4j.wal.entry.v522.DetachedCheckpointLogEntrySerializerV5_22;
 import org.neo4j.wal.files.LogFilesBuilder;
 
@@ -96,11 +98,9 @@ class EnvelopedCheckpointLogFileTest {
             ++i;
             checkpointAppender.checkPoint(
                     NULL,
-                    new TransactionId(i, i, KernelVersion.V2026_07, i, 3, 4),
-                    i,
-                    UNKNOWN_CONSENSUS_INDEX,
+                    new TransactionId(i, i, 3),
+                    new AppendBatchInfo(i, new LogPosition(1, i), UNKNOWN_CONSENSUS_INDEX, i, KernelVersion.V2026_07),
                     KernelVersion.V2026_07,
-                    new LogPosition(1, i),
                     new LogPosition(1, i),
                     Instant.now(),
                     "test " + i);
@@ -161,6 +161,23 @@ class EnvelopedCheckpointLogFileTest {
     void envelopedCheckpointsShouldFitPerfectlyInSegmentFrom2026_10() {
         int checkpointRecordSize =
                 DetachedCheckpointLogEntrySerializerV2026_10.checkPointRecordSizeDependingOnVersion(true);
+        assertThat(checkpointRecordSize)
+                .withFailMessage(
+                        "Enveloped Checkpoints of size %d bytes cannot be larger than the %d segment size",
+                        checkpointRecordSize, LogSegments.DEFAULT_LOG_SEGMENT_SIZE)
+                .isLessThan(LogSegments.DEFAULT_LOG_SEGMENT_SIZE);
+        int residualBytesAtEndOfSegment = LogSegments.DEFAULT_LOG_SEGMENT_SIZE % checkpointRecordSize;
+        assertThat(residualBytesAtEndOfSegment)
+                .withFailMessage(
+                        "Enveloped Checkpoints of size %d bytes written to segments of size %d will leave padding that we don't want to deal with",
+                        checkpointRecordSize, LogSegments.DEFAULT_LOG_SEGMENT_SIZE)
+                .isZero();
+    }
+
+    @Test
+    void envelopedCheckpointsShouldFitPerfectlyInSegmentFrom2026_11() {
+        int checkpointRecordSize =
+                DetachedCheckpointLogEntrySerializerV2026_11.checkPointRecordSizeDependingOnVersion(true);
         assertThat(checkpointRecordSize)
                 .withFailMessage(
                         "Enveloped Checkpoints of size %d bytes cannot be larger than the %d segment size",

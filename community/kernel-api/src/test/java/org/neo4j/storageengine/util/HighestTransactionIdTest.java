@@ -22,7 +22,6 @@ package org.neo4j.storageengine.util;
 import static java.lang.Math.max;
 import static java.lang.Runtime.getRuntime;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.neo4j.kernel.KernelVersion.DEFAULT_BOOTSTRAP_VERSION;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -33,21 +32,19 @@ class HighestTransactionIdTest {
     @Test
     void shouldHardSetHighest() {
         // GIVEN
-        HighestTransactionId highest =
-                new HighestTransactionId(new TransactionId(10, 12, DEFAULT_BOOTSTRAP_VERSION, 10, 10, 11));
+        HighestTransactionId highest = new HighestTransactionId(new TransactionId(10, 12, 10));
 
         // WHEN
-        highest.set(8, 9, DEFAULT_BOOTSTRAP_VERSION, 1299128, 42, 43);
+        highest.set(8, 9, 42);
 
         // THEN
-        assertThat(highest.get()).isEqualTo(new TransactionId(8, 9, DEFAULT_BOOTSTRAP_VERSION, 1299128, 42, 43));
+        assertThat(highest.get()).isEqualTo(new TransactionId(8, 9, 42));
     }
 
     @Test
     void shouldOnlyKeepTheHighestOffered() {
         // GIVEN
-        HighestTransactionId highest =
-                new HighestTransactionId(new TransactionId(-1, 2, DEFAULT_BOOTSTRAP_VERSION, -1, -1, -1));
+        HighestTransactionId highest = new HighestTransactionId(new TransactionId(-1, 2, -1));
 
         // WHEN/THEN
         assertAccepted(highest, 2);
@@ -60,15 +57,14 @@ class HighestTransactionIdTest {
     @Test
     void shouldKeepHighestDuringConcurrentOfferings() throws Throwable {
         // GIVEN
-        final HighestTransactionId highest =
-                new HighestTransactionId(new TransactionId(-1, 3, DEFAULT_BOOTSTRAP_VERSION, -1, -1, -1));
+        final HighestTransactionId highest = new HighestTransactionId(new TransactionId(-1, 3, -1));
         Race race = new Race();
         int updaters = max(2, getRuntime().availableProcessors());
         final AtomicInteger accepted = new AtomicInteger();
         for (int i = 0; i < updaters; i++) {
             final long id = i + 1;
             race.addContestant(() -> {
-                if (highest.offer(id, id + 2, DEFAULT_BOOTSTRAP_VERSION, (int) id, id, id)) {
+                if (highest.offer(id, id + 2, id)) {
                     accepted.incrementAndGet();
                 }
             });
@@ -84,15 +80,13 @@ class HighestTransactionIdTest {
 
     private static void assertAccepted(HighestTransactionId highest, long txId) {
         TransactionId current = highest.get();
-        assertThat(highest.offer(txId, txId + 7, DEFAULT_BOOTSTRAP_VERSION, -1, -1, -1))
-                .isTrue();
+        assertThat(highest.offer(txId, txId + 7, -1)).isTrue();
         assertThat(txId).isGreaterThan(current.id());
     }
 
     private static void assertRejected(HighestTransactionId highest, long txId) {
         TransactionId current = highest.get();
-        assertThat(highest.offer(txId, txId + 5, DEFAULT_BOOTSTRAP_VERSION, -1, -1, -1))
-                .isFalse();
+        assertThat(highest.offer(txId, txId + 5, -1)).isFalse();
         assertThat(highest.get()).isEqualTo(current);
     }
 }

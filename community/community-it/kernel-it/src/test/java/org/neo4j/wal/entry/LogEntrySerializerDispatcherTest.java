@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.neo4j.io.fs.ChannelNativeAccessor.EMPTY_ACCESSOR;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.test.LatestVersions.BINARY_VERSIONS;
@@ -88,7 +88,7 @@ class LogEntrySerializerDispatcherTest {
                 ReadableChannel.BASE_TERM,
                 StoreIdentifier.UNKNOWN,
                 logFormat.getDefaultSegmentBlockSize(),
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 version,
                 UNSPECIFIED_CREATION_TIME,
                 UNKNOWN_TX_ID);
@@ -235,6 +235,7 @@ class LogEntrySerializerDispatcherTest {
         expectedChecksums.put(KernelVersion.V2026_07, -262454544);
         expectedChecksums.put(KernelVersion.V2026_08, -1356078792);
         expectedChecksums.put(KernelVersion.V2026_10, -254853785);
+        expectedChecksums.put(KernelVersion.V2026_11, 283269510);
 
         final LogEntryCommit commit = newCommitEntry(version, 42, 21, expectedChecksums.get(version));
         final InMemoryClosableChannel channel = new InMemoryClosableChannel();

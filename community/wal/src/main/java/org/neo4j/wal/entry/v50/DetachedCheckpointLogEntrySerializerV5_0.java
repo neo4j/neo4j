@@ -34,9 +34,9 @@ import org.neo4j.io.fs.WritableChannel;
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.CommandReaderFactory;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.StoreIdSerialization;
-import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.storageengine.api.TransactionIdStore;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.LogPositionMarker;
@@ -82,7 +82,7 @@ import org.neo4j.wal.entry.LogEntryTypeCodes;
  *     </tr>
  *     <tr>
  *         <td>id(8) + checksum(4) + timestamp(8) = 20</td>
- *         <td>{@link TransactionId}</td>
+ *         <td>{@link LegacyTransactionId}</td>
  *         <td>transactionId with fixed {@link TransactionIdStore#UNKNOWN_CONSENSUS_INDEX}</td>
  *     </tr>
  *     <tr>
@@ -128,8 +128,8 @@ public class DetachedCheckpointLogEntrySerializerV5_0 extends LogEntrySerializer
         channel.get(storeIdBuffer, storeIdBuffer.length);
         StoreId storeId = StoreIdSerialization.deserializeWithFixedSize(ByteBuffer.wrap(storeIdBuffer));
         long txId = channel.getLong();
-        var transactionId =
-                new TransactionId(txId, txId, version, channel.getInt(), channel.getLong(), UNKNOWN_CONSENSUS_INDEX);
+        var transactionId = new LegacyTransactionId(
+                txId, txId, version, channel.getInt(), channel.getLong(), UNKNOWN_CONSENSUS_INDEX);
         short reasonBytesLength = channel.getShort();
         byte[] bytes = new byte[MAX_DESCRIPTION_LENGTH];
         channel.get(bytes, MAX_DESCRIPTION_LENGTH);
@@ -162,7 +162,7 @@ public class DetachedCheckpointLogEntrySerializerV5_0 extends LogEntrySerializer
         System.arraycopy(reasonBytes, 0, descriptionBytes, 0, length);
 
         LogPosition logPosition = logEntry.getCheckpointedLogPosition();
-        TransactionId transactionId = logEntry.getTransactionId();
+        LegacyTransactionId transactionId = logEntry.getTransactionId();
         channel.putLong(logPosition.getLogVersion())
                 .putLong(logPosition.getByteOffset())
                 .putLong(logEntry.getCheckpointTime())

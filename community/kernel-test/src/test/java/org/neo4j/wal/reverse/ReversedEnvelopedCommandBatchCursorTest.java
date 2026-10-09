@@ -27,10 +27,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.latest_kernel_version;
 import static org.neo4j.kernel.KernelVersionProviders.fixed;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHUNK_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_CHECKSUM;
 import static org.neo4j.wal.GivenCommandBatchCursor.exhaust;
 import static org.neo4j.wal.LogTermProvider.UNKNOWN_TERM_PROVIDER;
 import static org.neo4j.wal.TestLogEntryReader.logEntryReader;
@@ -311,7 +311,7 @@ class ReversedEnvelopedCommandBatchCursorTest {
                 0L,
                 () -> 1L,
                 fixed(KernelVersion.GLORIOUS_FUTURE),
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 () -> LogFormat.V10,
                 UNKNOWN_TERM_PROVIDER)) {
             var zeros = ByteBuffer.allocate(DEFAULT_LOG_SEGMENT_SIZE);
@@ -487,7 +487,7 @@ class ReversedEnvelopedCommandBatchCursorTest {
                 txId,
                 UNKNOWN_CHUNK_ID,
                 txId,
-                UNKNOWN_TX_CHECKSUM,
+                UNKNOWN_CHECKSUM,
                 LogVersionRepository.UNKNOWN_LOG_OFFSET,
                 LogAppendEvent.NULL);
 
@@ -506,7 +506,7 @@ class ReversedEnvelopedCommandBatchCursorTest {
                 txId,
                 UNKNOWN_CHUNK_ID,
                 txId,
-                UNKNOWN_TX_CHECKSUM,
+                UNKNOWN_CHECKSUM,
                 LogVersionRepository.UNKNOWN_LOG_OFFSET,
                 LogAppendEvent.NULL);
 
@@ -591,7 +591,7 @@ class ReversedEnvelopedCommandBatchCursorTest {
             throws IOException {
         TransactionLogWriter writer = (TransactionLogWriter) logFile.getTransactionLogWriter();
         FlushableLogPositionAwareChannel channel = writer.getChannel();
-        int previousChecksum = BASE_TX_CHECKSUM;
+        int previousChecksum = BASE_CHECKSUM;
         for (int i = 0; i < transactionCount; i++) {
             long transactionId = ++txId;
             previousChecksum = writer.append(
@@ -621,7 +621,7 @@ class ReversedEnvelopedCommandBatchCursorTest {
                 transactionId,
                 UNKNOWN_CHUNK_ID,
                 transactionId,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LogVersionRepository.UNKNOWN_LOG_OFFSET,
                 LogAppendEvent.NULL);
     }

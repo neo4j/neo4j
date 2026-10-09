@@ -32,9 +32,9 @@ import org.neo4j.io.fs.WritableChannel;
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.CommandReaderFactory;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.StoreIdSerialization;
-import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.LogPositionMarker;
 import org.neo4j.wal.entry.LogEntrySerializer;
@@ -74,7 +74,7 @@ public class DetachedCheckpointLogEntrySerializerV5_22 extends LogEntrySerialize
         byte[] storeIdBuffer = new byte[MAX_STORE_ID_LENGTH];
         channel.get(storeIdBuffer, storeIdBuffer.length);
         StoreId storeId = StoreIdSerialization.deserializeWithFixedSize(ByteBuffer.wrap(storeIdBuffer));
-        var transactionId = new TransactionId(
+        var transactionId = new LegacyTransactionId(
                 channel.getLong(),
                 channel.getLong(),
                 KernelVersion.getForVersion(channel.get()),
@@ -116,7 +116,7 @@ public class DetachedCheckpointLogEntrySerializerV5_22 extends LogEntrySerialize
 
         LogPosition checkpointedLogPosition = logEntry.getCheckpointedLogPosition();
         LogPosition oldestNotCompletedPosition = logEntry.getOldestNotCompletedPosition();
-        TransactionId transactionId = logEntry.getTransactionId();
+        LegacyTransactionId transactionId = logEntry.getTransactionId();
         channel.putLong(checkpointedLogPosition.getLogVersion())
                 .putLong(checkpointedLogPosition.getByteOffset())
                 .putLong(oldestNotCompletedPosition.getLogVersion())

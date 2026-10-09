@@ -20,6 +20,8 @@
 package org.neo4j.wal.checkpoint;
 
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TRANSACTION_ID;
 
 import org.neo4j.kernel.KernelVersion;
@@ -30,10 +32,15 @@ public record LatestCheckpointInfo(
         KernelVersion kernelVersion,
         TransactionId highestObservedClosedTransactionId,
         long appendIndex,
-        LogPosition checkpointedLogPosition) {
+        LogPosition checkpointedLogPosition,
+        // consensus index and checksum of the last closed batch at the time of the checkpoint
+        long consensusIndex,
+        int checksum) {
     public static final LatestCheckpointInfo UNKNOWN_CHECKPOINT_INFO = new LatestCheckpointInfo(
-            UNKNOWN_TRANSACTION_ID.kernelVersion(),
+            KernelVersion.EARLIEST,
             UNKNOWN_TRANSACTION_ID,
             UNKNOWN_APPEND_INDEX,
-            LogPosition.UNSPECIFIED);
+            LogPosition.UNSPECIFIED,
+            UNKNOWN_CONSENSUS_INDEX,
+            UNKNOWN_CHECKSUM);
 }

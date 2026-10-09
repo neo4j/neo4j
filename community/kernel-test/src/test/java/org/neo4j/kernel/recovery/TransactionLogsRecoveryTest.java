@@ -45,8 +45,9 @@ import static org.neo4j.kernel.recovery.RecoveryStartInformation.NO_RECOVERY_REQ
 import static org.neo4j.kernel.recovery.RecoveryStartInformationProvider.NO_MONITOR;
 import static org.neo4j.kernel.recovery.RecoveryStartupChecker.EMPTY_CHECKER;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_COMMIT_TIMESTAMP;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
@@ -107,6 +108,7 @@ import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
 import org.neo4j.test.utils.TestDirectory;
 import org.neo4j.time.Clocks;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.FlushableLogPositionAwareChannel;
 import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogPosition;
@@ -179,7 +181,7 @@ class TransactionLogsRecoveryTest {
             LogPositionMarker marker = new LogPositionMarker();
 
             // last committed tx
-            int previousChecksum = BASE_TX_CHECKSUM;
+            int previousChecksum = BASE_CHECKSUM;
             channel.getCurrentLogPosition(marker);
             LogPosition lastCommittedTxPosition = marker.newPosition();
             byte[] headerData = encodeLogIndex(1);
@@ -195,11 +197,9 @@ class TransactionLogsRecoveryTest {
             var checkpointAppender = checkpointFile.getCheckpointAppender();
             checkpointAppender.checkPoint(
                     LogCheckPointEvent.NULL,
-                    new TransactionId(4L, 7L, LATEST_KERNEL_VERSION, 2, 5L, 6L),
-                    5L,
-                    UNKNOWN_CONSENSUS_INDEX,
+                    new TransactionId(4L, 7L, 5L),
+                    new AppendBatchInfo(5L, lastCommittedTxPosition, UNKNOWN_CONSENSUS_INDEX, 2, LATEST_KERNEL_VERSION),
                     LATEST_KERNEL_VERSION,
-                    lastCommittedTxPosition,
                     lastCommittedTxPosition,
                     Instant.now(),
                     "test");
@@ -330,12 +330,12 @@ class TransactionLogsRecoveryTest {
         writeSomeData(file, dataWriters -> {
             LogEntryWriter<?> writer = dataWriters.writer();
             LogPositionAwareChannel channel = dataWriters.channel();
-            TransactionId transactionId = new TransactionId(4L, 7L, LATEST_KERNEL_VERSION, BASE_TX_CHECKSUM, 5L, 6L);
+            TransactionId transactionId = new TransactionId(4L, 7L, 5L);
 
             // last committed tx
             channel.getCurrentLogPosition(marker);
             writer.writeStartEntry(
-                    LATEST_KERNEL_VERSION, 2L, 3L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_TX_CHECKSUM, EMPTY_BYTE_ARRAY);
+                    LATEST_KERNEL_VERSION, 2L, 3L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_CHECKSUM, EMPTY_BYTE_ARRAY);
             writer.writeCommitEntry(LATEST_KERNEL_VERSION, 4L, 5L);
 
             // check point
@@ -345,10 +345,13 @@ class TransactionLogsRecoveryTest {
             checkpointAppender.checkPoint(
                     LogCheckPointEvent.NULL,
                     transactionId,
-                    transactionId.id() + 7,
-                    UNKNOWN_CONSENSUS_INDEX,
+                    new AppendBatchInfo(
+                            transactionId.id() + 7,
+                            marker.newPosition(),
+                            UNKNOWN_CONSENSUS_INDEX,
+                            UNKNOWN_CHECKSUM,
+                            LATEST_KERNEL_VERSION),
                     LATEST_KERNEL_VERSION,
-                    marker.newPosition(),
                     marker.newPosition(),
                     Instant.now(),
                     "test");
@@ -428,7 +431,7 @@ class TransactionLogsRecoveryTest {
             LogPositionMarker marker = new LogPositionMarker();
 
             // last committed tx
-            int previousChecksum = BASE_TX_CHECKSUM;
+            int previousChecksum = BASE_CHECKSUM;
             channel.getCurrentLogPosition(marker);
             LogPosition lastCommittedTxPosition = marker.newPosition();
             byte[] headerData = encodeLogIndex(1);
@@ -444,11 +447,9 @@ class TransactionLogsRecoveryTest {
             var checkpointAppender = checkpointFile.getCheckpointAppender();
             checkpointAppender.checkPoint(
                     LogCheckPointEvent.NULL,
-                    new TransactionId(4L, 7L, LATEST_KERNEL_VERSION, 2, 5L, 6L),
-                    5L,
-                    UNKNOWN_CONSENSUS_INDEX,
+                    new TransactionId(4L, 7L, 5L),
+                    new AppendBatchInfo(5L, lastCommittedTxPosition, UNKNOWN_CONSENSUS_INDEX, 2, LATEST_KERNEL_VERSION),
                     LATEST_KERNEL_VERSION,
-                    lastCommittedTxPosition,
                     lastCommittedTxPosition,
                     Instant.now(),
                     "test");
@@ -546,12 +547,12 @@ class TransactionLogsRecoveryTest {
         writeSomeData(file, dataWriters -> {
             LogEntryWriter<?> writer = dataWriters.writer();
             LogPositionAwareChannel channel = dataWriters.channel();
-            TransactionId transactionId = new TransactionId(4L, 7L, LATEST_KERNEL_VERSION, BASE_TX_CHECKSUM, 5L, 6L);
+            TransactionId transactionId = new TransactionId(4L, 7L, 5L);
 
             // last committed tx
             channel.getCurrentLogPosition(marker);
             writer.writeStartEntry(
-                    LATEST_KERNEL_VERSION, 2L, 3L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_TX_CHECKSUM, EMPTY_BYTE_ARRAY);
+                    LATEST_KERNEL_VERSION, 2L, 3L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_CHECKSUM, EMPTY_BYTE_ARRAY);
             writer.writeCommitEntry(LATEST_KERNEL_VERSION, 4L, 5L);
 
             // check point
@@ -561,10 +562,13 @@ class TransactionLogsRecoveryTest {
             checkpointAppender.checkPoint(
                     LogCheckPointEvent.NULL,
                     transactionId,
-                    transactionId.id() + 7,
-                    UNKNOWN_CONSENSUS_INDEX,
+                    new AppendBatchInfo(
+                            transactionId.id() + 7,
+                            marker.newPosition(),
+                            UNKNOWN_CONSENSUS_INDEX,
+                            UNKNOWN_CHECKSUM,
+                            LATEST_KERNEL_VERSION),
                     LATEST_KERNEL_VERSION,
-                    marker.newPosition(),
                     marker.newPosition(),
                     Instant.now(),
                     "test");
@@ -662,8 +666,8 @@ class TransactionLogsRecoveryTest {
             LogEntryWriter<?> writer = dataWriters.writer();
             LogPositionAwareChannel channel = dataWriters.channel();
             writer.writeStartEntry(
-                    LATEST_KERNEL_VERSION, 1L, 1L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_TX_CHECKSUM, EMPTY_BYTE_ARRAY);
-            TransactionId transactionId = new TransactionId(1L, 5L, LATEST_KERNEL_VERSION, BASE_TX_CHECKSUM, 2L, 4L);
+                    LATEST_KERNEL_VERSION, 1L, 1L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_CHECKSUM, EMPTY_BYTE_ARRAY);
+            TransactionId transactionId = new TransactionId(1L, 5L, 2L);
 
             writer.writeCommitEntry(LATEST_KERNEL_VERSION, 1L, 2L);
             channel.getCurrentLogPosition(marker);
@@ -672,10 +676,13 @@ class TransactionLogsRecoveryTest {
             checkpointAppender.checkPoint(
                     LogCheckPointEvent.NULL,
                     transactionId,
-                    transactionId.id() + 7,
-                    UNKNOWN_CONSENSUS_INDEX,
+                    new AppendBatchInfo(
+                            transactionId.id() + 7,
+                            marker.newPosition(),
+                            UNKNOWN_CONSENSUS_INDEX,
+                            UNKNOWN_CHECKSUM,
+                            LATEST_KERNEL_VERSION),
                     LATEST_KERNEL_VERSION,
-                    marker.newPosition(),
                     marker.newPosition(),
                     Instant.now(),
                     "test");
@@ -712,9 +719,9 @@ class TransactionLogsRecoveryTest {
             LogEntryWriter<?> writer = dataWriters.writer();
             LogPositionAwareChannel channel = dataWriters.channel();
             writer.writeStartEntry(
-                    LATEST_KERNEL_VERSION, 1L, 1L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_TX_CHECKSUM, EMPTY_BYTE_ARRAY);
+                    LATEST_KERNEL_VERSION, 1L, 1L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_CHECKSUM, EMPTY_BYTE_ARRAY);
             writer.writeCommitEntry(LATEST_KERNEL_VERSION, 1L, 2L);
-            TransactionId transactionId = new TransactionId(1L, 4L, LATEST_KERNEL_VERSION, BASE_TX_CHECKSUM, 2L, 3L);
+            TransactionId transactionId = new TransactionId(1L, 4L, 2L);
 
             channel.getCurrentLogPosition(marker);
             var checkpointFile = walService.getCheckpointFile();
@@ -722,20 +729,26 @@ class TransactionLogsRecoveryTest {
             checkpointAppender.checkPoint(
                     LogCheckPointEvent.NULL,
                     transactionId,
-                    transactionId.id() + 7,
-                    UNKNOWN_CONSENSUS_INDEX,
+                    new AppendBatchInfo(
+                            transactionId.id() + 7,
+                            marker.newPosition(),
+                            UNKNOWN_CONSENSUS_INDEX,
+                            UNKNOWN_CHECKSUM,
+                            LATEST_KERNEL_VERSION),
                     LATEST_KERNEL_VERSION,
-                    marker.newPosition(),
                     marker.newPosition(),
                     Instant.now(),
                     "valid checkpoint");
             checkpointAppender.checkPoint(
                     LogCheckPointEvent.NULL,
                     transactionId,
-                    transactionId.id() + 7,
-                    UNKNOWN_CONSENSUS_INDEX,
+                    new AppendBatchInfo(
+                            transactionId.id() + 7,
+                            new LogPosition(marker.getLogVersion() + 1, marker.getByteOffset()),
+                            UNKNOWN_CONSENSUS_INDEX,
+                            UNKNOWN_CHECKSUM,
+                            LATEST_KERNEL_VERSION),
                     LATEST_KERNEL_VERSION,
-                    new LogPosition(marker.getLogVersion() + 1, marker.getByteOffset()),
                     new LogPosition(marker.getLogVersion() + 1, marker.getByteOffset()),
                     Instant.now(),
                     "invalid checkpoint");
@@ -764,7 +777,7 @@ class TransactionLogsRecoveryTest {
             LogPositionAwareChannel channel = dataWriters.channel();
 
             // last committed tx
-            int previousChecksum = BASE_TX_CHECKSUM;
+            int previousChecksum = BASE_CHECKSUM;
             writer.writeStartEntry(
                     LATEST_KERNEL_VERSION, 2L, 3L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, previousChecksum, EMPTY_BYTE_ARRAY);
             previousChecksum = writer.writeCommitEntry(LATEST_KERNEL_VERSION, 4L, 5L);
@@ -801,13 +814,7 @@ class TransactionLogsRecoveryTest {
 
             // last committed tx
             writer.writeStartEntry(
-                    LATEST_KERNEL_VERSION,
-                    2L,
-                    3L,
-                    4L,
-                    UNKNOWN_TX_SEQUENCE_NUMBER,
-                    BASE_TX_CHECKSUM,
-                    additionalHeaderData);
+                    LATEST_KERNEL_VERSION, 2L, 3L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_CHECKSUM, additionalHeaderData);
             writer.writeCommitEntry(LATEST_KERNEL_VERSION, transactionId, commitTimestamp);
             channel.getCurrentLogPosition(marker);
 
@@ -880,7 +887,7 @@ class TransactionLogsRecoveryTest {
 
             // last committed tx
             writer.writeStartEntry(
-                    LATEST_KERNEL_VERSION, 2L, 3L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_TX_CHECKSUM, EMPTY_BYTE_ARRAY);
+                    LATEST_KERNEL_VERSION, 2L, 3L, 4L, UNKNOWN_TX_SEQUENCE_NUMBER, BASE_CHECKSUM, EMPTY_BYTE_ARRAY);
             writer.writeCommitEntry(LATEST_KERNEL_VERSION, transactionId, commitTimestamp);
             channel.getCurrentLogPosition(marker);
 
@@ -977,7 +984,7 @@ class TransactionLogsRecoveryTest {
                 BASE_TERM,
                 StoreIdentifier.newStoreIdentifier(storeId),
                 LATEST_LOG_FORMAT.getDefaultSegmentBlockSize(),
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION,
                 UNSPECIFIED_CREATION_TIME,
                 UNKNOWN_TX_ID);

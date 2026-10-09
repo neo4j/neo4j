@@ -27,7 +27,7 @@ import static org.mockito.Mockito.verify;
 import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.io.ByteUnit.kibiBytes;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHUNK_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
@@ -226,7 +226,7 @@ class ReversedMultiFileCommandBatchCursorTest {
     private LogPosition writeTransactions(int count) throws IOException {
         TransactionLogWriter writer = (TransactionLogWriter) logFile.getTransactionLogWriter();
         FlushableLogPositionAwareChannel channel = writer.getChannel();
-        int previousChecksum = BASE_TX_CHECKSUM;
+        int previousChecksum = BASE_CHECKSUM;
         for (int i = 0; i < count; i++) {
             long transactionId = ++txId;
             previousChecksum = writer.append(

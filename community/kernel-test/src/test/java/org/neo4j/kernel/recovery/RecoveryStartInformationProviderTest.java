@@ -28,7 +28,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.neo4j.kernel.recovery.RecoveryStartInformation.MISSING_LOGS;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT;
@@ -77,7 +79,7 @@ class RecoveryStartInformationProviderTest {
                 ReadableChannel.BASE_TERM,
                 null,
                 LATEST_LOG_FORMAT.getDefaultSegmentBlockSize(),
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION,
                 UNSPECIFIED_CREATION_TIME,
                 UNKNOWN_TX_ID);
@@ -120,7 +122,7 @@ class RecoveryStartInformationProviderTest {
         LogPosition checkpointPosition = new LogPosition(2, 4);
         LogPosition afterCheckpointPosition = new LogPosition(4, 8);
         LogPosition readerPostPosition = new LogPosition(5, 9);
-        TransactionId transactionId = new TransactionId(4L, 7L, LATEST_KERNEL_VERSION, 2, 5L, 6L);
+        TransactionId transactionId = new TransactionId(4L, 7L, 5L);
         when(walService.getTailMetadata())
                 .thenReturn(new LogTailInformation(
                         new CheckpointInfo(
@@ -134,6 +136,9 @@ class RecoveryStartInformationProviderTest {
                                 LatestVersions.LATEST_KERNEL_VERSION.version(),
                                 transactionId,
                                 transactionId.id() + 8,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                LatestVersions.LATEST_KERNEL_VERSION,
                                 "test"),
                         true,
                         10L,
@@ -165,7 +170,7 @@ class RecoveryStartInformationProviderTest {
         LogPosition checkpointPosition = new LogPosition(2, 4);
         LogPosition afterCheckpointPosition = new LogPosition(4, 8);
         LogPosition readerPostPosition = new LogPosition(5, 9);
-        TransactionId transactionId = new TransactionId(4L, 7L, LATEST_KERNEL_VERSION, 2, 5L, 6L);
+        TransactionId transactionId = new TransactionId(4L, 7L, 5L);
         when(walService.getTailMetadata())
                 .thenReturn(new LogTailInformation(
                         new CheckpointInfo(
@@ -179,6 +184,9 @@ class RecoveryStartInformationProviderTest {
                                 LatestVersions.LATEST_KERNEL_VERSION.version(),
                                 transactionId,
                                 transactionId.id() + 8,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                LatestVersions.LATEST_KERNEL_VERSION,
                                 "test"),
                         true,
                         10L,
@@ -338,7 +346,7 @@ class RecoveryStartInformationProviderTest {
                 ReadableChannel.BASE_TERM,
                 StoreIdentifier.newStoreIdentifier(12345),
                 LogFormat.V11.getDefaultSegmentBlockSize(),
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 KernelVersion.GLORIOUS_FUTURE,
                 UNSPECIFIED_CREATION_TIME,
                 UNKNOWN_TX_ID);

@@ -63,6 +63,7 @@ public class LogEntrySerializationSets {
         SERIALIZATION_SETS.put(KernelVersion.V2026_07, new LogEntrySerializationSetV2026_06(KernelVersion.V2026_07));
         SERIALIZATION_SETS.put(KernelVersion.V2026_08, new LogEntrySerializationSetV2026_08());
         SERIALIZATION_SETS.put(KernelVersion.V2026_10, new LogEntrySerializationSetV2026_10());
+        SERIALIZATION_SETS.put(KernelVersion.V2026_11, new LogEntrySerializationSetV2026_11());
     }
 
     /**

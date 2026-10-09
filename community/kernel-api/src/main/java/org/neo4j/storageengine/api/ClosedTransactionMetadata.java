@@ -19,7 +19,6 @@
  */
 package org.neo4j.storageengine.api;
 
-import org.neo4j.kernel.KernelVersion;
 import org.neo4j.util.concurrent.OutOfOrderSequence;
 import org.neo4j.wal.LogPosition;
 
@@ -29,10 +28,7 @@ public record ClosedTransactionMetadata(TransactionId transactionId, LogPosition
                 new TransactionId(
                         metadata.number(),
                         metadata.meta().appendIndex(),
-                        KernelVersion.getForVersion(metadata.meta().kernelVersion()),
-                        metadata.meta().checksum(),
-                        metadata.meta().commitTimestamp(),
-                        metadata.meta().consensusIndex()),
+                        metadata.meta().commitTimestamp()),
                 new LogPosition(metadata.meta().logVersion(), metadata.meta().byteOffset()));
     }
 }

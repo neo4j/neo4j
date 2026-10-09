@@ -23,7 +23,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Optional;
 import java.util.OptionalLong;
-import org.neo4j.storageengine.api.TransactionId;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.wal.LogPosition;
 
 /**
@@ -78,11 +78,12 @@ public interface TransactionLogService {
     void restore(LogPosition position) throws IOException;
 
     /**
-     * Append checkpoint record to log files that uses provided {@link TransactionId transactionId} as last closed transaction.
-     * @param transactionId last closed transaction id to be used in a checkpoint record.
+     * Append checkpoint record to log files that uses provided {@link LegacyTransactionId transactionId} as last closed transaction.
+     * @param transactionId last closed transaction id to be used in a checkpoint record, where the checksum is the
+     * one of the last closed batch.
      * @param appendIndex last append index to be used in a checkpoint record.
      * @param reason checkpoint reason
      * @throws IOException on failure performing underlying log files operation
      */
-    void appendCheckpoint(TransactionId transactionId, long appendIndex, String reason) throws IOException;
+    void appendCheckpoint(LegacyTransactionId transactionId, long appendIndex, String reason) throws IOException;
 }

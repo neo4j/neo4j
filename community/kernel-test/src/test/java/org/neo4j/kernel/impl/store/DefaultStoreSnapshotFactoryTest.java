@@ -32,6 +32,8 @@ import static org.mockito.Mockito.when;
 import static org.neo4j.collection.Dependencies.dependenciesOf;
 import static org.neo4j.kernel.impl.store.segment.SegmentsMetadata.EMPTY_SEGMENTS_METADATA;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TRANSACTION_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
@@ -48,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import org.neo4j.internal.helpers.collection.Iterators;
 import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.io.pagecache.impl.muninn.StoreFile;
+import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.availability.DatabaseAvailabilityGuard;
 import org.neo4j.kernel.database.Database;
 import org.neo4j.kernel.impl.store.segment.FileSegmentsMetadata;
@@ -94,10 +97,12 @@ class DefaultStoreSnapshotFactoryTest {
         checkPointer = mock(CheckPointer.class);
         when(checkPointer.latestCheckPointInfo())
                 .thenReturn(new LatestCheckpointInfo(
-                        UNKNOWN_TRANSACTION_ID.kernelVersion(),
+                        KernelVersion.EARLIEST,
                         UNKNOWN_TRANSACTION_ID,
                         UNKNOWN_APPEND_INDEX,
-                        new LogPosition(1, 1)));
+                        new LogPosition(1, 1),
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM));
         WALService walService = mock(WALService.class);
         LogFile logFile = mock(LogFile.class);
         when(logFile.extractHeader(1))

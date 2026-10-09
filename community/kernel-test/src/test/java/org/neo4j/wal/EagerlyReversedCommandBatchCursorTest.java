@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHUNK_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
@@ -188,7 +188,7 @@ class EagerlyReversedCommandBatchCursorTest {
     private List<LogPosition> writeTransactions(int count, boolean large) throws IOException {
         TransactionLogWriter writer = (TransactionLogWriter) logFile.getTransactionLogWriter();
         FlushableLogPositionAwareChannel channel = writer.getChannel();
-        int previousChecksum = BASE_TX_CHECKSUM;
+        int previousChecksum = BASE_CHECKSUM;
         var positions = new ArrayList<LogPosition>(count);
         for (int i = 0; i < count; i++) {
             long transactionId = ++txId;

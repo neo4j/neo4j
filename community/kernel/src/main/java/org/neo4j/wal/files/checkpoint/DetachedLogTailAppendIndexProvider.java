@@ -37,6 +37,7 @@ import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.ReadableLogChannel;
 import org.neo4j.wal.ReaderLogVersionBridge;
+import org.neo4j.wal.entry.AbstractVersionAwareLogEntry;
 import org.neo4j.wal.entry.LogEntryCommit;
 import org.neo4j.wal.entry.LogEntryEmpty;
 import org.neo4j.wal.entry.LogEntryStart;
@@ -57,6 +58,7 @@ public class DetachedLogTailAppendIndexProvider implements LastAppendBatchInfoPr
     private final MemoryTracker memoryTracker;
     private final LogPosition maxPosition;
     private final long startingConsensusIndex;
+    private final int startingChecksum;
     private final boolean failOnUnsupportedLogVersion;
 
     public DetachedLogTailAppendIndexProvider(
@@ -66,6 +68,7 @@ public class DetachedLogTailAppendIndexProvider implements LastAppendBatchInfoPr
             KernelVersion kernelVersion,
             long startingAppendIndex,
             long startingConsensusIndex,
+            int startingChecksum,
             LogPosition logPosition,
             MemoryTracker memoryTracker,
             LogPosition maxPosition,
@@ -74,6 +77,7 @@ public class DetachedLogTailAppendIndexProvider implements LastAppendBatchInfoPr
         this.kernelVersion = kernelVersion;
         this.startingAppendIndex = startingAppendIndex;
         this.startingConsensusIndex = startingConsensusIndex;
+        this.startingChecksum = startingChecksum;
         if (logPosition != LogPosition.UNSPECIFIED
                 && maxPosition != LogPosition.UNSPECIFIED
                 && maxPosition.isBefore(logPosition)) {
@@ -91,16 +95,23 @@ public class DetachedLogTailAppendIndexProvider implements LastAppendBatchInfoPr
     @Override
     public AppendBatchInfo get() {
         if (logPosition == null || logPosition == LogPosition.UNSPECIFIED) {
-            return new AppendBatchInfo(startingAppendIndex, LogPosition.UNSPECIFIED, startingConsensusIndex);
+            return new AppendBatchInfo(
+                    startingAppendIndex,
+                    LogPosition.UNSPECIFIED,
+                    startingConsensusIndex,
+                    startingChecksum,
+                    kernelVersion);
         }
         long logVersion = logPosition.getLogVersion();
         boolean checkCommitEntries = kernelVersion.isLessThan(VERSION_APPEND_INDEX_INTRODUCED);
         long appendIndex = startingAppendIndex;
         long consensusIndex = startingConsensusIndex;
+        int checksum = startingChecksum;
+        KernelVersion batchKernelVersion = kernelVersion;
         LogPosition postLogPosition = logPosition;
         try {
             if (!logFile.versionExists(logVersion)) {
-                return new AppendBatchInfo(appendIndex, postLogPosition, consensusIndex);
+                return new AppendBatchInfo(appendIndex, postLogPosition, consensusIndex, checksum, batchKernelVersion);
             }
             var logEntryReader =
                     new VersionAwareLogEntryReader(commandReaderFactory, binarySupportedKernelVersions, memoryTracker);
@@ -165,6 +176,8 @@ public class DetachedLogTailAppendIndexProvider implements LastAppendBatchInfoPr
                                 } else if (entry instanceof LogEntryRollback rollback) {
                                     appendIndex = rollback.getAppendIndex();
                                     consensusIndex = rollback.getConsensusIndex();
+                                    checksum = rollback.getChecksum();
+                                    batchKernelVersion = rollback.kernelVersion();
                                     postLogPosition = reader.getCurrentLogPosition();
                                     infoFound = true;
                                 } else if (entry instanceof LogEntryChunkEnd || (entry instanceof LogEntryCommit)) {
@@ -173,6 +186,10 @@ public class DetachedLogTailAppendIndexProvider implements LastAppendBatchInfoPr
                                     }
                                     appendIndex = currentAppendIndex;
                                     consensusIndex = currentConsensusIndex;
+                                    checksum = entry instanceof LogEntryCommit commit
+                                            ? commit.getChecksum()
+                                            : ((LogEntryChunkEnd) entry).getChecksum();
+                                    batchKernelVersion = ((AbstractVersionAwareLogEntry) entry).kernelVersion();
                                     postLogPosition = reader.getCurrentLogPosition();
                                     currentAppendIndex = UNKNOWN_APPEND_INDEX;
                                     currentConsensusIndex = UNKNOWN_CONSENSUS_INDEX;
@@ -180,6 +197,8 @@ public class DetachedLogTailAppendIndexProvider implements LastAppendBatchInfoPr
                                 } else if (entry instanceof LogEntryEmpty empty) {
                                     appendIndex = empty.getAppendIndex();
                                     consensusIndex = empty.getAppendIndex(); // must be equal in merge logs
+                                    checksum = empty.getChecksum();
+                                    batchKernelVersion = empty.kernelVersion();
                                     postLogPosition = reader.getCurrentLogPosition();
                                     infoFound = true;
                                 }
@@ -189,22 +208,25 @@ public class DetachedLogTailAppendIndexProvider implements LastAppendBatchInfoPr
                                 }
                             }
                             if (infoFound) {
-                                return new AppendBatchInfo(appendIndex, postLogPosition, consensusIndex);
+                                return new AppendBatchInfo(
+                                        appendIndex, postLogPosition, consensusIndex, checksum, batchKernelVersion);
                             }
                         }
                     } catch (UnsupportedLogVersionException e) {
                         if (failOnUnsupportedLogVersion) {
                             throw e;
                         }
-                        return new AppendBatchInfo(appendIndex, postLogPosition, consensusIndex);
+                        return new AppendBatchInfo(
+                                appendIndex, postLogPosition, consensusIndex, checksum, batchKernelVersion);
                     } catch (IOException | IllegalStateException e) {
                         // error on reading log file returning last known existing
-                        return new AppendBatchInfo(appendIndex, postLogPosition, consensusIndex);
+                        return new AppendBatchInfo(
+                                appendIndex, postLogPosition, consensusIndex, checksum, batchKernelVersion);
                     }
                 }
                 currentFileVersion--;
             }
-            return new AppendBatchInfo(appendIndex, postLogPosition, consensusIndex);
+            return new AppendBatchInfo(appendIndex, postLogPosition, consensusIndex, checksum, batchKernelVersion);
         } catch (UnsupportedLogVersionException e) {
             throw e;
         } catch (Throwable t) {

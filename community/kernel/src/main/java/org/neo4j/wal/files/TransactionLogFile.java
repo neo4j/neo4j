@@ -20,7 +20,7 @@
 package org.neo4j.wal.files;
 
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.util.Preconditions.checkArgument;
 import static org.neo4j.wal.LogVersionBridge.NO_MORE_CHANNELS;
@@ -1088,7 +1088,7 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                 transactionLogFilesProviders.getKernelVersionProvider().kernelVersion(),
                 transactionLogFilesProviders.getLogFormatVersionProvider().getCurrentLogFormat(),
                 transactionLogFilesProviders.appendIndex(),
-                writer.currentChecksum().orElse(BASE_TX_CHECKSUM),
+                writer.currentChecksum().orElse(BASE_CHECKSUM),
                 transactionLogFilesProviders.getLogTermProvider().getCurrentTerm());
     }
 

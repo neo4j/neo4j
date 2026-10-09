@@ -26,6 +26,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.neo4j.collection.Dependencies.dependenciesOf;
 import static org.neo4j.dbms.database.DatabaseDetailsExtras.EMPTY;
+import static org.neo4j.kernel.KernelVersion.DEFAULT_BOOTSTRAP_VERSION;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 
 import java.util.Optional;
@@ -64,7 +66,12 @@ class DefaultDatabaseDetailsExtrasProviderTest {
         when(metadataProvider.getExternalStoreId()).thenReturn(externalStoreId);
         when(logMetadataProvider.getLastCommittedTransactionId()).thenReturn(lastCommittedTxId);
         when(logMetadataProvider.getLastCommittedBatch())
-                .thenReturn(new AppendBatchInfo(lastAppendIndex, new LogPosition(5, 512), UNKNOWN_CONSENSUS_INDEX));
+                .thenReturn(new AppendBatchInfo(
+                        lastAppendIndex,
+                        new LogPosition(5, 512),
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        DEFAULT_BOOTSTRAP_VERSION));
 
         var dependencies = dependenciesOf(metadataProvider, logMetadataProvider);
         var database = mock(Database.class);

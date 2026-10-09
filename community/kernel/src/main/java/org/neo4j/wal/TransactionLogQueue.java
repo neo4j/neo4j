@@ -200,7 +200,7 @@ public class TransactionLogQueue extends LifecycleAdapter {
             this.txQueue = txQueue;
             this.transactionLogWriter = logFile.getTransactionLogWriter();
             this.logFile = logFile;
-            this.checksum = transactionIdStore.getLastCommittedTransaction().checksum();
+            this.checksum = transactionIdStore.getLastCommittedBatch().checksum();
             this.databasePanic = databasePanic;
             this.logRotation = logRotation;
             this.appendIndexProvider = appendIndexProvider;

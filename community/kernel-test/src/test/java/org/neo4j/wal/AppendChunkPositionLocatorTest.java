@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
@@ -76,7 +76,7 @@ class AppendChunkPositionLocatorTest {
 
     private static final LogEntryCommand COMMAND = new LogEntryCommand(new TestCommand());
     private static final LogEntryCommit COMMIT =
-            newCommitEntry(LATEST_KERNEL_VERSION, TX_ID, System.currentTimeMillis(), BASE_TX_CHECKSUM);
+            newCommitEntry(LATEST_KERNEL_VERSION, TX_ID, System.currentTimeMillis(), BASE_CHECKSUM);
 
     private final LogEntryReader logEntryReader = mock(LogEntryReader.class);
     private final ReadableLogPositionAwareChannel channel = mock(ReadableLogPositionAwareChannel.class);

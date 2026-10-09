@@ -114,6 +114,6 @@ public class CheckpointKernelVersionIT {
         final var checkpoint =
                 walService.getCheckpointFile().findLatestCheckpoint().orElseThrow();
         assertEquals(KernelVersion.V5_0, checkpoint.kernelVersion());
-        assertEquals(UNKNOWN_CONSENSUS_INDEX, checkpoint.transactionId().consensusIndex());
+        assertEquals(UNKNOWN_CONSENSUS_INDEX, checkpoint.consensusIndex());
     }
 }

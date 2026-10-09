@@ -21,7 +21,7 @@ package org.neo4j.wal.entry;
 
 import org.neo4j.kernel.KernelVersion;
 
-public class LogEntrySerializationSetVGloriousFuture extends LogEntrySerializationSetV2026_10 {
+public class LogEntrySerializationSetVGloriousFuture extends LogEntrySerializationSetV2026_11 {
     LogEntrySerializationSetVGloriousFuture() {
         this(KernelVersion.GLORIOUS_FUTURE);
     }

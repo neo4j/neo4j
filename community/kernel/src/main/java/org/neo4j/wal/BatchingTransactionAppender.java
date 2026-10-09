@@ -51,7 +51,7 @@ class BatchingTransactionAppender extends LifecycleAdapter implements Transactio
         this.appendIndexProvider = appendIndexProvider;
         this.metadataCache = metadataCache;
         this.databasePanic = databasePanic;
-        this.previousChecksum = transactionIdStore.getLastCommittedTransaction().checksum();
+        this.previousChecksum = transactionIdStore.getLastCommittedBatch().checksum();
     }
 
     @Override

@@ -26,7 +26,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.neo4j.io.fs.ChannelNativeAccessor.EMPTY_ACCESSOR;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT;
@@ -99,7 +99,7 @@ class ReaderLogVersionBridgeTest {
                         ReadableChannel.BASE_TERM,
                         StoreIdentifier.newStoreIdentifier(storeId),
                         LATEST_LOG_FORMAT.getDefaultSegmentBlockSize(),
-                        BASE_TX_CHECKSUM,
+                        BASE_CHECKSUM,
                         LATEST_KERNEL_VERSION,
                         UNSPECIFIED_CREATION_TIME,
                         UNKNOWN_TX_ID);

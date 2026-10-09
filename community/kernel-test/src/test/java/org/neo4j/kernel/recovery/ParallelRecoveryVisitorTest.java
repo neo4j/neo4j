@@ -26,7 +26,7 @@ import static org.neo4j.common.Subject.AUTH_DISABLED;
 import static org.neo4j.io.pagecache.context.FixedVersionContextSupplier.EMPTY_CONTEXT_SUPPLIER;
 import static org.neo4j.io.pagecache.tracing.PageCacheTracer.NULL;
 import static org.neo4j.storageengine.api.TransactionApplicationMode.RECOVERY;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
@@ -325,8 +325,8 @@ class ParallelRecoveryVisitorTest {
                 newStartEntry(LATEST_KERNEL_VERSION, 0, 0, 0, UNKNOWN_TX_SEQUENCE_NUMBER, 0, EMPTY_BYTE_ARRAY);
         CommandBatch txRepresentation = new CompleteCommandBatch(
                 commands, UNKNOWN_CONSENSUS_INDEX, 0, 0, 0, 0, Leases.NO_LEASES, LATEST_KERNEL_VERSION, AUTH_DISABLED);
-        LogEntryCommit commitEntry = newCommitEntry(LATEST_KERNEL_VERSION, txId, 0, BASE_TX_CHECKSUM + 1);
-        return new CompleteBatchRepresentation(startEntry, txRepresentation, commitEntry, BASE_TX_CHECKSUM);
+        LogEntryCommit commitEntry = newCommitEntry(LATEST_KERNEL_VERSION, txId, 0, BASE_CHECKSUM + 1);
+        return new CompleteBatchRepresentation(startEntry, txRepresentation, commitEntry, BASE_CHECKSUM);
     }
 
     private List<StorageCommand> commandsRelatedToNode(long nodeId) {

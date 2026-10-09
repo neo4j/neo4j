@@ -21,6 +21,7 @@ package org.neo4j.wal.files.checkpoint;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_COMMIT_TIMESTAMP;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION_PROVIDER;
@@ -52,6 +53,7 @@ import org.neo4j.test.LatestVersions;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.LifeExtension;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.CheckpointInfo;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.WALService;
@@ -91,16 +93,19 @@ class DetachedCheckpointLogFileTest {
     void findLogTailShouldWorkForDetachedCheckpoints() throws IOException {
         LogPosition logPosition =
                 new LogPosition(logVersionRepository.getCurrentLogVersion(), LATEST_LOG_FORMAT.getHeaderSize());
-        TransactionId transactionId = new TransactionId(1, 2, LATEST_KERNEL_VERSION, 2, 3, 4);
+        TransactionId transactionId = new TransactionId(1, 2, 3);
         checkpointFile
                 .getCheckpointAppender()
                 .checkPoint(
                         NULL,
                         transactionId,
-                        transactionId.id() + 6,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                transactionId.id() + 6,
+                                logPosition,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                LATEST_KERNEL_VERSION),
                         LatestVersions.LATEST_KERNEL_VERSION,
-                        logPosition,
                         logPosition,
                         Instant.now(),
                         "detached");
@@ -113,16 +118,19 @@ class DetachedCheckpointLogFileTest {
         // Should find the detached checkpoint first
         LogPosition logPosition2 =
                 new LogPosition(logVersionRepository.getCurrentLogVersion(), LATEST_LOG_FORMAT.getHeaderSize());
-        TransactionId transactionId = new TransactionId(5, 6, LATEST_KERNEL_VERSION, 6, 7, 8);
+        TransactionId transactionId = new TransactionId(5, 6, 7);
         checkpointFile
                 .getCheckpointAppender()
                 .checkPoint(
                         NULL,
                         transactionId,
-                        transactionId.id() + 9,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                transactionId.id() + 9,
+                                logPosition2,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                LATEST_KERNEL_VERSION),
                         LatestVersions.LATEST_KERNEL_VERSION,
-                        logPosition2,
                         logPosition2,
                         Instant.now(),
                         "detached");
@@ -137,17 +145,20 @@ class DetachedCheckpointLogFileTest {
         // Add detached checkpoints
         LogPosition logPosition = new LogPosition(0, 3);
         LogPosition logPosition1 = new LogPosition(0, 4);
-        TransactionId transactionId = new TransactionId(5, 6, LATEST_KERNEL_VERSION, 6, 7, 8);
-        TransactionId transactionId1 = new TransactionId(6, 7, LATEST_KERNEL_VERSION, 7, 8, 9);
+        TransactionId transactionId = new TransactionId(5, 6, 7);
+        TransactionId transactionId1 = new TransactionId(6, 7, 8);
         checkpointFile
                 .getCheckpointAppender()
                 .checkPoint(
                         NULL,
                         transactionId,
-                        transactionId.id() + 3,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                transactionId.id() + 3,
+                                logPosition,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                LATEST_KERNEL_VERSION),
                         LatestVersions.LATEST_KERNEL_VERSION,
-                        logPosition,
                         logPosition,
                         Instant.now(),
                         "detached");
@@ -156,10 +167,13 @@ class DetachedCheckpointLogFileTest {
                 .checkPoint(
                         NULL,
                         transactionId1,
-                        transactionId1.id() + 7,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                transactionId1.id() + 7,
+                                logPosition1,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                LATEST_KERNEL_VERSION),
                         LatestVersions.LATEST_KERNEL_VERSION,
-                        logPosition1,
                         logPosition1,
                         Instant.now(),
                         "detached");

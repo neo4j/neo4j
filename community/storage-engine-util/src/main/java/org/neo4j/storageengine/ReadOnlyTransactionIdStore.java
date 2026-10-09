@@ -48,13 +48,7 @@ public class ReadOnlyTransactionIdStore implements TransactionIdStore {
     }
 
     @Override
-    public void transactionCommitted(
-            long transactionId,
-            long appendIndex,
-            KernelVersion kernelVersion,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
+    public void transactionCommitted(long transactionId, long appendIndex, long commitTimestamp) {
         throw new UnsupportedOperationException("Read-only transaction ID store");
     }
 
@@ -87,9 +81,10 @@ public class ReadOnlyTransactionIdStore implements TransactionIdStore {
     public ClosedBatchMetadata getLastClosedBatch() {
         return new ClosedBatchMetadata(
                 lastBatch.appendIndex(),
-                lastCommittedTransaction.kernelVersion(),
+                lastBatch.kernelVersion(),
                 logPosition,
-                lastBatch.consensusIndex());
+                lastBatch.consensusIndex(),
+                lastBatch.checksum());
     }
 
     @Override
@@ -99,13 +94,12 @@ public class ReadOnlyTransactionIdStore implements TransactionIdStore {
             long[] notClosedTransactions,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long logByteOffset,
             long logVersion,
             long appendIndex,
             long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum,
             OpenTransactionMetadata earliestOpenTransactionMetadata,
             OutOfOrderSequence.NumberWithMeta lastClosedTxIdInfo) {
         throw new UnsupportedOperationException("Read-only transaction ID store");
@@ -118,9 +112,7 @@ public class ReadOnlyTransactionIdStore implements TransactionIdStore {
             KernelVersion kernelVersion,
             long logVersion,
             long logByteOffset,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
+            long commitTimestamp) {
         throw new UnsupportedOperationException("Read-only transaction ID store");
     }
 
@@ -132,7 +124,8 @@ public class ReadOnlyTransactionIdStore implements TransactionIdStore {
             boolean lastBatch,
             KernelVersion kernelVersion,
             LogPosition logPositionAfter,
-            long consensusIndex) {
+            long consensusIndex,
+            int checksum) {
         throw new UnsupportedOperationException("Read-only transaction ID store");
     }
 
@@ -141,13 +134,12 @@ public class ReadOnlyTransactionIdStore implements TransactionIdStore {
             long transactionId,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long byteOffset,
             long logVersion,
             long logsAppendIndex,
-            long lastClosedBatchConsensusIndex) {
+            long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum) {
         throw new UnsupportedOperationException("Read-only transaction ID store");
     }
 
@@ -172,7 +164,9 @@ public class ReadOnlyTransactionIdStore implements TransactionIdStore {
             boolean lastBatch,
             LogPosition logPositionBefore,
             LogPosition logPositionAfter,
-            long consensusIndex) {}
+            long consensusIndex,
+            int checksum,
+            KernelVersion kernelVersion) {}
 
     @Override
     public AppendBatchInfo getLastCommittedBatch() {

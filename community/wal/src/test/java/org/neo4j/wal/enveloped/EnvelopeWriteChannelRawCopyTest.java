@@ -20,7 +20,7 @@
 package org.neo4j.wal.enveloped;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
 import static org.neo4j.wal.enveloped.LatestVersions.LATEST_KERNEL_VERSION;
 
@@ -372,12 +372,12 @@ class EnvelopeWriteChannelRawCopyTest extends EnvelopeWriteChannelTestSupport {
             LongFunction<Path> pathProvider, int segmentSize, long maxFileSize, long firstAppendIndex)
             throws IOException {
         var initialChannel = storeChannel(0L, pathProvider.apply(0L));
-        writeV10Header(initialChannel, segmentSize, firstAppendIndex - 1, 1L, BASE_TX_CHECKSUM);
+        writeV10Header(initialChannel, segmentSize, firstAppendIndex - 1, 1L, BASE_CHECKSUM);
         var rotation = new EnvelopedLogRotation(maxFileSize, segmentSize, pathProvider, initialChannel);
         return writeChannel(
                 initialChannel,
                 segmentSize,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 buffer(4 * segmentSize),
                 rotation,
                 LogTracers.NULL,

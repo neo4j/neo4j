@@ -20,6 +20,7 @@
 package org.neo4j.wal.checkpoint;
 
 import static org.neo4j.io.ByteUnit.kibiBytes;
+import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_NOT_COMPLETED_POSITION_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_POWER_OF_2_IN_ENVELOPES;
@@ -32,11 +33,13 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.function.IntConsumer;
 import org.neo4j.storageengine.api.TransactionId;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogSegments;
 import org.neo4j.wal.entry.v202608.DetachedCheckpointLogEntrySerializerV2026_08;
 import org.neo4j.wal.entry.v202610.DetachedCheckpointLogEntrySerializerV2026_10;
+import org.neo4j.wal.entry.v202611.DetachedCheckpointLogEntrySerializerV2026_11;
 import org.neo4j.wal.entry.v520.DetachedCheckpointLogEntrySerializerV5_20;
 import org.neo4j.wal.entry.v522.DetachedCheckpointLogEntrySerializerV5_22;
 
@@ -49,10 +52,13 @@ public class CheckpointLogSerializationHelper {
 
     static final String CHECKPOINT_REASON = "checkpoint for rotation test";
     static final LogPosition LOG_POSITION = new LogPosition(1000, 12345);
-    static final TransactionId TRANSACTION_ID = new TransactionId(100, 101, LATEST_KERNEL_VERSION, 101, 102, 103);
+    static final TransactionId TRANSACTION_ID = new TransactionId(100, 101, 102);
 
     public static int getCheckpointRecordLengthBytes() {
-        if (LATEST_KERNEL_VERSION.isAtLeast(VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED)) {
+        if (LATEST_KERNEL_VERSION.isAtLeast(VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED)) {
+            return DetachedCheckpointLogEntrySerializerV2026_11.checkPointRecordSizeDependingOnVersion(
+                    LATEST_LOG_FORMAT.usesSegments());
+        } else if (LATEST_KERNEL_VERSION.isAtLeast(VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED)) {
             return DetachedCheckpointLogEntrySerializerV2026_10.checkPointRecordSizeDependingOnVersion(
                     LATEST_LOG_FORMAT.usesSegments());
         } else if (LATEST_KERNEL_VERSION.isAtLeast(VERSION_CHECKPOINT_POWER_OF_2_IN_ENVELOPES)) {
@@ -94,10 +100,13 @@ public class CheckpointLogSerializationHelper {
                 appender.checkPoint(
                         NULL,
                         TRANSACTION_ID,
-                        TRANSACTION_ID.id() + 77,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                TRANSACTION_ID.id() + 77,
+                                LOG_POSITION,
+                                UNKNOWN_CONSENSUS_INDEX,
+                                101,
+                                LATEST_KERNEL_VERSION),
                         LATEST_KERNEL_VERSION,
-                        LOG_POSITION,
                         LOG_POSITION,
                         Instant.now(),
                         CHECKPOINT_REASON);

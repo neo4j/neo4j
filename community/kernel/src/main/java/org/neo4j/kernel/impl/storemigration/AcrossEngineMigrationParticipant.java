@@ -346,8 +346,8 @@ public class AcrossEngineMigrationParticipant extends AbstractStoreMigrationPart
             }
 
             @Override
-            public int lastCommittedTransactionChecksum() {
-                return tailMetadata.getLastCommittedTransaction().checksum();
+            public int lastCommittedBatchChecksum() {
+                return tailMetadata.lastBatch().checksum();
             }
 
             @Override

@@ -30,7 +30,8 @@ import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.kernel.impl.api.LeaseService.NO_LEASE;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.wal.LogIndexEncoding.encodeLogIndex;
@@ -109,7 +110,7 @@ class DetachedLogTailAppendIndexProviderTest {
     private KernelVersion kernelVersion;
     private LogFile logFile;
     private TransactionLogWriter logWriter;
-    private int previousChecksum = BASE_TX_CHECKSUM;
+    private int previousChecksum = BASE_CHECKSUM;
     private long txId;
 
     @AfterEach
@@ -525,6 +526,7 @@ class DetachedLogTailAppendIndexProviderTest {
                         kernelVersion,
                         startingAppendIndex,
                         startingConsensusIndex,
+                        BASE_CHECKSUM,
                         position,
                         EmptyMemoryTracker.INSTANCE,
                         maxPosition,
@@ -563,6 +565,7 @@ class DetachedLogTailAppendIndexProviderTest {
                 KernelVersion.getLatestVersion(config),
                 LAST_KNOWN_APPEND_INDEX,
                 UNKNOWN_CONSENSUS_INDEX,
+                UNKNOWN_CHECKSUM,
                 LAST_KNOWN_POSITION,
                 EmptyMemoryTracker.INSTANCE,
                 LogPosition.UNSPECIFIED,

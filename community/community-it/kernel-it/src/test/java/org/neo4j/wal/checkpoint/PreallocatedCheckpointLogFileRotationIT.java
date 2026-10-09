@@ -20,6 +20,7 @@
 package org.neo4j.wal.checkpoint;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.wal.checkpoint.CheckpointLogSerializationHelper.ACTUAL_ROTATION_THRESHOLD;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.test.LatestVersions;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 
 @EnabledOnOs(OS.LINUX)
@@ -55,16 +57,19 @@ class PreallocatedCheckpointLogFileRotationIT extends CheckpointLogFileRotationI
         var checkpointFile = walService.getCheckpointFile();
         var checkpointAppender = checkpointFile.getCheckpointAppender();
         LogPosition logPosition = new LogPosition(1000, 12345);
-        var transactionId = new TransactionId(100, 101, LATEST_KERNEL_VERSION, 101, 102, 103);
+        var transactionId = new TransactionId(100, 101, 102);
         var reason = "checkpoints in preallocated file";
         for (int i = 0; i < 2; i++) {
             checkpointAppender.checkPoint(
                     NULL,
                     transactionId,
-                    transactionId.id() + 7,
-                    UNKNOWN_CONSENSUS_INDEX,
+                    new AppendBatchInfo(
+                            transactionId.id() + 7,
+                            logPosition,
+                            UNKNOWN_CONSENSUS_INDEX,
+                            UNKNOWN_CHECKSUM,
+                            LATEST_KERNEL_VERSION),
                     LatestVersions.LATEST_KERNEL_VERSION,
-                    logPosition,
                     logPosition,
                     Instant.now(),
                     reason);

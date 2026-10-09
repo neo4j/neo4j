@@ -41,8 +41,8 @@ public final class DefaultAdditionalIds {
         }
 
         @Override
-        public int lastCommittedTransactionChecksum() {
-            return TransactionIdStore.BASE_TX_CHECKSUM;
+        public int lastCommittedBatchChecksum() {
+            return TransactionIdStore.BASE_CHECKSUM;
         }
 
         @Override

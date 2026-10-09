@@ -23,10 +23,13 @@ import static org.apache.commons.lang3.RandomStringUtils.randomAlphabetic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.neo4j.io.ByteUnit.kibiBytes;
 import static org.neo4j.io.fs.ChannelNativeAccessor.EMPTY_ACCESSOR;
+import static org.neo4j.kernel.KernelVersion.DEFAULT_BOOTSTRAP_VERSION;
 import static org.neo4j.kernel.KernelVersion.VERSION_APPEND_INDEX_INTRODUCED;
+import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_NOT_COMPLETED_POSITION_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_POWER_OF_2_IN_ENVELOPES;
@@ -53,6 +56,7 @@ import org.neo4j.io.memory.HeapScopedBuffer;
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.impl.transaction.tracing.DatabaseTracer;
 import org.neo4j.memory.EmptyMemoryTracker;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.StorageEngineFactory;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.StoreIdSerialization;
@@ -62,6 +66,7 @@ import org.neo4j.test.arguments.KernelVersionSource;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
 import org.neo4j.wal.ReadAheadLogChannel;
@@ -70,6 +75,7 @@ import org.neo4j.wal.entry.v202608.DetachedCheckpointLogEntrySerializerV2026_08;
 import org.neo4j.wal.entry.v202608.LogEntryDetachedCheckpointV2026_08;
 import org.neo4j.wal.entry.v202610.DetachedCheckpointLogEntrySerializerV2026_10;
 import org.neo4j.wal.entry.v202610.LogEntryDetachedCheckpointV2026_10;
+import org.neo4j.wal.entry.v202611.LogEntryDetachedCheckpointV2026_11;
 import org.neo4j.wal.entry.v50.LogEntryDetachedCheckpointV5_0;
 import org.neo4j.wal.entry.v520.LogEntryDetachedCheckpointV5_20;
 import org.neo4j.wal.entry.v522.LogEntryDetachedCheckpointV5_22;
@@ -109,7 +115,7 @@ class DetachedCheckpointLogEntrySerializerTest {
                 assertEquals(new LogPosition(100, 200), checkpointV50.getCheckpointedLogPosition());
                 assertEquals(TEST_STORE_ID, checkpointV50.getStoreId());
                 assertEquals(
-                        new TransactionId(70, 70, KernelVersion.V5_0, 80, 90, UNKNOWN_CONSENSUS_INDEX),
+                        new LegacyTransactionId(70, 70, KernelVersion.V5_0, 80, 90, UNKNOWN_CONSENSUS_INDEX),
                         checkpointV50.getTransactionId());
             }
         }
@@ -232,7 +238,9 @@ class DetachedCheckpointLogEntrySerializerTest {
                             fs.read(path), 0, LATEST_LOG_FORMAT, path, EMPTY_ACCESSOR, DatabaseTracer.NULL),
                     NO_MORE_CHANNELS,
                     INSTANCE)) {
-                if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED)) {
+                if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED)) {
+                    verifyCheckpoint2026_11(entryReader, readChannel, kernelVersion);
+                } else if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED)) {
                     verifyCheckpoint2026_10(entryReader, readChannel, kernelVersion);
                 } else if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_POWER_OF_2_IN_ENVELOPES)) {
                     verifyCheckpoint2026_08(entryReader, readChannel, kernelVersion);
@@ -249,7 +257,7 @@ class DetachedCheckpointLogEntrySerializerTest {
 
     private static void writeCheckpoint(WritableChannel channel, KernelVersion kernelVersion, String reason)
             throws IOException {
-        var transactionId = new TransactionId(70, 70, kernelVersion, 80, 90, 10);
+        var transactionId = new LegacyTransactionId(70, 70, kernelVersion, 80, 90, 10);
         LogPosition logPosition = new LogPosition(100, 200);
         serializationSet(kernelVersion, LatestVersions.BINARY_VERSIONS)
                 .select(LogEntryTypeCodes.DETACHED_CHECK_POINT_V5_0)
@@ -257,8 +265,22 @@ class DetachedCheckpointLogEntrySerializerTest {
     }
 
     private static AbstractVersionAwareLogEntry checkpointEntry(
-            KernelVersion kernelVersion, String reason, TransactionId transactionId, LogPosition logPosition) {
-        if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED)) {
+            KernelVersion kernelVersion, String reason, LegacyTransactionId transactionId, LogPosition logPosition) {
+        if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED)) {
+            return new LogEntryDetachedCheckpointV2026_11(
+                    kernelVersion,
+                    transactionId.toTransactionId(),
+                    new AppendBatchInfo(
+                            transactionId.appendIndex(),
+                            logPosition,
+                            transactionId.consensusIndex(),
+                            transactionId.checksum(),
+                            DEFAULT_BOOTSTRAP_VERSION),
+                    logPosition,
+                    1,
+                    TEST_STORE_ID,
+                    reason);
+        } else if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED)) {
             return new LogEntryDetachedCheckpointV2026_10(
                     kernelVersion,
                     transactionId,
@@ -307,6 +329,26 @@ class DetachedCheckpointLogEntrySerializerTest {
         return (LogEntryDetachedCheckpointV5_0) entryReader.readLogEntry(readChannel);
     }
 
+    private void verifyCheckpoint2026_11(
+            VersionAwareLogEntryReader entryReader,
+            ReadableLogPositionAwareChannel readChannel,
+            KernelVersion kernelVersion)
+            throws IOException {
+        LogEntryDetachedCheckpointV2026_11 checkpoint =
+                (LogEntryDetachedCheckpointV2026_11) entryReader.readLogEntry(readChannel);
+
+        assertEquals(DETACHED_CHECK_POINT_V5_0, checkpoint.getType());
+        assertEquals(kernelVersion, checkpoint.kernelVersion());
+        assertEquals(new LogPosition(100, 200), checkpoint.getCheckpointedLogPosition());
+        assertEquals(new LogPosition(100, 200), checkpoint.getOldestNotCompletedPosition());
+        assertEquals(TEST_STORE_ID, checkpoint.getStoreId());
+        assertEquals(new TransactionId(70, 70, 90), checkpoint.getTransactionId());
+        assertNotEquals(kernelVersion, DEFAULT_BOOTSTRAP_VERSION);
+        assertEquals(
+                new AppendBatchInfo(70, new LogPosition(100, 200), 10, 80, DEFAULT_BOOTSTRAP_VERSION),
+                checkpoint.getLastBatch());
+    }
+
     private void verifyCheckpoint2026_10(
             VersionAwareLogEntryReader entryReader,
             ReadableLogPositionAwareChannel readChannel,
@@ -320,7 +362,7 @@ class DetachedCheckpointLogEntrySerializerTest {
         assertEquals(new LogPosition(100, 200), checkpoint.getCheckpointedLogPosition());
         assertEquals(new LogPosition(100, 200), checkpoint.getOldestNotCompletedPosition());
         assertEquals(TEST_STORE_ID, checkpoint.getStoreId());
-        assertEquals(new TransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
+        assertEquals(new LegacyTransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
         assertEquals(10, checkpoint.getConsensusIndex());
     }
 
@@ -337,7 +379,7 @@ class DetachedCheckpointLogEntrySerializerTest {
         assertEquals(new LogPosition(100, 200), checkpoint.getCheckpointedLogPosition());
         assertEquals(new LogPosition(100, 200), checkpoint.getOldestNotCompletedPosition());
         assertEquals(TEST_STORE_ID, checkpoint.getStoreId());
-        assertEquals(new TransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
+        assertEquals(new LegacyTransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
         assertTrue(checkpoint.consensusIndexInCheckpoint());
     }
 
@@ -354,7 +396,7 @@ class DetachedCheckpointLogEntrySerializerTest {
         assertEquals(new LogPosition(100, 200), checkpoint.getCheckpointedLogPosition());
         assertEquals(new LogPosition(100, 200), checkpoint.getOldestNotCompletedPosition());
         assertEquals(TEST_STORE_ID, checkpoint.getStoreId());
-        assertEquals(new TransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
+        assertEquals(new LegacyTransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
         assertTrue(checkpoint.consensusIndexInCheckpoint());
     }
 
@@ -370,7 +412,7 @@ class DetachedCheckpointLogEntrySerializerTest {
         assertEquals(kernelVersion, checkpoint.kernelVersion());
         assertEquals(new LogPosition(100, 200), checkpoint.getCheckpointedLogPosition());
         assertEquals(TEST_STORE_ID, checkpoint.getStoreId());
-        assertEquals(new TransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
+        assertEquals(new LegacyTransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
         assertTrue(checkpoint.consensusIndexInCheckpoint());
     }
 
@@ -385,7 +427,7 @@ class DetachedCheckpointLogEntrySerializerTest {
         assertEquals(kernelVersion, checkpoint.kernelVersion());
         assertEquals(new LogPosition(100, 200), checkpoint.getCheckpointedLogPosition());
         assertEquals(TEST_STORE_ID, checkpoint.getStoreId());
-        assertEquals(new TransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
+        assertEquals(new LegacyTransactionId(70, 70, kernelVersion, 80, 90, 10), checkpoint.getTransactionId());
         assertTrue(checkpoint.consensusIndexInCheckpoint());
     }
 }

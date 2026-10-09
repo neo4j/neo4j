@@ -58,7 +58,7 @@ public class SimpleTransactionIdStore implements TransactionIdStore {
                 BASE_TX_ID,
                 BASE_APPEND_INDEX,
                 KernelVersion.DEFAULT_BOOTSTRAP_VERSION,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 BASE_TX_COMMIT_TIMESTAMP,
                 UNKNOWN_CONSENSUS_INDEX,
                 BASE_TX_LOG_VERSION,
@@ -79,13 +79,12 @@ public class SimpleTransactionIdStore implements TransactionIdStore {
                 previouslyCommittedTxId,
                 appendIndex,
                 kernelVersion,
-                checksum,
                 previouslyCommittedTxCommitTimestamp,
-                previousConsensusIndex,
                 previouslyCommittedTxLogByteOffset,
                 previouslyCommittedTxLogVersion,
                 appendIndex,
-                previousConsensusIndex);
+                previousConsensusIndex,
+                checksum);
     }
 
     @Override
@@ -94,17 +93,10 @@ public class SimpleTransactionIdStore implements TransactionIdStore {
     }
 
     @Override
-    public synchronized void transactionCommitted(
-            long transactionId,
-            long appendIndex,
-            KernelVersion kernelVersion,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
+    public synchronized void transactionCommitted(long transactionId, long appendIndex, long commitTimestamp) {
         TransactionId current = committedTransactionId.get();
         if (current == null || transactionId > current.id()) {
-            committedTransactionId.set(new TransactionId(
-                    transactionId, appendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex));
+            committedTransactionId.set(new TransactionId(transactionId, appendIndex, commitTimestamp));
         }
     }
 
@@ -145,37 +137,40 @@ public class SimpleTransactionIdStore implements TransactionIdStore {
             long[] notClosedTransactions,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long byteOffset,
             long logVersion,
             long logsAppendIndex,
             long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum,
             OpenTransactionMetadata earliestOpenTransactionMetadata,
             OutOfOrderSequence.NumberWithMeta lastClosedTxIdInfo) {
         committingTransactionId.set(lastCommitedTxId);
-        committedTransactionId.set(new TransactionId(
-                lastCommitedTxId, transactionAppendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex));
+        committedTransactionId.set(new TransactionId(lastCommitedTxId, transactionAppendIndex, commitTimestamp));
         var txMeta = new Meta(
                 logVersion,
                 byteOffset,
                 kernelVersion.version(),
-                checksum,
+                UNKNOWN_CHECKSUM,
                 commitTimestamp,
-                consensusIndex,
+                UNKNOWN_CONSENSUS_INDEX,
                 transactionAppendIndex);
         var batchMeta = new Meta(
                 logVersion,
                 byteOffset,
                 kernelVersion.version(),
-                UNKNOWN_TX_CHECKSUM,
+                lastClosedBatchChecksum,
                 UNKNOWN_TX_COMMIT_TIMESTAMP,
                 lastClosedBatchConsensusIndex,
                 logsAppendIndex);
         lastClosedBatch.set(logsAppendIndex, batchMeta);
         closedTransactionId.set(lastCommitedTxId, txMeta);
-        appendBatchInfo.set(logsAppendIndex, LogPosition.UNSPECIFIED, lastClosedBatchConsensusIndex);
+        appendBatchInfo.set(
+                logsAppendIndex,
+                LogPosition.UNSPECIFIED,
+                lastClosedBatchConsensusIndex,
+                lastClosedBatchChecksum,
+                kernelVersion);
     }
 
     @Override
@@ -183,35 +178,38 @@ public class SimpleTransactionIdStore implements TransactionIdStore {
             long transactionId,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long byteOffset,
             long logVersion,
             long appendIndex,
-            long lastClosedBatchConsensusIndex) {
+            long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum) {
         committingTransactionId.set(transactionId);
-        committedTransactionId.set(new TransactionId(
-                transactionId, transactionAppendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex));
+        committedTransactionId.set(new TransactionId(transactionId, transactionAppendIndex, commitTimestamp));
         var txMeta = new Meta(
                 logVersion,
                 byteOffset,
                 kernelVersion.version(),
-                checksum,
+                UNKNOWN_CHECKSUM,
                 commitTimestamp,
-                consensusIndex,
+                UNKNOWN_CONSENSUS_INDEX,
                 transactionAppendIndex);
         var batchMeta = new Meta(
                 logVersion,
                 byteOffset,
                 kernelVersion.version(),
-                UNKNOWN_TX_CHECKSUM,
+                lastClosedBatchChecksum,
                 UNKNOWN_TX_COMMIT_TIMESTAMP,
                 lastClosedBatchConsensusIndex,
                 appendIndex);
         lastClosedBatch.set(appendIndex, batchMeta);
         closedTransactionId.set(transactionId, txMeta);
-        appendBatchInfo.set(appendIndex, LogPosition.UNSPECIFIED, lastClosedBatchConsensusIndex);
+        appendBatchInfo.set(
+                appendIndex,
+                LogPosition.UNSPECIFIED,
+                lastClosedBatchConsensusIndex,
+                lastClosedBatchChecksum,
+                kernelVersion);
     }
 
     @Override
@@ -221,18 +219,16 @@ public class SimpleTransactionIdStore implements TransactionIdStore {
             KernelVersion kernelVersion,
             long logVersion,
             long byteOffset,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
+            long commitTimestamp) {
         closedTransactionId.offer(
                 transactionId,
                 new Meta(
                         logVersion,
                         byteOffset,
                         kernelVersion.version(),
-                        checksum,
+                        UNKNOWN_CHECKSUM,
                         commitTimestamp,
-                        consensusIndex,
+                        UNKNOWN_CONSENSUS_INDEX,
                         appendIndex));
     }
 
@@ -244,14 +240,15 @@ public class SimpleTransactionIdStore implements TransactionIdStore {
             boolean lastBatch,
             KernelVersion kernelVersion,
             LogPosition logPositionAfter,
-            long consensusIndex) {
+            long consensusIndex,
+            int checksum) {
         lastClosedBatch.offer(
                 appendIndex,
                 new Meta(
                         logPositionAfter.getLogVersion(),
                         logPositionAfter.getByteOffset(),
                         kernelVersion.version(),
-                        UNKNOWN_TX_CHECKSUM,
+                        checksum,
                         UNKNOWN_TX_COMMIT_TIMESTAMP,
                         consensusIndex,
                         appendIndex));
@@ -275,7 +272,16 @@ public class SimpleTransactionIdStore implements TransactionIdStore {
                 commitTimestamp,
                 consensusIndex,
                 appendIndex);
-        closedTransactionId.set(transactionId, meta);
+        closedTransactionId.set(
+                transactionId,
+                new Meta(
+                        logVersion,
+                        byteOffset,
+                        kernelVersion.version(),
+                        UNKNOWN_CHECKSUM,
+                        commitTimestamp,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        appendIndex));
         lastClosedBatch.set(appendIndex, meta);
     }
 
@@ -287,8 +293,10 @@ public class SimpleTransactionIdStore implements TransactionIdStore {
             boolean lastBatch,
             LogPosition logPositionBefore,
             LogPosition logPositionAfter,
-            long consensusIndex) {
-        appendBatchInfo.offer(appendIndex, logPositionAfter, consensusIndex);
+            long consensusIndex,
+            int checksum,
+            KernelVersion kernelVersion) {
+        appendBatchInfo.offer(appendIndex, logPositionAfter, consensusIndex, checksum, kernelVersion);
     }
 
     @Override

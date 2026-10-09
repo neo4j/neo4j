@@ -36,7 +36,7 @@ import static org.neo4j.kernel.KernelVersion.DEFAULT_BOOTSTRAP_VERSION;
 import static org.neo4j.kernel.KernelVersion.GLORIOUS_FUTURE;
 import static org.neo4j.kernel.KernelVersionProviders.fixed;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_COMMIT_TIMESTAMP;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
@@ -180,7 +180,7 @@ class TransactionLogFileTest {
         fileSystem
                 .write(walService.getLogFile().getLogFileForVersion(logVersionRepository.getCurrentLogVersion()))
                 .close();
-        transactionIdStore.transactionCommitted(5L, 6L, DEFAULT_BOOTSTRAP_VERSION, 5, 5L, 6L);
+        transactionIdStore.transactionCommitted(5L, 6L, 5L);
 
         var versionLocator = new AppendedChunkLogVersionLocator(4L);
         walService.getLogFile().accept(versionLocator);
@@ -977,7 +977,7 @@ class TransactionLogFileTest {
                     ReadableChannel.BASE_TERM,
                     StoreIdentifier.newStoreIdentifier(STORE_ID),
                     256,
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     kernelVersion,
                     UNSPECIFIED_CREATION_TIME,
                     UNKNOWN_TX_ID);

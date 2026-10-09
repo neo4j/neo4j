@@ -22,7 +22,8 @@ package org.neo4j.wal.files.checkpoint;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.kernel.impl.api.LeaseService.NO_LEASE;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 
@@ -50,6 +51,7 @@ import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.CompleteCommandBatch;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.TransactionLogWriter;
@@ -157,7 +159,7 @@ public class EnvelopedDetachedLogTailScannerTest {
             var logMetadataProvider = logFiles.logMetadataProvider();
             TransactionLogWriter logWriter = (TransactionLogWriter) logFile.getTransactionLogWriter();
             LogEntryWriter<?> entryWriter = logWriter.getWriter();
-            int previousChecksum = BASE_TX_CHECKSUM;
+            int previousChecksum = BASE_CHECKSUM;
             long txId = 0;
 
             // Vary the command size until a transaction ends so close to a segment boundary that the
@@ -172,8 +174,7 @@ public class EnvelopedDetachedLogTailScannerTest {
                 long spaceLeftInSegment = segmentSize - position.getByteOffset() % segmentSize;
                 if (spaceLeftInSegment <= LogEnvelopeHeader.HEADER_SIZE) {
                     boundary = new LogPosition(position.getLogVersion(), position.getByteOffset() + spaceLeftInSegment);
-                    checkpointedTx = new TransactionId(
-                            txId, appendIndex, kernelVersion, previousChecksum, 0, UNKNOWN_CONSENSUS_INDEX);
+                    checkpointedTx = new TransactionId(txId, appendIndex, 0);
                 }
             }
 
@@ -193,10 +194,13 @@ public class EnvelopedDetachedLogTailScannerTest {
                     .checkPoint(
                             LogCheckPointEvent.NULL,
                             checkpointedTx,
-                            checkpointedTx.appendIndex(),
-                            UNKNOWN_CONSENSUS_INDEX,
+                            new AppendBatchInfo(
+                                    checkpointedTx.appendIndex(),
+                                    boundary,
+                                    UNKNOWN_CONSENSUS_INDEX,
+                                    UNKNOWN_CHECKSUM,
+                                    kernelVersion),
                             kernelVersion,
-                            boundary,
                             boundary,
                             Instant.now(),
                             "test");
@@ -260,7 +264,7 @@ public class EnvelopedDetachedLogTailScannerTest {
             LogMetadataProvider logMetadataProvider = logFiles.logMetadataProvider();
             var logWriter = (TransactionLogWriter) logFile.getTransactionLogWriter();
             LogEntryWriter<?> entryWriter = logWriter.getWriter();
-            int previousChecksum = BASE_TX_CHECKSUM;
+            int previousChecksum = BASE_CHECKSUM;
             long txId;
             long appendIndex;
             LogPosition preStartPosition;
@@ -279,12 +283,14 @@ public class EnvelopedDetachedLogTailScannerTest {
                         .getCheckpointAppender()
                         .checkPoint(
                                 LogCheckPointEvent.NULL,
-                                new TransactionId(
-                                        txId, appendIndex, kernelVersion, previousChecksum, 0, UNKNOWN_CONSENSUS_INDEX),
-                                appendIndex,
-                                UNKNOWN_CONSENSUS_INDEX,
+                                new TransactionId(txId, appendIndex, 0),
+                                new AppendBatchInfo(
+                                        appendIndex,
+                                        postCommitPosition,
+                                        UNKNOWN_CONSENSUS_INDEX,
+                                        previousChecksum,
+                                        kernelVersion),
                                 kernelVersion,
-                                postCommitPosition,
                                 postCommitPosition,
                                 Instant.now(),
                                 "test");

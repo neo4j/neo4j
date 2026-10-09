@@ -28,7 +28,7 @@ import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
 import static org.neo4j.storageengine.api.TransactionApplicationMode.MVCC_INCOMPLETE_REVERSE_RECOVERY;
 import static org.neo4j.storageengine.api.TransactionApplicationMode.RECOVERY;
 import static org.neo4j.storageengine.api.TransactionApplicationMode.REVERSE_RECOVERY;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.wal.LogTermProvider.UNKNOWN_TERM_PROVIDER;
@@ -232,10 +232,7 @@ public class TransactionLogsRecovery extends LifecycleAdapter {
                 new TransactionId(
                         lastHighestTransactionBatchInfo.txId(),
                         lastHighestTransactionBatchInfo.appendIndex(),
-                        lastHighestTransactionBatchInfo.kernelVersion(),
-                        lastHighestTransactionBatchInfo.checksum(),
-                        lastHighestTransactionBatchInfo.timeWritten(),
-                        lastHighestTransactionBatchInfo.consensusIndex()),
+                        lastHighestTransactionBatchInfo.timeWritten()),
                 recoveryContextTracker.gapFreeClosedTransactionInfo(),
                 recoveryContextTracker.getEarliestOpenTransactionMetadata());
     }
@@ -554,7 +551,7 @@ public class TransactionLogsRecovery extends LifecycleAdapter {
                     versionProvider.kernelVersion(),
                     logFormatVersionProvider.getCurrentLogFormat(),
                     UNKNOWN_APPEND_INDEX,
-                    writer.currentChecksum().orElse(BASE_TX_CHECKSUM),
+                    writer.currentChecksum().orElse(BASE_CHECKSUM),
                     UNKNOWN_TERM_PROVIDER.getCurrentTerm()));
             PhysicalLogVersionedStoreChannel newLog = logFile.createLogChannelForVersion(
                     newLogVersion,

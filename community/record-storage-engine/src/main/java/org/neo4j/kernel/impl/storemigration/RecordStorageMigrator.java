@@ -235,7 +235,7 @@ public class RecordStorageMigrator extends AbstractStoreMigrationParticipant {
                         migrationLayout,
                         lastTxId,
                         lastTxInfo.appendIndex(),
-                        lastTxInfo.checksum(),
+                        tailMetadata.lastBatch().checksum(),
                         lastTxLogPosition.getLogVersion(),
                         lastTxLogPosition.getByteOffset(),
                         checkpointLogVersion,
@@ -590,7 +590,7 @@ public class RecordStorageMigrator extends AbstractStoreMigrationParticipant {
             }
 
             @Override
-            public int lastCommittedTransactionChecksum() {
+            public int lastCommittedBatchChecksum() {
                 return lastTxChecksum;
             }
 

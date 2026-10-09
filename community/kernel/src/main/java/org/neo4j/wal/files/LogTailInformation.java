@@ -19,7 +19,7 @@
  */
 package org.neo4j.wal.files;
 
-import static org.neo4j.storageengine.api.TransactionIdStore.emptyVersionedTransaction;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TRANSACTION_ID;
 
 import java.util.Optional;
 import org.neo4j.kernel.KernelVersion;
@@ -175,7 +175,7 @@ public class LogTailInformation implements LogTailMetadata {
     @Override
     public TransactionId getLastCommittedTransaction() {
         if (lastCheckPoint == null) {
-            return emptyVersionedTransaction(kernelVersion());
+            return BASE_TRANSACTION_ID;
         }
         return lastCheckPoint.transactionId();
     }

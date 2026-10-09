@@ -101,6 +101,7 @@ public enum DbmsRuntimeVersion implements ComponentVersion, KernelVersionProvide
     V2026_07(32, DBMS_RUNTIME_COMPONENT, Neo4jVersions.VERSION_202607, KernelVersion.V2026_07),
     V2026_08(33, DBMS_RUNTIME_COMPONENT, Neo4jVersions.VERSION_202608, KernelVersion.V2026_08),
     V2026_10(34, DBMS_RUNTIME_COMPONENT, Neo4jVersions.VERSION_202610, KernelVersion.V2026_10),
+    V2026_11(35, DBMS_RUNTIME_COMPONENT, Neo4jVersions.VERSION_202611, KernelVersion.V2026_11),
 
     /**
      * Glorious future version to be used for testing coming versions.

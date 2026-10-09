@@ -75,10 +75,7 @@ public class TransactionCommitment implements Commitment {
         transactionIdStore.transactionCommitted(
                 currentBatchAppendIndex, // the missing txids will == the append index of these chunks, so this is valid
                 currentBatchAppendIndex,
-                kernelVersion,
-                checksum,
-                transactionCommitTimestamp,
-                consensusIndex);
+                transactionCommitTimestamp);
     }
 
     @Override
@@ -86,8 +83,7 @@ public class TransactionCommitment implements Commitment {
         this.committed = true;
         this.firstAppendIndex = firstAppendIndex;
         this.transactionCommitTimestamp = transactionCommitTimestamp;
-        transactionIdStore.transactionCommitted(
-                transactionId, firstAppendIndex, kernelVersion, checksum, transactionCommitTimestamp, consensusIndex);
+        transactionIdStore.transactionCommitted(transactionId, firstAppendIndex, transactionCommitTimestamp);
     }
 
     @Override
@@ -99,7 +95,9 @@ public class TransactionCommitment implements Commitment {
                 lastBatch,
                 logPositionBeforeCommit,
                 logPositionAfterCommit,
-                consensusIndex);
+                consensusIndex,
+                checksum,
+                kernelVersion);
     }
 
     @Override
@@ -110,9 +108,7 @@ public class TransactionCommitment implements Commitment {
                 kernelVersion,
                 logPositionAfterCommit.getLogVersion(),
                 logPositionAfterCommit.getByteOffset(),
-                checksum,
-                transactionCommitTimestamp,
-                consensusIndex);
+                transactionCommitTimestamp);
     }
 
     @Override
@@ -125,7 +121,8 @@ public class TransactionCommitment implements Commitment {
                     lastBatch,
                     kernelVersion,
                     logPositionAfterCommit,
-                    consensusIndex);
+                    consensusIndex,
+                    checksum);
             lastClosedAppendIndex = currentBatchAppendIndex;
         }
         if (committed) {
@@ -135,9 +132,7 @@ public class TransactionCommitment implements Commitment {
                     kernelVersion,
                     logPositionAfterCommit.getLogVersion(),
                     logPositionAfterCommit.getByteOffset(),
-                    checksum,
-                    transactionCommitTimestamp,
-                    consensusIndex);
+                    transactionCommitTimestamp);
         }
     }
 }

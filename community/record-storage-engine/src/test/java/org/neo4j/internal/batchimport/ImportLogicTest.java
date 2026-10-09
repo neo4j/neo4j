@@ -246,7 +246,7 @@ class ImportLogicTest {
         }
 
         @Override
-        public int lastCommittedTransactionChecksum() {
+        public int lastCommittedBatchChecksum() {
             return 11;
         }
 

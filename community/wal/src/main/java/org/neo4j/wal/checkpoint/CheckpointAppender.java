@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.time.Instant;
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.storageengine.api.TransactionId;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 
 public interface CheckpointAppender {
@@ -32,13 +33,11 @@ public interface CheckpointAppender {
      *
      * @param logCheckPointEvent a trace event for the given check point operation.
      * @param transactionId last closed transaction id at time of checkpoint
-     * @param appendIndex checkpointed append index
-     * @param consensusIndex consensus index of the last closed batch at time of checkpoint, which may differ
-     * from {@code transactionId}'s consensus index if the last closed batch was a rollback or a not-yet-committed
-     * chunk of a bigger transaction
+     * @param lastBatch last closed batch at time of checkpoint, which may be a rollback or a not-yet-committed
+     * chunk of a bigger transaction rather than the one that committed {@code transactionId}. The position after
+     * the batch is the log position contained in the written check point.
      * @param kernelVersion kernel version of checkpoint
      * @param oldestNotCompletedPosition the log position of oldest not completed transactional chunk
-     * @param checkpointedLogPosition the log position contained in the written check point
      * @param checkpointTime time when checkpoint occurred
      * @param reason reason for checkpoint to occur
      * @throws IOException if there was a problem appending the transaction. See method javadoc body for
@@ -47,11 +46,9 @@ public interface CheckpointAppender {
     void checkPoint(
             LogCheckPointEvent logCheckPointEvent,
             TransactionId transactionId,
-            long appendIndex,
-            long consensusIndex,
+            AppendBatchInfo lastBatch,
             KernelVersion kernelVersion,
             LogPosition oldestNotCompletedPosition,
-            LogPosition checkpointedLogPosition,
             Instant checkpointTime,
             String reason)
             throws IOException;

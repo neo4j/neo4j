@@ -20,7 +20,6 @@
 package org.neo4j.kernel.impl.transaction;
 
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 
 import java.io.IOException;
@@ -30,7 +29,8 @@ import org.neo4j.storageengine.api.CommandBatch;
 import org.neo4j.wal.EmptyCommandBatch;
 import org.neo4j.wal.entry.LogEntryWriter;
 
-public record EmptyBatchRepresentation(KernelVersion kernelVersion, long appendIndex)
+public record EmptyBatchRepresentation(
+        KernelVersion kernelVersion, long appendIndex, int checksum, int previousChecksum)
         implements CommittedCommandBatchRepresentation {
 
     @Override
@@ -44,13 +44,8 @@ public record EmptyBatchRepresentation(KernelVersion kernelVersion, long appendI
     }
 
     @Override
-    public int checksum() {
-        return UNKNOWN_TX_CHECKSUM;
-    }
-
-    @Override
     public int previousChecksum() {
-        return UNKNOWN_TX_CHECKSUM;
+        return previousChecksum;
     }
 
     @Override

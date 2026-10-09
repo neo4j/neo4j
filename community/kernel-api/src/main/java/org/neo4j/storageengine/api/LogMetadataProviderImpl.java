@@ -80,17 +80,17 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
             var txMeta = new Meta(
                     logPosition.getLogVersion(),
                     logPosition.getByteOffset(),
-                    lastCommittedTx.kernelVersion().version(),
-                    lastCommittedTx.checksum(),
+                    lastBatch.kernelVersion().version(),
+                    UNKNOWN_CHECKSUM,
                     lastCommittedTx.commitTimestamp(),
-                    lastCommittedTx.consensusIndex(),
+                    UNKNOWN_CONSENSUS_INDEX,
                     lastCommittedTx.appendIndex());
             lastClosedTx = new ArrayQueueOutOfOrderSequence(lastCommittedTx.id(), 128, txMeta);
             var batchMeta = new Meta(
                     batchPosition.getLogVersion(),
                     batchPosition.getByteOffset(),
-                    kernelVersion.version(),
-                    UNKNOWN_TX_CHECKSUM,
+                    lastBatch.kernelVersion().version(),
+                    lastBatch.checksum(),
                     UNKNOWN_TX_COMMIT_TIMESTAMP,
                     lastBatch.consensusIndex(),
                     lastBatch.appendIndex());
@@ -108,8 +108,8 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
                 new Meta(
                         batchPosition.getLogVersion(),
                         batchPosition.getByteOffset(),
-                        kernelVersion.version(),
-                        UNKNOWN_TX_CHECKSUM,
+                        lastBatch.kernelVersion().version(),
+                        lastBatch.checksum(),
                         UNKNOWN_TX_COMMIT_TIMESTAMP,
                         lastBatch.consensusIndex(),
                         lastBatch.appendIndex()));
@@ -179,13 +179,12 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
             long[] notClosedTransactions,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long byteOffset,
             long logVersion,
             long appendIndex,
             long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum,
             OpenTransactionMetadata earliestOpenTransactionMetadata,
             OutOfOrderSequence.NumberWithMeta lastClosedTxIdInfo) {
         this.lastCommittingTx.set(lastCommitedTxId);
@@ -193,15 +192,15 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
                 logVersion,
                 byteOffset,
                 kernelVersion.version(),
-                checksum,
+                UNKNOWN_CHECKSUM,
                 commitTimestamp,
-                consensusIndex,
+                UNKNOWN_CONSENSUS_INDEX,
                 transactionAppendIndex);
         var batchMeta = new Meta(
                 logVersion,
                 byteOffset,
                 kernelVersion.version(),
-                UNKNOWN_TX_CHECKSUM,
+                lastClosedBatchChecksum,
                 UNKNOWN_TX_COMMIT_TIMESTAMP,
                 lastClosedBatchConsensusIndex,
                 appendIndex);
@@ -211,22 +210,20 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
             Meta txIdInfoMeta = lastClosedTxIdInfo.meta();
             lastClosedTx.set(lastClosedTxIdInfo.number(), txIdInfoMeta, notClosedTransactions);
             highestClosedTransaction.set(
-                    lastClosedTxIdInfo.number(),
-                    txIdInfoMeta.appendIndex(),
-                    KernelVersion.getForVersion(txIdInfoMeta.kernelVersion()),
-                    txIdInfoMeta.checksum(),
-                    txIdInfoMeta.commitTimestamp(),
-                    txIdInfoMeta.consensusIndex());
+                    lastClosedTxIdInfo.number(), txIdInfoMeta.appendIndex(), txIdInfoMeta.commitTimestamp());
         } else {
             lastClosedTx.set(appendIndex, txMeta);
-            highestClosedTransaction.set(
-                    lastClosedTxId, transactionAppendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex);
+            highestClosedTransaction.set(lastClosedTxId, transactionAppendIndex, commitTimestamp);
         }
 
-        highestCommittedTransaction.set(
-                lastClosedTxId, transactionAppendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex);
+        highestCommittedTransaction.set(lastClosedTxId, transactionAppendIndex, commitTimestamp);
         this.appendIndex.set(appendIndex);
-        this.lastCommittedBatch.set(appendIndex, LogPosition.UNSPECIFIED, lastClosedBatchConsensusIndex);
+        this.lastCommittedBatch.set(
+                appendIndex,
+                LogPosition.UNSPECIFIED,
+                lastClosedBatchConsensusIndex,
+                lastClosedBatchChecksum,
+                kernelVersion);
         if (earliestOpenTransactionMetadata != null) {
             this.chunkedTransactionRegistry.registerTransaction(
                     earliestOpenTransactionMetadata.txId(),
@@ -240,38 +237,40 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
             long transactionId,
             long transactionAppendIndex,
             KernelVersion kernelVersion,
-            int checksum,
             long commitTimestamp,
-            long consensusIndex,
             long byteOffset,
             long logVersion,
             long appendIndex,
-            long lastClosedBatchConsensusIndex) {
+            long lastClosedBatchConsensusIndex,
+            int lastClosedBatchChecksum) {
         lastCommittingTx.set(transactionId);
         var txMeta = new Meta(
                 logVersion,
                 byteOffset,
                 kernelVersion.version(),
-                checksum,
+                UNKNOWN_CHECKSUM,
                 commitTimestamp,
-                consensusIndex,
+                UNKNOWN_CONSENSUS_INDEX,
                 transactionAppendIndex);
         var batchMeta = new Meta(
                 logVersion,
                 byteOffset,
                 kernelVersion.version(),
-                UNKNOWN_TX_CHECKSUM,
+                lastClosedBatchChecksum,
                 UNKNOWN_TX_COMMIT_TIMESTAMP,
                 lastClosedBatchConsensusIndex,
                 appendIndex);
         lastClosedBatch.set(appendIndex, batchMeta);
         lastClosedTx.set(transactionId, txMeta);
-        highestClosedTransaction.set(
-                transactionId, transactionAppendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex);
-        highestCommittedTransaction.set(
-                transactionId, transactionAppendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex);
+        highestClosedTransaction.set(transactionId, transactionAppendIndex, commitTimestamp);
+        highestCommittedTransaction.set(transactionId, transactionAppendIndex, commitTimestamp);
         this.appendIndex.set(appendIndex);
-        this.lastCommittedBatch.set(appendIndex, LogPosition.UNSPECIFIED, lastClosedBatchConsensusIndex);
+        this.lastCommittedBatch.set(
+                appendIndex,
+                LogPosition.UNSPECIFIED,
+                lastClosedBatchConsensusIndex,
+                lastClosedBatchChecksum,
+                kernelVersion);
     }
 
     @Override
@@ -295,15 +294,8 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
     }
 
     @Override
-    public void transactionCommitted(
-            long transactionId,
-            long appendIndex,
-            KernelVersion kernelVersion,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
-        highestCommittedTransaction.offer(
-                transactionId, appendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex);
+    public void transactionCommitted(long transactionId, long appendIndex, long commitTimestamp) {
+        highestCommittedTransaction.offer(transactionId, appendIndex, commitTimestamp);
     }
 
     @Override
@@ -343,21 +335,18 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
             KernelVersion kernelVersion,
             long logVersion,
             long byteOffset,
-            int checksum,
-            long commitTimestamp,
-            long consensusIndex) {
+            long commitTimestamp) {
         lastClosedTx.offer(
                 transactionId,
                 new Meta(
                         logVersion,
                         byteOffset,
                         kernelVersion.version(),
-                        checksum,
+                        UNKNOWN_CHECKSUM,
                         commitTimestamp,
-                        consensusIndex,
+                        UNKNOWN_CONSENSUS_INDEX,
                         appendIndex));
-        highestClosedTransaction.offer(
-                transactionId, appendIndex, kernelVersion, checksum, commitTimestamp, consensusIndex);
+        highestClosedTransaction.offer(transactionId, appendIndex, commitTimestamp);
     }
 
     @Override
@@ -368,14 +357,15 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
             boolean lastBatch,
             KernelVersion kernelVersion,
             LogPosition logPositionAfter,
-            long consensusIndex) {
+            long consensusIndex,
+            int checksum) {
         lastClosedBatch.offer(
                 appendIndex,
                 new Meta(
                         logPositionAfter.getLogVersion(),
                         logPositionAfter.getByteOffset(),
                         kernelVersion.version(),
-                        UNKNOWN_TX_CHECKSUM,
+                        checksum,
                         UNKNOWN_TX_COMMIT_TIMESTAMP,
                         consensusIndex,
                         appendIndex));
@@ -404,7 +394,16 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
                 consensusIndex,
                 appendIndex);
         lastClosedBatch.set(appendIndex, meta);
-        lastClosedTx.set(transactionId, meta);
+        lastClosedTx.set(
+                transactionId,
+                new Meta(
+                        logVersion,
+                        byteOffset,
+                        kernelVersion.version(),
+                        UNKNOWN_CHECKSUM,
+                        commitTimestamp,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        appendIndex));
     }
 
     @Override
@@ -415,8 +414,10 @@ public class LogMetadataProviderImpl implements LogMetadataProvider {
             boolean lastBatch,
             LogPosition logPositionBefore,
             LogPosition logPositionAfter,
-            long consensusIndex) {
-        this.lastCommittedBatch.offer(appendIndex, logPositionAfter, consensusIndex);
+            long consensusIndex,
+            int checksum,
+            KernelVersion kernelVersion) {
+        this.lastCommittedBatch.offer(appendIndex, logPositionAfter, consensusIndex, checksum, kernelVersion);
 
         // this is the first and last batch, no need to register in progress transaction
         if (firstBatch && lastBatch) {

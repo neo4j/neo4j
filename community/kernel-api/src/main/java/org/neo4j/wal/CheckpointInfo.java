@@ -19,8 +19,6 @@
  */
 package org.neo4j.wal;
 
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
-
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.KernelVersionProvider;
 import org.neo4j.storageengine.api.StoreId;
@@ -41,9 +39,13 @@ public record CheckpointInfo(
         byte kernelVersionByte,
         TransactionId transactionId,
         long appendIndex,
-        // consensus index of the last closed batch at the time of this checkpoint, which may differ from
-        // transactionId's consensus index if the last closed batch was a rollback or a not-yet-committed chunk
+        // consensus index and checksum of the last closed batch at the time of this checkpoint, which may belong to
+        // a rollback or a not-yet-committed chunk rather than to the transaction. For checkpoints written before
+        // KernelVersion.VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED these are the ones of the last transaction,
+        // and likewise for the kernel version of the batch.
         long consensusIndex,
+        int checksum,
+        KernelVersion batchKernelVersion,
         String reason,
         boolean consensusIndexInCheckpoint)
         implements KernelVersionProvider {
@@ -58,6 +60,9 @@ public record CheckpointInfo(
             byte kernelVersionByte,
             TransactionId transactionId,
             long appendIndex,
+            long consensusIndex,
+            int checksum,
+            KernelVersion batchKernelVersion,
             String reason) {
         this(
                 oldestNotVisibleTransaction,
@@ -70,7 +75,9 @@ public record CheckpointInfo(
                 kernelVersionByte,
                 transactionId,
                 appendIndex,
-                UNKNOWN_CONSENSUS_INDEX,
+                consensusIndex,
+                checksum,
+                batchKernelVersion,
                 reason,
                 true);
     }

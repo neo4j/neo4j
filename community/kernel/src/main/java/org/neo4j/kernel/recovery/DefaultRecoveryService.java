@@ -20,7 +20,7 @@
 package org.neo4j.kernel.recovery;
 
 import static org.neo4j.storageengine.api.LogVersionRepository.INITIAL_LOG_VERSION;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_COMMIT_TIMESTAMP;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 
@@ -136,6 +136,7 @@ public class DefaultRecoveryService implements RecoveryService {
         // and that can cause partial next recovery.
         var lastClosedTransaction = transactionIdStore.getHighestGapFreeClosedTransaction();
         var lastClosedTransactionId = lastClosedTransaction.transactionId();
+        var lastClosedBatch = transactionIdStore.getLastClosedBatch();
         long logVersion = lastClosedTransaction.logPosition().getLogVersion();
         var startOffset = logFormatVersionProvider.getCurrentLogFormat().getDefaultDataStartByteOffset();
         log.warn(
@@ -148,9 +149,9 @@ public class DefaultRecoveryService implements RecoveryService {
                 versionProvider.kernelVersion(),
                 logVersion,
                 startOffset,
-                lastClosedTransactionId.checksum(),
+                lastClosedBatch.checksum(),
                 lastClosedTransactionId.commitTimestamp(),
-                lastClosedTransactionId.consensusIndex());
+                lastClosedBatch.consensusIndex());
         logVersionRepository.setCurrentLogVersion(logVersion);
 
         // cleanup checkpoint log files
@@ -174,14 +175,13 @@ public class DefaultRecoveryService implements RecoveryService {
                 transactionIdStore.setLastCommittedAndClosedTransactionId(
                         highestTransactionRecoveredBatch.txId(),
                         highestTransactionRecoveredBatch.appendIndex(),
-                        highestTransactionRecoveredBatch.kernelVersion(),
-                        highestTransactionRecoveredBatch.checksum(),
+                        lastRecoveredBatch.kernelVersion(),
                         highestTransactionRecoveredBatch.timeWritten(),
-                        highestTransactionRecoveredBatch.consensusIndex(),
                         lastRecoveredTransactionPosition.getByteOffset(),
                         lastRecoveredTransactionPosition.getLogVersion(),
                         recoverAppendIndexProvider.getLastAppendIndex(),
-                        lastRecoveredBatch.consensusIndex());
+                        lastRecoveredBatch.consensusIndex(),
+                        lastRecoveredBatch.checksum());
                 var lastRecoveredTxId = highestTransactionRecoveredBatch.txId();
                 // if there will be index population after that, it will have proper visibility
                 contextFactory.init(() -> new TransactionIdSnapshot(lastRecoveredTxId), () -> lastRecoveredTxId);
@@ -191,14 +191,13 @@ public class DefaultRecoveryService implements RecoveryService {
                         recoveryOutcome.lastClosedGapFree().number(),
                         recoveryOutcome.notClosedTransactionIds(),
                         highestTransactionRecoveredBatch.appendIndex(),
-                        highestTransactionRecoveredBatch.kernelVersion(),
-                        highestTransactionRecoveredBatch.checksum(),
+                        lastRecoveredBatch.kernelVersion(),
                         highestTransactionRecoveredBatch.timeWritten(),
-                        highestTransactionRecoveredBatch.consensusIndex(),
                         lastRecoveredTransactionPosition.getByteOffset(),
                         lastRecoveredTransactionPosition.getLogVersion(),
                         recoverAppendIndexProvider.getLastAppendIndex(),
                         lastRecoveredBatch.consensusIndex(),
+                        lastRecoveredBatch.checksum(),
                         recoveryOutcome.earliestOpenTransaction(),
                         recoveryOutcome.lastClosedGapFree());
                 // if there will be index population after that, it will have proper visibility
@@ -224,7 +223,7 @@ public class DefaultRecoveryService implements RecoveryService {
                     versionProvider.kernelVersion(),
                     positionAfterLastRecoveredTransaction.getLogVersion(),
                     positionAfterLastRecoveredTransaction.getByteOffset(),
-                    BASE_TX_CHECKSUM,
+                    BASE_CHECKSUM,
                     BASE_TX_COMMIT_TIMESTAMP,
                     UNKNOWN_CONSENSUS_INDEX);
         }

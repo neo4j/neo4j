@@ -28,7 +28,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.test.LatestVersions.BINARY_VERSIONS;
@@ -104,7 +104,7 @@ class TransactionLogFileInformationTest {
                 ReadableChannel.BASE_TERM,
                 StoreIdentifier.newStoreIdentifier(storeId),
                 LATEST_LOG_FORMAT.getDefaultSegmentBlockSize(),
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION,
                 UNSPECIFIED_CREATION_TIME,
                 UNKNOWN_TX_ID);
@@ -135,7 +135,7 @@ class TransactionLogFileInformationTest {
                 ReadableChannel.BASE_TERM,
                 StoreIdentifier.newStoreIdentifier(storeId),
                 LATEST_LOG_FORMAT.getDefaultSegmentBlockSize(),
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION,
                 UNSPECIFIED_CREATION_TIME,
                 UNKNOWN_TX_ID);
@@ -165,7 +165,7 @@ class TransactionLogFileInformationTest {
                 ReadableChannel.BASE_TERM,
                 StoreIdentifier.newStoreIdentifier(storeId),
                 LATEST_LOG_FORMAT.getDefaultSegmentBlockSize(),
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION,
                 UNSPECIFIED_CREATION_TIME,
                 UNKNOWN_TX_ID);

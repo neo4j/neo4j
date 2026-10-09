@@ -20,6 +20,7 @@
 package org.neo4j.wal.files.checkpoint;
 
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.fail_on_corrupted_log_files;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TRANSACTION_ID;
 import static org.neo4j.wal.entry.LogEntryTypeCodes.TX_COMMIT;
@@ -27,7 +28,7 @@ import static org.neo4j.wal.entry.LogEntryTypeCodes.TX_COMMIT;
 import java.util.Optional;
 import org.neo4j.internal.helpers.Exceptions;
 import org.neo4j.kernel.KernelVersion;
-import org.neo4j.storageengine.api.TransactionId;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.wal.CheckpointInfo;
 import org.neo4j.wal.LogEntryCursor;
 import org.neo4j.wal.LogFile;
@@ -41,6 +42,7 @@ import org.neo4j.wal.entry.LogEntryStart;
 import org.neo4j.wal.entry.VersionAwareLogEntryReader;
 import org.neo4j.wal.entry.v202608.LogEntryDetachedCheckpointV2026_08;
 import org.neo4j.wal.entry.v202610.LogEntryDetachedCheckpointV2026_10;
+import org.neo4j.wal.entry.v202611.LogEntryDetachedCheckpointV2026_11;
 import org.neo4j.wal.entry.v42.LogEntryDetachedCheckpointV4_2;
 import org.neo4j.wal.entry.v50.LogEntryDetachedCheckpointV5_0;
 import org.neo4j.wal.entry.v520.LogEntryDetachedCheckpointV5_20;
@@ -66,7 +68,27 @@ public final class CheckpointInfoFactory {
             TransactionLogFilesContext context,
             LogFile logFile) {
         switch (entry) {
+            case LogEntryDetachedCheckpointV2026_11 checkpoint -> {
+                var lastBatch = checkpoint.getLastBatch();
+                return new CheckpointInfo(
+                        checkpoint.getOldestNotCompletedPosition(),
+                        checkpoint.getCheckpointedLogPosition(),
+                        checkpoint.getStoreId(),
+                        checkpointEntryPosition,
+                        channelPositionAfterCheckpoint,
+                        checkpointFilePostReadPosition,
+                        checkpoint.kernelVersion(),
+                        checkpoint.kernelVersion().version(),
+                        checkpoint.getTransactionId(),
+                        lastBatch.appendIndex(),
+                        lastBatch.consensusIndex(),
+                        lastBatch.checksum(),
+                        lastBatch.kernelVersion(),
+                        checkpoint.getReason(),
+                        true);
+            }
             case LogEntryDetachedCheckpointV2026_10 checkpointV202610 -> {
+                var transactionId = checkpointV202610.getTransactionId();
                 return new CheckpointInfo(
                         checkpointV202610.getOldestNotCompletedPosition(),
                         checkpointV202610.getCheckpointedLogPosition(),
@@ -76,13 +98,16 @@ public final class CheckpointInfoFactory {
                         checkpointFilePostReadPosition,
                         checkpointV202610.kernelVersion(),
                         checkpointV202610.kernelVersion().version(),
-                        checkpointV202610.getTransactionId(),
+                        transactionId.toTransactionId(),
                         checkpointV202610.getLastAppendIndex(),
                         checkpointV202610.getConsensusIndex(),
+                        transactionId.checksum(),
+                        transactionId.kernelVersion(),
                         checkpointV202610.getReason(),
                         true);
             }
             case LogEntryDetachedCheckpointV2026_08 checkpointV202608 -> {
+                var transactionId = checkpointV202608.getTransactionId();
                 return new CheckpointInfo(
                         checkpointV202608.getOldestNotCompletedPosition(),
                         checkpointV202608.getCheckpointedLogPosition(),
@@ -92,13 +117,16 @@ public final class CheckpointInfoFactory {
                         checkpointFilePostReadPosition,
                         checkpointV202608.kernelVersion(),
                         checkpointV202608.kernelVersion().version(),
-                        checkpointV202608.getTransactionId(),
+                        transactionId.toTransactionId(),
                         checkpointV202608.getLastAppendIndex(),
-                        UNKNOWN_CONSENSUS_INDEX,
+                        transactionId.consensusIndex(),
+                        transactionId.checksum(),
+                        transactionId.kernelVersion(),
                         checkpointV202608.getReason(),
                         checkpointV202608.consensusIndexInCheckpoint());
             }
             case LogEntryDetachedCheckpointV5_22 checkpoint522 -> {
+                var transactionId = checkpoint522.getTransactionId();
                 return new CheckpointInfo(
                         checkpoint522.getOldestNotCompletedPosition(),
                         checkpoint522.getCheckpointedLogPosition(),
@@ -108,13 +136,16 @@ public final class CheckpointInfoFactory {
                         checkpointFilePostReadPosition,
                         checkpoint522.kernelVersion(),
                         checkpoint522.kernelVersion().version(),
-                        checkpoint522.getTransactionId(),
+                        transactionId.toTransactionId(),
                         checkpoint522.getLastAppendIndex(),
-                        UNKNOWN_CONSENSUS_INDEX,
+                        transactionId.consensusIndex(),
+                        transactionId.checksum(),
+                        transactionId.kernelVersion(),
                         checkpoint522.getReason(),
                         checkpoint522.consensusIndexInCheckpoint());
             }
             case LogEntryDetachedCheckpointV5_20 checkpoint520 -> {
+                var transactionId = checkpoint520.getTransactionId();
                 return new CheckpointInfo(
                         checkpoint520.getCheckpointedLogPosition(),
                         checkpoint520.getCheckpointedLogPosition(),
@@ -124,13 +155,16 @@ public final class CheckpointInfoFactory {
                         checkpointFilePostReadPosition,
                         checkpoint520.kernelVersion(),
                         checkpoint520.kernelVersion().version(),
-                        checkpoint520.getTransactionId(),
+                        transactionId.toTransactionId(),
                         checkpoint520.getLastAppendIndex(),
-                        UNKNOWN_CONSENSUS_INDEX,
+                        transactionId.consensusIndex(),
+                        transactionId.checksum(),
+                        transactionId.kernelVersion(),
                         checkpoint520.getReason(),
                         checkpoint520.consensusIndexInCheckpoint());
             }
             case LogEntryDetachedCheckpointV5_0 checkpoint50 -> {
+                var transactionId = checkpoint50.getTransactionId();
                 return new CheckpointInfo(
                         checkpoint50.getCheckpointedLogPosition(),
                         checkpoint50.getCheckpointedLogPosition(),
@@ -140,9 +174,11 @@ public final class CheckpointInfoFactory {
                         checkpointFilePostReadPosition,
                         checkpoint50.kernelVersion(),
                         checkpoint50.kernelVersion().version(),
-                        checkpoint50.getTransactionId(),
-                        checkpoint50.getTransactionId().id(),
-                        UNKNOWN_CONSENSUS_INDEX,
+                        transactionId.toTransactionId(),
+                        transactionId.id(),
+                        transactionId.consensusIndex(),
+                        transactionId.checksum(),
+                        transactionId.kernelVersion(),
                         checkpoint50.getReason(),
                         checkpoint50.consensusIndexInCheckpoint());
             }
@@ -160,8 +196,11 @@ public final class CheckpointInfoFactory {
                         checkpointFilePostReadPosition,
                         transactionId.kernelVersion(),
                         transactionId.kernelVersion().version(),
-                        transactionId,
+                        transactionId.toTransactionId(),
                         transactionId.id(),
+                        transactionId.consensusIndex(),
+                        transactionId.checksum(),
+                        transactionId.kernelVersion(),
                         checkpoint42.getReason());
             }
             case null, default ->
@@ -170,7 +209,7 @@ public final class CheckpointInfoFactory {
         }
     }
 
-    private static TransactionId readTransactionInfoFor4_2(
+    private static LegacyTransactionId readTransactionInfoFor4_2(
             TransactionLogFilesContext context, LogFile logFile, LogPosition transactionPosition) {
         try (var channel = logFile.openForVersion(transactionPosition.getLogVersion());
                 var reader = new ReadAheadLogChannel(new UnclosableChannel(channel), context.memoryTracker());
@@ -193,7 +232,7 @@ public final class CheckpointInfoFactory {
                         throw new IllegalStateException("Transaction commit entry for tx id: " + commit.getTxId()
                                 + " was found but transaction start was missing.");
                     }
-                    return new TransactionId(
+                    return new LegacyTransactionId(
                             commit.getTxId(),
                             commit.getTxId(),
                             logEntryStart.kernelVersion(),
@@ -206,13 +245,13 @@ public final class CheckpointInfoFactory {
             // We have a checkpoint on this point but there is no transaction found that match it and log files are
             // corrupted. Database should be restored from the last valid backup or dump in normal circumstances.
             if (!context.config().get(fail_on_corrupted_log_files)) {
-                return new TransactionId(
+                return new LegacyTransactionId(
                         UNKNOWN_TRANSACTION_ID.id(),
                         UNKNOWN_TRANSACTION_ID.appendIndex(),
                         KernelVersion.V4_4,
-                        UNKNOWN_TRANSACTION_ID.checksum(),
+                        UNKNOWN_CHECKSUM,
                         UNKNOWN_TRANSACTION_ID.commitTimestamp(),
-                        UNKNOWN_TRANSACTION_ID.consensusIndex());
+                        UNKNOWN_CONSENSUS_INDEX);
             }
             throw new IllegalStateException("Checkpoint record pointed to " + transactionPosition
                     + ", but log commit entry not found at that position. Last checked position: " + checkedPosition);
@@ -224,13 +263,15 @@ public final class CheckpointInfoFactory {
             try (var fallbackChannel = logFile.openForVersion(transactionPosition.getLogVersion())) {
                 fallbackChannel.position(transactionPosition.getByteOffset() - COMMIT_ENTRY_OFFSET);
                 // try to read 44 transaction info
-                Optional<TransactionId> transactionInfo44 = tryReadTransactionInfo(fallbackChannel, context, false);
+                Optional<LegacyTransactionId> transactionInfo44 =
+                        tryReadTransactionInfo(fallbackChannel, context, false);
                 if (transactionInfo44.isPresent()) {
                     return transactionInfo44.get();
                 }
                 // try to read earlier 4.x transaction info
                 fallbackChannel.position(transactionPosition.getByteOffset() - LEGACY_COMMIT_ENTRY_OFFSET);
-                Optional<TransactionId> transactionInfo42 = tryReadTransactionInfo(fallbackChannel, context, true);
+                Optional<LegacyTransactionId> transactionInfo42 =
+                        tryReadTransactionInfo(fallbackChannel, context, true);
                 if (transactionInfo42.isPresent()) {
                     return transactionInfo42.get();
                 }
@@ -247,7 +288,7 @@ public final class CheckpointInfoFactory {
         }
     }
 
-    private static Optional<TransactionId> tryReadTransactionInfo(
+    private static Optional<LegacyTransactionId> tryReadTransactionInfo(
             PhysicalLogVersionedStoreChannel fallbackChannel,
             TransactionLogFilesContext context,
             boolean skipChecksum) {
@@ -274,7 +315,7 @@ public final class CheckpointInfoFactory {
             long transactionId = maybeReverse(fallbackReader.getLong(), reverseBytes);
             long timeWritten = maybeReverse(fallbackReader.getLong(), reverseBytes);
             int checksum = skipChecksum ? 0 : maybeReverse(fallbackReader.getInt(), reverseBytes);
-            return Optional.of(new TransactionId(
+            return Optional.of(new LegacyTransactionId(
                     transactionId, transactionId, kernelVersion, checksum, timeWritten, UNKNOWN_CONSENSUS_INDEX));
         } catch (Exception e) {
             context.logProvider()

@@ -62,8 +62,7 @@ public class FakeCommitment implements Commitment {
     @Override
     public void publishAsCommitted(long transactionCommitTimestamp, long appendIndex) {
         committed = true;
-        transactionIdStore.transactionCommitted(
-                id, appendIndex, DEFAULT_BOOTSTRAP_VERSION, CHECKSUM, TIMESTAMP, CONSENSUS_INDEX);
+        transactionIdStore.transactionCommitted(id, appendIndex, TIMESTAMP);
     }
 
     @Override
@@ -72,8 +71,7 @@ public class FakeCommitment implements Commitment {
     @Override
     public void publishAsClosed() {
         if (committed) {
-            transactionIdStore.transactionClosed(
-                    id, appendIndex, DEFAULT_BOOTSTRAP_VERSION, 1, 2, CHECKSUM, TIMESTAMP, CONSENSUS_INDEX);
+            transactionIdStore.transactionClosed(id, appendIndex, DEFAULT_BOOTSTRAP_VERSION, 1, 2, TIMESTAMP);
         }
     }
 }

@@ -21,10 +21,11 @@ package org.neo4j.wal.checkpoint;
 
 import static java.util.Objects.requireNonNull;
 import static org.neo4j.kernel.KernelVersion.VERSION_APPEND_INDEX_INTRODUCED;
+import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_NOT_COMPLETED_POSITION_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_POWER_OF_2_IN_ENVELOPES;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.wal.LogTermProvider.UNKNOWN_TERM_PROVIDER;
 import static org.neo4j.wal.entry.LogEntrySerializationSets.serializationSet;
 
@@ -40,9 +41,11 @@ import org.neo4j.kernel.lifecycle.LifecycleAdapter;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.monitoring.Panic;
 import org.neo4j.storageengine.AppendIndexProvider;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.LogVersionRepository;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.TransactionId;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogForceEvent;
 import org.neo4j.wal.LogFormatVersionProvider;
 import org.neo4j.wal.LogPosition;
@@ -56,6 +59,7 @@ import org.neo4j.wal.entry.LogEntryTypeCodes;
 import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.v202608.LogEntryDetachedCheckpointV2026_08;
 import org.neo4j.wal.entry.v202610.LogEntryDetachedCheckpointV2026_10;
+import org.neo4j.wal.entry.v202611.LogEntryDetachedCheckpointV2026_11;
 import org.neo4j.wal.entry.v50.LogEntryDetachedCheckpointV5_0;
 import org.neo4j.wal.entry.v520.LogEntryDetachedCheckpointV5_20;
 import org.neo4j.wal.entry.v522.LogEntryDetachedCheckpointV5_22;
@@ -116,7 +120,7 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
         channel = channelAllocator.createLogChannel(
                 currentLogVersion,
                 AppendIndexProvider.UNKNOWN_APPEND_INDEX,
-                BASE_TX_CHECKSUM,
+                BASE_CHECKSUM,
                 kernelVersionProvider,
                 logFormatVersionProvider,
                 UNKNOWN_TERM_PROVIDER);
@@ -191,11 +195,9 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
     public void checkPoint(
             LogCheckPointEvent logCheckPointEvent,
             TransactionId transactionId,
-            long appendIndex,
-            long consensusIndex,
+            AppendBatchInfo lastBatch,
             KernelVersion kernelVersion,
             LogPosition oldestNotCompletedPosition,
-            LogPosition checkpointedLogPosition,
             Instant checkpointTime,
             String reason)
             throws IOException {
@@ -215,11 +217,9 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
                                 writer,
                                 createCheckpointEntry(
                                         transactionId,
-                                        appendIndex,
-                                        consensusIndex,
+                                        lastBatch,
                                         kernelVersion,
                                         oldestNotCompletedPosition,
-                                        checkpointedLogPosition,
                                         checkpointTime,
                                         reason,
                                         storeId));
@@ -307,24 +307,38 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
                 kernelVersionProvider.kernelVersion(),
                 logFormatVersionProvider.getCurrentLogFormat(),
                 AppendIndexProvider.UNKNOWN_APPEND_INDEX,
-                writer.currentChecksum().orElse(BASE_TX_CHECKSUM),
+                writer.currentChecksum().orElse(BASE_CHECKSUM),
                 UNKNOWN_TERM_PROVIDER.getCurrentTerm());
     }
 
     private static AbstractVersionAwareLogEntry createCheckpointEntry(
             TransactionId transactionId,
-            long appendIndex,
-            long consensusIndex,
+            AppendBatchInfo lastBatch,
             KernelVersion kernelVersion,
             LogPosition oldestNotCompletedPosition,
-            LogPosition checkpoinedLogPosition,
             Instant checkpointTime,
             String reason,
             StoreId storeId) {
+        if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED)) {
+            return new LogEntryDetachedCheckpointV2026_11(
+                    kernelVersion,
+                    transactionId,
+                    lastBatch,
+                    oldestNotCompletedPosition,
+                    checkpointTime.toEpochMilli(),
+                    storeId,
+                    reason);
+        }
+        // Older checkpoint versions have the checksum and consensus index in the transaction id, where they were the
+        // ones of the last batch when the checkpoint was written
+        var legacyTransactionId = new LegacyTransactionId(transactionId, lastBatch);
+        long appendIndex = lastBatch.appendIndex();
+        long consensusIndex = lastBatch.consensusIndex();
+        LogPosition checkpoinedLogPosition = lastBatch.logPositionAfter();
         if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED)) {
             return new LogEntryDetachedCheckpointV2026_10(
                     kernelVersion,
-                    transactionId,
+                    legacyTransactionId,
                     appendIndex,
                     consensusIndex,
                     oldestNotCompletedPosition,
@@ -335,7 +349,7 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
         } else if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_POWER_OF_2_IN_ENVELOPES)) {
             return new LogEntryDetachedCheckpointV2026_08(
                     kernelVersion,
-                    transactionId,
+                    legacyTransactionId,
                     appendIndex,
                     oldestNotCompletedPosition,
                     checkpoinedLogPosition,
@@ -345,7 +359,7 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
         } else if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_NOT_COMPLETED_POSITION_INTRODUCED)) {
             return new LogEntryDetachedCheckpointV5_22(
                     kernelVersion,
-                    transactionId,
+                    legacyTransactionId,
                     appendIndex,
                     oldestNotCompletedPosition,
                     checkpoinedLogPosition,
@@ -355,7 +369,7 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
         } else if (kernelVersion.isAtLeast(VERSION_APPEND_INDEX_INTRODUCED)) {
             return new LogEntryDetachedCheckpointV5_20(
                     kernelVersion,
-                    transactionId,
+                    legacyTransactionId,
                     appendIndex,
                     checkpoinedLogPosition,
                     checkpointTime.toEpochMilli(),
@@ -363,6 +377,11 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
                     reason);
         }
         return new LogEntryDetachedCheckpointV5_0(
-                kernelVersion, transactionId, checkpoinedLogPosition, checkpointTime.toEpochMilli(), storeId, reason);
+                kernelVersion,
+                legacyTransactionId,
+                checkpoinedLogPosition,
+                checkpointTime.toEpochMilli(),
+                storeId,
+                reason);
     }
 }

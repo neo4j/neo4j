@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_COMMIT_TIMESTAMP;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT_PROVIDER;
@@ -51,6 +52,7 @@ import org.neo4j.test.LatestVersions;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.LifeExtension;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
+import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.checkpoint.CheckpointFile;
@@ -85,14 +87,17 @@ class CheckpointLogFileTest {
     @Test
     void failToWriteCheckpointAfterShutdown() {
         var checkpointAppender = checkpointFile.getCheckpointAppender();
-        TransactionId transactionId = new TransactionId(5, 9, LATEST_KERNEL_VERSION, 6, 7, 8);
+        TransactionId transactionId = new TransactionId(5, 9, 7);
         assertDoesNotThrow(() -> checkpointAppender.checkPoint(
                 NULL,
                 transactionId,
-                transactionId.id() + 1,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        transactionId.id() + 1,
+                        new LogPosition(1, 2),
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                new LogPosition(1, 2),
                 new LogPosition(1, 2),
                 Instant.now(),
                 "test"));
@@ -103,10 +108,13 @@ class CheckpointLogFileTest {
                 () -> checkpointAppender.checkPoint(
                         NULL,
                         null,
-                        4,
-                        UNKNOWN_CONSENSUS_INDEX,
+                        new AppendBatchInfo(
+                                4,
+                                new LogPosition(1, 2),
+                                UNKNOWN_CONSENSUS_INDEX,
+                                UNKNOWN_CHECKSUM,
+                                LATEST_KERNEL_VERSION),
                         LatestVersions.LATEST_KERNEL_VERSION,
-                        new LogPosition(1, 2),
                         new LogPosition(1, 2),
                         Instant.now(),
                         "test"));
@@ -117,10 +125,9 @@ class CheckpointLogFileTest {
         assertDoesNotThrow(() -> checkpointAppender.checkPoint(
                 NULL,
                 null,
-                7,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        7, new LogPosition(1, 2), UNKNOWN_CONSENSUS_INDEX, UNKNOWN_CHECKSUM, LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                new LogPosition(1, 2),
                 new LogPosition(1, 2),
                 Instant.now(),
                 "test"));
@@ -139,14 +146,17 @@ class CheckpointLogFileTest {
         assertThat(checkpointFile.findLatestCheckpoint()).isEmpty();
 
         var firstLogPosition = new LogPosition(1, 2);
-        var firstTransactionId = new TransactionId(1, 5, LATEST_KERNEL_VERSION, 2, 3, 4);
+        var firstTransactionId = new TransactionId(1, 5, 3);
         checkpointAppender.checkPoint(
                 NULL,
                 firstTransactionId,
-                firstTransactionId.id() + 1,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        firstTransactionId.id() + 1,
+                        firstLogPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                firstLogPosition,
                 firstLogPosition,
                 Instant.now(),
                 "test");
@@ -155,14 +165,17 @@ class CheckpointLogFileTest {
                 checkpointFile.findLatestCheckpoint().orElseThrow().transactionLogPosition());
 
         var secondLogPosition = new LogPosition(2, 3);
-        var secondTransactionId = new TransactionId(2, 6, LATEST_KERNEL_VERSION, 3, 4, 5);
+        var secondTransactionId = new TransactionId(2, 6, 4);
         checkpointAppender.checkPoint(
                 NULL,
                 secondTransactionId,
-                secondTransactionId.id() + 9,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        secondTransactionId.id() + 9,
+                        secondLogPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                secondLogPosition,
                 secondLogPosition,
                 Instant.now(),
                 "test");
@@ -171,14 +184,17 @@ class CheckpointLogFileTest {
                 checkpointFile.findLatestCheckpoint().orElseThrow().transactionLogPosition());
 
         var thirdLogPosition = new LogPosition(3, 4);
-        var thirdTransactionId = new TransactionId(3, 7, LATEST_KERNEL_VERSION, 4, 5, 6);
+        var thirdTransactionId = new TransactionId(3, 7, 5);
         checkpointAppender.checkPoint(
                 NULL,
                 thirdTransactionId,
-                thirdTransactionId.id() + 6,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        thirdTransactionId.id() + 6,
+                        thirdLogPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                thirdLogPosition,
                 thirdLogPosition,
                 Instant.now(),
                 "test");
@@ -200,74 +216,92 @@ class CheckpointLogFileTest {
         var checkpointAppender = checkpointFile.getCheckpointAppender();
 
         var firstLogPosition = new LogPosition(1, 2);
-        var firstTransactionId = new TransactionId(1, 5, LATEST_KERNEL_VERSION, 2, 3, 4);
+        var firstTransactionId = new TransactionId(1, 5, 3);
         checkpointAppender.checkPoint(
                 NULL,
                 firstTransactionId,
-                firstTransactionId.id() + 9,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        firstTransactionId.id() + 9,
+                        firstLogPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                firstLogPosition,
                 firstLogPosition,
                 Instant.now(),
                 "test");
         var secondLogPosition = new LogPosition(2, 3);
-        var secondTransactionId = new TransactionId(2, 44, LATEST_KERNEL_VERSION, 3, 43, 44);
+        var secondTransactionId = new TransactionId(2, 44, 43);
         checkpointAppender.checkPoint(
                 NULL,
                 secondTransactionId,
-                secondTransactionId.id() + 9,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        secondTransactionId.id() + 9,
+                        secondLogPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                secondLogPosition,
                 secondLogPosition,
                 Instant.now(),
                 "test");
         var thirdLogPosition = new LogPosition(3, 4);
-        var thirdTransactionId = new TransactionId(3, 7, LATEST_KERNEL_VERSION, 4, 5, 6);
+        var thirdTransactionId = new TransactionId(3, 7, 5);
         checkpointAppender.checkPoint(
                 NULL,
                 thirdTransactionId,
-                thirdTransactionId.id() + 9,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        thirdTransactionId.id() + 9,
+                        thirdLogPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                thirdLogPosition,
                 thirdLogPosition,
                 Instant.now(),
                 "test");
         var fourthLogPosition = new LogPosition(4, 5);
-        var fourthTransactionId = new TransactionId(4, 8, LATEST_KERNEL_VERSION, 5, 6, 7);
+        var fourthTransactionId = new TransactionId(4, 8, 6);
         checkpointAppender.checkPoint(
                 NULL,
                 fourthTransactionId,
-                fourthTransactionId.id() + 9,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        fourthTransactionId.id() + 9,
+                        fourthLogPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                fourthLogPosition,
                 fourthLogPosition,
                 Instant.now(),
                 "test");
         var fifthLogPosition = new LogPosition(5, 6);
-        var fifthTransactionId = new TransactionId(5, 9, LATEST_KERNEL_VERSION, 6, 7, 8);
+        var fifthTransactionId = new TransactionId(5, 9, 7);
         checkpointAppender.checkPoint(
                 NULL,
                 fifthTransactionId,
-                fifthTransactionId.id() + 9,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        fifthTransactionId.id() + 9,
+                        fifthLogPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                fifthLogPosition,
                 fifthLogPosition,
                 Instant.now(),
                 "test");
         var sixthLogPosition = new LogPosition(6, 7);
-        var sixthTransactionId = new TransactionId(6, 10, LATEST_KERNEL_VERSION, 7, 8, 9);
+        var sixthTransactionId = new TransactionId(6, 10, 8);
         checkpointAppender.checkPoint(
                 NULL,
                 sixthTransactionId,
-                sixthTransactionId.id() + 3,
-                UNKNOWN_CONSENSUS_INDEX,
+                new AppendBatchInfo(
+                        sixthTransactionId.id() + 3,
+                        sixthLogPosition,
+                        UNKNOWN_CONSENSUS_INDEX,
+                        UNKNOWN_CHECKSUM,
+                        LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                sixthLogPosition,
                 sixthLogPosition,
                 Instant.now(),
                 "test");
@@ -289,11 +323,9 @@ class CheckpointLogFileTest {
 
         checkpointAppender.checkPoint(
                 NULL,
-                new TransactionId(1, 2, LATEST_KERNEL_VERSION, 2, 3, 4),
-                9,
-                UNKNOWN_CONSENSUS_INDEX,
+                new TransactionId(1, 2, 3),
+                new AppendBatchInfo(9, new LogPosition(1, 2), UNKNOWN_CONSENSUS_INDEX, 2, LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                new LogPosition(1, 2),
                 new LogPosition(1, 2),
                 Instant.now(),
                 "test");
@@ -301,11 +333,9 @@ class CheckpointLogFileTest {
 
         checkpointAppender.checkPoint(
                 NULL,
-                new TransactionId(1, 2, LATEST_KERNEL_VERSION, 2, 3, 4),
-                10,
-                UNKNOWN_CONSENSUS_INDEX,
+                new TransactionId(1, 2, 3),
+                new AppendBatchInfo(10, new LogPosition(2, 3), UNKNOWN_CONSENSUS_INDEX, 2, LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                new LogPosition(2, 3),
                 new LogPosition(2, 3),
                 Instant.now(),
                 "test");
@@ -313,11 +343,9 @@ class CheckpointLogFileTest {
 
         checkpointAppender.checkPoint(
                 NULL,
-                new TransactionId(1, 2, LATEST_KERNEL_VERSION, 2, 3, 4),
-                11,
-                UNKNOWN_CONSENSUS_INDEX,
+                new TransactionId(1, 2, 3),
+                new AppendBatchInfo(11, new LogPosition(3, 4), UNKNOWN_CONSENSUS_INDEX, 2, LATEST_KERNEL_VERSION),
                 LatestVersions.LATEST_KERNEL_VERSION,
-                new LogPosition(3, 4),
                 new LogPosition(3, 4),
                 Instant.now(),
                 "test");

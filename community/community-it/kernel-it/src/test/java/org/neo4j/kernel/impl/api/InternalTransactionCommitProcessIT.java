@@ -21,6 +21,7 @@ package org.neo4j.kernel.impl.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
@@ -137,7 +138,9 @@ class InternalTransactionCommitProcessIT {
         CompleteTransaction completeTransaction = new CompleteTransaction(
                 new EmptyBatchRepresentation(
                         LatestVersions.LATEST_KERNEL_VERSION,
-                        transactionIdStore.getLastCommittedTransaction().appendIndex() + 1),
+                        transactionIdStore.getLastCommittedTransaction().appendIndex() + 1,
+                        UNKNOWN_CHECKSUM,
+                        UNKNOWN_CHECKSUM),
                 CursorContext.NULL_CONTEXT,
                 StoreCursors.NULL, // should be fine, don't want it to go to the stores anyway (except counts/degrees)
                 transactionCommitmentFactory.newCommitment(),

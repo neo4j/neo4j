@@ -21,20 +21,20 @@ package org.neo4j.wal.entry.v520;
 
 import java.util.Objects;
 import org.neo4j.kernel.KernelVersion;
+import org.neo4j.storageengine.api.LegacyTransactionId;
 import org.neo4j.storageengine.api.StoreId;
-import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.string.Mask;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.entry.AbstractDetachedCheckpointLogEntry;
 
 public class LogEntryDetachedCheckpointV5_20 extends AbstractDetachedCheckpointLogEntry {
-    private final TransactionId transactionId;
+    private final LegacyTransactionId transactionId;
     private final long lastAppendIndex;
     private final boolean consensusIndexInCheckpoint;
 
     public LogEntryDetachedCheckpointV5_20(
             KernelVersion kernelVersion,
-            TransactionId transactionId,
+            LegacyTransactionId transactionId,
             long lastAppendIndex,
             LogPosition checkpointedLogPosition,
             long checkpointMillis,
@@ -76,7 +76,7 @@ public class LogEntryDetachedCheckpointV5_20 extends AbstractDetachedCheckpointL
                 consensusIndexInCheckpoint);
     }
 
-    public TransactionId getTransactionId() {
+    public LegacyTransactionId getTransactionId() {
         return transactionId;
     }
 
