@@ -45,7 +45,6 @@ import java.util.Set;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.text.StringEscapeUtils;
 import org.neo4j.configuration.helpers.DatabaseNameValidator;
 import org.neo4j.configuration.helpers.DurationRange;
 import org.neo4j.configuration.helpers.GlobbingPattern;
@@ -735,11 +734,24 @@ public final class SettingValueParsers {
         }
     };
 
+    /**
+     * Re-escapes what {@link java.util.Properties} unescaped when reading a config file, leaving non-ASCII characters
+     * like 'é' untouched: nothing later turns unicode escapes back into characters, so escaping them corrupts paths.
+     */
+    private static String escapePath(String value) {
+        return value.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\b", "\\b")
+                .replace("\t", "\\t")
+                .replace("\n", "\\n")
+                .replace("\f", "\\f")
+                .replace("\r", "\\r");
+    }
+
     public static final SettingValueParser<Path> PATH = new SettingValueParser<>() {
         @Override
         public Path parse(String value) {
-            return Path.of(fixSeparatorsInPath(StringEscapeUtils.escapeJava(value)))
-                    .normalize();
+            return Path.of(fixSeparatorsInPath(escapePath(value))).normalize();
         }
 
         @Override

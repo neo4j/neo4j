@@ -509,6 +509,16 @@ class SettingTest {
         assertThat(setting.parse("/absolute/path")).isEqualTo(Path.of("/absolute/path"));
         assertThat(setting.parse("/absolute/wrong/../path")).isEqualTo(Path.of("/absolute/path"));
         assertThat(setting.parse("\test\\escaped\\chars\r\n\\\\dir")).isEqualTo(Path.of("/test/escaped/chars/r/n/dir"));
+        assertThat(setting.parse("/pa᷄̈th̊/wı̈́t̂h/wàc̈ḱỹ/ǖn̈ïćo̊d̃ė̂/c̈hǎr̃ạĉt̀ēr̊s"))
+                .isEqualTo(Path.of("/pa᷄̈th̊/wı̈́t̂h/wàc̈ḱỹ/ǖn̈ïćo̊d̃ė̂/c̈hǎr̃ạĉt̀ēr̊s"));
+        assertThat(setting.parse("C:\\pa᷄̈th̊\\wı̈́t̂h\\wàc̈ḱỹ\\ǖn̈ïćo̊d̃ė̂\\c̈hǎr̃ạĉt̀ēr̊s"))
+                .isEqualTo(Path.of("C:/pa᷄̈th̊/wı̈́t̂h/wàc̈ḱỹ/ǖn̈ïćo̊d̃ė̂/c̈hǎr̃ạĉt̀ēr̊s"));
+        assertThat(
+                        setting.parse(
+                                "/s̴̡̛̗̘̙̍̎̄̅̿̑͒͗̚ṳ̶̢̝̞̟͆̽̓̈́̊͋̌͐͘͠p̷̨̠̤̥͈̾̂̃̀́̋̏̒͝ȇ̸̦̩̪̫̑̓̔̽̉͊͌͐͠͝ŗ̵̬̭̮̯͒͗̇̈̊̕͢/c̷̡̱̲̳̅̿̑̆̐͛͆̚ư̸͔͕͖͙͚̍̎̄̅̿̑̆̐͒͡ŕ̶̢̖̗̘̙̜̋̏̒̓̔̽̉͝s̸̡̝̞̟̠̤͗̇̈̊͂̓͘͟ẹ̵̥̦̩̪̫̀́͌͐͆͛͠d̷̢̬̭̮̯̰̑̒̽̾̂̃̈́̕͜/p̴̡̱̲̳̹̺͊͋̌͐̚͝ą̸̻̼͇͈͉̌͒͗̇̈̊̕͢ţ̷̛͍͎͓͔͕̅̿̑̆̐͛͘͠h̶̢̖̗̘̙̜̀́̋̏̒̓͜͝"))
+                .isEqualTo(
+                        Path.of(
+                                "/s̴̡̛̗̘̙̍̎̄̅̿̑͒͗̚ṳ̶̢̝̞̟͆̽̓̈́̊͋̌͐͘͠p̷̨̠̤̥͈̾̂̃̀́̋̏̒͝ȇ̸̦̩̪̫̑̓̔̽̉͊͌͐͠͝ŗ̵̬̭̮̯͒͗̇̈̊̕͢/c̷̡̱̲̳̅̿̑̆̐͛͆̚ư̸͔͕͖͙͚̍̎̄̅̿̑̆̐͒͡ŕ̶̢̖̗̘̙̜̋̏̒̓̔̽̉͝s̸̡̝̞̟̠̤͗̇̈̊͂̓͘͟ẹ̵̥̦̩̪̫̀́͌͐͆͛͠d̷̢̬̭̮̯̰̑̒̽̾̂̃̈́̕͜/p̴̡̱̲̳̹̺͊͋̌͐̚͝ą̸̻̼͇͈͉̌͒͗̇̈̊̕͢ţ̷̛͍͎͓͔͕̅̿̑̆̐͛͘͠h̶̢̖̗̘̙̜̀́̋̏̒̓͜͝"));
     }
 
     @Test

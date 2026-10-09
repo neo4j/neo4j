@@ -36,6 +36,7 @@ import static org.neo4j.server.startup.Bootloader.EXIT_CODE_OK;
 import static org.neo4j.server.startup.Bootloader.EXIT_CODE_RUNNING;
 import static org.neo4j.test.assertion.Assert.assertEventually;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -67,12 +68,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
 import org.neo4j.configuration.BootloaderSettings;
+import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseSettings;
 import org.neo4j.configuration.SettingMigrator;
 import org.neo4j.configuration.SettingMigrators;
 import org.neo4j.configuration.SettingsDeclaration;
+import org.neo4j.configuration.connectors.BoltConnector;
 import org.neo4j.configuration.connectors.HttpConnector;
+import org.neo4j.configuration.helpers.SocketAddress;
 import org.neo4j.graphdb.config.Setting;
 import org.neo4j.kernel.internal.Version;
 import org.neo4j.logging.InternalLog;
@@ -840,6 +845,28 @@ class FakeDbmsLaunchTest {
                                 "-Xlog:gc*,safepoint,age*=trace:file=", "gc.log", "::filecount=5,filesize=20480k");
             }
         }
+    }
+
+    @Test
+    void shouldLoadConfigFromNeo4jConfDirWithNonAsciiPath(@TempDir Path tempDir) throws IOException {
+        Path confDir = Files.createDirectories(tempDir.resolve("pa᷄̈th̊/wı̈́t̂h/wàc̈ḱỹ/ǖn̈ïćo̊d̃ė̂/c̈hǎr̃ạĉt̀ēr̊s"));
+        Files.writeString(
+                confDir.resolve(Config.DEFAULT_CONFIG_FILE_NAME),
+                BoltConnector.listen_address.name() + "=127.0.0.1:58214");
+        Map<String, String> envVars = Map.of(
+                Bootloader.ENV_NEO4J_HOME, tempDir.toString(),
+                Bootloader.ENV_NEO4J_CONF, confDir.toString());
+        Environment environment = new Environment(
+                new PrintStream(new ByteArrayOutputStream()),
+                new PrintStream(new ByteArrayOutputStream()),
+                envVars::get,
+                key -> null,
+                Runtime.version());
+        Bootloader.Dbms bootloader = new Bootloader.Dbms(TestEntryPoint.class, environment, false, false);
+
+        assertThat(bootloader.fullConfig().get(BoltConnector.listen_address))
+                .isEqualTo(new SocketAddress("127.0.0.1", 58214));
+        assertThat(bootloader.confDir()).isEqualTo(confDir);
     }
 
     private static class TestEntryPoint implements EntryPoint {
