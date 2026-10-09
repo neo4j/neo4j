@@ -1019,7 +1019,7 @@ class TransactionLogFileTest {
         }
 
         @Override
-        public NativeCallResult tryPreallocateSpace(int fd, long bytes) {
+        public NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes) {
             preallocateCounter++;
             return NativeCallResult.SUCCESS;
         }

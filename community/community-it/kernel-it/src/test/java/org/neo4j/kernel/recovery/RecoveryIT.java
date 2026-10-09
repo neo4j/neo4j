@@ -2788,7 +2788,7 @@ class RecoveryIT {
         var nativeAccess = NativeAccessProvider.getNativeAccess();
         try (StoreChannel storeChannel = fileSystem.open(victimFilePath, Set.of(CREATE, TRUNCATE_EXISTING, WRITE))) {
             int fileDescriptor = storeChannel.getFileDescriptor();
-            nativeAccess.tryPreallocateSpace(fileDescriptor, ByteUnit.mebiBytes(1));
+            nativeAccess.tryPreallocateSpace(fileDescriptor, 0, ByteUnit.mebiBytes(1));
         }
     }
 

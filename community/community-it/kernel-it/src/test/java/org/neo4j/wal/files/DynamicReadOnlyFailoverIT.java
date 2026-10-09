@@ -194,11 +194,11 @@ class DynamicReadOnlyFailoverIT {
         }
 
         @Override
-        public NativeCallResult tryPreallocateSpace(int fd, long bytes) {
+        public NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes) {
             if (fail.get()) {
                 return new NativeCallResult(ERROR_CODE, "20 minutes adventure");
             }
-            return super.tryPreallocateSpace(fd, bytes);
+            return super.tryPreallocateSpace(fd, offset, bytes);
         }
 
         public void startFailing() {

@@ -41,9 +41,9 @@ class AbsentNativeAccessTest {
 
     @Test
     void absentNativeAccessPreallocationsAlwaysFinishSuccessfully() {
-        assertThat(absentNativeAccess.tryPreallocateSpace(0, 1L)).isEqualTo(SUCCESS);
-        assertThat(absentNativeAccess.tryPreallocateSpace(1, 2L)).isEqualTo(SUCCESS);
-        assertThat(absentNativeAccess.tryPreallocateSpace(3, 4L)).isEqualTo(SUCCESS);
+        assertThat(absentNativeAccess.tryPreallocateSpace(0, 0, 1L)).isEqualTo(SUCCESS);
+        assertThat(absentNativeAccess.tryPreallocateSpace(1, 0, 2L)).isEqualTo(SUCCESS);
+        assertThat(absentNativeAccess.tryPreallocateSpace(3, 0, 4L)).isEqualTo(SUCCESS);
     }
 
     @Test

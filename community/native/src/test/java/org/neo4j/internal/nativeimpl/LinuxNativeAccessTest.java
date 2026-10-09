@@ -65,7 +65,7 @@ class LinuxNativeAccessTest {
         void accessErrorMessageOnError() throws IOException, IllegalAccessException, ClassNotFoundException {
             Path file = tempFile.resolve("file");
             int descriptor = getClosedDescriptor(file);
-            var nativeCallResult = nativeAccess.tryPreallocateSpace(descriptor, 1024);
+            var nativeCallResult = nativeAccess.tryPreallocateSpace(descriptor, 0, 1024);
             assertThat(nativeCallResult.getErrorCode()).isNotZero();
             assertThat(nativeCallResult.getErrorMessage()).isNotEmpty();
         }
@@ -73,17 +73,17 @@ class LinuxNativeAccessTest {
         @Test
         void failToPreallocateOnLinuxForIncorrectDescriptor()
                 throws IOException, IllegalAccessException, ClassNotFoundException {
-            var preallocateResult = nativeAccess.tryPreallocateSpace(0, 1024);
+            var preallocateResult = nativeAccess.tryPreallocateSpace(0, 0, 1024);
             assertThat(preallocateResult.getErrorCode()).isEqualTo(ERROR);
             assertThat(preallocateResult.isError()).isTrue();
 
-            var negativeDescriptor = nativeAccess.tryPreallocateSpace(-1, 1024);
+            var negativeDescriptor = nativeAccess.tryPreallocateSpace(-1, 0, 1024);
             assertThat(negativeDescriptor.getErrorCode()).isEqualTo(ERROR);
             assertThat(negativeDescriptor.isError()).isTrue();
 
             Path file = tempFile.resolveSibling("file");
             int descriptor = getClosedDescriptor(file);
-            assertThat(nativeAccess.tryPreallocateSpace(descriptor, 1024)).isNotEqualTo(0);
+            assertThat(nativeAccess.tryPreallocateSpace(descriptor, 0, 1024)).isNotEqualTo(0);
         }
 
         @Test
@@ -105,6 +105,27 @@ class LinuxNativeAccessTest {
             assertThat(Files.size(file)).isEqualTo(size1);
             assertThat(Files.size(file2)).isEqualTo(size2);
             assertThat(Files.size(file3)).isEqualTo(size3);
+        }
+
+        @Test
+        void preallocateARangeOnLinux() throws IOException, IllegalAccessException, ClassNotFoundException {
+            long blockSize = Files.getFileStore(tempFile).getBlockSize();
+            Path file = tempFile.resolve("preallocatedRange");
+            try (FileChannel channel = FileChannel.open(file, READ, WRITE, CREATE)) {
+                int descriptor = getDescriptor(channel);
+                assertThat(nativeAccess
+                                .tryPreallocateSpace(descriptor, 0, blockSize)
+                                .isError())
+                        .isFalse();
+                assertThat(nativeAccess
+                                .tryPreallocateSpace(descriptor, blockSize, 2 * blockSize)
+                                .isError())
+                        .isFalse();
+            }
+            assertThat(Files.size(file)).isEqualTo(3 * blockSize);
+
+            assertThat(nativeAccess.tryPreallocateSpace(1, -1, blockSize).isError())
+                    .isTrue();
         }
 
         @Test
@@ -222,7 +243,7 @@ class LinuxNativeAccessTest {
     private void preallocate(Path file, long bytes) throws IOException, IllegalAccessException, ClassNotFoundException {
         try (Channel channel = FileChannel.open(file, READ, WRITE, CREATE)) {
             int descriptor = getDescriptor(channel);
-            assertThat(nativeAccess.tryPreallocateSpace(descriptor, bytes).isError())
+            assertThat(nativeAccess.tryPreallocateSpace(descriptor, 0, bytes).isError())
                     .isFalse();
         }
     }

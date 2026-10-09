@@ -72,7 +72,7 @@ public class StoreChannelNativeAccessor implements ChannelNativeAccessor {
     @Override
     public void preallocateSpace(StoreChannel storeChannel, long bytes, Path file) {
         int fileDescriptor = fileSystem.getFileDescriptor(storeChannel);
-        var result = nativeAccess.tryPreallocateSpace(fileDescriptor, bytes);
+        var result = nativeAccess.tryPreallocateSpace(fileDescriptor, 0, bytes);
         if (result.isError()) {
             if (nativeAccess.errorTranslator().isOutOfDiskSpace(result)) {
                 onOutOfDisk.handle(result.toString());

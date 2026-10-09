@@ -41,7 +41,7 @@ public class AbsentNativeAccess implements NativeAccess {
     }
 
     @Override
-    public NativeCallResult tryPreallocateSpace(int fd, long bytes) {
+    public NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes) {
         return NativeCallResult.SUCCESS;
     }
 

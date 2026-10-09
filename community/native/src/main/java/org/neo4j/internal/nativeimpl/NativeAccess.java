@@ -61,12 +61,15 @@ public interface NativeAccess {
     NativeCallResult tryAdviseToKeepInCache(int fd);
 
     /**
-     * Try to preallocate disk space for file referenced by provided file descriptor.
+     * Try to preallocate disk space for the given range of the file referenced by provided file descriptor, so that a
+     * file which grows a piece at a time need not have its whole length preallocated again each time.
+     * Unless overridden, preallocates from the start of the file to the end of the range.
      * @param fd file descriptor
-     * @param bytes number of bytes to preallocate
+     * @param offset where the range starts
+     * @param bytes number of bytes to preallocate from {@code offset}
      * @return returns zero on success, or an error number on failure
      */
-    NativeCallResult tryPreallocateSpace(int fd, long bytes);
+    NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes);
 
     /**
      * Try to populate, or prefault, the given range of memory, so that later accesses to it do not take

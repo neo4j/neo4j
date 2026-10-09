@@ -43,6 +43,8 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -60,6 +62,9 @@ import org.junit.jupiter.api.function.ThrowingSupplier;
 import org.neo4j.adversaries.RandomAdversary;
 import org.neo4j.adversaries.fs.AdversarialFileSystemAbstraction;
 import org.neo4j.internal.helpers.NamedThreadFactory;
+import org.neo4j.internal.nativeimpl.AbsentNativeAccess;
+import org.neo4j.internal.nativeimpl.NativeAccessFactory;
+import org.neo4j.internal.nativeimpl.NativeCallResult;
 import org.neo4j.internal.unsafe.UnsafeUtil;
 import org.neo4j.io.IOUtils;
 import org.neo4j.io.fs.DefaultFileSystemAbstraction;
@@ -129,6 +134,73 @@ public class SingleFilePageSwapperTest extends PageSwapperTest {
         for (int i = 0; i < length; i++) {
             UnsafeUtil.putByte(address(page) + srcOffset + i, data[tgtOffset + i]);
         }
+    }
+
+    @Test
+    void allocateReservesOnlyTheRangeEachCallAdds() throws IOException {
+        var reserved = new ArrayList<List<Long>>();
+        var factory =
+                new SingleFilePageSwapperFactory(getFs(), new DefaultPageCacheTracer(), EmptyMemoryTracker.INSTANCE) {
+                    @Override
+                    protected NativeAccessFactory nativeAccessFactory() {
+                        return file -> new AbsentNativeAccess() {
+                            @Override
+                            public boolean isAvailable() {
+                                return true;
+                            }
+
+                            @Override
+                            public NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes) {
+                                reserved.add(List.of(offset, bytes));
+                                return NativeCallResult.SUCCESS;
+                            }
+                        };
+                    }
+                };
+
+        try (PageSwapper swapper = createSwapper(factory, getPath(), 4, NO_CALLBACK, true)) {
+            swapper.allocate(16);
+            swapper.allocate(40);
+            swapper.allocate(24); // nothing new
+            swapper.allocate(40); // nothing new
+            swapper.truncate(8);
+            swapper.allocate(32);
+        }
+
+        assertThat(reserved).containsExactly(List.of(0L, 16L), List.of(16L, 24L), List.of(8L, 24L));
+    }
+
+    @Test
+    void allocateReservesTheRangeAgainAfterAFailedPreallocation() throws IOException {
+        var reserved = new ArrayList<List<Long>>();
+        var fail = new AtomicBoolean(true);
+        var factory =
+                new SingleFilePageSwapperFactory(getFs(), new DefaultPageCacheTracer(), EmptyMemoryTracker.INSTANCE) {
+                    @Override
+                    protected NativeAccessFactory nativeAccessFactory() {
+                        return file -> new AbsentNativeAccess() {
+                            @Override
+                            public boolean isAvailable() {
+                                return true;
+                            }
+
+                            @Override
+                            public NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes) {
+                                reserved.add(List.of(offset, bytes));
+                                return fail.get() ? new NativeCallResult(1, "failed") : NativeCallResult.SUCCESS;
+                            }
+                        };
+                    }
+                };
+
+        try (PageSwapper swapper = createSwapper(factory, getPath(), 4, NO_CALLBACK, true)) {
+            assertThrows(IOException.class, () -> swapper.allocate(16));
+            fail.set(false);
+            swapper.allocate(16);
+            swapper.allocate(16); // nothing new
+        }
+
+        assertThat(reserved).containsExactly(List.of(0L, 16L), List.of(0L, 16L));
     }
 
     @Test

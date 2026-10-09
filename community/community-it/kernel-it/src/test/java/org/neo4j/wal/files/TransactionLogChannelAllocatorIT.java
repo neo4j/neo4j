@@ -313,7 +313,7 @@ class TransactionLogChannelAllocatorIT {
 
     private static class PreallocationFailingChannelNativeAccess extends LinuxNativeAccess {
         @Override
-        public NativeCallResult tryPreallocateSpace(int fd, long bytes) {
+        public NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes) {
             return new NativeCallResult(28, "Sometimes science is more art than science");
         }
     }

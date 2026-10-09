@@ -105,6 +105,6 @@ class StoreChannelNativeAccessorTest {
     @Test
     void preallocateChannel() {
         channelNativeAccessor.preallocateSpace(testStoreChannel, 10, Path.of("."));
-        verify(nativeAccess).tryPreallocateSpace(anyInt(), anyLong());
+        verify(nativeAccess).tryPreallocateSpace(anyInt(), anyLong(), anyLong());
     }
 }

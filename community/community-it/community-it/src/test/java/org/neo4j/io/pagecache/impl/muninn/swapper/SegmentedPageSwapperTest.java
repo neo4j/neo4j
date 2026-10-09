@@ -19,11 +19,20 @@
  */
 package org.neo4j.io.pagecache.impl.muninn.swapper;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.neo4j.io.pagecache.impl.muninn.StoreFile.segmentPath;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
+import org.neo4j.internal.nativeimpl.AbsentNativeAccess;
+import org.neo4j.internal.nativeimpl.NativeAccessFactory;
+import org.neo4j.internal.nativeimpl.NativeCallResult;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.pagecache.PageSwapperTest;
 import org.neo4j.io.pagecache.tracing.PageCacheTracer;
@@ -32,6 +41,7 @@ import org.neo4j.test.extension.Inject;
 
 public class SegmentedPageSwapperTest extends PageSwapperTest {
     private static final long PAGES_PER_SEGMENT = 16L;
+    private static final long SEGMENT_BYTES = PAGES_PER_SEGMENT * 32;
 
     @Inject
     private FileSystemAbstraction fs;
@@ -100,5 +110,108 @@ public class SegmentedPageSwapperTest extends PageSwapperTest {
             assertEquals(16L * cachePageSize, swapper.bytesLeftInSegment(32));
             assertEquals(15L * cachePageSize, swapper.bytesLeftInSegment(161));
         }
+    }
+
+    @Test
+    void allocateReservesEachSegmentOnceFromItsOwnStart() throws IOException {
+        var reserved = new ArrayList<Reservation>();
+        Path base = file("a");
+        try (var swapper = createSwapper(recordingFactory(reserved, path -> false), base, 32, NO_CALLBACK, true)) {
+            swapper.allocate(SEGMENT_BYTES * 2 + SEGMENT_BYTES / 2);
+        }
+
+        assertThat(reserved)
+                .containsExactlyInAnyOrder(
+                        new Reservation(segmentPath(base, 0), 0, SEGMENT_BYTES),
+                        new Reservation(segmentPath(base, 1), 0, SEGMENT_BYTES),
+                        new Reservation(segmentPath(base, 2), 0, SEGMENT_BYTES / 2));
+    }
+
+    @Test
+    void allocateReservesOnlyTheGrowthWithinTheLastSegment() throws IOException {
+        var reserved = new ArrayList<Reservation>();
+        Path base = file("a");
+        try (var swapper = createSwapper(recordingFactory(reserved, path -> false), base, 32, NO_CALLBACK, true)) {
+            swapper.allocate(SEGMENT_BYTES + SEGMENT_BYTES / 2);
+            reserved.clear();
+            swapper.allocate(SEGMENT_BYTES + SEGMENT_BYTES * 3 / 4);
+        }
+
+        assertThat(reserved)
+                .containsExactly(new Reservation(segmentPath(base, 1), SEGMENT_BYTES / 2, SEGMENT_BYTES / 4));
+    }
+
+    @Test
+    void allocateReservesNothingForASizeAlreadyReserved() throws IOException {
+        var reserved = new ArrayList<Reservation>();
+        Path base = file("a");
+        try (var swapper = createSwapper(recordingFactory(reserved, path -> false), base, 32, NO_CALLBACK, true)) {
+            swapper.allocate(SEGMENT_BYTES * 2 + SEGMENT_BYTES / 2);
+            reserved.clear();
+            swapper.allocate(SEGMENT_BYTES * 2 + SEGMENT_BYTES / 2);
+            swapper.allocate(SEGMENT_BYTES + SEGMENT_BYTES / 2);
+            swapper.allocate(SEGMENT_BYTES / 2);
+        }
+
+        assertThat(reserved).isEmpty();
+    }
+
+    @Test
+    void allocateAfterTruncateReservesTheRemovedRangeAgain() throws IOException {
+        var reserved = new ArrayList<Reservation>();
+        Path base = file("a");
+        try (var swapper = createSwapper(recordingFactory(reserved, path -> false), base, 32, NO_CALLBACK, true)) {
+            swapper.allocate(SEGMENT_BYTES * 3);
+            reserved.clear();
+            swapper.truncate(SEGMENT_BYTES + SEGMENT_BYTES / 2);
+            swapper.allocate(SEGMENT_BYTES * 3);
+        }
+
+        assertThat(reserved)
+                .containsExactlyInAnyOrder(
+                        new Reservation(segmentPath(base, 1), SEGMENT_BYTES / 2, SEGMENT_BYTES / 2),
+                        new Reservation(segmentPath(base, 2), 0, SEGMENT_BYTES));
+    }
+
+    @Test
+    void allocateRetriesOnlyTheSegmentsThatFailed() throws IOException {
+        var reserved = new ArrayList<Reservation>();
+        Path base = file("a");
+        var failing = new boolean[] {true};
+        Predicate<Path> failSecondSegment = path -> failing[0] && path.equals(segmentPath(base, 1));
+        try (var swapper = createSwapper(recordingFactory(reserved, failSecondSegment), base, 32, NO_CALLBACK, true)) {
+            assertThrows(IOException.class, () -> swapper.allocate(SEGMENT_BYTES * 2));
+            failing[0] = false;
+            swapper.allocate(SEGMENT_BYTES * 2);
+        }
+
+        assertThat(reserved)
+                .containsExactly(
+                        new Reservation(segmentPath(base, 0), 0, SEGMENT_BYTES),
+                        new Reservation(segmentPath(base, 1), 0, SEGMENT_BYTES),
+                        new Reservation(segmentPath(base, 1), 0, SEGMENT_BYTES));
+    }
+
+    private record Reservation(Path file, long offset, long bytes) {}
+
+    private PageSwapperFactory recordingFactory(List<Reservation> reserved, Predicate<Path> failFor) {
+        var single = new SingleFilePageSwapperFactory(getFs(), PageCacheTracer.NULL, EmptyMemoryTracker.INSTANCE) {
+            @Override
+            protected NativeAccessFactory nativeAccessFactory() {
+                return file -> new AbsentNativeAccess() {
+                    @Override
+                    public boolean isAvailable() {
+                        return true;
+                    }
+
+                    @Override
+                    public NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes) {
+                        reserved.add(new Reservation(file, offset, bytes));
+                        return failFor.test(file) ? new NativeCallResult(1, "failed") : NativeCallResult.SUCCESS;
+                    }
+                };
+            }
+        };
+        return new SegmentedPageSwapperFactory(single, getFs(), PageCacheTracer.NULL);
     }
 }

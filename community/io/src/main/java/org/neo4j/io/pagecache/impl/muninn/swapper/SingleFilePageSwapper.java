@@ -65,9 +65,6 @@ class SingleFilePageSwapper implements PageSwapper {
     private final IOController ioController;
     private final int filePageSize;
     private final Set<OpenOption> openOptions;
-    private volatile PageEvictionCallback onEviction;
-    private StoreChannel channel;
-    private FileLock fileLock;
     private final boolean canDoVectorizedIO;
     private final int swapperId;
     private final PageFileSwapperTracer fileSwapperTracer;
@@ -76,6 +73,12 @@ class SingleFilePageSwapper implements PageSwapper {
     private final NativeAccess nativeAccess;
     private final EvictionBouncer evictionBouncer;
 
+    private volatile PageEvictionCallback onEviction;
+    private StoreChannel channel;
+    private FileLock fileLock;
+    // How far allocate has reserved the file, so that each call reserves only the range it adds rather than the whole
+    // file again. Guarded by synchronized(this).
+    private long allocatedTo;
     // Guarded by synchronized(this). See tryReopen() and close().
     private boolean closed;
 
@@ -114,7 +117,9 @@ class SingleFilePageSwapper implements PageSwapper {
 
         this.filePageSize = filePageSize;
         this.onEviction = onEviction;
-        increaseFileSizeTo(channel.size());
+        long size = channel.size();
+        increaseFileSizeTo(size);
+        allocatedTo = size;
 
         try {
             acquireLock();
@@ -578,8 +583,9 @@ class SingleFilePageSwapper implements PageSwapper {
     }
 
     @Override
-    public void truncate(long size) throws IOException {
+    public synchronized void truncate(long size) throws IOException {
         setCurrentFileSize(size);
+        allocatedTo = Math.min(allocatedTo, size);
         try (Retry retry = new Retry()) {
             do {
                 try {
@@ -599,9 +605,13 @@ class SingleFilePageSwapper implements PageSwapper {
     }
 
     @Override
-    public void allocate(long newFileSize) throws IOException {
+    public synchronized void allocate(long newFileSize) throws IOException {
         if (nativeAccess.isAvailable()) {
-            NativeCallResult result = nativeAccess.tryPreallocateSpace(channel.getFileDescriptor(), newFileSize);
+            if (newFileSize <= allocatedTo) {
+                return;
+            }
+            NativeCallResult result = nativeAccess.tryPreallocateSpace(
+                    channel.getFileDescriptor(), allocatedTo, newFileSize - allocatedTo);
             if (result.isError()) {
                 if (nativeAccess.errorTranslator().isOutOfDiskSpace(result)) {
                     throw new OutOfDiskSpaceException("System is out of disk space for store file at: " + path + ". "
@@ -612,6 +622,7 @@ class SingleFilePageSwapper implements PageSwapper {
                 throw new IOException("Fail to preallocate additional space for store file at: " + path + ". "
                         + "Requested file size: " + newFileSize + ". Call error: " + result);
             }
+            allocatedTo = newFileSize;
         }
     }
 

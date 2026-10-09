@@ -210,7 +210,7 @@ class EnvelopeFuzzerTest {
         if (!fileExist && preAllocate) {
             int fileDescriptor = fileSystem.getFileDescriptor(channel);
             NativeAccess nativeAccess = NativeAccessProvider.getNativeAccess();
-            NativeCallResult result = nativeAccess.tryPreallocateSpace(fileDescriptor, fileSize);
+            NativeCallResult result = nativeAccess.tryPreallocateSpace(fileDescriptor, 0, fileSize);
             assertThat(result.isError()).isFalse();
         }
         return new PhysicalLogVersionedStoreChannel(

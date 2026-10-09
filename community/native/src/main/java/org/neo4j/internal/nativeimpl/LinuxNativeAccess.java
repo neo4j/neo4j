@@ -154,7 +154,7 @@ public class LinuxNativeAccess implements NativeAccess {
     }
 
     @Override
-    public NativeCallResult tryPreallocateSpace(int fd, long bytes) {
+    public NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes) {
         if (fd <= 0) {
             return new NativeCallResult(ERROR, "Incorrect file descriptor.");
         }
@@ -162,7 +162,11 @@ public class LinuxNativeAccess implements NativeAccess {
             return new NativeCallResult(
                     ERROR, "Number of bytes to preallocate should be positive. Requested: " + bytes);
         }
-        return wrapResult(() -> posix_fallocate(fd, 0, bytes));
+        if (offset < 0) {
+            return new NativeCallResult(
+                    ERROR, "Offset to preallocate from should not be negative. Requested: " + offset);
+        }
+        return wrapResult(() -> posix_fallocate(fd, offset, bytes));
     }
 
     @Override
