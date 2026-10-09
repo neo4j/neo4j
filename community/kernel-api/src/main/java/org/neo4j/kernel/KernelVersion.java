@@ -76,7 +76,8 @@ public enum KernelVersion {
     V2026_07(31), // 2026_07. Upgrade through RAFT possible, but controlled by feature setting
     V2026_08(32), // 2026_08. UUID types
     V2026_10(33), // 2026_10. Consensus index of the last closed batch in checkpoint entries
-    V2026_11(34), // 2026_11. Checksum and consensus index in checkpoint entries belong to the last closed batch
+    V2026_11(34), // 2026_11. Checksum and consensus index in checkpoint entries belong to the last closed batch, also
+    // MVCC x1 ghost writes
 
     // An unreleased future version.
     // This version is meant to be used when developing a new feature
@@ -138,6 +139,7 @@ public enum KernelVersion {
     public static final KernelVersion VERSION_ONTOLOGY_STORE = GLORIOUS_FUTURE;
     public static final KernelVersion VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED = V2026_10;
     public static final KernelVersion VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED = V2026_11;
+    public static final KernelVersion VERSION_MVCC_X1_GHOST_WRITE_INTRODUCED = V2026_11;
     public static final KernelVersion VERSION_TYPE_CONSTRAINT_DEFAULT_VALUE_INTRODUCED = GLORIOUS_FUTURE;
 
     // Keep updated each time there is an new schema rule added
