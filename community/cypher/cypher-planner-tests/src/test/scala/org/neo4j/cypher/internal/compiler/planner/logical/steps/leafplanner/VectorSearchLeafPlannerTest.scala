@@ -323,7 +323,7 @@ class VectorSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalPla
       None,
       Seq.empty,
       ""
-    ) should equal(None)
+    ) should equal((None, None))
   }
 
   private val property1 = "property1"
@@ -335,7 +335,7 @@ class VectorSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalPla
       maybeWhere = Some(where(equals(prop(varFor("m"), property1), expr))),
       additionalProperties = Seq(property1),
       indexName = ""
-    ) should equal(Some(single(expr)))
+    ) should equal((None, Some(single(expr))))
   }
 
   test("queryExpressionFromFilterExpressions should handle single comparison") {
@@ -343,7 +343,7 @@ class VectorSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalPla
       maybeWhere = Some(where(propGreaterThan("m", property1, 10))),
       additionalProperties = Seq(property1),
       indexName = ""
-    ) should equal(Some(rangeExpression(gt(10))))
+    ) should equal(None, Some(rangeExpression(gt(10))))
   }
 
   test("queryExpressionFromFilterExpressions should handle multiple exact matches") {
@@ -354,7 +354,7 @@ class VectorSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalPla
         Some(where(ands(equals(prop(varFor("m"), property1), expr1), equals(prop(varFor("m"), property2), expr2)))),
       additionalProperties = Seq(property1, property2),
       indexName = ""
-    ) should equal(Some(composite(single(expr1), single(expr2))))
+    ) should equal((None, Some(composite(single(expr1), single(expr2)))))
   }
 
   test("queryExpressionFromFilterExpressions should handle multiple properties") {
@@ -363,7 +363,7 @@ class VectorSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalPla
       maybeWhere = Some(where(equals(prop(varFor("m"), property2), expr1))),
       additionalProperties = Seq(property1, property2),
       indexName = ""
-    ) should equal(Some(composite(AllQueryExpression, single(expr1))))
+    ) should equal((None, Some(composite(AllQueryExpression, single(expr1)))))
   }
 
   test("queryExpressionFromFilterExpressions should handle predicate without property") {
@@ -390,7 +390,7 @@ class VectorSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalPla
       )),
       additionalProperties = Seq(property1),
       indexName = "indexName"
-    ) should equal(Some(between(gt(lower), lte(upper))))
+    ) should equal((None, Some(between(gt(lower), lte(upper)))))
   }
 
   test("queryExpressionFromFilterExpressions should handle equality and inequality on same property") {

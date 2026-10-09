@@ -2053,6 +2053,11 @@ public enum GqlStatusInfoCodes implements GqlStatusInfo {
             },
             "invalid grouping element",
             ErrorClassification.CLIENT_ERROR),
+    STATUS_42I81(
+            "The search WHERE clause may only contain a single entity filter predicate, but found multiple, including { %s }.",
+            new GqlParams.GqlParam[] {new NonSensitiveGqlParam(GqlParams.StringParam.expr, List.of(SCHEMA))},
+            "multiple match-filters in search",
+            ErrorClassification.CLIENT_ERROR),
     STATUS_42N00(
             "A graph reference with the name { %s } was not found. Verify that the spelling is correct.",
             new GqlParams.GqlParam[] {new NonSensitiveGqlParam(GqlParams.StringParam.db, List.of(TOPOLOGY))},

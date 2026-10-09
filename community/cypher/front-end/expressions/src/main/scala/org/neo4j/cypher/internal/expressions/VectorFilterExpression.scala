@@ -16,9 +16,11 @@
  */
 package org.neo4j.cypher.internal.expressions
 
+import org.neo4j.cypher.internal.expressions.functions.Id
+import org.neo4j.cypher.internal.expressions.functions.SearchFilterExpression
 import org.neo4j.cypher.internal.util.InputPosition
 
-sealed trait VectorFilterExpression {
+sealed trait VectorFilterExpression extends SearchFilterExpression {
   val propertyName: String
 }
 
@@ -65,7 +67,7 @@ object VectorFilterExpression {
     rhs: Expression
   ) extends VectorFilterExpression
 
-  def unapply(expression: Expression): Option[(LogicalVariable, Expression, VectorFilterExpression)] =
+  def unapply(expression: Expression): Option[(LogicalVariable, Expression, SearchFilterExpression)] =
     expression match {
       case GreaterThan(Property(variable: LogicalVariable, PropertyKeyName(propName)), rhs) =>
         Some((variable, rhs, VectorFilterGreaterThan(propName, rhs)))
@@ -81,6 +83,10 @@ object VectorFilterExpression {
         Some((variable, rhs, Equality(propName, rhs)))
       case In(Property(variable: LogicalVariable, PropertyKeyName(propName)), rhs) =>
         Some((variable, rhs, InSet(propName, rhs)))
+      case In(Id(variable: LogicalVariable), rhs) =>
+        Some((variable, rhs, MatchEntitySetFilterExpression(rhs)))
+      case In(variable: LogicalVariable, rhs) =>
+        Some((variable, rhs, MatchEntitySetFilterExpression(rhs)))
       case IsNotNull(Property(variable: LogicalVariable, PropertyKeyName(propName))) =>
         Some((variable, Null()(InputPosition.NONE), Exists(propName)))
       case IsNull(Property(variable: LogicalVariable, PropertyKeyName(propName))) =>

@@ -82,6 +82,7 @@ import java.time.LocalTime
 import java.time.OffsetTime
 import java.time.ZoneOffset
 
+import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
 import scala.math.Ordering.comparatorToOrdering
 import scala.reflect.ClassTag
@@ -2623,6 +2624,61 @@ abstract class NodeVectorIndexSearchTestBase[CONTEXT <: RuntimeContext](
     execute(logicalQuery, runtime) should beColumns("id").withRows(matching {
       case rows: Seq[_] if rows.size == 13 && rows.forall {
           case Array(i: NumberValue) => i.longValue() >= 0 && i.longValue() < 100
+          case _                     => false
+        } =>
+    })
+  }
+
+  test("should combine multiple streams") {
+    val explicitArgs = mutable.ArrayBuffer.empty[Long]
+    givenGraph {
+      nodeIndex("VectorIndex", IndexType.VECTOR, Seq("Foo"), "v")
+      val write = tx.kernelTransaction().dataWrite
+      val vectorToken = tx.kernelTransaction().token().propertyKeyGetOrCreateForName("v")
+      val idToken = tx.kernelTransaction().token().propertyKeyGetOrCreateForName("id")
+
+      nodeGraph(sizeHint, "Foo").zipWithIndex.foreach({
+        case (n, i) =>
+          write.nodeSetProperty(n.getId, idToken, Values.longValue(i))
+          write.nodeSetProperty(
+            n.getId,
+            vectorToken,
+            randomVector
+          )
+          if (i >= 50 && i < 150) {
+            explicitArgs.append(n.getId)
+          }
+      })
+    }
+
+    // when
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("id")
+      .projection("n.id AS id")
+      .apply()
+      .|.nodeVectorIndexSearch(
+        node = "n",
+        labelNames = Seq("Foo"),
+        properties = Seq("v"),
+        indexName = "VectorIndex",
+        vector = s"${vectorAsCypherList(randomVector)}",
+        limit = "100000000",
+        entityFilter = intersection(varFor("c"), param("in")),
+        argumentIds = Set("c")
+      )
+      .aggregation(Map.empty[String, Expression], Map("c" -> collectDistinctIds(id(varFor("x")))))
+      .filter("x.id < 100")
+      .allNodeScan("x")
+      .build()
+
+    // then
+    execute(
+      logicalQuery,
+      runtime,
+      parameters = Map("in" -> explicitArgs.toArray)
+    ) should beColumns("id").withRows(matching {
+      case rows: Seq[_] if rows.size == 50 && rows.forall {
+          case Array(i: NumberValue) => i.longValue() >= 50 && i.longValue() < 100
           case _                     => false
         } =>
     })

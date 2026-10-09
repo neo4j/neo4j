@@ -22,7 +22,6 @@ package org.neo4j.kernel.impl.index.vector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.neo4j.kernel.impl.index.vector.VectorSSEntityFilterTest.Vectors.entityFilter;
 import static org.neo4j.kernel.impl.index.vector.VectorSSFQueryResult.field;
-import static org.neo4j.test.extension.SkipOnSpd.Note.temporary;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -39,11 +38,9 @@ import org.neo4j.kernel.api.vector.VectorSimilarityFunction;
 import org.neo4j.test.RandomSupport;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.RandomSupportExtension;
-import org.neo4j.test.extension.SkipOnSpd;
 import org.neo4j.values.storable.RandomValuesUtils;
 import org.neo4j.values.storable.Values;
 
-@SkipOnSpd(notes = temporary, reason = "Entity filtering not supported via CYPHER")
 @RandomSupportExtension
 class VectorSSEntityFilterTest extends VectorSSFTestBase {
     private static final int NUM_ENTITIES = 1000;

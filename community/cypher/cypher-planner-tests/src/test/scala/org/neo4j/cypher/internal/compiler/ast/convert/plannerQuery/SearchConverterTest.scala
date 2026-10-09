@@ -472,7 +472,129 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                             candidateIds = candidateIds4,
                             groupsCollection = groups5,
                             group = group6,
-                            joinPredicate = equals(prop(group6, movie1.name), movie3)
+                            joinPredicate = equals(prop(group6, movie1.name), movie3),
+                            usesCollectDistinctIds = false
+                          ))
+                        ))
+                      ),
+                      horizon = UnwindProjection(
+                        variable = record8,
+                        exp = prop(group6, rows7.name),
+                        importedSymbolsFromLastCallSubquery = Set.empty
+                      ),
+                      tail = Some(RegularSinglePlannerQuery(
+                        queryGraph = QueryGraph(argumentIds = Set(candidateIds4, groups5, movie3, record8)),
+                        horizon = RegularQueryProjection(projections =
+                          Map(
+                            director -> prop(record8, director0.name),
+                            movie -> prop(record8, movie1.name),
+                            rel -> prop(record8, rel2.name)
+                          )
+                        )
+                      ))
+                    )
+                  )
+                )
+              )
+            )
+          ),
+          tail = Some(RegularSinglePlannerQuery(
+            queryGraph = QueryGraph(argumentIds = Set(director, movie, rel)),
+            horizon = RegularQueryProjection(
+              projections = Map(v"title" -> prop(movie, "title")),
+              position = QueryProjection.Position.Final
+            )
+          ))
+        )
+
+      assertCanExtractMatchFilterSubquery(searchPlannerQuery)
+    }
+  }
+
+  test("explicit entity filter should use collect_distinct_ids") {
+    versionsExcept5 { version =>
+      val searchQuery =
+        """
+          |MATCH (movie:Movie)<-[rel:DIRECTED]-(director:Person)
+          |  SEARCH movie IN (
+          |    VECTOR INDEX moviePlots
+          |    FOR $param
+          |    WHERE movie IN $candidates
+          |    LIMIT 5
+          |  )
+          |RETURN movie.title AS title
+          |""".stripMargin
+
+      val searchPlannerQuery = buildSinglePlannerQuery(searchQuery, version)
+
+      val director = v"director"
+      val movie = v"movie"
+      val rel = v"rel"
+
+      val director0 = v"inner_director".at(0)
+      val movie1 = v"inner_movie".at(1)
+      val rel2 = v"inner_rel".at(2)
+      val movie3 = movie.at(3)
+      val candidateIds4 = v"candidateIds".at(4)
+      val groups5 = v"groups".at(5)
+      val group6 = v"group".at(6)
+      val rows7 = v"rows".at(7)
+      val record8 = v"record".at(8)
+
+      searchPlannerQuery shouldEqual
+        RegularSinglePlannerQuery(
+          horizon = CallSubqueryHorizon(
+            correlated = false,
+            yielding = true,
+            inTransactionsParameters = None,
+            optional = false,
+            importedVariables = Set.empty,
+            importedSymbolsFromLastCallSubquery = Set.empty,
+            callSubquery = RegularSinglePlannerQuery(
+              queryGraph = QueryGraph(
+                patternNodes = Set(director0, movie1),
+                patternRelationships = Set(PatternRelationship(
+                  rel2,
+                  (movie1, director0),
+                  SemanticDirection.INCOMING,
+                  Seq(relTypeName("DIRECTED")),
+                  SimplePatternLength
+                )),
+                selections = Selections.from(Set(hasLabels(director0, "Person"), hasLabels(movie1, "Movie")))
+              ),
+              horizon = AggregatingQueryProjection(
+                groupingExpressions = Map(movie1 -> movie1),
+                aggregationExpressions =
+                  Map(rows7 -> collect(mapOf(director0.name -> director0, movie1.name -> movie1, rel2.name -> rel2)))
+              ),
+              tail = Some(
+                RegularSinglePlannerQuery(
+                  queryGraph = QueryGraph(argumentIds = Set(movie1, rows7)),
+                  horizon = AggregatingQueryProjection(
+                    groupingExpressions = Map.empty,
+                    aggregationExpressions = Map(
+                      candidateIds4 -> collectDistinctIds(id(movie1)),
+                      groups5 -> collect(mapOf(movie1.name -> movie1, rows7.name -> rows7))
+                    )
+                  ),
+                  tail = Some(
+                    RegularSinglePlannerQuery(
+                      queryGraph = QueryGraph(
+                        patternNodes = Set(movie3),
+                        argumentIds = Set(candidateIds4, groups5),
+                        searchClause = Some(VectorSearchClause(
+                          resultVariable = movie3,
+                          indexName = "moviePlots",
+                          embedding = parameter("param", CTAny),
+                          where = Some(where(in(movie3, parameter("candidates", CTAny)))),
+                          limit = literal(5),
+                          scoreVariable = None,
+                          matchFilterConfig = Some(MatchFilterConfig(
+                            candidateIds = candidateIds4,
+                            groupsCollection = groups5,
+                            group = group6,
+                            joinPredicate = equals(prop(group6, movie1.name), movie3),
+                            usesCollectDistinctIds = true
                           ))
                         ))
                       ),
@@ -614,7 +736,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                             candidateIds = candidateIds8,
                             groupsCollection = groups9,
                             group = group10,
-                            joinPredicate = equals(prop(group10, movie6.name), movie7)
+                            joinPredicate = equals(prop(group10, movie6.name), movie7),
+                            usesCollectDistinctIds = false
                           ))
                         ))
                       ),
@@ -750,7 +873,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                             candidateIds = candidateIds8,
                             groupsCollection = groups9,
                             group = group10,
-                            joinPredicate = equals(prop(group10, movie6.name), movie7)
+                            joinPredicate = equals(prop(group10, movie6.name), movie7),
+                            usesCollectDistinctIds = false
                           ))
                         ))
                       ),
@@ -890,7 +1014,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                             candidateIds = candidateIds9,
                             groupsCollection = groups10,
                             group = group11,
-                            joinPredicate = equals(prop(group11, movie7.name), movie8)
+                            joinPredicate = equals(prop(group11, movie7.name), movie8),
+                            usesCollectDistinctIds = false
                           ))
                         ))
                       ),
@@ -1047,7 +1172,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                             candidateIds = candidateIds14,
                             groupsCollection = groups15,
                             group = group16,
-                            joinPredicate = equals(prop(group16, movie11.name), movie13)
+                            joinPredicate = equals(prop(group16, movie11.name), movie13),
+                            usesCollectDistinctIds = false
                           ))
                         ))
                       ),
@@ -1173,7 +1299,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                             candidateIds = candidateIds4,
                             groupsCollection = groups5,
                             group = group6,
-                            joinPredicate = equals(prop(group6, movie0.name), movie3)
+                            joinPredicate = equals(prop(group6, movie0.name), movie3),
+                            usesCollectDistinctIds = false
                           ))
                         ))
                       ),
@@ -1296,7 +1423,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                             candidateIds = candidateIds4,
                             groupsCollection = groups5,
                             group = group6,
-                            joinPredicate = equals(prop(group6, movie0.name), movie3)
+                            joinPredicate = equals(prop(group6, movie0.name), movie3),
+                            usesCollectDistinctIds = false
                           ))
                         ))
                       ),
@@ -1429,7 +1557,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                                 candidateIds = candidateIds4,
                                 groupsCollection = groups5,
                                 group = group6,
-                                joinPredicate = equals(prop(group6, movie1.name), movie3)
+                                joinPredicate = equals(prop(group6, movie1.name), movie3),
+                                usesCollectDistinctIds = false
                               ))
                             ))
                           ),
@@ -1552,7 +1681,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                             candidateIds = candidateIds4,
                             groupsCollection = groups5,
                             group = group6,
-                            joinPredicate = equals(prop(group6, movie1.name), movie3)
+                            joinPredicate = equals(prop(group6, movie1.name), movie3),
+                            usesCollectDistinctIds = false
                           ))
                         ))
                       ),
@@ -1673,7 +1803,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                             candidateIds = candidateIds4,
                             groupsCollection = groups5,
                             group = group6,
-                            joinPredicate = equals(prop(group6, movie1.name), movie3)
+                            joinPredicate = equals(prop(group6, movie1.name), movie3),
+                            usesCollectDistinctIds = false
                           ))
                         ))
                       ),
@@ -1830,7 +1961,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                                 candidateIds = candidateIds5,
                                 groupsCollection = groups6,
                                 group = group7,
-                                joinPredicate = equals(prop(group7, movie2.name), movie4)
+                                joinPredicate = equals(prop(group7, movie2.name), movie4),
+                                usesCollectDistinctIds = false
                               ))
                             ))
                           ),

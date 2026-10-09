@@ -27,6 +27,7 @@ import org.neo4j.cypher.internal.logical.plans.ExclusiveBound
 import org.neo4j.cypher.internal.logical.plans.InclusiveBound
 import org.neo4j.cypher.internal.logical.plans.InequalitySeekRange
 import org.neo4j.cypher.internal.logical.plans.InequalitySeekRangeWrapper
+import org.neo4j.cypher.internal.logical.plans.IntersectionMatchEntitySetQueryExpression
 import org.neo4j.cypher.internal.logical.plans.ManyQueryExpression
 import org.neo4j.cypher.internal.logical.plans.MatchAllQueryExpression
 import org.neo4j.cypher.internal.logical.plans.MatchEntitySetQueryExpression
@@ -73,6 +74,9 @@ trait QueryExpressionConstructionTestSupport {
 
   def matchEntities(e: ToExpression): MatchEntitySetQueryExpression[Expression] =
     MatchEntitySetQueryExpression(toExpression(e))
+
+  def intersection(sets: Expression*): IntersectionMatchEntitySetQueryExpression[Expression] =
+    IntersectionMatchEntitySetQueryExpression(sets.map(matchEntities))
 
   def preparedEntityFilter(e: ToExpression): PreparedEntityFilterExpression[Expression] =
     PreparedEntityFilterExpression(toExpression(e))

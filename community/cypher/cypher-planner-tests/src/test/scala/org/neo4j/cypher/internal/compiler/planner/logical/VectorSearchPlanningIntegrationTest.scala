@@ -2196,6 +2196,75 @@ abstract class VectorSearchWithComplexPatternPlanningIntegrationTestBase
       .build()
   }
 
+  test("explicit entity filter from SEARCH WHERE is intersected with the implicit match-filter") {
+    val planner = plannerBuilder()
+      .enableDeduplicateNames(false)
+      .build()
+
+    val query =
+      """MATCH (director:Person)-[:DIRECTED]->(movie:Movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    WHERE movie IN $candidates
+        |    LIMIT 10
+        |  )
+        |RETURN director.name AS name, movie.title AS title""".stripMargin
+
+    val director0 = "inner_director".at(0)
+    val movie1 = "inner_movie".at(1)
+    val movie2 = "movie".at(2)
+    val candidateIds3 = "candidateIds".at(3)
+    val groups4 = "groups".at(4)
+    val group5 = "group".at(5)
+    val rows6 = "rows".at(6)
+    val record7 = "record".at(7)
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection("director.name AS name", "movie.title AS title")
+      .projection(s"$record7.$director0 AS director", s"$record7.$movie1 AS movie")
+      .unwind(s"$group5.$rows6 AS $record7")
+      .apply()
+      .|.valueHashJoin(s"$group5.$movie1 = $movie2")
+      .|.|.nodeVectorIndexSearch(
+        node = movie2.unbacktick,
+        labelNames = Seq("Movie"),
+        properties = moviePlotsProperties,
+        indexName = "moviePlots",
+        vector = "$embedding",
+        limit = "10",
+        entityFilter = intersection(parameter("candidates", CTAny), candidateIds3.unbacktick.toVar),
+        propertyFilter = Some(composite(AllQueryExpression, AllQueryExpression)),
+        argumentIds = Set(candidateIds3.unbacktick, groups4.unbacktick)
+      )
+      .|.unwind(s"$groups4 AS $group5")
+      .|.argument(candidateIds3.unbacktick, groups4.unbacktick)
+      .aggregation(
+        Map.empty,
+        Map(
+          candidateIds3.unbacktick -> collectDistinctIds(id(movie1.unbacktick.toVar)),
+          groups4.unbacktick -> collect(mapOf(
+            movie1.unbacktick -> movie1.unbacktick.toVar,
+            rows6.unbacktick -> rows6.unbacktick.toVar
+          ))
+        )
+      )
+      .aggregation(
+        Map(movie1.unbacktick -> movie1.unbacktick.toVar),
+        Map(
+          rows6.unbacktick -> collect(mapOf(
+            director0.unbacktick -> director0.unbacktick.toVar,
+            movie1.unbacktick -> movie1.unbacktick.toVar
+          ))
+        )
+      )
+      .filter(s"$movie1:Movie")
+      .expandAll(s"($director0)-[:DIRECTED]->($movie1)")
+      .nodeByLabelScan(director0, "Person")
+      .build()
+  }
+
   test("pattern WHERE predicate on an indexed property is solved in the pattern") {
     val planner = plannerBuilder()
       .enableDeduplicateNames(false)

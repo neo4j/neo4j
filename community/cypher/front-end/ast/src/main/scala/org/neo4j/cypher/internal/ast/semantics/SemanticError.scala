@@ -2553,6 +2553,15 @@ object SemanticError {
     )
   }
 
+  def singleStageWithMultipleEntityFilters(expr: Expression, position: InputPosition): SemanticError = {
+    val stringifier = ExpressionStringifier()
+    SemanticError(
+      GqlHelper.getGql42001_42I81(stringifier(expr), position.offset, position.line, position.column),
+      s"The match-filter predicate '${stringifier(expr)}' cannot be combined with another match-filter predicate in the same search clause.",
+      position
+    )
+  }
+
   def singleStageWithInvalidVariable(variable1: String, variable2: String, position: InputPosition): SemanticError = {
     SemanticError(
       GqlHelper.getGql42001_42I74(variable1, variable2, position.offset, position.line, position.column),

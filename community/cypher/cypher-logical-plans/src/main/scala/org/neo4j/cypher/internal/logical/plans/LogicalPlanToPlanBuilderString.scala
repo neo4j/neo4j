@@ -2834,6 +2834,8 @@ object LogicalPlanToPlanBuilderString {
         call("preparedEntityFilter", expression)
       case MatchEntitySetQueryExpression(expression) =>
         call("matchEntities", expression)
+      case IntersectionMatchEntitySetQueryExpression(inner) =>
+        call("intersection", inner.map(_.expression): _*)
     }
 
     implicit def fromInequalitySeekRange: ToParam[InequalitySeekRange[Expression]] = {

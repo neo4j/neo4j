@@ -26,10 +26,12 @@ import static org.neo4j.values.storable.Values.NO_VALUE;
 import java.util.HashSet;
 import java.util.Set;
 import org.eclipse.collections.api.factory.primitive.LongSets;
+import org.eclipse.collections.api.set.primitive.LongSet;
 import org.eclipse.collections.api.set.primitive.MutableLongSet;
 import org.neo4j.exceptions.CypherTypeException;
 import org.neo4j.internal.kernel.api.PropertyIndexQuery;
 import org.neo4j.internal.kernel.api.PropertyIndexQuery.EntityFilterPredicate;
+import org.neo4j.util.Preconditions;
 import org.neo4j.values.AnyValue;
 import org.neo4j.values.SequenceValue;
 import org.neo4j.values.storable.LongArray;
@@ -46,28 +48,17 @@ public final class PropertyIndexQueries {
     public static EntityFilterPredicate matchEntitySet(AnyValue value) {
         return switch (value) {
             case PreparedEntityFilterValue prepared -> PropertyIndexQuery.entityFilter(prepared.filter());
-            case UnorderedLongSetListValue set -> PropertyIndexQuery.entityFilter(set.primitiveLongSet());
-            case LongArray a -> PropertyIndexQuery.entityFilter(LongSets.mutable.of(a.asObject()));
-            case NumberArray na -> {
-                MutableLongSet set = LongSets.mutable.withInitialCapacity(na.intSize());
-                for (int i = 0; i < na.intSize(); i++) {
-                    set.add(na.value(i).longValue());
-                }
-                yield PropertyIndexQuery.entityFilter(set);
-            }
-            case ListValue list -> {
-                // we don't given the set an initial size since in theory
-                // calling list.intSize can be O(N).
-                MutableLongSet set = LongSets.mutable.empty();
-                for (AnyValue anyValue : list) {
-                    set.add(CypherFunctions.asLong(anyValue));
-                }
-                yield PropertyIndexQuery.entityFilter(set);
-            }
-            default ->
-                throw CypherTypeException.expectedCollection(
-                        String.valueOf(value), value.prettyPrint(), CypherTypeValueMapper.valueType(value));
+            default -> PropertyIndexQuery.entityFilter(extractLongSet(value));
         };
+    }
+
+    public static EntityFilterPredicate intersectionEntitySet(AnyValue[] sets) {
+        Preconditions.requireNonEmpty(sets);
+        MutableLongSet intersection = LongSets.mutable.withAll(extractLongSet(sets[0]));
+        for (int i = 1; i < sets.length; i++) {
+            intersection.retainAll(extractLongSet(sets[i]));
+        }
+        return PropertyIndexQuery.entityFilter(intersection);
     }
 
     public static PropertyIndexQuery inSetQuery(int property, AnyValue seekValues) {
@@ -99,6 +90,34 @@ public final class PropertyIndexQueries {
                         String.valueOf(seekValues),
                         seekValues.prettyPrint(),
                         CypherTypeValueMapper.valueType(seekValues));
+        };
+    }
+
+    private static LongSet extractLongSet(AnyValue value) {
+        return switch (value) {
+            case UnorderedLongSetListValue uls -> uls.primitiveLongSet();
+            case LongArray a -> LongSets.mutable.of(a.asObject());
+            case NumberArray na -> {
+                MutableLongSet newSet = LongSets.mutable.withInitialCapacity(na.intSize());
+                for (int j = 0; j < na.intSize(); j++) {
+                    newSet.add(na.value(j).longValue());
+                }
+                yield newSet;
+            }
+            case ListValue list -> {
+                // we don't give the set an initial size since in theory
+                // calling list.intSize can be O(N).
+                MutableLongSet newSet = LongSets.mutable.empty();
+                for (AnyValue anyValue : list) {
+                    if (anyValue != NO_VALUE) {
+                        newSet.add(CypherFunctions.asEntityId(anyValue));
+                    }
+                }
+                yield newSet;
+            }
+            default ->
+                throw CypherTypeException.expectedCollection(
+                        String.valueOf(value), value.prettyPrint(), CypherTypeValueMapper.valueType(value));
         };
     }
 }

@@ -28,6 +28,7 @@ import org.neo4j.cypher.internal.expressions.Ands
 import org.neo4j.cypher.internal.expressions.EntityType
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.LabelToken
+import org.neo4j.cypher.internal.expressions.MatchEntitySetFilterExpression
 import org.neo4j.cypher.internal.expressions.NODE_TYPE
 import org.neo4j.cypher.internal.expressions.PropertyKeyToken
 import org.neo4j.cypher.internal.expressions.RELATIONSHIP_TYPE
@@ -37,6 +38,7 @@ import org.neo4j.cypher.internal.expressions.VectorFilterExpression.LowerBoundVe
 import org.neo4j.cypher.internal.expressions.VectorFilterExpression.SeekRangeVectorFilterExpression
 import org.neo4j.cypher.internal.expressions.VectorFilterExpression.UpperBoundVectorFilterExpression
 import org.neo4j.cypher.internal.expressions.VectorFilterExpression.VectorFilterExpressionRange
+import org.neo4j.cypher.internal.expressions.functions.SearchFilterExpression
 import org.neo4j.cypher.internal.ir.QueryGraph
 import org.neo4j.cypher.internal.ir.VectorSearchClause
 import org.neo4j.cypher.internal.logical.plans.AllQueryExpression
@@ -50,6 +52,7 @@ import org.neo4j.cypher.internal.logical.plans.IndexedProperty
 import org.neo4j.cypher.internal.logical.plans.InequalitySeekRangeWrapper
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan
 import org.neo4j.cypher.internal.logical.plans.ManyQueryExpression
+import org.neo4j.cypher.internal.logical.plans.MatchEntitySetQueryExpression
 import org.neo4j.cypher.internal.logical.plans.NonExistenceQueryExpression
 import org.neo4j.cypher.internal.logical.plans.QueryExpression
 import org.neo4j.cypher.internal.logical.plans.RangeBetween
@@ -116,7 +119,7 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
                   NODE_TYPE
                 )
 
-              val maybeFilter =
+              val (entityFilter, maybePropertyFilter) =
                 queryExpressionFromWhereClause(
                   where,
                   descriptor.additionalProperties.map(propKeyId =>
@@ -134,7 +137,8 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
                   indexName = indexName,
                   embedding = embedding,
                   where = where,
-                  maybeFilter = maybeFilter,
+                  maybeEntityFilter = entityFilter,
+                  maybeFilter = maybePropertyFilter,
                   limit = limit,
                   scoreVariable = scoreVariable,
                   argumentIds = queryGraph.argumentIds,
@@ -184,7 +188,7 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
                   RELATIONSHIP_TYPE
                 )
 
-              val maybeFilter =
+              val (entityFilter, maybePropertyFilter) =
                 queryExpressionFromWhereClause(
                   where,
                   descriptor.additionalProperties.map(propKeyId =>
@@ -202,7 +206,8 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
                   indexName = indexName,
                   embedding = embedding,
                   where = where,
-                  maybeFilter = maybeFilter,
+                  maybeEntityFilter = entityFilter,
+                  maybeFilter = maybePropertyFilter,
                   limit = limit,
                   scoreVariable = scoreVariable,
                   argumentIds = queryGraph.argumentIds,
@@ -247,16 +252,29 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
     maybeWhere: Option[Where],
     additionalProperties: Seq[String],
     indexName: String
-  ): Option[QueryExpression[Expression]] = {
+  ): (Option[MatchEntitySetQueryExpression[Expression]], Option[QueryExpression[Expression]]) = {
     maybeWhere.map { where =>
-      val expressionsByProperty = asFilterExpressions(where.expression).groupBy(_.propertyName)
+      val allFilters = asFilterExpressions(where.expression)
+      val propertyFilters = allFilters.collect({ case v: VectorFilterExpression => v })
+      val entityFilters = allFilters.collect({ case e: MatchEntitySetFilterExpression => e }).distinct
+      val maybeEntityFilter = entityFilters match {
+        case Seq()             => None
+        case Seq(entityFilter) => Some(MatchEntitySetQueryExpression(entityFilter.set))
+        case entityFilters =>
+          throw InternalException.internalError(
+            "Unsupported filter expression in SEARCH WHERE",
+            s"Only a single match-filter is supported in the WHERE part of a SEARCH sub-clause, got ${entityFilters.size}"
+          )
+      }
+
+      val expressionsByProperty = propertyFilters.groupBy(_.propertyName)
       checkPropertiesAgainstIndex(additionalProperties, indexName, expressionsByProperty.keys)
       val queryExpressions =
         additionalProperties
           .map(expressionsByProperty.getOrElse(_, Seq.empty))
           .map(queryExpressionForOneProperty)
-      compose(queryExpressions)
-    }
+      (maybeEntityFilter, compose(queryExpressions))
+    }.getOrElse((None, None))
   }
 
   private def queryExpressionForOneProperty(expressionsByProperty: Seq[VectorFilterExpression]) =
@@ -285,12 +303,12 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
     }
   }
 
-  private def asFilterExpressions(expression: Expression): Seq[VectorFilterExpression] =
+  private def asFilterExpressions(expression: Expression): Seq[SearchFilterExpression] =
     Ands.unwrap(expression).toSeq
       .map(asFilterExpression)
 
-  private def asFilterExpression(expression: Expression): VectorFilterExpression = expression match {
-    case VectorFilterExpression(_, _, operator: VectorFilterExpression) => operator
+  private def asFilterExpression(expression: Expression): SearchFilterExpression = expression match {
+    case VectorFilterExpression(_, _, operator: SearchFilterExpression) => operator
     case expr =>
       throw InternalException.internalError(
         "Unsupported filter expression in SEARCH WHERE",
@@ -300,10 +318,11 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
 
   private val pos = InputPosition.NONE
 
-  private def compose(queryExpressions: Seq[QueryExpression[Expression]]): QueryExpression[Expression] =
+  private def compose(queryExpressions: Seq[QueryExpression[Expression]]): Option[QueryExpression[Expression]] =
     queryExpressions match {
-      case Seq(singleton) => singleton
-      case multiple       => CompositeQueryExpression(multiple)
+      case Seq()          => None
+      case Seq(singleton) => Some(singleton)
+      case multiple       => Some(CompositeQueryExpression(multiple))
     }
 
   private def queryExpressionFromBounds(

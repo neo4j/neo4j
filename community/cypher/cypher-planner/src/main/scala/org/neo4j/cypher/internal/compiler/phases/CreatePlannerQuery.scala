@@ -37,6 +37,7 @@ import org.neo4j.cypher.internal.frontend.phases.factories.PlanPipelineTransform
 import org.neo4j.cypher.internal.frontend.phases.rewriting.cnf.CNFNormalizer.PredicatesInCNF
 import org.neo4j.cypher.internal.ir.PlannerQuery
 import org.neo4j.cypher.internal.ir.QueryProjection
+import org.neo4j.cypher.internal.planner.spi.DatabaseMode
 import org.neo4j.cypher.internal.rewriting.conditions.AggregationsAreIsolated
 import org.neo4j.cypher.internal.rewriting.conditions.ContainsNamedPathOnlyForShortestPath
 import org.neo4j.cypher.internal.rewriting.conditions.ContainsNoNodesOfType
@@ -54,7 +55,10 @@ case object CreatePlannerQueryTransformer extends Phase[PlannerContext, BaseStat
 
   override def process(from: BaseState, context: PlannerContext): LogicalPlanState = from.statement() match {
     case query: Query =>
-      val statementConverters = StatementConverters(PlannerQueryBuilder.Config.fromPlannerConfig(context.config))
+      val statementConverters = StatementConverters(
+        PlannerQueryBuilder.Config.fromPlannerConfig(context.config),
+        isShardedDatabase = context.planContext.databaseMode == DatabaseMode.SHARDED
+      )
       val plannerQuery: PlannerQuery =
         if (context.semanticFeatures.contains(SemanticFeature.UseAsMultipleGraphsSelector))
           statementConverters.convertCompositePlannerQuery(

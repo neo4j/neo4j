@@ -3623,6 +3623,7 @@ class LogicalPlanToPlanBuilderStringTest
       |import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport.lt
       |import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport.matchAll
       |import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport.matchEntities
+      |import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport.intersection
       |import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport.rangeExpression
       |import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport.single
       |import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.column

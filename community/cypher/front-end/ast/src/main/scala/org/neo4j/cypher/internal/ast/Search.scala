@@ -29,8 +29,11 @@ import org.neo4j.cypher.internal.ast.semantics.SemanticExpressionCheck
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature
 import org.neo4j.cypher.internal.ast.semantics.SemanticState
 import org.neo4j.cypher.internal.expressions.Conjunction
+import org.neo4j.cypher.internal.expressions.EntityFilterExpression
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.LogicalVariable
+import org.neo4j.cypher.internal.expressions.MatchAllEntityFilterExpression
+import org.neo4j.cypher.internal.expressions.MatchEntitySetFilterExpression
 import org.neo4j.cypher.internal.expressions.NamedPatternPart
 import org.neo4j.cypher.internal.expressions.NodePattern
 import org.neo4j.cypher.internal.expressions.Parameter
@@ -43,6 +46,7 @@ import org.neo4j.cypher.internal.expressions.StringLiteral
 import org.neo4j.cypher.internal.expressions.VectorFilterExpression
 import org.neo4j.cypher.internal.expressions.VectorFilterExpression.InSet
 import org.neo4j.cypher.internal.expressions.VectorFilterExpression.VectorFilterExpressionRange
+import org.neo4j.cypher.internal.expressions.functions.SearchFilterExpression
 import org.neo4j.cypher.internal.notification.IdentifierShadowsVariableNotification
 import org.neo4j.cypher.internal.util.ASTNode
 import org.neo4j.cypher.internal.util.InputPosition
@@ -306,7 +310,7 @@ case class Search(
   }
 
   private def checkExpressionsRangeOrExact(expression: Expression): SemanticCheck = {
-    val CheckedVectorFilterExpression(check, expressions) = asFilterExpressions(expression)
+    val CheckedVectorFilterExpression(check, expressions, entityFilter) = asFilterExpressions(expression)
     check ifOkChain {
       val expressionsByProperty = expressions.groupBy(_.propertyName).values
       // TODO: Improve error reporting to show offending expressions (see SURF-489)
@@ -323,41 +327,66 @@ case class Search(
 
   private case class CheckedVectorFilterExpression(
     check: SemanticCheck,
-    expressions: Seq[VectorFilterExpression]
+    expressions: Seq[VectorFilterExpression],
+    entityFilter: EntityFilterExpression
   ) {
 
-    def ++(other: CheckedVectorFilterExpression): CheckedVectorFilterExpression =
+    def ++(other: CheckedVectorFilterExpression): CheckedVectorFilterExpression = {
+      val newEntityFilter: EntityFilterExpression = (entityFilter, other.entityFilter) match {
+        case (MatchAllEntityFilterExpression, _)     => other.entityFilter
+        case (_, MatchAllEntityFilterExpression)     => entityFilter
+        case _ if entityFilter == other.entityFilter => entityFilter
+        case _                                       => MatchAllEntityFilterExpression
+      }
+
+      val entityFilterCheck: SemanticCheck = (entityFilter, other.entityFilter) match {
+        case (MatchAllEntityFilterExpression, _)     => SemanticCheck.success
+        case (_, MatchAllEntityFilterExpression)     => SemanticCheck.success
+        case _ if entityFilter == other.entityFilter => SemanticCheck.success
+        case (_, MatchEntitySetFilterExpression(set)) =>
+          SemanticError.singleStageWithMultipleEntityFilters(set, set.position)
+      }
+
       CheckedVectorFilterExpression(
-        this.check chain other.check,
-        this.expressions ++ other.expressions
+        entityFilterCheck chain this.check chain other.check,
+        this.expressions ++ other.expressions,
+        newEntityFilter
       )
+    }
   }
 
   private val emptyCheckedVectorFilterExpression: LazyVal[CheckedVectorFilterExpression] =
-    LazyVal(CheckedVectorFilterExpression(SemanticCheck.success, Seq.empty))
+    LazyVal(CheckedVectorFilterExpression(SemanticCheck.success, Seq.empty, MatchAllEntityFilterExpression))
 
   private def checkedVectorFilterExpression(
     rhs: Expression,
-    filterExpression: VectorFilterExpression
+    filterExpression: SearchFilterExpression
   ): CheckedVectorFilterExpression = {
     filterExpression match {
-      case InSet(_, _) => CheckedVectorFilterExpression(
+      case inset: InSet => CheckedVectorFilterExpression(
           expectType(CTList(CTAny).covariant, rhs),
-          Seq(filterExpression)
+          Seq(inset),
+          MatchAllEntityFilterExpression
         )
-      case _ => CheckedVectorFilterExpression(
+      case filter: VectorFilterExpression => CheckedVectorFilterExpression(
           checkRhs(rhs),
-          Seq(filterExpression)
+          Seq(filter),
+          MatchAllEntityFilterExpression
+        )
+      case entityFilter: EntityFilterExpression => CheckedVectorFilterExpression(
+          expectType(CTList(CTAny).covariant, rhs),
+          Seq.empty,
+          entityFilter
         )
     }
   }
 
   private def checkedVectorFilterExpression(error: SemanticError): CheckedVectorFilterExpression =
-    CheckedVectorFilterExpression(error, Seq.empty)
+    CheckedVectorFilterExpression(error, Seq.empty, MatchAllEntityFilterExpression)
 
   private def asFilterExpressions(expression: Expression): CheckedVectorFilterExpression =
     expression match {
-      case VectorFilterExpression(_: LogicalVariable, rhs: Expression, operator: VectorFilterExpression) =>
+      case VectorFilterExpression(_: LogicalVariable, rhs: Expression, operator) =>
         checkedVectorFilterExpression(rhs, operator)
       case Conjunction(conjuncts*) =>
         conjuncts.map(asFilterExpressions).foldLeft(emptyCheckedVectorFilterExpression.value)(_ ++ _)

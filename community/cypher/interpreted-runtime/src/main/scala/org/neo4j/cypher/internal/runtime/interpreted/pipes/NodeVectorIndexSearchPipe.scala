@@ -24,6 +24,7 @@ import org.neo4j.cypher.internal.logical.plans.CompositeQueryExpression
 import org.neo4j.cypher.internal.logical.plans.EntityFilterQueryExpression
 import org.neo4j.cypher.internal.logical.plans.ExistenceQueryExpression
 import org.neo4j.cypher.internal.logical.plans.IndexOrderNone
+import org.neo4j.cypher.internal.logical.plans.IntersectionMatchEntitySetQueryExpression
 import org.neo4j.cypher.internal.logical.plans.ManyQueryExpression
 import org.neo4j.cypher.internal.logical.plans.MatchAllQueryExpression
 import org.neo4j.cypher.internal.logical.plans.MatchEntitySetQueryExpression
@@ -226,8 +227,10 @@ object NodeVectorIndexSearchPipe {
       PropertyIndexQuery.nearestNeighbors(limit, vector)
     val entityPredicate = entityFilter match {
       case PreparedEntityFilterExpression(expression) => PropertyIndexQueries.matchEntitySet(expression(row, state))
-      case MatchEntitySetQueryExpression(expression)  => PropertyIndexQueries.matchEntitySet(expression(row, state))
-      case MatchAllQueryExpression                    => PropertyIndexQuery.matchAllEntityFilter()
+      case IntersectionMatchEntitySetQueryExpression(sets) =>
+        PropertyIndexQueries.intersectionEntitySet(sets.map(_.expression(row, state)).toArray)
+      case MatchEntitySetQueryExpression(expression) => PropertyIndexQueries.matchEntitySet(expression(row, state))
+      case MatchAllQueryExpression                   => PropertyIndexQuery.matchAllEntityFilter()
     }
     maybePropertyFilter match {
       case Some(SingleQueryExpression(expression)) =>

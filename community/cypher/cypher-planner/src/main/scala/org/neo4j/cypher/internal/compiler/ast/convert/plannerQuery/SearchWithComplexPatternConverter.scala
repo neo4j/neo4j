@@ -22,14 +22,18 @@ package org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery
 import org.neo4j.cypher.internal.ast.Match
 import org.neo4j.cypher.internal.ast.Search
 import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.SearchWithComplexPatternConverter.renameVariables
+import org.neo4j.cypher.internal.expressions.Ands
+import org.neo4j.cypher.internal.expressions.CollectDistinctIds
 import org.neo4j.cypher.internal.expressions.CompileEntityFilter
 import org.neo4j.cypher.internal.expressions.Equals
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.MapExpression
+import org.neo4j.cypher.internal.expressions.MatchEntitySetFilterExpression
 import org.neo4j.cypher.internal.expressions.Property
 import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.UnPositionedVariable
+import org.neo4j.cypher.internal.expressions.VectorFilterExpression
 import org.neo4j.cypher.internal.expressions.functions.Collect
 import org.neo4j.cypher.internal.expressions.functions.Id
 import org.neo4j.cypher.internal.ir.AggregatingQueryProjection
@@ -98,11 +102,17 @@ import scala.util.chaining.scalaUtilChainingOps
  *     record.inner_movie AS movie,
  *     record.inner_rel AS rel
  * }
+ *
+ * When the SEARCH clause has an explicit entity filter, or when planning for a sharded property database, the
+ * candidate ids are aggregated with `collect_distinct_ids(id(inner_movie))` instead of `compile_match_filter(...)`.
+ * An explicit entity filter is then intersected with the candidate ids at plan time, which requires them to be a
+ * materialized id set. On a sharded property database, prepared match filters are not supported.
  */
 class SearchWithComplexPatternConverter(
   statementConverters: StatementConverters,
   anonymousVariableNameGenerator: AnonymousVariableNameGenerator,
-  cancellationChecker: CancellationChecker
+  cancellationChecker: CancellationChecker,
+  isShardedDatabase: Boolean
 ) {
 
   def convertIfExists(acc: PlannerQueryBuilder, matchClause: Match): Option[PlannerQueryBuilder] = {
@@ -148,7 +158,11 @@ class SearchWithComplexPatternConverter(
     val innerBindingVar = rewrittenSearchAst.bindingVariable
     val newBindingVar = genVar(searchAst.bindingVariable.name) // generate fresh name for the SEARCH query graph
 
-    val matchFilterConfig = buildMatchFilterConfig(innerBindingVar = innerBindingVar, newBindingVar = newBindingVar)
+    // A prepared match filter cannot be intersected with an explicit entity filter, and it is not supported on
+    // sharded property databases, so in those cases the candidate ids are collected as a materialized id set instead.
+    val useCollectDistinctIds = isShardedDatabase || hasExplicitEntityFilter(searchAst)
+    val matchFilterConfig =
+      buildMatchFilterConfig(innerBindingVar, newBindingVar, useCollectDistinctIds = useCollectDistinctIds)
     val searchClause = convertSearchClause(rewrittenSearchAst, matchFilterConfig, newBindingVar)
 
     acc
@@ -187,6 +201,7 @@ class SearchWithComplexPatternConverter(
               innerBindingVar = innerBindingVar,
               searchPatternDependencies = searchPatternDependencies,
               indexName = searchClause.indexName,
+              useCollectDistinctIds = useCollectDistinctIds,
               importedVars = importedVars
             )
           }
@@ -215,7 +230,8 @@ class SearchWithComplexPatternConverter(
 
   private def buildMatchFilterConfig(
     innerBindingVar: LogicalVariable,
-    newBindingVar: LogicalVariable
+    newBindingVar: LogicalVariable,
+    useCollectDistinctIds: Boolean
   ): MatchFilterConfig = {
     // compile_match_filter(id(inner_movie)) AS candidateIds
     val candidateIdsVar = genVar("candidateIds")
@@ -234,7 +250,8 @@ class SearchWithComplexPatternConverter(
       candidateIds = candidateIdsVar,
       groupsCollection = groupsCollectionVar,
       group = groupVar,
-      joinPredicate = joinPredicate
+      joinPredicate = joinPredicate,
+      usesCollectDistinctIds = useCollectDistinctIds
     )
   }
 
@@ -306,7 +323,7 @@ class SearchWithComplexPatternConverter(
 
   /**
    * WITH
-   *   compile_match_filter(id(inner_movie)) AS candidateIds,
+   *   compile_match_filter(id(inner_movie)) AS candidateIds,   // or collect_distinct_ids(id(inner_movie))
    *   collect({inner_movie: inner_movie, rows: rows}) AS groups
    */
   private def addCollectCandidateIdsAggregation(
@@ -317,16 +334,20 @@ class SearchWithComplexPatternConverter(
     innerBindingVar: LogicalVariable,
     searchPatternDependencies: Set[LogicalVariable],
     indexName: String,
+    useCollectDistinctIds: Boolean,
     importedVars: Set[LogicalVariable]
   ): PlannerQueryBuilder = {
     val groupAsMapExpr = MapExpression(Seq(
       propertyKeyName(innerBindingVar.name) -> innerBindingVar,
       propertyKeyName(rowsVar.name) -> rowsVar
     ))(pos)
+    val candidateIdsExpr =
+      if (useCollectDistinctIds) CollectDistinctIds(Id(innerBindingVar)(pos))(pos)
+      else CompileEntityFilter(Id(innerBindingVar)(pos), indexName)(pos)
     val aggregation = AggregatingQueryProjection(
       groupingExpressions = searchPatternDependencies.map(v => v -> v).toMap,
       aggregationExpressions = Map(
-        candidateIdsVar -> CompileEntityFilter(Id(innerBindingVar)(pos), indexName)(pos),
+        candidateIdsVar -> candidateIdsExpr,
         groupsCollectionVar -> Collect(groupAsMapExpr)(pos)
       ),
       importedExposedSymbols = importedVars
@@ -430,6 +451,13 @@ class SearchWithComplexPatternConverter(
       .withTail(acc.emptySinglePlannerQuery)
       .withHorizon(projectOriginalNames)
   }
+
+  private def hasExplicitEntityFilter(searchAst: Search): Boolean = searchAst.where.exists(where =>
+    Ands.unwrap(where.expression).exists {
+      case VectorFilterExpression(_, _, _: MatchEntitySetFilterExpression) => true
+      case _                                                               => false
+    }
+  )
 
   private def genVar(name: String): LogicalVariable = {
     UnPositionedVariable.varFor(AnonymousVariableNameGenerator.genName(anonymousVariableNameGenerator, name))

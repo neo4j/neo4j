@@ -20,6 +20,7 @@
 package org.neo4j.cypher.internal.runtime.interpreted.pipes
 
 import org.neo4j.cypher.internal.logical.plans.EntityFilterQueryExpression
+import org.neo4j.cypher.internal.logical.plans.IntersectionMatchEntitySetQueryExpression
 import org.neo4j.cypher.internal.logical.plans.MatchAllQueryExpression
 import org.neo4j.cypher.internal.logical.plans.MatchEntitySetQueryExpression
 import org.neo4j.cypher.internal.logical.plans.PreparedEntityFilterExpression
@@ -176,6 +177,8 @@ object NodeFulltextIndexSearchPipe {
       case PreparedEntityFilterExpression(expression) => PropertyIndexQueries.matchEntitySet(expression(row, state))
       case MatchEntitySetQueryExpression(expression)  => PropertyIndexQueries.matchEntitySet(expression(row, state))
       case MatchAllQueryExpression                    => PropertyIndexQuery.matchAllEntityFilter()
+      case IntersectionMatchEntitySetQueryExpression(sets) =>
+        PropertyIndexQueries.intersectionEntitySet(sets.map(_.expression(row, state)).toArray)
     }
     val analyzerOrNull = analyzer.map(_.apply(row, state)) match {
       case Some(value) if value ne NO_VALUE => CypherFunctions.asTextValue(value).stringValue()

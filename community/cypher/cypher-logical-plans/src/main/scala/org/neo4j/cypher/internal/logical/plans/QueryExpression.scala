@@ -19,6 +19,8 @@
  */
 package org.neo4j.cypher.internal.logical.plans
 
+import org.neo4j.exceptions.InternalException
+
 /* Interface */
 
 sealed trait QueryExpression[+T] {
@@ -71,8 +73,40 @@ sealed trait EntityFilterQueryExpression[+T] extends QueryExpression[T] {
   def map[R](f: T => R): EntityFilterQueryExpression[R]
 }
 
+object EntityFilterQueryExpression {
+
+  /**
+   * Combines two entity filters into their intersection. Only materialized entity-id sets can be intersected;
+   * prepared entity filters are opaque to the intersection logic.
+   */
+  def combine[T](a: EntityFilterQueryExpression[T], b: EntityFilterQueryExpression[T]): EntityFilterQueryExpression[T] =
+    (a, b) match {
+      case (first: MatchEntitySetQueryExpression[_], second: MatchEntitySetQueryExpression[_]) =>
+        IntersectionMatchEntitySetQueryExpression(
+          Seq(first, second).asInstanceOf[Seq[MatchEntitySetQueryExpression[T]]]
+        )
+      case (MatchAllQueryExpression, other) => other
+      case (other, MatchAllQueryExpression) => other
+      case (first, second) =>
+        throw InternalException.internalError(
+          this.getClass.getSimpleName,
+          s"Cannot combine entity filter expressions: $first and $second"
+        )
+    }
+}
+
 case class MatchEntitySetQueryExpression[T](expression: T) extends EntityFilterQueryExpression[T] {
   def map[R](f: T => R): MatchEntitySetQueryExpression[R] = MatchEntitySetQueryExpression(f(expression))
+}
+
+case class IntersectionMatchEntitySetQueryExpression[T](sets: Seq[MatchEntitySetQueryExpression[T]])
+    extends EntityFilterQueryExpression[T] {
+
+  override def map[R](f: T => R): EntityFilterQueryExpression[R] =
+    IntersectionMatchEntitySetQueryExpression(sets.map(_.map(f)))
+
+  def expression: T =
+    throw new NotImplementedError("expression not supplied for DisjunctionMatchEntitySetQueryExpression")
 }
 
 case class PreparedEntityFilterExpression[T](expression: T) extends EntityFilterQueryExpression[T] {

@@ -582,6 +582,27 @@ class SearchSemanticAnalysisTest extends CypherFunSuite with NameBasedSemanticAn
          |  SEARCH movie IN (
          |    VECTOR INDEX moviePlots
          |    FOR [1, 2, 3]
+         |    WHERE id(movie) IN $$first AND id(movie) IN $$second
+         |    LIMIT 5
+         |  )
+         |RETURN movie.title AS title
+         |// complexPatternAllowed = $complexPatternAllowed
+         |""".stripMargin
+    ) {
+      runSearch(complexPatternAllowed).hasErrors(
+        SemanticError(
+          GqlHelper.getGql42001_42I81("$second", 134 + optionalLength, 5, 48),
+          "The match-filter predicate '$second' cannot be combined with another match-filter predicate in the same search clause.",
+          p(134 + optionalLength, 5, 48)
+        )
+      )
+    }
+
+    test(
+      s"""${maybeOptional}MATCH (movie: Movie)
+         |  SEARCH movie IN (
+         |    VECTOR INDEX moviePlots
+         |    FOR [1, 2, 3]
          |    WHERE 2008 < movie.year
          |    LIMIT 5
          |  )

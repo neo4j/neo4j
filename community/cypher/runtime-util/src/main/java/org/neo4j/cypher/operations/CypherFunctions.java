@@ -153,6 +153,7 @@ import org.neo4j.values.storable.ValueRepresentation;
 import org.neo4j.values.storable.Values;
 import org.neo4j.values.storable.VectorValue;
 import org.neo4j.values.virtual.CompositeDatabaseValue;
+import org.neo4j.values.virtual.IdentifiedVirtualValue;
 import org.neo4j.values.virtual.ListValue;
 import org.neo4j.values.virtual.ListValueBuilder;
 import org.neo4j.values.virtual.MapValue;
@@ -3542,6 +3543,14 @@ public final class CypherFunctions {
             return doubleValue(p1.getCoordinateReferenceSystem().getCalculator().distance(p1, p2));
         } else {
             return NO_VALUE;
+        }
+    }
+
+    public static long asEntityId(AnyValue value) {
+        if (value instanceof IdentifiedVirtualValue entity) {
+            return entity.id();
+        } else {
+            return asLong(value);
         }
     }
 

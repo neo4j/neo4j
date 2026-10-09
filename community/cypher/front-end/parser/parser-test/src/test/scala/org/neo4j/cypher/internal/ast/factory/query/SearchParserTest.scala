@@ -185,6 +185,60 @@ class SearchParserTest extends AstParsingTestBase with OptionValues {
       )
     }
 
+    // With single-stage filtering using IN
+    test(
+      s"""MATCH $pattern
+         |  SEARCH $variable IN (
+         |    VECTOR INDEX indexName
+         |    FOR m.embedding
+         |    WHERE $variable.prop IN [42]
+         |    LIMIT 5
+         |  ) SCORE AS score
+         |""".stripMargin
+    ) {
+      parsesValidSearch[Clause](
+        match_(
+          patternAst,
+          search = Some(vectorSearch(
+            variable,
+            Some("score"),
+            literalString("indexName"),
+            prop("m", "embedding"),
+            5L,
+            Some(where(in(prop(variable, "prop"), listOf(literalInt(42L)))))
+          ))
+        ),
+        searchPos
+      )
+    }
+
+    // With match-filtering
+    test(
+      s"""MATCH $pattern
+         |  SEARCH $variable IN (
+         |    VECTOR INDEX indexName
+         |    FOR m.embedding
+         |    WHERE id($variable) IN [42]
+         |    LIMIT 5
+         |  ) SCORE AS score
+         |""".stripMargin
+    ) {
+      parsesValidSearch[Clause](
+        match_(
+          patternAst,
+          search = Some(vectorSearch(
+            variable,
+            Some("score"),
+            literalString("indexName"),
+            prop("m", "embedding"),
+            5L,
+            Some(where(in(id(varFor(variable)), listOf(literalInt(42L)))))
+          ))
+        ),
+        searchPos
+      )
+    }
+
     // With single-stage filtering with wrong variable - this should parse but will fail in semantic checking
     test(
       s"""MATCH $pattern

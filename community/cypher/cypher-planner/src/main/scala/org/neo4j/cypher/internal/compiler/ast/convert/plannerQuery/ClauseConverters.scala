@@ -666,7 +666,12 @@ case class ClauseConverters(statementConverters: StatementConverters) extends La
         (acc, selections)
       }
 
-    SearchWithComplexPatternConverter(statementConverters, anonymousVariableNameGenerator, cancellationChecker)
+    SearchWithComplexPatternConverter(
+      statementConverters,
+      anonymousVariableNameGenerator,
+      cancellationChecker,
+      isShardedDatabase = statementConverters.isShardedDatabase
+    )
       .convertIfExists(accWithMaybeHorizon, clause)
       .getOrElse {
         if (clause.optional) {

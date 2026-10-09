@@ -200,6 +200,7 @@ import org.neo4j.cypher.internal.logical.plans.DynamicLabelNodeLookup
 import org.neo4j.cypher.internal.logical.plans.DynamicUndirectedRelationshipTypeLookup
 import org.neo4j.cypher.internal.logical.plans.Eager
 import org.neo4j.cypher.internal.logical.plans.EmptyResult
+import org.neo4j.cypher.internal.logical.plans.EntityFilterQueryExpression
 import org.neo4j.cypher.internal.logical.plans.ErrorPlan
 import org.neo4j.cypher.internal.logical.plans.ExhaustiveLimit
 import org.neo4j.cypher.internal.logical.plans.Expand
@@ -231,6 +232,7 @@ import org.neo4j.cypher.internal.logical.plans.LogicalBinaryPlan
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan
 import org.neo4j.cypher.internal.logical.plans.LogicalPlanToPlanBuilderString
 import org.neo4j.cypher.internal.logical.plans.MatchAllQueryExpression
+import org.neo4j.cypher.internal.logical.plans.MatchEntitySetQueryExpression
 import org.neo4j.cypher.internal.logical.plans.Merge
 import org.neo4j.cypher.internal.logical.plans.NFA
 import org.neo4j.cypher.internal.logical.plans.NFA.PathLength
@@ -2132,6 +2134,24 @@ case class LogicalPlanProducer(
 
   }
 
+  private def computeEntityFiltering(
+    maybeExplicitEntityFilter: Option[MatchEntitySetQueryExpression[Expression]],
+    maybeMatchFilterConfig: Option[VectorSearchClause.MatchFilterConfig]
+  ): EntityFilterQueryExpression[Expression] = {
+    val maybeImplicitEntityFilter: Option[EntityFilterQueryExpression[Expression]] = maybeMatchFilterConfig.map(mfc =>
+      if (mfc.usesCollectDistinctIds) MatchEntitySetQueryExpression(mfc.candidateIds)
+      else PreparedEntityFilterExpression(mfc.candidateIds)
+    )
+
+    (maybeExplicitEntityFilter, maybeImplicitEntityFilter) match {
+      case (Some(explicit), Some(implicitEntityFilter)) =>
+        EntityFilterQueryExpression.combine(explicit, implicitEntityFilter)
+      case (Some(explicit), None)             => explicit
+      case (None, Some(implicitEntityFilter)) => implicitEntityFilter
+      case (None, None)                       => MatchAllQueryExpression
+    }
+  }
+
   def planNodeVectorIndexSearch(
     context: LogicalPlanningContext,
     resultVariable: LogicalVariable,
@@ -2140,6 +2160,7 @@ case class LogicalPlanProducer(
     indexName: String,
     embedding: Expression,
     where: Option[Where],
+    maybeEntityFilter: Option[MatchEntitySetQueryExpression[Expression]],
     maybeFilter: Option[QueryExpression[Expression]],
     limit: Expression,
     scoreVariable: Option[LogicalVariable],
@@ -2185,9 +2206,7 @@ case class LogicalPlanProducer(
         indexName = indexName,
         vector = rewrittenEmbedding,
         limit = rewrittenLimit,
-        entityFilter = maybeMatchFilterConfig.fold(MatchAllQueryExpression)(mfc =>
-          PreparedEntityFilterExpression(mfc.candidateIds)
-        ),
+        entityFilter = computeEntityFiltering(maybeEntityFilter, maybeMatchFilterConfig),
         maybePropertyFilter = maybeFilter,
         argumentIds = allArgumentIds
       )(idGen)
@@ -2374,6 +2393,7 @@ case class LogicalPlanProducer(
     indexName: String,
     embedding: Expression,
     where: Option[Where],
+    maybeEntityFilter: Option[MatchEntitySetQueryExpression[Expression]],
     maybeFilter: Option[QueryExpression[Expression]],
     limit: Expression,
     scoreVariable: Option[LogicalVariable],
@@ -2433,9 +2453,7 @@ case class LogicalPlanProducer(
             indexName = indexName,
             vector = rewrittenEmbedding,
             limit = rewrittenLimit,
-            entityFilter = maybeMatchFilterConfig.fold(MatchAllQueryExpression)(mfc =>
-              PreparedEntityFilterExpression(mfc.candidateIds)
-            ),
+            entityFilter = computeEntityFiltering(maybeEntityFilter, maybeMatchFilterConfig),
             maybePropertyFilter = maybeFilter,
             argumentIds = allArgumentIds
           )(idGen)
@@ -2449,9 +2467,7 @@ case class LogicalPlanProducer(
             indexName = indexName,
             vector = rewrittenEmbedding,
             limit = rewrittenLimit,
-            entityFilter = maybeMatchFilterConfig.fold(MatchAllQueryExpression)(mfc =>
-              PreparedEntityFilterExpression(mfc.candidateIds)
-            ),
+            entityFilter = computeEntityFiltering(maybeEntityFilter, maybeMatchFilterConfig),
             maybePropertyFilter = maybeFilter,
             argumentIds = allArgumentIds
           )(idGen)

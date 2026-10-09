@@ -46,7 +46,13 @@ object VectorSearchClause {
     candidateIds: LogicalVariable,
     groupsCollection: LogicalVariable,
     group: LogicalVariable,
-    joinPredicate: Equals
+    joinPredicate: Equals,
+    /*
+     * Records how `candidateIds` was aggregated. `collect_distinct_ids` yields a materialized set of entity ids,
+     * which can be intersected with an explicit entity filter at plan time. `compile_match_filter` yields a prepared
+     * filter instead, which is opaque and cannot be intersected.
+     */
+    usesCollectDistinctIds: Boolean
   ) {
     def dependencies: Set[LogicalVariable] = Set(candidateIds, groupsCollection)
   }

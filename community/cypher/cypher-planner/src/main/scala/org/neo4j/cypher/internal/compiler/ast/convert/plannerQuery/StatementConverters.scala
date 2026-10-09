@@ -56,7 +56,7 @@ import org.neo4j.exceptions.InternalException
 import scala.annotation.tailrec
 import scala.collection.mutable.ArrayBuffer
 
-case class StatementConverters(builderConfig: PlannerQueryBuilder.Config) {
+case class StatementConverters(builderConfig: PlannerQueryBuilder.Config, isShardedDatabase: Boolean) {
 
   /**
    * Convert an AST SingleQuery into an IR SinglePlannerQuery
@@ -292,5 +292,7 @@ case class StatementConverters(builderConfig: PlannerQueryBuilder.Config) {
 }
 
 object StatementConverters {
-  def withDefaultConfig: StatementConverters = StatementConverters(PlannerQueryBuilder.Config.default)
+
+  def withDefaultConfig: StatementConverters =
+    StatementConverters(PlannerQueryBuilder.Config.default, isShardedDatabase = false)
 }

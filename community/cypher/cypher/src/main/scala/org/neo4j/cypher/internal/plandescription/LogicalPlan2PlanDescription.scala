@@ -188,6 +188,7 @@ import org.neo4j.cypher.internal.logical.plans.GraphTypeForSet
 import org.neo4j.cypher.internal.logical.plans.IndexSeekNames
 import org.neo4j.cypher.internal.logical.plans.InequalitySeekRangeWrapper
 import org.neo4j.cypher.internal.logical.plans.Input
+import org.neo4j.cypher.internal.logical.plans.IntersectionMatchEntitySetQueryExpression
 import org.neo4j.cypher.internal.logical.plans.IntersectionNodeByLabelsScan
 import org.neo4j.cypher.internal.logical.plans.LeftOuterHashJoin
 import org.neo4j.cypher.internal.logical.plans.LetAntiSemiApply
@@ -4229,6 +4230,9 @@ case class LogicalPlan2PlanDescription(
 
     case PreparedEntityFilterExpression(expression) =>
       pretty"${asPrettyString(idName)} IN ${asPrettyString(expression)}"
+
+    case IntersectionMatchEntitySetQueryExpression(set) =>
+      pretty"${asPrettyString(idName)} IN intersection(${set.map(v => asPrettyString(v.expression)).mkPrettyString(",")})"
 
     case MatchAllQueryExpression => pretty""
 

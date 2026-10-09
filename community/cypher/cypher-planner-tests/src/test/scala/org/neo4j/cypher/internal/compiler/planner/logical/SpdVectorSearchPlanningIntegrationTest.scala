@@ -23,17 +23,34 @@ import org.neo4j.configuration.GraphDatabaseInternalSettings
 import org.neo4j.configuration.GraphDatabaseInternalSettings.RemoteBatchPropertiesImplementation
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
+import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.VectorSearchWithComplexPattern
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
+import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
 import org.neo4j.cypher.internal.compiler.planner.StatisticsBackedLogicalPlanningConfigurationBuilder
+import org.neo4j.cypher.internal.expressions.Variable
 import org.neo4j.cypher.internal.logical.plans.DoNotGetValue
 import org.neo4j.cypher.internal.planner.spi.DatabaseMode
+import org.neo4j.cypher.internal.util.AnonymousVariableNameGenerator
 
 class SpdVectorSearchPlanningIntegrationTest extends CypherPlannerTestSuite
     with LogicalPlanningIntegrationTestSupport
     with AstConstructionTestSupport
-    with LogicalPlanConstructionTestSupport {
+    with LogicalPlanConstructionTestSupport
+    with QueryExpressionConstructionTestSupport {
+
+  extension (str: String) {
+
+    def at(pos: Int): String = {
+      val name = AnonymousVariableNameGenerator.includeName(str, AnonymousVariableNameGenerator.anonymousVarName(pos))
+      s"`$name`"
+    }
+
+    def unbacktick: String = str.stripPrefix("`").stripSuffix("`")
+
+    def toVar: Variable = varFor(str)
+  }
 
   protected val spdPlanner: StatisticsBackedLogicalPlanningConfigurationBuilder = plannerBuilder()
     .setDatabaseMode(DatabaseMode.SHARDED)
@@ -342,5 +359,74 @@ class SpdVectorSearchPlanningIntegrationTest extends CypherPlannerTestSuite
           getValueFromIndex = Map("description" -> DoNotGetValue)
         )
         .build()
+  }
+
+  test("complex pattern should use collect_distinct_ids on a sharded property database") {
+    val planner = planBuilder
+      .addSemanticFeature(VectorSearchWithComplexPattern)
+      .setRelationshipCardinality("(:Info)-[:KNOWS]->(:Message)", 180623)
+      .setRelationshipCardinality("(:Info)-[:KNOWS]->()", 180623)
+      .setRelationshipCardinality("()-[:KNOWS]->(:Message)", 180623)
+      .enableDeduplicateNames(false)
+      .build()
+
+    val query =
+      """MATCH (info:Info)-[:KNOWS]->(message:Message)
+        |  SEARCH message IN (
+        |    VECTOR INDEX messageContent
+        |    FOR $embedding
+        |    LIMIT 10
+        |  )
+        |RETURN info, message""".stripMargin
+
+    val info0 = "inner_info".at(0)
+    val message1 = "inner_message".at(1)
+    val message2 = "message".at(2)
+    val candidateIds3 = "candidateIds".at(3)
+    val groups4 = "groups".at(4)
+    val group5 = "group".at(5)
+    val rows6 = "rows".at(6)
+    val record7 = "record".at(7)
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection(s"$record7.$info0 AS info", s"$record7.$message1 AS message")
+      .unwind(s"$group5.$rows6 AS $record7")
+      .apply()
+      .|.valueHashJoin(s"$group5.$message1 = $message2")
+      .|.|.nodeVectorIndexSearch(
+        node = message2.unbacktick,
+        labelNames = Seq("Message"),
+        properties = Seq("content"),
+        indexName = "messageContent",
+        vector = "$embedding",
+        limit = "10",
+        entityFilter = matchEntities(candidateIds3.unbacktick.toVar),
+        argumentIds = Set(candidateIds3.unbacktick)
+      )
+      .|.unwind(s"$groups4 AS $group5")
+      .|.argument(candidateIds3.unbacktick, groups4.unbacktick)
+      .aggregation(
+        Map.empty,
+        Map(
+          candidateIds3.unbacktick -> collectDistinctIds(id(message1.unbacktick.toVar)),
+          groups4.unbacktick -> collect(mapOf(
+            message1.unbacktick -> message1.unbacktick.toVar,
+            rows6.unbacktick -> rows6.unbacktick.toVar
+          ))
+        )
+      )
+      .aggregation(
+        Map(message1.unbacktick -> message1.unbacktick.toVar),
+        Map(
+          rows6.unbacktick -> collect(mapOf(
+            info0.unbacktick -> info0.unbacktick.toVar,
+            message1.unbacktick -> message1.unbacktick.toVar
+          ))
+        )
+      )
+      .filter(andsReorderableAst(hasLabels(info0.unbacktick, "Info"), hasLabels(message1.unbacktick, "Message")))
+      .relationshipTypeScan(s"($info0)-[:KNOWS]->($message1)")
+      .build()
   }
 }
