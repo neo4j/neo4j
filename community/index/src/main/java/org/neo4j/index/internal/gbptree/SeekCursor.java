@@ -554,7 +554,7 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
                     result = internalNode.childWithGenerationAt(cursor, childPos, stableGeneration, unstableGeneration);
                 }
             } catch (Exception e) {
-                cursor.setCursorException(e.getMessage());
+                setCursorException(e);
             }
         } while (cursor.shouldRetry());
         checkOutOfBounds(cursor);
@@ -712,9 +712,7 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
                     cache.fill(pos);
                 }
             } catch (Exception e) {
-                String message =
-                        e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-                cursor.setCursorException(message, e);
+                setCursorException(e);
             }
             retry = true;
         } while (cursor.shouldRetry());
@@ -737,6 +735,11 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
         }
 
         return true;
+    }
+
+    private void setCursorException(Exception e) {
+        cursor.setCursorException(
+                e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName(), e);
     }
 
     /**
