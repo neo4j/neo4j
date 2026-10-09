@@ -21,6 +21,8 @@ package org.neo4j.storageengine.api.txstate;
 
 import org.eclipse.collections.api.IntIterable;
 import org.eclipse.collections.api.iterator.LongIterator;
+import org.eclipse.collections.impl.factory.primitive.IntSets;
+import org.eclipse.collections.impl.iterator.ImmutableEmptyLongIterator;
 import org.neo4j.collection.diffset.DiffSets;
 import org.neo4j.collection.diffset.IntDiffSets;
 import org.neo4j.graphdb.Direction;
@@ -42,8 +44,6 @@ public interface NodeState extends EntityState {
 
     boolean fillDegrees(RelationshipSelection selection, Degrees.Mutator degree);
 
-    long getId();
-
     IntIterable getAddedRelationshipTypes();
 
     IntIterable getAddedAndRemovedRelationshipTypes();
@@ -55,4 +55,49 @@ public interface NodeState extends EntityState {
     LongIterator getAddedRelationships(Direction direction, int relType);
 
     LongIterator getAddedRelationships(RelationshipDirection direction, int relType);
+
+    NodeState EMPTY = new EmptyNodeState();
+
+    class EmptyNodeState extends EntityState.EmptyEntityState implements NodeState {
+        @Override
+        public IntDiffSets labelDiffSets() {
+            return IntDiffSets.EMPTY;
+        }
+
+        @Override
+        public boolean fillDegrees(RelationshipSelection selection, Degrees.Mutator degree) {
+            // do nothing
+            return true;
+        }
+
+        @Override
+        public LongIterator getAddedRelationships() {
+            return ImmutableEmptyLongIterator.INSTANCE;
+        }
+
+        @Override
+        public LongIterator getAddedRelationships(Direction direction) {
+            return ImmutableEmptyLongIterator.INSTANCE;
+        }
+
+        @Override
+        public LongIterator getAddedRelationships(Direction direction, int relType) {
+            return ImmutableEmptyLongIterator.INSTANCE;
+        }
+
+        @Override
+        public LongIterator getAddedRelationships(RelationshipDirection direction, int relType) {
+            return ImmutableEmptyLongIterator.INSTANCE;
+        }
+
+        @Override
+        public IntIterable getAddedRelationshipTypes() {
+            return IntSets.immutable.empty();
+        }
+
+        @Override
+        public IntIterable getAddedAndRemovedRelationshipTypes() {
+            return IntSets.immutable.empty();
+        }
+    }
 }

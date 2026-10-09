@@ -19,6 +19,8 @@
  */
 package org.neo4j.internal.schema;
 
+import static org.neo4j.values.storable.Values.booleanValue;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -41,6 +43,7 @@ import org.neo4j.internal.schema.constraints.TypeConstraintDescriptor;
 import org.neo4j.internal.schema.constraints.TypeRepresentation;
 import org.neo4j.util.VisibleForTesting;
 import org.neo4j.values.ValueGenerators;
+import org.neo4j.values.storable.BooleanValue;
 import org.neo4j.values.storable.IntArray;
 import org.neo4j.values.storable.IntValue;
 import org.neo4j.values.storable.LongValue;
@@ -80,6 +83,7 @@ public class SchemaRuleMapifier {
 
     private static final String PROP_INDEX_TYPE = PROP_SCHEMA_RULE_PREFIX + "indexType";
     private static final String PROP_CONSTRAINT_ALLOWED_TYPES = PROP_SCHEMA_RULE_PREFIX + "propertyType";
+    private static final String PROP_CONSTRAINT_ALLOWED_TYPES_ANY = PROP_SCHEMA_RULE_PREFIX + "propertyTypeAny";
     private static final String PROP_INDEX_CONFIG_PREFIX = PROP_SCHEMA_RULE_PREFIX + "IndexConfig.";
     private static final String PROP_CONSTRAINT_DEFAULT_VALUE_CONSTANT =
             PROP_SCHEMA_RULE_PREFIX + "defaultValueConstant";
@@ -221,6 +225,9 @@ public class SchemaRuleMapifier {
                     typeArray[i++] = constraintType.serialize();
                 }
                 putStringArrayProperty(map, PROP_CONSTRAINT_ALLOWED_TYPES, typeArray);
+                if (typeSet.isAny()) {
+                    map.put(PROP_CONSTRAINT_ALLOWED_TYPES_ANY, booleanValue(typeSet.isAny()));
+                }
 
                 Optional<DefaultValue> defaultValue = typeConstraintDescriptor.defaultValue();
                 if (defaultValue.isPresent()) {
@@ -275,6 +282,18 @@ public class SchemaRuleMapifier {
             return longValue.value();
         }
         throw MalformedSchemaRuleException.propertyTypeMismatch(property, value, LongValue.class);
+    }
+
+    private static boolean getBoolean(String property, Map<String, Value> props, Boolean defaultValue)
+            throws MalformedSchemaRuleException {
+        Value value = props.get(property);
+        if (value instanceof BooleanValue booleanValue) {
+            return booleanValue.booleanValue();
+        }
+        if (value == null && defaultValue != null) {
+            return defaultValue;
+        }
+        throw MalformedSchemaRuleException.propertyTypeMismatch(property, value, BooleanValue.class);
     }
 
     private static OptionalLong getOptionalLong(String property, Map<String, Value> props) {
@@ -422,9 +441,10 @@ public class SchemaRuleMapifier {
             }
 
             case PROPERTY_TYPE -> {
+                boolean isAny = getBoolean(PROP_CONSTRAINT_ALLOWED_TYPES_ANY, props, false);
                 TypeConstraintDescriptor constraint = ConstraintDescriptorFactory.typeForSchema(
                         schema,
-                        getAllowedTypes(getStringArray(PROP_CONSTRAINT_ALLOWED_TYPES, props)),
+                        getAllowedTypes(getStringArray(PROP_CONSTRAINT_ALLOWED_TYPES, props), isAny),
                         graphTypeDependence == GraphTypeDependence.DEPENDENT);
                 constraint = constraint.withDefaultValue(getDefaultValue(props));
                 yield constraint;
@@ -507,7 +527,13 @@ public class SchemaRuleMapifier {
         }
     }
 
-    private static PropertyTypeSet getAllowedTypes(String[] allowedTypes) throws MalformedSchemaRuleException {
+    private static PropertyTypeSet getAllowedTypes(String[] allowedTypes, boolean isAny)
+            throws MalformedSchemaRuleException {
+        if (isAny) {
+            assert allowedTypes.length == 0;
+            return PropertyTypeSet.any();
+        }
+
         List<ConstrainableType> types = new ArrayList<>();
         for (String allowedType : allowedTypes) {
             try {

@@ -64,6 +64,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.eclipse.collections.api.RichIterable;
 import org.eclipse.collections.api.iterator.IntIterator;
 import org.eclipse.collections.api.map.primitive.IntObjectMap;
@@ -82,6 +83,7 @@ import org.neo4j.exceptions.ConstraintViolationException;
 import org.neo4j.exceptions.InternalException;
 import org.neo4j.exceptions.InvalidArgumentException;
 import org.neo4j.exceptions.KernelException;
+import org.neo4j.function.Suppliers;
 import org.neo4j.function.ThrowingLongConsumer;
 import org.neo4j.graphdb.Direction;
 import org.neo4j.graphdb.Vector;
@@ -167,6 +169,7 @@ import org.neo4j.kernel.api.exceptions.index.IndexEntryConflictException;
 import org.neo4j.kernel.api.exceptions.schema.AlreadyConstrainedException;
 import org.neo4j.kernel.api.exceptions.schema.AlreadyIndexedException;
 import org.neo4j.kernel.api.exceptions.schema.ConflictingConstraintException;
+import org.neo4j.kernel.api.exceptions.schema.ConflictingDefaultValuesException;
 import org.neo4j.kernel.api.exceptions.schema.ConstraintWithNameAlreadyExistsException;
 import org.neo4j.kernel.api.exceptions.schema.DropConstraintFailureException;
 import org.neo4j.kernel.api.exceptions.schema.DropIndexFailureException;
@@ -204,6 +207,9 @@ import org.neo4j.storageengine.api.RelationshipIdAllocator;
 import org.neo4j.storageengine.api.RelationshipSelection;
 import org.neo4j.storageengine.api.StorageLocks;
 import org.neo4j.storageengine.api.StorageReader;
+import org.neo4j.storageengine.api.txstate.EntityState;
+import org.neo4j.storageengine.api.txstate.NodeState;
+import org.neo4j.storageengine.api.txstate.RelationshipState;
 import org.neo4j.storageengine.api.txstate.TransactionStateBehaviour;
 import org.neo4j.token.api.TokenConstants;
 import org.neo4j.util.Preconditions;
@@ -215,8 +221,7 @@ import org.neo4j.values.storable.Value;
  * Many methods assume cursors to be initialized before use in private methods, even if they're not passed in explicitly.
  * Keep that in mind: e.g. nodeCursor, propertyCursor and relationshipCursor
  */
-public class Operations implements Write, SchemaWrite, Upgrade {
-
+public class Operations implements Write, SchemaWrite, Upgrade, TransactionStateCompleter {
     private final KernelTransactionImplementation ktx;
     private final KernelRead kernelRead;
     private final SchemaRead schemaRead;
@@ -244,7 +249,7 @@ public class Operations implements Write, SchemaWrite, Upgrade {
     private NodeCursor restrictedNodeCursor;
     private PropertyCursor localPropertyCursor;
     private PropertyCursor restrictedPropertyCursor;
-    private RelationshipScanCursor localRelationshipCursor;
+    private DefaultRelationshipScanCursor localRelationshipCursor;
     private RelationshipScanCursor restrictedRelationshipCursor;
 
     private CursorContext cursorContext;
@@ -1430,7 +1435,7 @@ public class Operations implements Write, SchemaWrite, Upgrade {
         acquireSharedLabelLocks(existingLabels);
 
         // create a view of labels/properties as it will look after the changes would have been applied
-        int[] labelsAfter = combineLabelIds(existingLabels, addedLabels, removedLabels);
+        int[] labelsAfter = combineTokenIds(existingLabels, addedLabels, removedLabels);
         int[] existingPropertyKeyIds = loadSortedNodePropertyKeyList(localNodeCursor, localPropertyCursor);
         MutableIntSet afterPropertyKeyIdsSet = IntSets.mutable.of(existingPropertyKeyIds);
         RichIterable<IntObjectPair<Value>> propertiesKeyValueView = properties.keyValuesView();
@@ -1477,7 +1482,7 @@ public class Operations implements Write, SchemaWrite, Upgrade {
         int[] uniquenessPropertiesCheck = addedLabels.isEmpty() ? changedPropertyKeyIds : afterPropertyKeyIds;
         Collection<IndexBackedConstraintDescriptor> uniquenessConstraints =
                 storageReader.uniquenessConstraintsGetRelated(
-                        combineLabelIds(EMPTY_INT_ARRAY, addedLabels, IntSets.immutable.empty()),
+                        combineTokenIds(EMPTY_INT_ARRAY, addedLabels, IntSets.immutable.empty()),
                         labelsAfter,
                         uniquenessPropertiesCheck,
                         false,
@@ -1521,7 +1526,7 @@ public class Operations implements Write, SchemaWrite, Upgrade {
         if (removedPropertyKeyIdsSet != null) {
             int[] existingLabelsMinusRemovedArray = removedLabels.isEmpty()
                     ? existingLabels
-                    : combineLabelIds(existingLabels, IntSets.immutable.empty(), removedLabels);
+                    : combineTokenIds(existingLabels, IntSets.immutable.empty(), removedLabels);
             TokenSet existingLabelsMinusRemoved = Labels.from(existingLabelsMinusRemovedArray);
             for (int key : removedPropertyKeyIdsSet.toArray()) {
                 int existingPropertyKeyIdIndex = indexOf(existingPropertyKeyIds, key);
@@ -1773,14 +1778,14 @@ public class Operations implements Write, SchemaWrite, Upgrade {
         }
     }
 
-    private static int[] combineLabelIds(int[] existingLabels, IntSet addedLabels, IntSet removedLabels) {
-        if (addedLabels.isEmpty() && removedLabels.isEmpty()) {
-            return existingLabels;
+    private static int[] combineTokenIds(int[] existing, IntSet added, IntSet removed) {
+        if (added.isEmpty() && removed.isEmpty()) {
+            return existing;
         }
 
-        MutableIntSet result = IntSets.mutable.of(existingLabels);
-        addedLabels.forEach(result::add);
-        removedLabels.forEach(result::remove);
+        MutableIntSet result = IntSets.mutable.of(existing);
+        added.forEach(result::add);
+        removed.forEach(result::remove);
         return result.toSortedArray();
     }
 
@@ -3422,6 +3427,206 @@ public class Operations implements Write, SchemaWrite, Upgrade {
     @Override
     public void upgradeKernel(KernelUpgrade kernelUpgrade) {
         ktx.txState().kernelDoUpgrade(kernelUpgrade);
+    }
+
+    /**
+     * Generates default properties for a node based on existing data and added labels.
+     * Also performs relevant constraint/security checks for any generated properties and adds them to
+     * {@link TransactionState}.
+     * @param nodeState the tx state for the node
+     * @param txState {@link TransactionState} to mutate with the generated default properties
+     * @throws KernelException on constraint violation or conflicting default values
+     */
+    private void generateDefaultValuesAndCheckConstraints(NodeState nodeState, TransactionState txState)
+            throws KernelException {
+        IntSet addedLabels = nodeState.labelDiffSets().getAdded();
+        Supplier<int[]> keysSupplier = Suppliers.lazyInstance(() -> {
+            kernelRead.singleNode(nodeState.getId(), localNodeCursor);
+            if (!localNodeCursor.next()) {
+                throw new IllegalStateException("Node " + nodeState.getId() + " should exist");
+            }
+            return loadSortedNodePropertyKeyList(localNodeCursor, localPropertyCursor);
+        });
+        IntObjectMap<Value> defaultProperties = generateDefaultProperties(addedLabels, NODE, nodeState, keysSupplier);
+        if (defaultProperties != null) {
+            int[] afterLabels = localNodeCursor.labels().all();
+            int[] existingPropertyKeys = keysSupplier.get();
+            int[] afterPropertyKeys =
+                    combineTokenIds(existingPropertyKeys, defaultProperties.keySet(), IntSets.immutable.empty());
+            Collection<IndexBackedConstraintDescriptor> uniquenessConstraints =
+                    storageReader.uniquenessConstraintsGetRelated(
+                            addedLabels.toSortedArray(), afterLabels, afterPropertyKeys, false, NODE);
+            long entityId = localNodeCursor.reference();
+            SchemaMatcher.onMatchingSchema(
+                    uniquenessConstraints.iterator(),
+                    TokenConstants.ANY_PROPERTY_KEY,
+                    afterPropertyKeys,
+                    transactionStateBehaviour,
+                    constraint -> validateNoExistingNodeWithExactValues(
+                            constraint,
+                            storageReader.indexGetForName(constraint.getName()),
+                            getAllPropertyValues(localNodeCursor, constraint.schema(), defaultProperties),
+                            entityId));
+            TokenSet labelsSet = Labels.from(afterLabels);
+            MutableIntSet existingPropertyKeysSet = IntSets.mutable.of(existingPropertyKeys);
+            for (IntObjectPair<Value> property : defaultProperties.keyValuesView()) {
+                ktx.securityAuthorizationHandler()
+                        .assertAllowsSetProperty(
+                                ktx.securityContext(), this::resolvePropertyKey, labelsSet, property.getOne());
+                updater.onPropertyAdd(
+                        localNodeCursor,
+                        localPropertyCursor,
+                        afterLabels,
+                        property.getOne(),
+                        existingPropertyKeysSet.toSortedArray(),
+                        property.getTwo());
+                txState.nodeDoAddProperty(entityId, property.getOne(), property.getTwo());
+                existingPropertyKeysSet.add(property.getOne());
+            }
+        }
+    }
+
+    /**
+     * Generates default properties for a relationship based on the relationship type.
+     * Also performs relevant constraint/security checks for any generated properties and adds them to
+     * {@link TransactionState}.
+     * @param txState {@link TransactionState} to mutate with the generated default properties
+     * @throws KernelException on constraint violation or conflicting default values
+     */
+    private void generateDefaultValuesAndCheckConstraints(RelationshipState relationshipState, TransactionState txState)
+            throws KernelException {
+        long relationshipId = relationshipState.getId();
+        int relationshipType = relationshipState.getType();
+        IntObjectMap<Value> defaultProperties = generateDefaultProperties(
+                IntSets.immutable.of(relationshipType),
+                RELATIONSHIP,
+                relationshipState,
+                relationshipState::changedOrRemovedPropertyKeysSorted);
+        if (defaultProperties != null) {
+            localRelationshipCursor.single(relationshipId, kernelRead, ktx, accessModeProvider);
+            if (!localRelationshipCursor.next()) {
+                throw new IllegalStateException("Relationship " + relationshipId + " should exist");
+            }
+            int[] existingPropertyKeys =
+                    loadSortedRelationshipPropertyKeyList(localRelationshipCursor, localPropertyCursor);
+            int[] afterPropertyKeys =
+                    combineTokenIds(existingPropertyKeys, defaultProperties.keySet(), IntSets.immutable.empty());
+            Collection<IndexBackedConstraintDescriptor> uniquenessConstraints =
+                    storageReader.uniquenessConstraintsGetRelated(
+                            new int[] {relationshipType}, afterPropertyKeys, RELATIONSHIP);
+            SchemaMatcher.onMatchingSchema(
+                    uniquenessConstraints.iterator(),
+                    TokenConstants.ANY_PROPERTY_KEY,
+                    afterPropertyKeys,
+                    transactionStateBehaviour,
+                    constraint -> validateNoExistingRelWithExactValues(
+                            constraint,
+                            storageReader.indexGetForName(constraint.getName()),
+                            getAllPropertyValues(localRelationshipCursor, constraint.schema(), defaultProperties),
+                            relationshipId));
+            MutableIntSet existingPropertyKeysSet = IntSets.mutable.of(existingPropertyKeys);
+            for (IntObjectPair<Value> property : defaultProperties.keyValuesView()) {
+                ktx.securityAuthorizationHandler()
+                        .assertAllowsSetProperty(
+                                ktx.securityContext(), this::resolvePropertyKey, relationshipType, property.getOne());
+                updater.onPropertyAdd(
+                        localRelationshipCursor,
+                        localPropertyCursor,
+                        relationshipType,
+                        property.getOne(),
+                        existingPropertyKeysSet.toSortedArray(),
+                        property.getTwo());
+                txState.relationshipDoAddProperty(
+                        relationshipId,
+                        relationshipType,
+                        relationshipState.getStartNodeId(),
+                        relationshipState.getEndNodeId(),
+                        property.getOne(),
+                        property.getTwo());
+                existingPropertyKeysSet.add(property.getOne());
+            }
+        }
+    }
+
+    /**
+     * Looks at added entity tokens for the entity and generates default values for matching type constraints
+     * for properties that the entity doesn't already have.
+     * @param entityTokens entity tokens added for this entity in this write operation call
+     * @param entityType type of entity
+     * @param entityTxState tx state for this entity to use for doing a fast in-memory check before requiring
+     * to load keys from the entity using the cursor.
+     * @param existingPropertyKeysSupplier supplier of existing property keys, which is only called if it turns
+     * out that there are default values to generate for this entity
+     * @return a map of generated default properties that should be added to the entity, or {@code null} if
+     * no default properties were generated for this entity
+     * @throws ConflictingDefaultValuesException if more than one type constraint generates a default value for
+     * the same property
+     */
+    private IntObjectMap<Value> generateDefaultProperties(
+            IntSet entityTokens,
+            EntityType entityType,
+            EntityState entityTxState,
+            Supplier<int[]> existingPropertyKeysSupplier)
+            throws ConflictingDefaultValuesException {
+        IntIterator tokenIterator = entityTokens.intIterator();
+        MutableIntObjectMap<Value> properties = null;
+        int[] existingPropertyKeys = null;
+        while (tokenIterator.hasNext()) {
+            int token = tokenIterator.next();
+            for (TypeConstraintDescriptor typeConstraint :
+                    storageReader.typeConstraintsWithDefaultValue(token, entityType)) {
+                DefaultValue defaultValue = typeConstraint.defaultValue().orElseThrow();
+                int propertyKeyId = typeConstraint.schema().getPropertyId();
+                if (existingPropertyKeys == null) {
+                    existingPropertyKeys = existingPropertyKeysSupplier.get();
+                }
+                if (Arrays.binarySearch(existingPropertyKeys, propertyKeyId) < 0) {
+                    if (properties == null) {
+                        properties = IntObjectMaps.mutable.empty();
+                    }
+                    if (properties.put(propertyKeyId, defaultValue.value()) != null) {
+                        throw conflictingDefaultValues(entityTokens, entityType, typeConstraint, entityTxState.getId());
+                    }
+                }
+            }
+        }
+        return properties;
+    }
+
+    /**
+     * Finds the other type constraint that also generates a default value for the same property as the given
+     * constraint, i.e. the reason why the default value for that property is ambiguous.
+     */
+    private ConflictingDefaultValuesException conflictingDefaultValues(
+            IntSet entityTokens, EntityType entityType, TypeConstraintDescriptor constraint, long entityId) {
+        int propertyKeyId = constraint.schema().getPropertyId();
+        IntIterator tokenIterator = entityTokens.intIterator();
+        while (tokenIterator.hasNext()) {
+            for (TypeConstraintDescriptor candidate :
+                    storageReader.typeConstraintsWithDefaultValue(tokenIterator.next(), entityType)) {
+                if (candidate.schema().getPropertyId() == propertyKeyId && !candidate.equals(constraint)) {
+                    return ConflictingDefaultValuesException.conflictingDefaultValues(
+                            constraint, candidate, entityId, token);
+                }
+            }
+        }
+        throw new IllegalStateException(format(
+                "Expected another type constraint with a default value for propertyKey=%d on %s(%d).",
+                propertyKeyId, entityType, entityId));
+    }
+
+    @Override
+    public void completeTxState(TransactionState txState) throws KernelException {
+        IntSet relevantLabels = storageReader.typeConstraintsWithDefaultValueEntityTokens(NODE);
+        for (NodeState state : txState.modifiedNodesWithAnyOfAddedLabels(relevantLabels)) {
+            generateDefaultValuesAndCheckConstraints(state, txState);
+        }
+
+        IntSet relationshipTypesPredicate = storageReader.typeConstraintsWithDefaultValueEntityTokens(RELATIONSHIP);
+        for (RelationshipState state :
+                txState.createdRelationshipsWithAnyOfRelationshipTypes(relationshipTypesPredicate)) {
+            generateDefaultValuesAndCheckConstraints(state, txState);
+        }
     }
 
     @FunctionalInterface

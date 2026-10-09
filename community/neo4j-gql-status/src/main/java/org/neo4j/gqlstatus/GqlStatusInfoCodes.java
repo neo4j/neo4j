@@ -1433,6 +1433,17 @@ public enum GqlStatusInfoCodes implements GqlStatusInfo {
             },
             "wrong index type",
             ErrorClassification.CLIENT_ERROR),
+    STATUS_22NCH(
+            "{ %s } ({ %s }) has more than one default value for the property { %s }, defined by the constraints { %s } and { %s }.",
+            new GqlParams.GqlParam[] {
+                new NonSensitiveGqlParam(GqlParams.StringParam.entityType, List.of(SCHEMA)),
+                new NonSensitiveGqlParam(GqlParams.NumberParam.entityId, List.of(SCHEMA)),
+                new NonSensitiveGqlParam(GqlParams.StringParam.propKey, List.of(SCHEMA)),
+                new NonSensitiveGqlParam(GqlParams.StringParam.constrDescrOrName1, List.of(SCHEMA)),
+                new NonSensitiveGqlParam(GqlParams.StringParam.constrDescrOrName2, List.of(SCHEMA))
+            },
+            "conflicting default values",
+            ErrorClassification.CLIENT_ERROR),
     STATUS_22ND1(
             "Invalid input: { %s } is not allowed for roles that are granted to an AUTH RULE.",
             new GqlParams.GqlParam[] {GqlParams.StringParam.query},

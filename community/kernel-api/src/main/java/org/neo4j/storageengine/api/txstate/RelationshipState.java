@@ -28,8 +28,6 @@ import org.neo4j.storageengine.api.RelationshipVisitorWithProperties;
  * @see EntityState
  */
 public interface RelationshipState extends EntityState {
-    long getId();
-
     int getType();
 
     long getStartNodeId();
@@ -39,4 +37,33 @@ public interface RelationshipState extends EntityState {
     <EX extends Exception> boolean accept(RelationshipVisitor<EX> visitor) throws EX;
 
     <EX extends Exception> boolean accept(RelationshipVisitorWithProperties<EX> visitor) throws EX;
+
+    RelationshipState EMPTY = new EmptyRelationshipState();
+
+    class EmptyRelationshipState extends EntityState.EmptyEntityState implements RelationshipState {
+        @Override
+        public int getType() {
+            throw new UnsupportedOperationException("type not defined");
+        }
+
+        @Override
+        public long getStartNodeId() {
+            throw new UnsupportedOperationException("startNodeId not defined");
+        }
+
+        @Override
+        public long getEndNodeId() {
+            throw new UnsupportedOperationException("endNodeId not defined");
+        }
+
+        @Override
+        public <EX extends Exception> boolean accept(RelationshipVisitor<EX> visitor) {
+            return false;
+        }
+
+        @Override
+        public <EX extends Exception> boolean accept(RelationshipVisitorWithProperties<EX> visitor) throws EX {
+            return false;
+        }
+    }
 }

@@ -113,8 +113,7 @@ class EntityStateImpl implements EntityState {
                 || (addedProperties != null && addedProperties.containsKey(propertyKey));
     }
 
-    @Override
-    public int[] changedOrRemovedPropertyKeys() {
+    private MutableIntList changedOrRemovedPropertyKeysList() {
         MutableIntList result = IntLists.mutable.empty();
         if (removedProperties != null) {
             removedProperties.forEach(key -> result.add(toIntExact(key)));
@@ -122,7 +121,17 @@ class EntityStateImpl implements EntityState {
         if (addedProperties != null) {
             addedProperties.keysView().forEach(key -> result.add(toIntExact(key)));
         }
-        return result.toArray();
+        return result;
+    }
+
+    @Override
+    public int[] changedOrRemovedPropertyKeys() {
+        return changedOrRemovedPropertyKeysList().toArray();
+    }
+
+    @Override
+    public int[] changedOrRemovedPropertyKeysSorted() {
+        return changedOrRemovedPropertyKeysList().toSortedArray();
     }
 
     @Override

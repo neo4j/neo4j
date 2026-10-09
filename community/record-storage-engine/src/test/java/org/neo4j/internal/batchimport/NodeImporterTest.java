@@ -259,6 +259,7 @@ class NodeImporterTest {
                     entity.existingEntityTokens,
                     IntSets.immutable.ofAll(entity.entityTokens),
                     entity.removedEntityTokens,
+                    entity.propertyKeysToBeDefaulted,
                     entity.mode,
                     entity.sourceDescription,
                     entity.lineNumber);

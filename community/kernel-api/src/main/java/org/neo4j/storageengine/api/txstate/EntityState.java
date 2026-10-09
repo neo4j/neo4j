@@ -35,6 +35,8 @@ import org.neo4j.values.storable.Value;
  * </ul>
  */
 public interface EntityState {
+    long getId();
+
     Iterable<StorageProperty> addedProperties();
 
     IntIterable removedProperties();
@@ -45,6 +47,8 @@ public interface EntityState {
 
     int[] changedOrRemovedPropertyKeys();
 
+    int[] changedOrRemovedPropertyKeysSorted();
+
     boolean isPropertyAdded(int propertyKey);
 
     Value propertyValue(int propertyKey);
@@ -52,6 +56,11 @@ public interface EntityState {
     EntityState EMPTY = new EmptyEntityState();
 
     class EmptyEntityState implements EntityState {
+        @Override
+        public long getId() {
+            throw new UnsupportedOperationException();
+        }
+
         @Override
         public Iterable<StorageProperty> addedProperties() {
             return emptyList();
@@ -74,6 +83,11 @@ public interface EntityState {
 
         @Override
         public int[] changedOrRemovedPropertyKeys() {
+            return ArrayUtils.EMPTY_INT_ARRAY;
+        }
+
+        @Override
+        public int[] changedOrRemovedPropertyKeysSorted() {
             return ArrayUtils.EMPTY_INT_ARRAY;
         }
 

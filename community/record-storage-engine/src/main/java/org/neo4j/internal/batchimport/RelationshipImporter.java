@@ -184,6 +184,7 @@ public class RelationshipImporter extends EntityImporter {
                     IntSets.immutable.empty(),
                     IntSets.immutable.of(relationshipRecord.getType()),
                     IntSets.immutable.empty(),
+                    IntSets.immutable.empty(),
                     ApplicationMode.CREATE,
                     sourceDescription,
                     lineNumber);

@@ -31,6 +31,7 @@ import org.neo4j.kernel.impl.api.commit.TransactionCommitter;
 import org.neo4j.kernel.impl.api.state.TxState;
 import org.neo4j.kernel.impl.coreapi.DefaultTransactionExceptionMapper;
 import org.neo4j.kernel.impl.monitoring.TransactionMonitor;
+import org.neo4j.kernel.impl.newapi.TransactionStateCompleter;
 import org.neo4j.kernel.impl.transaction.tracing.TransactionEvent;
 import org.neo4j.kernel.internal.event.TransactionEventListeners;
 import org.neo4j.lock.LockTracer;
@@ -57,6 +58,7 @@ public final class ChunkSink implements ChunkedTransactionSink {
     private final Log log;
     private final ExceptionHandlerService exceptionHandlerService;
     private final TransactionMonitor transactionMonitor;
+    private final TransactionStateCompleter txStateCompleter;
 
     public ChunkSink(
             TransactionCommitter committer,
@@ -66,7 +68,8 @@ public final class ChunkSink implements ChunkedTransactionSink {
             Config config,
             LogProvider logProvider,
             ExceptionHandlerService exceptionHandlerService,
-            TransactionMonitor transactionMonitor) {
+            TransactionMonitor transactionMonitor,
+            TransactionStateCompleter txStateCompleter) {
         this.committer = committer;
         this.commandCreationContext = commandCreationContext;
         this.eventListeners = eventListeners;
@@ -75,6 +78,7 @@ public final class ChunkSink implements ChunkedTransactionSink {
         this.log = logProvider.getLog(getClass());
         this.exceptionHandlerService = exceptionHandlerService;
         this.transactionMonitor = transactionMonitor;
+        this.txStateCompleter = txStateCompleter;
     }
 
     @Override
@@ -85,6 +89,7 @@ public final class ChunkSink implements ChunkedTransactionSink {
                 transactionMonitor.transactionMarkedMultiChunk();
             }
             try (var chunkWriteEvent = transactionEvent.beginChunkWriteEvent()) {
+                txStateCompleter.completeTxState(txState);
                 eventListeners.beforeCommit(txState, false);
 
                 committer.commit(

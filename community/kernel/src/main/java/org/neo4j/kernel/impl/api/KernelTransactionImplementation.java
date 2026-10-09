@@ -1327,6 +1327,10 @@ public class KernelTransactionImplementation
         boolean success = false;
         long txId = READ_ONLY_ID;
         try (TransactionWriteEvent transactionWriteEvent = transactionEvent.beginCommitEvent()) {
+            if (txState != null) {
+                operations.completeTxState(txState);
+            }
+
             transactionEventListeners.beforeCommit(txState, true);
 
             // Convert changes into commands and commit
@@ -1922,7 +1926,8 @@ public class KernelTransactionImplementation
                         config,
                         logProvider,
                         exceptionHandlerService,
-                        transactionMonitor)
+                        transactionMonitor,
+                        operations)
                 : ChunkedTransactionSink.EMPTY;
     }
 

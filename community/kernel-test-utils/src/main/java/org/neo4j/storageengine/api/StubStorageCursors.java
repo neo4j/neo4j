@@ -242,7 +242,7 @@ public class StubStorageCursors implements StorageReader {
     }
 
     @Override
-    public boolean hasAnyTypeConstraintWithDefaultValue(EntityType entityType) {
+    public IntSet typeConstraintsWithDefaultValueEntityTokens(EntityType entityType) {
         throw new UnsupportedOperationException("Not implemented yet");
     }
 

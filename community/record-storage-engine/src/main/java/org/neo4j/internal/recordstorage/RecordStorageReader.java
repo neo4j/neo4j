@@ -177,8 +177,8 @@ public class RecordStorageReader implements StorageReader {
     }
 
     @Override
-    public boolean hasAnyTypeConstraintWithDefaultValue(EntityType entityType) {
-        return schemaCache.hasAnyTypeConstraintWithDefaultValue(entityType);
+    public IntSet typeConstraintsWithDefaultValueEntityTokens(EntityType entityType) {
+        return schemaCache.typeConstraintsWithDefaultValueEntityTokens(entityType);
     }
 
     @Override

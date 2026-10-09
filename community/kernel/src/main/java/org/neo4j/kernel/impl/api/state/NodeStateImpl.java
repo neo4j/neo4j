@@ -19,11 +19,9 @@
  */
 package org.neo4j.kernel.impl.api.state;
 
-import static java.util.Collections.emptyList;
 import static org.neo4j.collection.diffset.TrackableDiffSets.newMutableIntDiffSets;
 import static org.neo4j.kernel.impl.api.state.RelationshipChangesForNode.createRelationshipChangesForNode;
 
-import org.apache.commons.lang3.ArrayUtils;
 import org.eclipse.collections.api.IntIterable;
 import org.eclipse.collections.api.iterator.IntIterator;
 import org.eclipse.collections.api.iterator.LongIterator;
@@ -41,97 +39,13 @@ import org.neo4j.storageengine.api.Degrees;
 import org.neo4j.storageengine.api.RelationshipDirection;
 import org.neo4j.storageengine.api.RelationshipSelection;
 import org.neo4j.storageengine.api.RelationshipVisitorWithProperties;
-import org.neo4j.storageengine.api.StorageProperty;
 import org.neo4j.storageengine.api.txstate.NodeState;
 import org.neo4j.storageengine.api.txstate.RelationshipModifications;
 import org.neo4j.storageengine.api.txstate.RelationshipModifications.RelationshipBatch;
-import org.neo4j.values.storable.Value;
 
 class NodeStateImpl extends EntityStateImpl implements NodeState {
     private static final long SHALLOW_SIZE = HeapEstimator.shallowSizeOfInstance(NodeStateImpl.class);
 
-    static final NodeState EMPTY = new NodeState() {
-        @Override
-        public Iterable<StorageProperty> addedProperties() {
-            return emptyList();
-        }
-
-        @Override
-        public IntIterable removedProperties() {
-            return IntSets.immutable.empty();
-        }
-
-        @Override
-        public boolean hasPropertyChanges() {
-            return false;
-        }
-
-        @Override
-        public IntDiffSets labelDiffSets() {
-            return IntDiffSets.EMPTY;
-        }
-
-        @Override
-        public boolean fillDegrees(RelationshipSelection selection, Degrees.Mutator degree) {
-            // do nothing
-            return true;
-        }
-
-        @Override
-        public long getId() {
-            throw new UnsupportedOperationException("id not defined");
-        }
-
-        @Override
-        public boolean isPropertyChangedOrRemoved(int propertyKey) {
-            return false;
-        }
-
-        @Override
-        public int[] changedOrRemovedPropertyKeys() {
-            return ArrayUtils.EMPTY_INT_ARRAY;
-        }
-
-        @Override
-        public boolean isPropertyAdded(int propertyKey) {
-            return false;
-        }
-
-        @Override
-        public Value propertyValue(int propertyKey) {
-            return null;
-        }
-
-        @Override
-        public LongIterator getAddedRelationships() {
-            return ImmutableEmptyLongIterator.INSTANCE;
-        }
-
-        @Override
-        public LongIterator getAddedRelationships(Direction direction) {
-            return ImmutableEmptyLongIterator.INSTANCE;
-        }
-
-        @Override
-        public LongIterator getAddedRelationships(Direction direction, int relType) {
-            return ImmutableEmptyLongIterator.INSTANCE;
-        }
-
-        @Override
-        public LongIterator getAddedRelationships(RelationshipDirection direction, int relType) {
-            return ImmutableEmptyLongIterator.INSTANCE;
-        }
-
-        @Override
-        public IntIterable getAddedRelationshipTypes() {
-            return IntSets.immutable.empty();
-        }
-
-        @Override
-        public IntIterable getAddedAndRemovedRelationshipTypes() {
-            return IntSets.immutable.empty();
-        }
-    };
     private final boolean addedInThisBatch;
 
     private MutableIntDiffSets labelDiffSets;

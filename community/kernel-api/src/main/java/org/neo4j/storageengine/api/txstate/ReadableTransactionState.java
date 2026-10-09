@@ -21,6 +21,7 @@ package org.neo4j.storageengine.api.txstate;
 
 import java.util.Iterator;
 import java.util.NavigableMap;
+import org.eclipse.collections.api.set.primitive.IntSet;
 import org.eclipse.collections.api.set.primitive.MutableIntSet;
 import org.eclipse.collections.api.set.primitive.MutableLongSet;
 import org.eclipse.collections.impl.UnmodifiableMap;
@@ -73,6 +74,19 @@ public interface ReadableTransactionState extends VisitableTransactionState {
      * Nodes that have had labels, relationships, or properties modified in this tx.
      */
     Iterable<NodeState> modifiedNodes();
+
+    /**
+     * @param relevantLabels a set of relevant label ids to match added labels against.
+     * @return nodes (created or modified) that have any added labels matching the given set.
+     */
+    Iterable<NodeState> modifiedNodesWithAnyOfAddedLabels(IntSet relevantLabels);
+
+    /**
+     * @param relevantRelationshipTypes a set of relevant relationship types to match types of
+     * created relationships against.
+     * @return created relationships with types matching the given set.
+     */
+    Iterable<RelationshipState> createdRelationshipsWithAnyOfRelationshipTypes(IntSet relevantRelationshipTypes);
 
     /**
      * Rels that have properties modified in this tx.

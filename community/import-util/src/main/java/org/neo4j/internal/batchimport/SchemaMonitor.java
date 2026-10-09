@@ -143,6 +143,7 @@ public interface SchemaMonitor extends AutoCloseable {
         public final IntSet existingEntityTokens;
         public final IntSet entityTokens;
         public final IntSet removedEntityTokens;
+        public final IntSet propertyKeysToBeDefaulted;
         public final ApplicationMode mode;
         public final transient String sourceDescription;
         public final transient long lineNumber;
@@ -163,6 +164,7 @@ public interface SchemaMonitor extends AutoCloseable {
                 IntSet existingEntityTokens,
                 IntSet entityTokens,
                 IntSet removedEntityTokens,
+                IntSet propertyKeysToBeDefaulted,
                 ApplicationMode mode,
                 String sourceDescription,
                 long lineNumber) {
@@ -176,6 +178,7 @@ public interface SchemaMonitor extends AutoCloseable {
             this.existingEntityTokens = existingEntityTokens;
             this.entityTokens = entityTokens;
             this.removedEntityTokens = removedEntityTokens;
+            this.propertyKeysToBeDefaulted = propertyKeysToBeDefaulted;
             this.mode = mode;
             this.sourceDescription = sourceDescription;
             this.lineNumber = lineNumber;
@@ -229,6 +232,7 @@ public interface SchemaMonitor extends AutoCloseable {
                     existingEntityTokens,
                     entityTokens,
                     removedEntityTokens,
+                    propertyKeysToBeDefaulted,
                     mode,
                     sourceDescription,
                     lineNumber);
@@ -245,6 +249,7 @@ public interface SchemaMonitor extends AutoCloseable {
                     && Objects.equals(existingEntityTokens, entity.existingEntityTokens)
                     && Objects.equals(entityTokens, entity.entityTokens)
                     && Objects.equals(removedEntityTokens, entity.removedEntityTokens)
+                    && Objects.equals(propertyKeysToBeDefaulted, entity.propertyKeysToBeDefaulted)
                     && mode == entity.mode;
         }
 
@@ -258,6 +263,7 @@ public interface SchemaMonitor extends AutoCloseable {
                     existingEntityTokens,
                     entityTokens,
                     removedEntityTokens,
+                    propertyKeysToBeDefaulted,
                     mode);
         }
     }
@@ -278,6 +284,7 @@ public interface SchemaMonitor extends AutoCloseable {
                 IntSet existingEntityTokens,
                 IntSet entityTokens,
                 IntSet removedEntityTokens,
+                IntSet propertyKeysToBeDefaulted,
                 ApplicationMode mode,
                 long startNodeId,
                 long endNodeId,
@@ -296,6 +303,7 @@ public interface SchemaMonitor extends AutoCloseable {
                     existingEntityTokens,
                     entityTokens,
                     removedEntityTokens,
+                    propertyKeysToBeDefaulted,
                     mode,
                     sourceDescription,
                     lineNumber);
@@ -321,6 +329,7 @@ public interface SchemaMonitor extends AutoCloseable {
                     existingEntityTokens,
                     entityTokens,
                     removedEntityTokens,
+                    propertyKeysToBeDefaulted,
                     mode,
                     startNodeId,
                     endNodeId,
@@ -341,6 +350,7 @@ public interface SchemaMonitor extends AutoCloseable {
                     existingEntityTokens,
                     entityTokens,
                     removedEntityTokens,
+                    propertyKeysToBeDefaulted,
                     mode,
                     startNodeId,
                     endNodeId,

@@ -24,15 +24,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Iterator;
+import org.eclipse.collections.api.factory.primitive.IntSets;
+import org.eclipse.collections.api.set.primitive.MutableIntSet;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.neo4j.collection.factory.OnHeapCollectionsFactory;
 import org.neo4j.internal.helpers.collection.Iterators;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.storageengine.api.PropertyKeyValue;
 import org.neo4j.storageengine.api.StorageProperty;
+import org.neo4j.test.RandomSupport;
+import org.neo4j.test.extension.Inject;
+import org.neo4j.test.extension.RandomExtension;
 import org.neo4j.values.storable.Values;
 
+@ExtendWith(RandomExtension.class)
 class EntityStateImplTest {
+    @Inject
+    private RandomSupport random;
+
     @Test
     void shouldListAddedProperties() {
         // Given
@@ -78,5 +88,32 @@ class EntityStateImplTest {
         assertThat(Iterators.asList(state.addedProperties().iterator()))
                 .isEqualTo(asList(new PropertyKeyValue(4, Values.of("another value"))));
         assertTrue(state.removedProperties().isEmpty());
+    }
+
+    @Test
+    void shouldProvideChangedOrRemovedPropertyKeysSorted() {
+        // given
+        EntityStateImpl state = new EntityStateImpl(1, OnHeapCollectionsFactory.INSTANCE, EmptyMemoryTracker.INSTANCE);
+        int numAdded = random.nextInt(1, 10);
+        MutableIntSet expected = IntSets.mutable.empty();
+        for (int i = 0; i < numAdded; i++) {
+            int key = random.nextInt(20);
+            if (expected.add(key)) {
+                state.addProperty(key, Values.of("Hello"));
+            }
+        }
+        int numRemoved = random.nextInt(1, 10);
+        for (int i = 0; i < numRemoved; i++) {
+            int key = random.nextInt(20);
+            if (expected.add(key)) {
+                state.removePropertyFromStore(key);
+            }
+        }
+
+        // when
+        int[] actual = state.changedOrRemovedPropertyKeysSorted();
+
+        // then
+        assertThat(actual).isEqualTo(expected.toSortedArray());
     }
 }

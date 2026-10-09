@@ -36,18 +36,25 @@ public class PropertyTypeSet implements Iterable<ConstrainableType>, Serializabl
     private final Set<? extends ConstrainableType> lookup;
     private final List<? extends ConstrainableType> types;
     private final boolean acceptsEmptyList;
+    private final boolean emptyMeansAny;
 
     private PropertyTypeSet(
             Set<? extends ConstrainableType> lookup,
             List<? extends ConstrainableType> types,
-            boolean acceptsEmptyList) {
+            boolean acceptsEmptyList,
+            boolean emptyMeansAny) {
         this.lookup = lookup;
         this.types = types;
         this.acceptsEmptyList = acceptsEmptyList;
+        this.emptyMeansAny = emptyMeansAny;
     }
 
     public static PropertyTypeSet empty() {
-        return new PropertyTypeSet(Set.of(), List.of(), false);
+        return new PropertyTypeSet(Set.of(), List.of(), false, false);
+    }
+
+    public static PropertyTypeSet any() {
+        return new PropertyTypeSet(Set.of(), List.of(), false, true);
     }
 
     public static PropertyTypeSet of(Collection<? extends ConstrainableType> types) {
@@ -60,7 +67,7 @@ public class PropertyTypeSet implements Iterable<ConstrainableType>, Serializabl
                 lookup.stream().sorted(TypeRepresentation::compare).toList();
         boolean acceptsEmptyList = types.stream().anyMatch(TypeRepresentation::isList);
 
-        return new PropertyTypeSet(lookup, uniqueTypes, acceptsEmptyList);
+        return new PropertyTypeSet(lookup, uniqueTypes, acceptsEmptyList, false);
     }
 
     public static PropertyTypeSet of(ConstrainableType... types) {
@@ -73,7 +80,7 @@ public class PropertyTypeSet implements Iterable<ConstrainableType>, Serializabl
      */
     public String userDescription() {
         if (types.isEmpty()) {
-            return "NOTHING";
+            return emptyMeansAny ? "ANY" : "NOTHING";
         }
 
         StringJoiner joiner = new StringJoiner(" | ");
@@ -85,8 +92,7 @@ public class PropertyTypeSet implements Iterable<ConstrainableType>, Serializabl
 
     @Override
     public int hashCode() {
-        // Use the types' serialization as basis for hash code to make it stable in the face of changing type ordering
-        return types.stream().mapToInt(type -> type.serialize().hashCode()).sum();
+        return types.stream().mapToInt(type -> type.serialize().hashCode()).sum() + (emptyMeansAny ? 1 : 0);
     }
 
     @Override
@@ -101,7 +107,7 @@ public class PropertyTypeSet implements Iterable<ConstrainableType>, Serializabl
 
         PropertyTypeSet that = (PropertyTypeSet) o;
 
-        return types.equals(that.types);
+        return types.equals(that.types) && emptyMeansAny == that.emptyMeansAny;
     }
 
     public int size() {
@@ -109,6 +115,10 @@ public class PropertyTypeSet implements Iterable<ConstrainableType>, Serializabl
     }
 
     public boolean contains(TypeRepresentation repr) {
+        if (isAny()) {
+            return true;
+        }
+
         if (repr instanceof ConstrainableType type) {
             return lookup.contains(type);
         }
@@ -122,15 +132,36 @@ public class PropertyTypeSet implements Iterable<ConstrainableType>, Serializabl
         return acceptsEmptyList && repr == SpecialTypes.LIST_NOTHING;
     }
 
+    public boolean isAny() {
+        return lookup.isEmpty() && emptyMeansAny;
+    }
+
     public PropertyTypeSet union(PropertyTypeSet other) {
+        if (isAny()) {
+            return this;
+        }
+        if (other.isAny()) {
+            return other;
+        }
+
         return of(Stream.concat(stream(), other.stream()).toList());
     }
 
     public PropertyTypeSet intersection(PropertyTypeSet other) {
+        if (isAny()) {
+            return other;
+        }
+        if (other.isAny()) {
+            return this;
+        }
+
         return of(stream().filter(other.lookup::contains).toList());
     }
 
     public PropertyTypeSet difference(PropertyTypeSet other) {
+        if (isAny() || other.isAny()) {
+            throw new IllegalArgumentException("Cannot compute difference with ANY");
+        }
         return of(stream().filter(v -> !other.lookup.contains(v)).toList());
     }
 

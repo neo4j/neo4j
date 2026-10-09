@@ -41,10 +41,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.function.IntPredicate;
+import org.eclipse.collections.api.factory.primitive.LongSets;
+import org.eclipse.collections.api.iterator.IntIterator;
+import org.eclipse.collections.api.iterator.LongIterator;
 import org.eclipse.collections.api.map.MutableMap;
 import org.eclipse.collections.api.map.primitive.LongObjectMap;
 import org.eclipse.collections.api.map.primitive.MutableIntObjectMap;
 import org.eclipse.collections.api.map.primitive.MutableLongObjectMap;
+import org.eclipse.collections.api.set.primitive.IntSet;
 import org.eclipse.collections.api.set.primitive.MutableIntSet;
 import org.eclipse.collections.api.set.primitive.MutableLongSet;
 import org.eclipse.collections.impl.UnmodifiableMap;
@@ -62,6 +66,7 @@ import org.neo4j.collection.trackable.HeapTrackingArrayList;
 import org.neo4j.exceptions.KernelException;
 import org.neo4j.graphdb.Vector;
 import org.neo4j.internal.helpers.collection.Iterables;
+import org.neo4j.internal.helpers.collection.PrefetchingIterator;
 import org.neo4j.internal.kernel.api.Upgrade;
 import org.neo4j.internal.kernel.api.exceptions.DeletedNodeStillHasRelationshipsException;
 import org.neo4j.internal.schema.ConstraintDescriptor;
@@ -116,7 +121,7 @@ public class TxState implements TransactionState {
 
     private MutableIntObjectMap<MutableLongDiffSets> labelStatesMap;
     private MutableLongObjectMap<NodeStateImpl> nodeStatesMap;
-    private MutableLongObjectMap<MutableLongDiffSets> relationshipTypeStatesMap;
+    private MutableIntObjectMap<MutableLongDiffSets> relationshipTypeStatesMap;
     private MutableLongObjectMap<RelationshipStateImpl> relationshipStatesMap;
 
     private MutableLongObjectMap<TokenState> createdLabelTokens;
@@ -404,6 +409,54 @@ public class TxState implements TransactionState {
         return Iterables.cast(Iterables.filter(nodeStates, ns -> !ns.isDeleted()));
     }
 
+    @Override
+    public Iterable<NodeState> modifiedNodesWithAnyOfAddedLabels(IntSet relevantLabels) {
+        if (labelStatesMap == null || relevantLabels.isEmpty()) {
+            return Iterables.empty();
+        }
+
+        IntIterator labelIdIterator =
+                relevantLabels.select(labelStatesMap.keySet()::contains).intIterator();
+        MutableLongSet combinedNodeIds = LongSets.mutable.empty();
+        while (labelIdIterator.hasNext()) {
+            combinedNodeIds.addAll(labelStatesMap.get(labelIdIterator.next()).getAdded());
+        }
+        return () -> new PrefetchingIterator<>() {
+            private final LongIterator nodeIds = combinedNodeIds.longIterator();
+
+            @Override
+            protected NodeState fetchNextOrNull() {
+                return nodeIds.hasNext() ? getNodeState(nodeIds.next()) : null;
+            }
+        };
+    }
+
+    @Override
+    public Iterable<RelationshipState> createdRelationshipsWithAnyOfRelationshipTypes(
+            IntSet relevantRelationshipTypes) {
+        if (relationshipTypeStatesMap == null || relevantRelationshipTypes.isEmpty()) {
+            return Iterables.empty();
+        }
+
+        IntIterator relationshipTypeIdIterator = relevantRelationshipTypes
+                .select(relationshipTypeStatesMap.keySet()::contains)
+                .intIterator();
+        MutableLongSet combinedRelationshipIds = LongSets.mutable.empty();
+        while (relationshipTypeIdIterator.hasNext()) {
+            combinedRelationshipIds.addAll(relationshipTypeStatesMap
+                    .get(relationshipTypeIdIterator.next())
+                    .getAdded());
+        }
+        return () -> new PrefetchingIterator<>() {
+            private final LongIterator relationshipIds = combinedRelationshipIds.longIterator();
+
+            @Override
+            protected RelationshipState fetchNextOrNull() {
+                return relationshipIds.hasNext() ? getRelationshipState(relationshipIds.next()) : null;
+            }
+        };
+    }
+
     @VisibleForTesting
     MutableLongDiffSets getOrCreateLabelStateNodeDiffSets(int labelId) {
         if (labelStatesMap == null) {
@@ -424,7 +477,7 @@ public class TxState implements TransactionState {
     @VisibleForTesting
     MutableLongDiffSets getOrCreateTypeStateRelationshipDiffSets(int relationshipType) {
         if (relationshipTypeStatesMap == null) {
-            relationshipTypeStatesMap = newLongObjectMap(stateMemoryTracker);
+            relationshipTypeStatesMap = newIntObjectHashMap(stateMemoryTracker);
         }
         return relationshipTypeStatesMap.getIfAbsentPut(
                 relationshipType, () -> newMutableLongDiffSets(collectionsFactory, stateMemoryTracker));
@@ -691,30 +744,28 @@ public class TxState implements TransactionState {
     @Override
     public NodeState getNodeState(long id) {
         if (nodeStatesMap == null) {
-            return NodeStateImpl.EMPTY;
+            return NodeState.EMPTY;
         }
         final NodeStateImpl nodeState = nodeStatesMap.get(id);
-        return nodeState == null || nodeState.isDeleted() ? NodeStateImpl.EMPTY : nodeState;
+        return nodeState == null || nodeState.isDeleted() ? NodeState.EMPTY : nodeState;
     }
 
     @Override
     public RelationshipState getRelationshipState(long id) {
         if (relationshipStatesMap == null) {
-            return RelationshipStateImpl.EMPTY;
+            return RelationshipState.EMPTY;
         }
         final RelationshipStateImpl relationshipState = relationshipStatesMap.get(id);
-        return relationshipState == null || relationshipState.isDeleted()
-                ? RelationshipStateImpl.EMPTY
-                : relationshipState;
+        return relationshipState == null || relationshipState.isDeleted() ? RelationshipState.EMPTY : relationshipState;
     }
 
     @Override
     public RelationshipState getRelationshipStateEvenDeleted(long id) {
         if (relationshipStatesMap == null) {
-            return RelationshipStateImpl.EMPTY;
+            return RelationshipState.EMPTY;
         }
         final RelationshipStateImpl relationshipState = relationshipStatesMap.get(id);
-        return relationshipState == null ? RelationshipStateImpl.EMPTY : relationshipState;
+        return relationshipState == null ? RelationshipState.EMPTY : relationshipState;
     }
 
     @Override
@@ -830,10 +881,6 @@ public class TxState implements TransactionState {
         }
         return relationshipStatesMap.getIfAbsentPut(
                 relationshipId, () -> newRelationshipState(relationshipId, type, startNode, endNode));
-    }
-
-    private Iterable<RelationshipStateImpl> relState() {
-        return relationshipStatesMap != null ? relationshipStatesMap.values() : Iterables.empty();
     }
 
     @Override

@@ -22,6 +22,7 @@ package org.neo4j.storageengine.api;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.function.Function;
+import org.eclipse.collections.api.set.primitive.IntSet;
 import org.neo4j.common.EntityType;
 import org.neo4j.common.TokenNameLookup;
 import org.neo4j.counts.CountsVisitor;
@@ -74,7 +75,12 @@ public interface StorageReader extends AutoCloseable, StorageSchemaReader {
             boolean propertyKeyListIsComplete,
             EntityType entityType);
 
-    boolean hasAnyTypeConstraintWithDefaultValue(EntityType entityType);
+    /**
+     * @param entityType type of entity.
+     * @return a set of entity tokens that have a {@link TypeConstraintDescriptor}
+     * containing a default value, or an empty set if there are no such constraints for the given entity type.
+     */
+    IntSet typeConstraintsWithDefaultValueEntityTokens(EntityType entityType);
 
     Collection<TypeConstraintDescriptor> typeConstraintsWithDefaultValue(int entityTokenId, EntityType entityType);
 

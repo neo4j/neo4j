@@ -413,6 +413,7 @@ class ImporterSchemaPopulationTest {
                         IntSets.immutable.empty(),
                         IntSets.immutable.of(label),
                         IntSets.immutable.empty(),
+                        IntSets.immutable.empty(),
                         ApplicationMode.CREATE,
                         "test",
                         i);

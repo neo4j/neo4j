@@ -232,8 +232,12 @@ public class SchemaCache {
         return schemaCacheState.typeConstraintsWithDefaultValue(entityToken, entityType);
     }
 
-    public boolean hasAnyTypeConstraintWithDefaultValue(EntityType entityType) {
-        return schemaCacheState.hasAnyTypeConstraintWithDefaultValue(entityType);
+    /**
+     * @param entityType type of entity.
+     * @return a set of entity tokens that has any {@link TypeConstraintDescriptor} containing a default value.
+     */
+    public IntSet typeConstraintsWithDefaultValueEntityTokens(EntityType entityType) {
+        return schemaCacheState.typeConstraintsWithDefaultValueEntityTokens(entityType);
     }
 
     public IntSet[] constraintsGetPropertyTokensForLogicalKey(int token, EntityType entityType) {
@@ -657,18 +661,16 @@ public class SchemaCache {
                     .getIfAbsent(entityToken, Collections::emptySet);
         }
 
+        IntSet typeConstraintsWithDefaultValueEntityTokens(EntityType entityType) {
+            return selectTypeConstraintWithDefaultValueMapByEntityType(entityType)
+                    .keySet();
+        }
+
         private MutableIntObjectMap<Set<TypeConstraintDescriptor>> selectTypeConstraintWithDefaultValueMapByEntityType(
                 EntityType entityType) {
             return switch (entityType) {
                 case NODE -> typeConstraintsByLabelWithDefaultValue;
                 case RELATIONSHIP -> typeConstraintsByRelationshipTypeWithDefaultValue;
-            };
-        }
-
-        boolean hasAnyTypeConstraintWithDefaultValue(EntityType entityType) {
-            return switch (entityType) {
-                case NODE -> !typeConstraintsByLabelWithDefaultValue.isEmpty();
-                case RELATIONSHIP -> !typeConstraintsByRelationshipTypeWithDefaultValue.isEmpty();
             };
         }
     }

@@ -383,10 +383,13 @@ public class OtherAffectedSchemaMonitors implements SchemaMonitors {
 
         private boolean checkPropertyExistenceConstraintsOnCreate(Entity entity, ViolationVisitor violationVisitor) {
             if (propertyConstraints.hasPropertyExistenceConstraints()) {
+                var presentPropertyKeys = entity.propertiesMap().keySet();
+                var propertyKeysToBeDefaulted = entity.propertyKeysToBeDefaulted;
                 for (int entityToken : entity.sortedEntityTokens()) {
                     var mandatoryPropertyKeys = propertyConstraints.mandatoryPropertyKeys(entityToken);
                     if (mandatoryPropertyKeys != null) {
-                        if (!entity.propertiesMap().keySet().containsAll(mandatoryPropertyKeys)) {
+                        if (!mandatoryPropertyKeys.allSatisfy(
+                                key -> presentPropertyKeys.contains(key) || propertyKeysToBeDefaulted.contains(key))) {
                             violationVisitor.accept(entity, "a property existence constraint");
                             return false;
                         }

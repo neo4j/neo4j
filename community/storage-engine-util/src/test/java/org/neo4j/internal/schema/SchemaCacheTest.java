@@ -1109,20 +1109,31 @@ class SchemaCacheTest {
     void shouldProvideTypeConstraintsWithDefaultValue() {
         // given
         var cache = newSchemaCache();
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(NODE)).isFalse();
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(RELATIONSHIP)).isFalse();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(NODE).isEmpty())
+                .isTrue();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(RELATIONSHIP)
+                        .isEmpty())
+                .isTrue();
 
         // when/then
         cache.addSchemaRule(typeConstraint);
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(NODE)).isFalse();
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(RELATIONSHIP)).isFalse();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(NODE).isEmpty())
+                .isTrue();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(RELATIONSHIP)
+                        .isEmpty())
+                .isTrue();
 
         // when/then
         cache.addSchemaRule(typeConstraintWithDefaultValueNode);
         assertThat(cache.typeConstraintsWithDefaultValue(
                         typeConstraintWithDefaultValueNode.schema().getLabelId(), NODE))
                 .hasSameElementsAs(List.of(typeConstraintWithDefaultValueNode));
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(RELATIONSHIP)).isFalse();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(NODE))
+                .isEqualTo(IntSets.immutable.of(
+                        typeConstraintWithDefaultValueNode.schema().getLabelId()));
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(RELATIONSHIP)
+                        .isEmpty())
+                .isTrue();
 
         // when/then
         cache.addSchemaRule(typeConstraintWithDefaultValueRel);
@@ -1149,15 +1160,22 @@ class SchemaCacheTest {
 
         // when/then
         cache.removeSchemaRule(typeConstraintWithDefaultValueNode);
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(NODE)).isFalse();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(NODE).isEmpty())
+                .isTrue();
         assertThat(cache.typeConstraintsWithDefaultValue(
                         typeConstraintWithDefaultValueRel.schema().getRelTypeId(), RELATIONSHIP))
                 .hasSameElementsAs(List.of(typeConstraintWithDefaultValueRel));
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(RELATIONSHIP))
+                .isEqualTo(IntSets.immutable.of(
+                        typeConstraintWithDefaultValueRel.schema().getRelTypeId()));
 
         // when/then
         cache.removeSchemaRule(typeConstraintWithDefaultValueRel);
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(NODE)).isFalse();
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(RELATIONSHIP)).isFalse();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(NODE).isEmpty())
+                .isTrue();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(RELATIONSHIP)
+                        .isEmpty())
+                .isTrue();
     }
 
     @Test
@@ -1177,8 +1195,11 @@ class SchemaCacheTest {
         // when
         cache.removeSchemaRule(typeConstraintWithDefaultValueNode);
         cache.removeSchemaRule(typeConstraintWithDefaultValueRel);
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(NODE)).isFalse();
-        assertThat(cache.hasAnyTypeConstraintWithDefaultValue(RELATIONSHIP)).isFalse();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(NODE).isEmpty())
+                .isTrue();
+        assertThat(cache.typeConstraintsWithDefaultValueEntityTokens(RELATIONSHIP)
+                        .isEmpty())
+                .isTrue();
 
         // then
         assertThat(snapshot.typeConstraintsWithDefaultValue(

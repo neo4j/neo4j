@@ -217,6 +217,7 @@ public class NodeImporter extends EntityImporter {
                     IntSets.immutable.empty(),
                     entityTokens,
                     IntSets.immutable.empty(),
+                    IntSets.immutable.empty(),
                     ApplicationMode.CREATE,
                     sourceDescription,
                     lineNumber);

@@ -42,6 +42,7 @@ import static org.neo4j.values.storable.Values.stringValue;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -100,7 +101,9 @@ import org.neo4j.storageengine.api.PropertyKeyValue;
 import org.neo4j.storageengine.api.RelationshipVisitorWithProperties;
 import org.neo4j.storageengine.api.StorageProperty;
 import org.neo4j.storageengine.api.enrichment.ApplyEnrichmentStrategy;
+import org.neo4j.storageengine.api.txstate.NodeState;
 import org.neo4j.storageengine.api.txstate.RelationshipModifications;
+import org.neo4j.storageengine.api.txstate.RelationshipState;
 import org.neo4j.storageengine.api.txstate.TransactionStateBehaviour;
 import org.neo4j.storageengine.api.txstate.TxStateVisitor;
 import org.neo4j.storageengine.api.txstate.memory.TxStateMemoryConsumer;
@@ -1492,6 +1495,81 @@ class TxStateTest {
             }
         }
         assertRelModificationsMatch(state);
+    }
+
+    @Test
+    void shouldIterateNodesWithAnyOfAddedLabels() {
+        // given
+        long nodeId1 = 0;
+        long nodeId2 = 1;
+        long nodeId3 = 2;
+        int labelId1 = 9;
+        int labelId2 = 10;
+        int labelId3 = 11;
+        assertThat(state.modifiedNodesWithAnyOfAddedLabels(IntSets.immutable.of(labelId1, labelId2, labelId3)))
+                .isEmpty();
+        state.nodeDoCreate(nodeId1);
+        state.nodeDoCreate(nodeId2);
+        state.nodeDoCreate(nodeId3);
+        assertThat(state.modifiedNodesWithAnyOfAddedLabels(IntSets.immutable.of(labelId1, labelId2, labelId3)))
+                .isEmpty();
+
+        // when
+        state.nodeDoAddLabel(labelId1, nodeId1);
+        state.nodeDoAddLabel(labelId1, nodeId2);
+        state.nodeDoAddLabel(labelId2, nodeId3);
+        state.nodeDoAddLabel(labelId3, nodeId3);
+
+        // then
+        assertThat(state.modifiedNodesWithAnyOfAddedLabels(IntSets.immutable.empty()))
+                .isEmpty();
+        assertThat(state.modifiedNodesWithAnyOfAddedLabels(IntSets.immutable.of(labelId1, labelId2, labelId3)))
+                .hasSameElementsAs(getNodeStates(nodeId1, nodeId2, nodeId3));
+        assertThat(state.modifiedNodesWithAnyOfAddedLabels(IntSets.immutable.of(labelId1)))
+                .hasSameElementsAs(getNodeStates(nodeId1, nodeId2));
+        assertThat(state.modifiedNodesWithAnyOfAddedLabels(IntSets.immutable.of(labelId2)))
+                .hasSameElementsAs(getNodeStates(nodeId3));
+        assertThat(state.modifiedNodesWithAnyOfAddedLabels(IntSets.immutable.of(labelId2, labelId3)))
+                .hasSameElementsAs(getNodeStates(nodeId3));
+    }
+
+    @Test
+    void shouldIterateCreatedRelationshipsWithAnyOfRelationshipTypes() {
+        // given
+        long relationshipId1 = 0;
+        long relationshipId2 = 1;
+        long relationshipId3 = 2;
+        int relationshipTypeId1 = 9;
+        int relationshipTypeId2 = 10;
+        assertThat(state.createdRelationshipsWithAnyOfRelationshipTypes(
+                        IntSets.immutable.of(relationshipTypeId1, relationshipTypeId2)))
+                .isEmpty();
+
+        // when
+        state.relationshipDoCreate(relationshipId1, relationshipTypeId1, 0, 0);
+        state.relationshipDoCreate(relationshipId2, relationshipTypeId1, 0, 0);
+        state.relationshipDoCreate(relationshipId3, relationshipTypeId2, 0, 0);
+
+        // then
+        assertThat(state.createdRelationshipsWithAnyOfRelationshipTypes(IntSets.immutable.empty()))
+                .isEmpty();
+        assertThat(state.createdRelationshipsWithAnyOfRelationshipTypes(
+                        IntSets.immutable.of(relationshipTypeId1, relationshipTypeId2)))
+                .hasSameElementsAs(getRelationshipStates(relationshipId1, relationshipId2, relationshipId3));
+        assertThat(state.createdRelationshipsWithAnyOfRelationshipTypes(IntSets.immutable.of(relationshipTypeId1)))
+                .hasSameElementsAs(getRelationshipStates(relationshipId1, relationshipId2));
+        assertThat(state.createdRelationshipsWithAnyOfRelationshipTypes(IntSets.immutable.of(relationshipTypeId2)))
+                .hasSameElementsAs(getRelationshipStates(relationshipId3));
+    }
+
+    private Iterable<? extends NodeState> getNodeStates(long... nodeIds) {
+        return Arrays.stream(nodeIds).mapToObj(id -> state.getNodeState(id)).toList();
+    }
+
+    private Iterable<? extends RelationshipState> getRelationshipStates(long... relationshipIds) {
+        return Arrays.stream(relationshipIds)
+                .mapToObj(id -> state.getRelationshipState(id))
+                .toList();
     }
 
     private class RelTxStateMirror {

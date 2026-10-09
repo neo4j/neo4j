@@ -70,6 +70,10 @@ public class TypeConstraintDescriptorImplementation extends ConstraintDescriptor
         this.name = name;
         this.propertyType = propertyType;
         this.defaultValue = defaultValue;
+
+        if (defaultValue != null && dependence != DEPENDENT) {
+            throw new IllegalArgumentException("Only dependent constraints can have default values");
+        }
     }
 
     @Override

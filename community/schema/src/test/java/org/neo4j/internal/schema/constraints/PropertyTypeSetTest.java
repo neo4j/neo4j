@@ -24,11 +24,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.neo4j.test.RandomSupport;
+import org.neo4j.test.extension.Inject;
+import org.neo4j.test.extension.RandomExtension;
+import org.neo4j.values.storable.ValueType;
 
+@ExtendWith(RandomExtension.class)
 class PropertyTypeSetTest {
+    @Inject
+    private RandomSupport random;
 
     private static Stream<Arguments> descriptions() {
         return Stream.of(
@@ -67,7 +75,9 @@ class PropertyTypeSetTest {
     @ParameterizedTest
     @MethodSource("setSizes")
     void shouldCountOnlyDistinctTypes(List<SchemaValueType> types, int expectedSize) {
-        assertThat(PropertyTypeSet.of(types).size()).isEqualTo(expectedSize);
+        PropertyTypeSet typeSet = PropertyTypeSet.of(types);
+        assertThat(typeSet.size()).isEqualTo(expectedSize);
+        assertThat(typeSet.isAny()).isFalse();
     }
 
     @Test
@@ -82,7 +92,7 @@ class PropertyTypeSetTest {
 
     @Test
     void shouldComputeSetOperations() {
-        PropertyTypeSet empty = PropertyTypeSet.of();
+        PropertyTypeSet empty = PropertyTypeSet.empty();
         PropertyTypeSet set1 = PropertyTypeSet.of(SchemaValueType.BOOLEAN);
         PropertyTypeSet set2 = PropertyTypeSet.of(SchemaValueType.INTEGER);
         PropertyTypeSet union = PropertyTypeSet.of(SchemaValueType.INTEGER, SchemaValueType.BOOLEAN);
@@ -111,5 +121,41 @@ class PropertyTypeSetTest {
         assertThat(union.intersection(empty)).isEqualTo(empty);
         assertThat(empty.intersection(union)).isEqualTo(empty);
         assertThat(union.intersection(union)).isEqualTo(union);
+    }
+
+    @Test
+    void shouldHandleTheAnySet() {
+        // given
+        PropertyTypeSet allowAny = PropertyTypeSet.any();
+
+        // then
+        for (ValueType type : ValueType.values()) {
+            assertThat(allowAny.contains(TypeRepresentation.infer(random.nextValue(type))))
+                    .isTrue();
+        }
+        SchemaValueType otherType = random.among(SchemaValueType.values());
+        PropertyTypeSet otherSet = PropertyTypeSet.of(otherType);
+        assertThat(allowAny.union(otherSet)).isEqualTo(allowAny);
+        assertThat(allowAny.intersection(otherSet)).isEqualTo(otherSet);
+        assertThat(allowAny.userDescription()).isEqualTo("ANY");
+        assertThat(allowAny.isAny()).isTrue();
+    }
+
+    @Test
+    void shouldHandleTheEmptySet() {
+        // given
+        PropertyTypeSet allowNone = PropertyTypeSet.empty();
+
+        // then
+        for (ValueType type : ValueType.values()) {
+            assertThat(allowNone.contains(TypeRepresentation.infer(random.nextValue(type))))
+                    .isFalse();
+        }
+        SchemaValueType otherType = random.among(SchemaValueType.values());
+        PropertyTypeSet otherSet = PropertyTypeSet.of(otherType);
+        assertThat(allowNone.union(otherSet)).isEqualTo(otherSet);
+        assertThat(allowNone.intersection(otherSet)).isEqualTo(allowNone);
+        assertThat(allowNone.userDescription()).isEqualTo("NOTHING");
+        assertThat(allowNone.isAny()).isFalse();
     }
 }

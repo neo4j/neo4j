@@ -686,22 +686,6 @@ class SchemaCommandTest {
         PropertyTypeSet propertyTypes = random.among(PROPERTY_TYPES);
         DefaultValue defaultValue = randomDefaultValue(propertyTypes);
 
-        assertThat(new NodePropertyType(name, label, property, propertyTypes, defaultValue, false, IF_NOT_EXISTS)
-                        .toPrototype(tokenHolders))
-                .satisfies(prototype -> {
-                    ConstraintDescriptor constraint = prototype.descriptor();
-                    assertThat(constraint).isInstanceOf(TypeConstraintDescriptor.class);
-                    assertConstraintName(constraint.getName(), name);
-                    assertThat(constraint.graphTypeDependence()).isEqualTo(GraphTypeDependence.INDEPENDENT);
-                    TypeConstraintDescriptor typeConstraint = constraint.asPropertyTypeConstraint();
-                    assertThat(typeConstraint.propertyType()).isEqualTo(propertyTypes);
-                    assertThat(typeConstraint.defaultValue().orElse(null)).isEqualTo(defaultValue);
-                    assertSchema(constraint.schema(), EntityType.NODE, List.of(label), List.of(property));
-
-                    assertThat(prototype.backingIndex())
-                            .as("should have no backing index")
-                            .isNull();
-                });
         assertThat(new NodePropertyType(name, label, property, propertyTypes, defaultValue, true, IF_NOT_EXISTS)
                         .toPrototype(tokenHolders))
                 .satisfies(prototype -> {
@@ -728,22 +712,6 @@ class SchemaCommandTest {
         PropertyTypeSet propertyTypes = random.among(PROPERTY_TYPES);
         DefaultValue defaultValue = randomDefaultValue(propertyTypes);
 
-        assertThat(new RelationshipPropertyType(name, type, property, propertyTypes, defaultValue, false, IF_NOT_EXISTS)
-                        .toPrototype(tokenHolders))
-                .satisfies(prototype -> {
-                    ConstraintDescriptor constraint = prototype.descriptor();
-                    assertThat(constraint).isInstanceOf(TypeConstraintDescriptor.class);
-                    assertConstraintName(constraint.getName(), name);
-                    assertThat(constraint.graphTypeDependence()).isEqualTo(GraphTypeDependence.INDEPENDENT);
-                    TypeConstraintDescriptor typeConstraint = constraint.asPropertyTypeConstraint();
-                    assertThat(typeConstraint.propertyType()).isEqualTo(propertyTypes);
-                    assertThat(typeConstraint.defaultValue().orElse(null)).isEqualTo(defaultValue);
-                    assertSchema(constraint.schema(), EntityType.RELATIONSHIP, List.of(type), List.of(property));
-
-                    assertThat(prototype.backingIndex())
-                            .as("should have no backing index")
-                            .isNull();
-                });
         assertThat(new RelationshipPropertyType(name, type, property, propertyTypes, defaultValue, true, IF_NOT_EXISTS)
                         .toPrototype(tokenHolders))
                 .satisfies(prototype -> {
