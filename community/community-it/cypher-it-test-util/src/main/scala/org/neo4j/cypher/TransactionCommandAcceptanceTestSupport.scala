@@ -318,16 +318,17 @@ class TransactionCommandAcceptanceTestSupport extends ExecutionEngineFunSuite wi
     (userQuery, latch)
   }
 
-  protected def getTransactionIdExecutingQuery(query: String): String = {
-    val result = execute(
+  protected def getTransactionIdExecutingQuery(query: String): String = eventually {
+    val transactionIds = execute(
       s"""SHOW TRANSACTIONS
          |WHERE currentQuery = '$query'
          |""".stripMargin
-    )
+    ).columnAs[String]("transactionId").toList
 
-    if (result.isEmpty) throw new RuntimeException(s"Expected query not found: $query")
+    if (transactionIds.size != 1)
+      throw new RuntimeException(s"Expected exactly one transaction executing query: $query, but found $transactionIds")
 
-    result.columnAs[String]("transactionId").next // There should be exactly one match for the given query
+    transactionIds.head
   }
 
   protected def login(username: String, password: String): LoginContext = {
