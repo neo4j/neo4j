@@ -44,7 +44,6 @@ import org.junit.jupiter.api.Test;
 import org.neo4j.configuration.Config;
 import org.neo4j.kernel.impl.api.CompleteTransaction;
 import org.neo4j.kernel.impl.api.TestCommand;
-import org.neo4j.kernel.impl.api.txid.TransactionIdGenerator;
 import org.neo4j.monitoring.DatabaseHealth;
 import org.neo4j.monitoring.Panic;
 import org.neo4j.storageengine.api.CommandBatch;
@@ -57,7 +56,6 @@ import org.neo4j.storageengine.api.cursor.StoreCursors;
 public class PreFlushedTransactionAppenderTest {
     private final Panic databasePanic = mock(DatabaseHealth.class);
     private final TransactionIdStore transactionIdStore = mock(TransactionIdStore.class);
-    private final TransactionIdGenerator transactionIdGenerator = TransactionIdGenerator.EXTERNAL_ID;
     private static final long FIRST_APPEND_INDEX = BASE_APPEND_INDEX + 1;
 
     @Test
@@ -132,12 +130,13 @@ public class PreFlushedTransactionAppenderTest {
         CompleteTransaction last = null;
         var transactionCommitment = new TransactionCommitment(transactionIdStore);
         for (long appendIndex = FIRST_APPEND_INDEX; appendIndex < FIRST_APPEND_INDEX + transactions; appendIndex++) {
+            long txId = appendIndex;
             CompleteTransaction tx = new CompleteTransaction(
                     transaction(appendIndex),
                     NULL_CONTEXT,
                     StoreCursors.NULL,
                     transactionCommitment,
-                    transactionIdGenerator,
+                    ignored -> txId,
                     metadataFunction.apply(appendIndex));
             if (first == null) {
                 first = last = tx;

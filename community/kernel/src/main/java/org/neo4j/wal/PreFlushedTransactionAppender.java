@@ -61,11 +61,7 @@ public class PreFlushedTransactionAppender extends LifecycleAdapter implements T
                 LogPositionMetadata metadata = commands.logPositionMetadata();
 
                 // Compute txid
-                if (commands.commandBatch().isFirst()) {
-                    commands.transactionId(metadata.appendIndex());
-                } else {
-                    commands.transactionId();
-                }
+                commands.transactionId();
 
                 if (!metadata.hasValidPositionData()) {
                     throw new IllegalArgumentException(
