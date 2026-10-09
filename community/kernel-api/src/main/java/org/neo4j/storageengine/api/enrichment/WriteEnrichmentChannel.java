@@ -27,6 +27,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import org.neo4j.collection.trackable.HeapTrackingArrayList;
 import org.neo4j.collection.trackable.HeapTrackingCollections;
+import org.neo4j.internal.helpers.ArrayUtil;
 import org.neo4j.io.fs.WritableChannel;
 import org.neo4j.memory.MemoryTracker;
 
@@ -52,6 +53,7 @@ public class WriteEnrichmentChannel implements WritableChannel {
      */
     public WriteEnrichmentChannel flip() {
         if (state != State.FLIPPED) {
+            size(); // overflow check
             state = State.FLIPPED;
             chunks.forEach(ByteBuffer::flip);
         }
@@ -85,11 +87,15 @@ public class WriteEnrichmentChannel implements WritableChannel {
      * @return the current size of the enrichment data within the channel
      */
     public int size() {
-        var pos = 0;
-        for (final ByteBuffer chunk : chunks) {
-            pos += size(chunk);
+        long size = 0;
+        for (var chunk : chunks) {
+            size += size(chunk);
         }
-        return pos;
+        if (size > ArrayUtil.MAX_ARRAY_SIZE) {
+            throw new IllegalStateException(
+                    "Enrichment data of " + size + " bytes exceeds the maximum of " + ArrayUtil.MAX_ARRAY_SIZE);
+        }
+        return (int) size;
     }
 
     public byte peek(int position) {
