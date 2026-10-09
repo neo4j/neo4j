@@ -21,6 +21,7 @@ import org.antlr.v4.runtime.tree.ParseTree
 import org.antlr.v4.runtime.tree.RuleNode
 import org.antlr.v4.runtime.tree.TerminalNode
 import org.neo4j.cypher.internal.ast.AccessDatabaseAction
+import org.neo4j.cypher.internal.ast.AccessSecretAction
 import org.neo4j.cypher.internal.ast.ActionResource
 import org.neo4j.cypher.internal.ast.ActionResourceBase
 import org.neo4j.cypher.internal.ast.AllAliasManagementActions
@@ -31,6 +32,7 @@ import org.neo4j.cypher.internal.ast.AllDatabaseManagementActions
 import org.neo4j.cypher.internal.ast.AllDatabasesQualifier
 import org.neo4j.cypher.internal.ast.AllDatabasesScope
 import org.neo4j.cypher.internal.ast.AllDbmsAction
+import org.neo4j.cypher.internal.ast.AllExternalSecretManagementActions
 import org.neo4j.cypher.internal.ast.AllGraphAction
 import org.neo4j.cypher.internal.ast.AllGraphsScope
 import org.neo4j.cypher.internal.ast.AllIndexActions
@@ -63,6 +65,7 @@ import org.neo4j.cypher.internal.ast.CreateNodeLabelAction
 import org.neo4j.cypher.internal.ast.CreatePropertyKeyAction
 import org.neo4j.cypher.internal.ast.CreateRelationshipTypeAction
 import org.neo4j.cypher.internal.ast.CreateRoleAction
+import org.neo4j.cypher.internal.ast.CreateSecretAction
 import org.neo4j.cypher.internal.ast.CreateUserAction
 import org.neo4j.cypher.internal.ast.DatabaseAction
 import org.neo4j.cypher.internal.ast.DatabaseAndDbmsAction
@@ -80,6 +83,7 @@ import org.neo4j.cypher.internal.ast.DropConstraintAction
 import org.neo4j.cypher.internal.ast.DropDatabaseAction
 import org.neo4j.cypher.internal.ast.DropIndexAction
 import org.neo4j.cypher.internal.ast.DropRoleAction
+import org.neo4j.cypher.internal.ast.DropSecretAction
 import org.neo4j.cypher.internal.ast.DropUserAction
 import org.neo4j.cypher.internal.ast.ElementQualifier
 import org.neo4j.cypher.internal.ast.ElementsAllQualifier
@@ -121,7 +125,6 @@ import org.neo4j.cypher.internal.ast.PrivilegeType
 import org.neo4j.cypher.internal.ast.ProcedureQualifier
 import org.neo4j.cypher.internal.ast.PropertiesResource
 import org.neo4j.cypher.internal.ast.ReadAction
-import org.neo4j.cypher.internal.ast.ReadSecretsAction
 import org.neo4j.cypher.internal.ast.Relationship
 import org.neo4j.cypher.internal.ast.RelationshipAllQualifier
 import org.neo4j.cypher.internal.ast.RelationshipQualifier
@@ -153,10 +156,11 @@ import org.neo4j.cypher.internal.ast.SettingQualifier
 import org.neo4j.cypher.internal.ast.ShowAliasAction
 import org.neo4j.cypher.internal.ast.ShowAuthRuleAction
 import org.neo4j.cypher.internal.ast.ShowConstraintAction
+import org.neo4j.cypher.internal.ast.ShowExternalSecretAction
 import org.neo4j.cypher.internal.ast.ShowIndexAction
 import org.neo4j.cypher.internal.ast.ShowPrivilegeAction
 import org.neo4j.cypher.internal.ast.ShowRoleAction
-import org.neo4j.cypher.internal.ast.ShowSecretsAction
+import org.neo4j.cypher.internal.ast.ShowSecretAction
 import org.neo4j.cypher.internal.ast.ShowServerAction
 import org.neo4j.cypher.internal.ast.ShowSettingAction
 import org.neo4j.cypher.internal.ast.ShowTransactionAction
@@ -170,7 +174,7 @@ import org.neo4j.cypher.internal.ast.TraverseAction
 import org.neo4j.cypher.internal.ast.UserAllQualifier
 import org.neo4j.cypher.internal.ast.UserQualifier
 import org.neo4j.cypher.internal.ast.WriteAction
-import org.neo4j.cypher.internal.ast.WriteSecretsAction
+import org.neo4j.cypher.internal.ast.WriteExternalSecretAction
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.Variable
 import org.neo4j.cypher.internal.parser.ast.util.Util.astOpt
@@ -448,11 +452,14 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
             case Cypher25Parser.USER =>
               if (ctx.METADATA() != null) withQualifier(AllUserMetadataActions)
               else withQualifier(AllUserActions)
-            case Cypher25Parser.AUTH    => withQualifier(AllAuthRuleActions)
-            case Cypher25Parser.READ    => ctx.secretQualifier().ast()
-            case Cypher25Parser.WRITE   => withQualifier(WriteSecretsAction)
-            case Cypher25Parser.SECRETS => withQualifier(AllSecretManagementActions)
-            case _                      => throw new IllegalStateException()
+            case Cypher25Parser.AUTH     => withQualifier(AllAuthRuleActions)
+            case Cypher25Parser.WRITE    => withQualifier(WriteExternalSecretAction)
+            case Cypher25Parser.EXTERNAL => withQualifier(AllExternalSecretManagementActions)
+            case Cypher25Parser.SECRET   => withQualifier(AllSecretManagementActions)
+            case Cypher25Parser.CREATE   => withQualifier(CreateSecretAction)
+            case Cypher25Parser.DROP     => withQualifier(DropSecretAction)
+            case Cypher25Parser.ACCESS   => ctx.secretQualifier().ast()
+            case _                       => throw new IllegalStateException()
           }
         case _ => throw new IllegalStateException()
       }
@@ -464,11 +471,12 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
   }
 
   override def exitSecretQualifier(ctx: Cypher25Parser.SecretQualifierContext): Unit = {
-    ctx.ast = if (ctx.TIMES() != null) {
-      (ReadSecretsAction, List(SecretAllQualifier()(InputPosition.NONE)))
+    val qualifier = if (ctx.TIMES() != null) {
+      SecretAllQualifier()(pos(ctx))
     } else {
-      (ReadSecretsAction, List(SecretQualifier(ctx.stringOrParameterExpression().ast())(pos(ctx))))
+      SecretQualifier(ctx.commandNameExpression().ast())(pos(ctx))
     }
+    ctx.ast = (AccessSecretAction, List(qualifier))
   }
 
   override def exitDbmsPrivilegeExecute(ctx: Cypher25Parser.DbmsPrivilegeExecuteContext): Unit = {
@@ -570,8 +578,9 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
               if (ctx.METADATA() != null) withQualifier(ShowUserMetadataAction)
               else if (ctx.CREDENTIALS() != null) withQualifier(ShowUserCredentialsAction)
               else withQualifier(ShowUserAction)
-            case Cypher25Parser.SECRETS => withQualifier(ShowSecretsAction)
-            case _                      => throw new IllegalStateException()
+            case Cypher25Parser.EXTERNAL => withQualifier(ShowExternalSecretAction)
+            case Cypher25Parser.SECRET   => withQualifier(ShowSecretAction)
+            case _                       => throw new IllegalStateException()
           }
         case r: RuleNode if r.getRuleContext.getRuleIndex == Cypher25Parser.RULE_settingToken =>
           (ShowSettingAction, ctx.settingQualifier().ast[List[SettingQualifier]]())
@@ -895,7 +904,6 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
   override def exitIndexToken(ctx: Cypher25Parser.IndexTokenContext): Unit = { ctx.ast = CreateIndexAction }
   override def exitNodeToken(ctx: Cypher25Parser.NodeTokenContext): Unit = {}
   override def exitPasswordToken(ctx: Cypher25Parser.PasswordTokenContext): Unit = {}
-  override def exitSecretToken(ctx: Cypher25Parser.SecretTokenContext): Unit = {}
   override def exitPrivilegeToken(ctx: Cypher25Parser.PrivilegeTokenContext): Unit = {}
   override def exitProcedureToken(ctx: Cypher25Parser.ProcedureTokenContext): Unit = {}
   override def exitRelToken(ctx: Cypher25Parser.RelTokenContext): Unit = {}

@@ -197,7 +197,7 @@ public abstract class ProcedureCaller {
      * secrets-management actions are deferred to the pre-boost admin access mode instead of being boosted.
      */
     private static AdminAccessMode boostedAdminAccessMode(SecurityContext preBoostSecurityContext) {
-        return action -> PrivilegeAction.SECRETS_MANAGEMENT.satisfies(action.action())
+        return action -> PrivilegeAction.SECRET_MANAGEMENT.satisfies(action.action())
                 ? preBoostSecurityContext.allowsAdminAction(action)
                 : PermissionState.EXPLICIT_GRANT;
     }

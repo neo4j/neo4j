@@ -19,6 +19,7 @@ package org.neo4j.cypher.internal.ast.generator
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.Access
 import org.neo4j.cypher.internal.ast.AccessDatabaseAction
+import org.neo4j.cypher.internal.ast.AccessSecretAction
 import org.neo4j.cypher.internal.ast.ActionResourceBase
 import org.neo4j.cypher.internal.ast.AddTags
 import org.neo4j.cypher.internal.ast.AdditiveProjection
@@ -35,6 +36,7 @@ import org.neo4j.cypher.internal.ast.AllDatabasesQualifier
 import org.neo4j.cypher.internal.ast.AllDatabasesScope
 import org.neo4j.cypher.internal.ast.AllDbmsAction
 import org.neo4j.cypher.internal.ast.AllExistsConstraints
+import org.neo4j.cypher.internal.ast.AllExternalSecretManagementActions
 import org.neo4j.cypher.internal.ast.AllFunctions
 import org.neo4j.cypher.internal.ast.AllGraphAction
 import org.neo4j.cypher.internal.ast.AllGraphsScope
@@ -105,6 +107,7 @@ import org.neo4j.cypher.internal.ast.CreateRemoteDatabaseAlias
 import org.neo4j.cypher.internal.ast.CreateReplicaDatabase
 import org.neo4j.cypher.internal.ast.CreateRole
 import org.neo4j.cypher.internal.ast.CreateRoleAction
+import org.neo4j.cypher.internal.ast.CreateSecretAction
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.CreateUserAction
 import org.neo4j.cypher.internal.ast.CurrentUser
@@ -136,6 +139,7 @@ import org.neo4j.cypher.internal.ast.DropIndexAction
 import org.neo4j.cypher.internal.ast.DropIndexOnName
 import org.neo4j.cypher.internal.ast.DropRole
 import org.neo4j.cypher.internal.ast.DropRoleAction
+import org.neo4j.cypher.internal.ast.DropSecretAction
 import org.neo4j.cypher.internal.ast.DropServer
 import org.neo4j.cypher.internal.ast.DropUser
 import org.neo4j.cypher.internal.ast.DropUserAction
@@ -283,7 +287,6 @@ import org.neo4j.cypher.internal.ast.QueryWithLocalDefinitions
 import org.neo4j.cypher.internal.ast.RangeIndexes
 import org.neo4j.cypher.internal.ast.ReadAction
 import org.neo4j.cypher.internal.ast.ReadOnlyAccess
-import org.neo4j.cypher.internal.ast.ReadSecretsAction
 import org.neo4j.cypher.internal.ast.ReadWriteAccess
 import org.neo4j.cypher.internal.ast.ReallocateDatabases
 import org.neo4j.cypher.internal.ast.RelAllExistsConstraints
@@ -365,6 +368,7 @@ import org.neo4j.cypher.internal.ast.ShowConstraintsClause
 import org.neo4j.cypher.internal.ast.ShowCurrentGraphTypeClause
 import org.neo4j.cypher.internal.ast.ShowCurrentUserClause
 import org.neo4j.cypher.internal.ast.ShowDatabasesClause
+import org.neo4j.cypher.internal.ast.ShowExternalSecretAction
 import org.neo4j.cypher.internal.ast.ShowFunctionsClause
 import org.neo4j.cypher.internal.ast.ShowIndexAction
 import org.neo4j.cypher.internal.ast.ShowIndexType
@@ -376,7 +380,7 @@ import org.neo4j.cypher.internal.ast.ShowProceduresClause
 import org.neo4j.cypher.internal.ast.ShowRoleAction
 import org.neo4j.cypher.internal.ast.ShowRoles
 import org.neo4j.cypher.internal.ast.ShowRolesPrivileges
-import org.neo4j.cypher.internal.ast.ShowSecretsAction
+import org.neo4j.cypher.internal.ast.ShowSecretAction
 import org.neo4j.cypher.internal.ast.ShowServerAction
 import org.neo4j.cypher.internal.ast.ShowServers
 import org.neo4j.cypher.internal.ast.ShowSettingAction
@@ -451,7 +455,7 @@ import org.neo4j.cypher.internal.ast.WaitUntilComplete
 import org.neo4j.cypher.internal.ast.Where
 import org.neo4j.cypher.internal.ast.With
 import org.neo4j.cypher.internal.ast.WriteAction
-import org.neo4j.cypher.internal.ast.WriteSecretsAction
+import org.neo4j.cypher.internal.ast.WriteExternalSecretAction
 import org.neo4j.cypher.internal.ast.Yield
 import org.neo4j.cypher.internal.ast.YieldOrWhere
 import org.neo4j.cypher.internal.ast.generator.AstGenerator.boolean
@@ -3791,10 +3795,14 @@ class AstGenerator(
     AllUserMetadataActions,
     ShowUserMetadataAction,
     SetUserMetadataAction,
+    AllExternalSecretManagementActions,
+    WriteExternalSecretAction,
+    ShowExternalSecretAction,
     AllSecretManagementActions,
-    ReadSecretsAction,
-    WriteSecretsAction,
-    ShowSecretsAction
+    CreateSecretAction,
+    DropSecretAction,
+    ShowSecretAction,
+    AccessSecretAction
   ) // Actions not available in Cypher 5
     .filterNot(_ => usesCypher5))
 
@@ -3854,8 +3862,8 @@ class AstGenerator(
         qualifier <- frequency(7 -> functions, 3 -> List(FunctionQualifier("*")(pos)))
       } yield qualifier
 
-    } else if (dbmsAction == ReadSecretsAction) {
-      // Secrets
+    } else if (dbmsAction == AccessSecretAction) {
+      // Secrets in the system database, given as an identifier or a parameter
       for {
         name <- _stringLiteralOrParameter
         qualifier <- frequency(7 -> List(SecretQualifier(name)(pos)), 3 -> List(SecretAllQualifier()(pos)))

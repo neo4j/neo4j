@@ -1755,7 +1755,7 @@ loadPrivilege
 showPrivilege
    : SHOW (
       (indexToken | constraintToken | transactionToken userQualifier?) ON databaseScope
-      | (ALIAS | AUTH RULE | PRIVILEGE | ROLE | SERVER | SERVERS | settingToken settingQualifier | USER (CREDENTIALS | METADATA)? | SECRETS) ON DBMS
+      | (ALIAS | AUTH RULE | PRIVILEGE | ROLE | SERVER | SERVERS | settingToken settingQualifier | USER (CREDENTIALS | METADATA)? | EXTERNAL SECRET | SECRET) ON DBMS
    )
    ;
 
@@ -1800,11 +1800,13 @@ dbmsPrivilege
    : (
       ALTER (ALIAS | AUTH RULE | COMPOSITE? DATABASE | USER)
       | ASSIGN (PRIVILEGE | ROLE)
-      | (ALIAS | COMPOSITE? DATABASE | PRIVILEGE | ROLE | SERVER | USER METADATA? | AUTH RULE | SECRETS) MANAGEMENT
+      | (ALIAS | COMPOSITE? DATABASE | PRIVILEGE | ROLE | SERVER | USER METADATA? | AUTH RULE | EXTERNAL SECRET | SECRET) MANAGEMENT
       | dbmsPrivilegeExecute
       | RENAME (AUTH RULE | ROLE | USER)
-      | WRITE SECRETS
-      | READ secretToken secretQualifier
+      | CREATE SECRET
+      | DROP SECRET
+      | ACCESS SECRET secretQualifier
+      | WRITE EXTERNAL SECRET
       | IMPERSONATE userQualifier?
    )
    ON DBMS
@@ -1845,15 +1847,10 @@ transactionToken
    | TRANSACTIONS
    ;
 
-secretToken
-  : SECRET
-  | SECRETS
-  ;
-
 secretQualifier
-  : TIMES
-  | stringOrParameterExpression
-  ;
+   : TIMES
+   | commandNameExpression
+   ;
 
 userQualifier
    : LPAREN (TIMES | userNames) RPAREN
@@ -2376,6 +2373,7 @@ unescapedSymbolicNameString_
    | EXISTENCE
    | EXISTS
    | EXPAND
+   | EXTERNAL
    | FAIL
    | FALSE
    | FIELDTERMINATOR

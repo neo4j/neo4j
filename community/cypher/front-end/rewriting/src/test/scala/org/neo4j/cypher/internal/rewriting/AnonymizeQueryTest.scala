@@ -624,13 +624,13 @@ class AnonymizeQueryTest extends AnonymizerTestBase {
     )
     assertRewrite(
       CypherVersion.Cypher25,
-      "GRANT READ SECRET 'sec1' ON DBMS TO bao",
-      "GRANT READ SECRET 'Xstring[sec1]' ON DBMS TO `string[bao]`"
+      "GRANT ACCESS SECRET sec1 ON DBMS TO bao",
+      "GRANT ACCESS SECRET `Xstring[sec1]` ON DBMS TO `string[bao]`"
     )
     assertRewrite(
       CypherVersion.Cypher25,
-      "GRANT READ SECRET $sec ON DBMS TO bao",
-      "GRANT READ SECRET $Xsec ON DBMS TO `string[bao]`"
+      "GRANT ACCESS SECRET $sec ON DBMS TO bao",
+      "GRANT ACCESS SECRET $Xsec ON DBMS TO `string[bao]`"
     )
   }
 

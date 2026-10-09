@@ -147,13 +147,21 @@ case object ShowSettingAction extends DbmsAction("SHOW SETTING")
 
 abstract class SecretManagementAction(override val name: String) extends DbmsAction(name)
 
-case object AllSecretManagementActions extends SecretManagementAction("SECRETS MANAGEMENT")
+case object AllExternalSecretManagementActions extends SecretManagementAction("EXTERNAL SECRET MANAGEMENT")
 
-case object ReadSecretsAction extends SecretManagementAction("READ SECRETS")
+case object WriteExternalSecretAction extends SecretManagementAction("WRITE EXTERNAL SECRET")
 
-case object WriteSecretsAction extends SecretManagementAction("WRITE SECRETS")
+case object ShowExternalSecretAction extends SecretManagementAction("SHOW EXTERNAL SECRET")
 
-case object ShowSecretsAction extends SecretManagementAction("SHOW SECRETS")
+case object AllSecretManagementActions extends SecretManagementAction("SECRET MANAGEMENT")
+
+case object CreateSecretAction extends SecretManagementAction("CREATE SECRET")
+
+case object DropSecretAction extends SecretManagementAction("DROP SECRET")
+
+case object ShowSecretAction extends SecretManagementAction("SHOW SECRET")
+
+case object AccessSecretAction extends SecretManagementAction("ACCESS SECRET")
 
 abstract class UserManagementAction(override val name: String) extends DbmsAction(name)
 

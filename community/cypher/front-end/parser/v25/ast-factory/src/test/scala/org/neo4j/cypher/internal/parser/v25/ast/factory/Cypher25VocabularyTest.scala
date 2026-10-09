@@ -180,6 +180,7 @@ class Cypher25VocabularyTest extends CypherFunSuite {
     Cypher25Parser.EXISTENCE -> "'EXISTENCE'",
     Cypher25Parser.EXISTS -> "'EXISTS'",
     Cypher25Parser.EXPAND -> "'EXPAND'",
+    Cypher25Parser.EXTERNAL -> "'EXTERNAL'",
     Cypher25Parser.ERROR -> "'ERROR'",
     Cypher25Parser.FAIL -> "'FAIL'",
     Cypher25Parser.FALSE -> "'FALSE'",

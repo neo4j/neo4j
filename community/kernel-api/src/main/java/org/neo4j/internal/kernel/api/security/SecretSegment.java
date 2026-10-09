@@ -37,7 +37,7 @@ public record SecretSegment(String secret) implements Segment {
         if (secret == null) {
             return "*";
         } else {
-            return String.format("\"%s\"", NameUtil.escapeDoubleQuotes(secret));
+            return NameUtil.escapeName(secret);
         }
     }
 

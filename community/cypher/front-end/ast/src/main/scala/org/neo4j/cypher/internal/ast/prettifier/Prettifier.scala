@@ -1941,7 +1941,7 @@ object Prettifier {
       case p @ SettingQualifier(_) :: _   => Some(p.map(stringify).mkString(", "))
       case SettingAllQualifier() :: Nil   => Some("*")
       case SecretAllQualifier() :: Nil    => Some("*")
-      case SecretQualifier(secret) :: Nil => Some(expr(secret))
+      case SecretQualifier(secret) :: Nil => Some(escapeName(secret))
       case _                              => Some("<unknown>")
     }
   }

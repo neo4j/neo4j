@@ -234,7 +234,7 @@ class AdministrationAndSchemaCommandParserTestBase extends AstParsingTestBase {
       Immutable
     ) => InputPosition => ast.Statement
 
-  type secretsPrivilegeFunc =
+  type qualifiedDbmsPrivilegeFunc =
     (
       ast.DbmsAction,
       List[ast.SecretPrivilegeQualifier],
@@ -323,14 +323,6 @@ class AdministrationAndSchemaCommandParserTestBase extends AstParsingTestBase {
   def grantShowSettingPrivilege(
     a: ast.DbmsAction,
     q: List[ast.SettingPrivilegeQualifier],
-    r: Seq[Expression],
-    i: Immutable
-  ): InputPosition => ast.Statement =
-    grantQualifiedDbmsPrivilege(a, q, r, i)
-
-  def grantReadSecretsPrivilege(
-    a: ast.DbmsAction,
-    q: List[ast.SecretPrivilegeQualifier],
     r: Seq[Expression],
     i: Immutable
   ): InputPosition => ast.Statement =
@@ -429,14 +421,6 @@ class AdministrationAndSchemaCommandParserTestBase extends AstParsingTestBase {
   ): InputPosition => ast.Statement =
     denyQualifiedDbmsPrivilege(a, q, r, i)
 
-  def denyReadSecretsPrivilege(
-    a: ast.DbmsAction,
-    q: List[ast.SecretPrivilegeQualifier],
-    r: Seq[Expression],
-    i: Immutable
-  ): InputPosition => ast.Statement =
-    denyQualifiedDbmsPrivilege(a, q, r, i)
-
   def denyQualifiedDbmsPrivilege(
     a: ast.DbmsAction,
     q: List[ast.PrivilegeQualifier],
@@ -510,14 +494,6 @@ class AdministrationAndSchemaCommandParserTestBase extends AstParsingTestBase {
   ): InputPosition => ast.Statement =
     revokeQualifiedDbmsPrivilege(ast.RevokeGrantType()(pos), a, q, r, i)
 
-  def revokeGrantReadSecretsPrivilege(
-    a: ast.DbmsAction,
-    q: List[ast.SecretPrivilegeQualifier],
-    r: Seq[Expression],
-    i: Immutable
-  ): InputPosition => ast.Statement =
-    revokeQualifiedDbmsPrivilege(ast.RevokeGrantType()(pos), a, q, r, i)
-
   def revokeDenyGraphPrivilege(
     p: ast.PrivilegeType,
     a: ast.ActionResourceBase,
@@ -578,14 +554,6 @@ class AdministrationAndSchemaCommandParserTestBase extends AstParsingTestBase {
   def revokeDenyShowSettingPrivilege(
     a: ast.DbmsAction,
     q: List[ast.SettingPrivilegeQualifier],
-    r: Seq[Expression],
-    i: Immutable
-  ): InputPosition => ast.Statement =
-    revokeQualifiedDbmsPrivilege(ast.RevokeDenyType()(pos), a, q, r, i)
-
-  def revokeDenyReadSecretsPrivilege(
-    a: ast.DbmsAction,
-    q: List[ast.SecretPrivilegeQualifier],
     r: Seq[Expression],
     i: Immutable
   ): InputPosition => ast.Statement =
@@ -656,14 +624,6 @@ class AdministrationAndSchemaCommandParserTestBase extends AstParsingTestBase {
   ): InputPosition => ast.Statement =
     revokeQualifiedDbmsPrivilege(ast.RevokeBothType()(pos), a, q, r, i)
 
-  def revokeReadSecretsPrivilege(
-    a: ast.DbmsAction,
-    q: List[ast.SecretPrivilegeQualifier],
-    r: Seq[Expression],
-    i: Immutable
-  ): InputPosition => ast.Statement =
-    revokeQualifiedDbmsPrivilege(ast.RevokeBothType()(pos), a, q, r, i)
-
   def revokeDatabasePrivilege(
     rt: ast.RevokeType,
     d: ast.DatabaseAction,
@@ -713,6 +673,30 @@ class AdministrationAndSchemaCommandParserTestBase extends AstParsingTestBase {
       rt
     )
   }
+
+  def revokeGrantQualifiedDbmsPrivilege(
+    a: ast.DbmsAction,
+    q: List[ast.PrivilegeQualifier],
+    r: Seq[Expression],
+    i: Immutable
+  ): InputPosition => ast.Statement =
+    revokeQualifiedDbmsPrivilege(ast.RevokeGrantType()(pos), a, q, r, i)
+
+  def revokeDenyQualifiedDbmsPrivilege(
+    a: ast.DbmsAction,
+    q: List[ast.PrivilegeQualifier],
+    r: Seq[Expression],
+    i: Immutable
+  ): InputPosition => ast.Statement =
+    revokeQualifiedDbmsPrivilege(ast.RevokeDenyType()(pos), a, q, r, i)
+
+  def revokeQualifiedDbmsPrivilege(
+    a: ast.DbmsAction,
+    q: List[ast.PrivilegeQualifier],
+    r: Seq[Expression],
+    i: Immutable
+  ): InputPosition => ast.Statement =
+    revokeQualifiedDbmsPrivilege(ast.RevokeBothType()(pos), a, q, r, i)
 
   def revokeQualifiedDbmsPrivilege(
     rt: ast.RevokeType,

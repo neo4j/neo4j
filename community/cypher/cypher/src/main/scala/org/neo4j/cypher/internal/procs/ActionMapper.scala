@@ -20,6 +20,7 @@
 package org.neo4j.cypher.internal.procs
 
 import org.neo4j.cypher.internal.ast.AccessDatabaseAction
+import org.neo4j.cypher.internal.ast.AccessSecretAction
 import org.neo4j.cypher.internal.ast.AdministrationAction
 import org.neo4j.cypher.internal.ast.AllAliasManagementActions
 import org.neo4j.cypher.internal.ast.AllAuthRuleActions
@@ -27,6 +28,7 @@ import org.neo4j.cypher.internal.ast.AllConstraintActions
 import org.neo4j.cypher.internal.ast.AllDatabaseAction
 import org.neo4j.cypher.internal.ast.AllDatabaseManagementActions
 import org.neo4j.cypher.internal.ast.AllDbmsAction
+import org.neo4j.cypher.internal.ast.AllExternalSecretManagementActions
 import org.neo4j.cypher.internal.ast.AllGraphAction
 import org.neo4j.cypher.internal.ast.AllIndexActions
 import org.neo4j.cypher.internal.ast.AllPrivilegeActions
@@ -57,6 +59,7 @@ import org.neo4j.cypher.internal.ast.CreateNodeLabelAction
 import org.neo4j.cypher.internal.ast.CreatePropertyKeyAction
 import org.neo4j.cypher.internal.ast.CreateRelationshipTypeAction
 import org.neo4j.cypher.internal.ast.CreateRoleAction
+import org.neo4j.cypher.internal.ast.CreateSecretAction
 import org.neo4j.cypher.internal.ast.CreateUserAction
 import org.neo4j.cypher.internal.ast.DeleteElementAction
 import org.neo4j.cypher.internal.ast.DropAliasAction
@@ -66,6 +69,7 @@ import org.neo4j.cypher.internal.ast.DropConstraintAction
 import org.neo4j.cypher.internal.ast.DropDatabaseAction
 import org.neo4j.cypher.internal.ast.DropIndexAction
 import org.neo4j.cypher.internal.ast.DropRoleAction
+import org.neo4j.cypher.internal.ast.DropSecretAction
 import org.neo4j.cypher.internal.ast.DropUserAction
 import org.neo4j.cypher.internal.ast.ExecuteAdminProcedureAction
 import org.neo4j.cypher.internal.ast.ExecuteBoostedFunctionAction
@@ -79,7 +83,6 @@ import org.neo4j.cypher.internal.ast.LoadUrlAction
 import org.neo4j.cypher.internal.ast.MatchAction
 import org.neo4j.cypher.internal.ast.MergeAdminAction
 import org.neo4j.cypher.internal.ast.ReadAction
-import org.neo4j.cypher.internal.ast.ReadSecretsAction
 import org.neo4j.cypher.internal.ast.RemoveLabelAction
 import org.neo4j.cypher.internal.ast.RemovePrivilegeAction
 import org.neo4j.cypher.internal.ast.RemoveRoleAction
@@ -99,10 +102,11 @@ import org.neo4j.cypher.internal.ast.SetUserStatusAction
 import org.neo4j.cypher.internal.ast.ShowAliasAction
 import org.neo4j.cypher.internal.ast.ShowAuthRuleAction
 import org.neo4j.cypher.internal.ast.ShowConstraintAction
+import org.neo4j.cypher.internal.ast.ShowExternalSecretAction
 import org.neo4j.cypher.internal.ast.ShowIndexAction
 import org.neo4j.cypher.internal.ast.ShowPrivilegeAction
 import org.neo4j.cypher.internal.ast.ShowRoleAction
-import org.neo4j.cypher.internal.ast.ShowSecretsAction
+import org.neo4j.cypher.internal.ast.ShowSecretAction
 import org.neo4j.cypher.internal.ast.ShowServerAction
 import org.neo4j.cypher.internal.ast.ShowSettingAction
 import org.neo4j.cypher.internal.ast.ShowTransactionAction
@@ -114,7 +118,7 @@ import org.neo4j.cypher.internal.ast.StopDatabaseAction
 import org.neo4j.cypher.internal.ast.TerminateTransactionAction
 import org.neo4j.cypher.internal.ast.TraverseAction
 import org.neo4j.cypher.internal.ast.WriteAction
-import org.neo4j.cypher.internal.ast.WriteSecretsAction
+import org.neo4j.cypher.internal.ast.WriteExternalSecretAction
 import org.neo4j.exceptions.InternalException
 import org.neo4j.internal.kernel.api.security
 
@@ -160,10 +164,14 @@ object ActionMapper {
     case StartDatabaseAction => security.PrivilegeAction.START_DATABASE
     case StopDatabaseAction  => security.PrivilegeAction.STOP_DATABASE
 
-    case AllSecretManagementActions => security.PrivilegeAction.SECRETS_MANAGEMENT
-    case ReadSecretsAction          => security.PrivilegeAction.READ_SECRETS
-    case WriteSecretsAction         => security.PrivilegeAction.WRITE_SECRETS
-    case ShowSecretsAction          => security.PrivilegeAction.SHOW_SECRETS
+    case AllExternalSecretManagementActions => security.PrivilegeAction.EXTERNAL_SECRET_MANAGEMENT
+    case WriteExternalSecretAction          => security.PrivilegeAction.WRITE_EXTERNAL_SECRET
+    case ShowExternalSecretAction           => security.PrivilegeAction.SHOW_EXTERNAL_SECRET
+    case AllSecretManagementActions         => security.PrivilegeAction.SECRET_MANAGEMENT
+    case CreateSecretAction                 => security.PrivilegeAction.CREATE_SECRET
+    case DropSecretAction                   => security.PrivilegeAction.DROP_SECRET
+    case ShowSecretAction                   => security.PrivilegeAction.SHOW_SECRET
+    case AccessSecretAction                 => security.PrivilegeAction.ACCESS_SECRET
 
     case AllUserActions            => security.PrivilegeAction.USER_MANAGEMENT
     case ShowUserCredentialsAction => security.PrivilegeAction.SHOW_USER_CREDENTIALS

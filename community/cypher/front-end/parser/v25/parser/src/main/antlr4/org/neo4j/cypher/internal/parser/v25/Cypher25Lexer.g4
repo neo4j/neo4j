@@ -528,6 +528,10 @@ EXPAND
    : E X P A N D
    ;
 
+EXTERNAL
+   : E X T E R N A L
+   ;
+
 ERROR
    : E R R O R
    ;

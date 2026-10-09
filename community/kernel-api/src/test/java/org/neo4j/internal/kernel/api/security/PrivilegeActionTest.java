@@ -21,6 +21,7 @@ package org.neo4j.internal.kernel.api.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ACCESS;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ACCESS_SECRET;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ADMIN;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ALIAS_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ALTER_ALIAS;
@@ -46,6 +47,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_LABE
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_PROPERTYKEY;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_RELTYPE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_ROLE;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_SECRET;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_USER;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DATABASE_ACTIONS;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DATABASE_MANAGEMENT;
@@ -58,8 +60,10 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_CONSTR
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_DATABASE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_INDEX;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_ROLE;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_SECRET;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_USER;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.EXECUTE_ADMIN;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.EXTERNAL_SECRET_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.GRAPH_ACTIONS;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.IMPERSONATE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.INDEX;
@@ -70,7 +74,6 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.MATCH;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.MERGE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.PRIVILEGE_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.READ;
-import static org.neo4j.internal.kernel.api.security.PrivilegeAction.READ_SECRETS;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.REMOVE_LABEL;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.REMOVE_PRIVILEGE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.REMOVE_ROLE;
@@ -78,7 +81,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.RENAME_AUTH
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.RENAME_ROLE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.RENAME_USER;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ROLE_MANAGEMENT;
-import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SECRETS_MANAGEMENT;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SECRET_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SERVER_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_AUTH;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_DATABASE_ACCESS;
@@ -93,10 +96,11 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_ALIAS;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_AUTH_RULE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_CONNECTION;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_CONSTRAINT;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_EXTERNAL_SECRET;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_INDEX;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_PRIVILEGE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_ROLE;
-import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_SECRETS;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_SECRET;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_SERVER;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_TRANSACTION;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_USER;
@@ -112,7 +116,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.TRAVERSE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.USER_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.USER_METADATA_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.WRITE;
-import static org.neo4j.internal.kernel.api.security.PrivilegeAction.WRITE_SECRETS;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.WRITE_EXTERNAL_SECRET;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -139,7 +143,10 @@ class PrivilegeActionTest {
         expected.put(ALTER_USER, Set.of(SET_USER_STATUS, SET_PASSWORDS, SET_AUTH, SET_USER_HOME_DATABASE));
         expected.put(SET_AUTH, Set.of(SET_PASSWORDS));
         expected.put(USER_METADATA_MANAGEMENT, Set.of(SHOW_USER_METADATA, SET_USER_METADATA));
-        expected.put(SECRETS_MANAGEMENT, Set.of(READ_SECRETS, WRITE_SECRETS, SHOW_SECRETS));
+        expected.put(EXTERNAL_SECRET_MANAGEMENT, Set.of(WRITE_EXTERNAL_SECRET, SHOW_EXTERNAL_SECRET));
+        expected.put(
+                SECRET_MANAGEMENT,
+                Set.of(CREATE_SECRET, DROP_SECRET, SHOW_SECRET, ACCESS_SECRET, EXTERNAL_SECRET_MANAGEMENT));
         expected.put(
                 DATABASE_MANAGEMENT,
                 Set.of(CREATE_DATABASE, DROP_DATABASE, ALTER_DATABASE, COMPOSITE_DATABASE_MANAGEMENT));
@@ -165,7 +172,7 @@ class PrivilegeActionTest {
                         ROLE_MANAGEMENT,
                         USER_MANAGEMENT,
                         USER_METADATA_MANAGEMENT,
-                        SECRETS_MANAGEMENT,
+                        SECRET_MANAGEMENT,
                         AUTH_RULE_MANAGEMENT,
                         DATABASE_MANAGEMENT,
                         ALIAS_MANAGEMENT,

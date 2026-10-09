@@ -87,9 +87,13 @@ public enum PrivilegeAction {
     ALTER_ALIAS,
     SHOW_ALIAS,
 
-    READ_SECRETS,
-    WRITE_SECRETS,
-    SHOW_SECRETS,
+    CREATE_SECRET,
+    DROP_SECRET,
+    SHOW_SECRET,
+    ACCESS_SECRET,
+
+    WRITE_EXTERNAL_SECRET,
+    SHOW_EXTERNAL_SECRET,
 
     SHOW_USER,
     SHOW_USER_CREDENTIALS,
@@ -241,12 +245,22 @@ public enum PrivilegeAction {
         }
     },
 
-    SECRETS_MANAGEMENT {
+    EXTERNAL_SECRET_MANAGEMENT {
         @Override
         public boolean satisfies(PrivilegeAction action) {
             return switch (action) {
-                case READ_SECRETS, WRITE_SECRETS, SHOW_SECRETS -> true;
+                case WRITE_EXTERNAL_SECRET, SHOW_EXTERNAL_SECRET -> true;
                 default -> this == action;
+            };
+        }
+    },
+
+    SECRET_MANAGEMENT {
+        @Override
+        public boolean satisfies(PrivilegeAction action) {
+            return switch (action) {
+                case CREATE_SECRET, DROP_SECRET, SHOW_SECRET, ACCESS_SECRET -> true;
+                default -> EXTERNAL_SECRET_MANAGEMENT.satisfies(action) || this == action;
             };
         }
     },
@@ -384,7 +398,7 @@ public enum PrivilegeAction {
             return ROLE_MANAGEMENT.satisfies(action)
                     || USER_MANAGEMENT.satisfies(action)
                     || USER_METADATA_MANAGEMENT.satisfies(action)
-                    || SECRETS_MANAGEMENT.satisfies(action)
+                    || SECRET_MANAGEMENT.satisfies(action)
                     || AUTH_RULE_MANAGEMENT.satisfies(action)
                     || DATABASE_MANAGEMENT.satisfies(action)
                     || ALIAS_MANAGEMENT.satisfies(action)
