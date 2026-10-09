@@ -181,14 +181,25 @@ public sealed interface TypeRepresentation permits ConstrainableType, SpecialTyp
      *
      * @param set {@link PropertyTypeSet}
      * @param value {@link Value}
-     * @return True if the inferred type of value does not belong to the set.
+     * @return true if the inferred type of value does not belong to the set.
      */
     static boolean disallows(PropertyTypeSet set, Value value) {
+        return disallows(set, infer(value));
+    }
+
+    /**
+     * Evaluate if a PropertyTypeSet disallows a certain {@link TypeRepresentation}.
+     *
+     * @param set {@link PropertyTypeSet}
+     * @param type type of value
+     * @return true if the type of value does not belong to the set.
+     */
+    static boolean disallows(PropertyTypeSet set, TypeRepresentation type) {
+        Objects.requireNonNull(set);
         if (set.size() == 0) {
             return false;
         }
-        Objects.requireNonNull(set);
-        return !set.contains(infer(value));
+        return !set.contains(type);
     }
 
     static boolean isList(TypeRepresentation type) {
