@@ -285,7 +285,7 @@ public class Config implements Configuration {
 
             try {
                 if (Files.isDirectory(file)) {
-                    Files.walkFileTree(file, new ConfigDirectoryFileVisitor(file));
+                    Files.walkFileTree(file, new ConfigDirectoryFileVisitor(file, filter));
                 } else {
                     try (Reader reader =
                             new BufferedReader(new InputStreamReader(Files.newInputStream(file), fileCharset))) {
@@ -462,9 +462,11 @@ public class Config implements Configuration {
 
         private class ConfigDirectoryFileVisitor implements FileVisitor<Path> {
             private final Path root;
+            private final Predicate<String> filter;
 
-            ConfigDirectoryFileVisitor(Path root) {
+            ConfigDirectoryFileVisitor(Path root, Predicate<String> filter) {
                 this.root = root;
+                this.filter = filter;
             }
 
             private boolean isRoot(Path dir) {
@@ -496,6 +498,9 @@ public class Config implements Configuration {
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                 if (isNotHidden(file) && isFile(file, attrs)) {
                     String key = file.getFileName().toString();
+                    if (!filter.test(key)) {
+                        return FileVisitResult.CONTINUE;
+                    }
                     String value = Files.readString(file);
                     setRaw(key, value);
                     configFiles.add(file);

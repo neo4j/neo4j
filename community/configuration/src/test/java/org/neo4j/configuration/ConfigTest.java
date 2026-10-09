@@ -769,6 +769,82 @@ class ConfigTest {
     }
 
     @Test
+    void filterIsAppliedToConfigDir() throws IOException {
+        Path confDir = testDirectory.directory("test.conf");
+        Files.writeString(confDir.resolve(GraphDatabaseSettings.initial_default_database.name()), "foo");
+        Files.writeString(confDir.resolve(GraphDatabaseSettings.transaction_timeout.name()), "7s");
+
+        Config config = Config.newBuilder()
+                .fromFile(confDir, true, name -> name.equals(GraphDatabaseSettings.initial_default_database.name()))
+                .build();
+
+        assertThat(config.get(GraphDatabaseSettings.initial_default_database)).isEqualTo("foo");
+        assertThat(config.get(GraphDatabaseSettings.transaction_timeout))
+                .isEqualTo(GraphDatabaseSettings.transaction_timeout.defaultValue());
+    }
+
+    @Test
+    void filterIsAppliedToConfigFile() throws IOException {
+        Path confFile = testDirectory.file("test.conf");
+        Files.write(
+                confFile,
+                List.of(
+                        GraphDatabaseSettings.initial_default_database.name() + "=foo",
+                        GraphDatabaseSettings.transaction_timeout.name() + "=7s"));
+
+        Config config = Config.newBuilder()
+                .fromFile(confFile, true, name -> name.equals(GraphDatabaseSettings.initial_default_database.name()))
+                .build();
+
+        assertThat(config.get(GraphDatabaseSettings.initial_default_database)).isEqualTo("foo");
+        assertThat(config.get(GraphDatabaseSettings.transaction_timeout))
+                .isEqualTo(GraphDatabaseSettings.transaction_timeout.defaultValue());
+    }
+
+    @Test
+    void filteredOutSettingsDoNotFailStrictValidationForConfigDir() throws IOException {
+        Path confDir = testDirectory.directory("test.conf");
+        Files.writeString(confDir.resolve(GraphDatabaseSettings.initial_default_database.name()), "foo");
+        Files.writeString(confDir.resolve("not.a.known.setting"), "bar");
+
+        assertThatThrownBy(() -> Config.newBuilder()
+                        .set(GraphDatabaseSettings.strict_config_validation, true)
+                        .fromFile(confDir)
+                        .build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not.a.known.setting");
+
+        Config config = Config.newBuilder()
+                .set(GraphDatabaseSettings.strict_config_validation, true)
+                .fromFile(confDir, true, name -> name.equals(GraphDatabaseSettings.initial_default_database.name()))
+                .build();
+
+        assertThat(config.get(GraphDatabaseSettings.initial_default_database)).isEqualTo("foo");
+    }
+
+    @Test
+    void filteredOutSettingsDoNotFailStrictValidationForConfigFile() throws IOException {
+        Path confFile = testDirectory.file("test.conf");
+        Files.write(
+                confFile,
+                List.of(GraphDatabaseSettings.initial_default_database.name() + "=foo", "not.a.known.setting=bar"));
+
+        assertThatThrownBy(() -> Config.newBuilder()
+                        .set(GraphDatabaseSettings.strict_config_validation, true)
+                        .fromFile(confFile)
+                        .build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not.a.known.setting");
+
+        Config config = Config.newBuilder()
+                .set(GraphDatabaseSettings.strict_config_validation, true)
+                .fromFile(confFile, true, name -> name.equals(GraphDatabaseSettings.initial_default_database.name()))
+                .build();
+
+        assertThat(config.get(GraphDatabaseSettings.initial_default_database)).isEqualTo("foo");
+    }
+
+    @Test
     void ignoreSubdirsInConfigDir() throws IOException {
         Path confDir = testDirectory.directory("test.conf");
         Path subDir = Files.createDirectory(confDir.resolve("more"));
