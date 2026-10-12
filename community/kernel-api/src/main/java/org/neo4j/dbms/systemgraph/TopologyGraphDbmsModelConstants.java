@@ -161,4 +161,8 @@ public interface TopologyGraphDbmsModelConstants {
     Label ALLOCATION_HINTS_LABEL = Label.label("AllocationHints");
     RelationshipType HAS_ALLOCATION_HINTS_RELATIONSHIP = RelationshipType.withName("HAS_ALLOCATION_HINTS");
     Label MIRROR_LABEL = Label.label("Mirror");
+
+    Label LOG_SERVICE_LABEL = Label.label("LogService");
+    Label LOG_SEPARATED_LABEL = Label.label("LogSeparated");
+    String DATABASE_UPSTREAM_DESCRIPTOR_PROPERTY = "upstreamDescriptor";
 }

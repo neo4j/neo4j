@@ -310,6 +310,10 @@ public abstract class DatabaseReferenceImpl implements DatabaseReference {
             return new Mirror(alias, namedDatabaseId, primary);
         }
 
+        public DatabaseReferenceImpl.LogService asLogServiceNode() {
+            return new LogService(alias, namedDatabaseId, primary);
+        }
+
         public DatabaseReferenceImpl.GraphEngine asGraphEngine() {
             return new GraphEngine(alias, namedDatabaseId);
         }
@@ -648,10 +652,6 @@ public abstract class DatabaseReferenceImpl implements DatabaseReference {
     }
 
     public static final class Mirror extends DatabaseReferenceImpl.Internal {
-        public Mirror(NormalizedDatabaseName alias, NamedDatabaseId namedDatabaseId) {
-            super(alias, namedDatabaseId, true);
-        }
-
         public Mirror(NormalizedDatabaseName alias, NamedDatabaseId namedDatabaseId, boolean primary) {
             super(alias, namedDatabaseId, primary);
         }
@@ -659,6 +659,25 @@ public abstract class DatabaseReferenceImpl implements DatabaseReference {
         @Override
         public String toString() {
             return "Mirror{" + "alias="
+                    + alias + ", namespace="
+                    + namespace + ", namedDatabaseId="
+                    + namedDatabaseId + ", primary="
+                    + primary + '}';
+        }
+    }
+
+    public static final class LogService extends DatabaseReferenceImpl.Internal {
+        public LogService(NormalizedDatabaseName alias, NamedDatabaseId namedDatabaseId, boolean primary) {
+            super(alias, namedDatabaseId, primary);
+        }
+
+        public boolean isAccessible() {
+            return false;
+        }
+
+        @Override
+        public String toString() {
+            return "LogServiceNode{" + "alias="
                     + alias + ", namespace="
                     + namespace + ", namedDatabaseId="
                     + namedDatabaseId + ", primary="

@@ -239,8 +239,8 @@ public class CommunityTopologyGraphDbmsModelIT extends BaseTopologyGraphDbmsMode
         createInternalReferenceForDatabase(tx, mirror1.name(), true, mirror1);
 
         // then
-        var mirror0Ref = new DatabaseReferenceImpl.Mirror(mirror0.normalizedName(), mirror0);
-        var mirror1Ref = new DatabaseReferenceImpl.Mirror(mirror1.normalizedName(), mirror1);
+        var mirror0Ref = new DatabaseReferenceImpl.Mirror(mirror0.normalizedName(), mirror0, true);
+        var mirror1Ref = new DatabaseReferenceImpl.Mirror(mirror1.normalizedName(), mirror1, true);
 
         assertThat(dbmsModel().getAllDatabaseReferences()).containsExactlyInAnyOrder(mirror0Ref, mirror1Ref);
         assertThat(dbmsModel().getDatabaseRefByAlias(new NormalizedCatalogEntry(mirror0.name())))

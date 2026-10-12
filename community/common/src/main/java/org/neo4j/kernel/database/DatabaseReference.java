@@ -77,6 +77,13 @@ public interface DatabaseReference extends Comparable<DatabaseReference>, Privil
      */
     boolean isComposite();
 
+    /**
+     * @return false if this reference points to a non-database, which cannot be accessed
+     */
+    default boolean isAccessible() {
+        return true;
+    }
+
     /** @return true if this reference points to a graph engine database. */
     default boolean isGraphEngine() {
         return false;
