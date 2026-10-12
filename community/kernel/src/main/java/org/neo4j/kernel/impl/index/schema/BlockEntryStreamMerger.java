@@ -22,6 +22,7 @@ package org.neo4j.kernel.impl.index.schema;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -64,6 +65,8 @@ class BlockEntryStreamMerger<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE>
     private long uniqueValues;
     private int allocatedBatches;
     private volatile boolean halted;
+    // Written before halted so that a reader seeing the merger halted also sees why
+    private volatile Throwable failure;
     // This cursor will be used by the single thread reading from this merged stream
     private Batch<KEY, VALUE> currentOutput;
 
@@ -97,6 +100,9 @@ class BlockEntryStreamMerger<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE>
             //noinspection StatementWithEmptyBody
             while (mergeChunk(mergingReader)) {}
             return null;
+        } catch (IOException | RuntimeException | Error e) {
+            failure = e;
+            throw e;
         } finally {
             halted = true;
         }
@@ -104,7 +110,8 @@ class BlockEntryStreamMerger<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE>
 
     /**
      * @return {@code true} if there may be more entries to merge, or {@code false} if the end of the stream has been
-     * reached or merging was stopped.
+     * reached or merging was halted or cancelled.
+     * @throws InterruptedIOException if the merging thread was interrupted, since the merged output is then incomplete.
      */
     private boolean mergeChunk(MergingBlockEntryReader<KEY, VALUE> mergingReader) throws IOException {
         for (int batch = 0; batch < BATCHES_PER_CHUNK; batch++) {
@@ -130,6 +137,7 @@ class BlockEntryStreamMerger<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE>
      * Called from another entry processor, either another merger like this one or a writer of the final data stream.
      * @return {@code true} if a new entry was selected (accessed via {@link #key()} and {@link #value()}, or {@code false}
      * if the end of the stream has been reached.
+     * @throws IOException if merging failed, so that an incomplete stream is never mistaken for a complete one.
      */
     @Override
     public boolean next() throws IOException {
@@ -144,6 +152,10 @@ class BlockEntryStreamMerger<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE>
             }
             currentOutput = nextOutputBatchOrNull();
         } while (currentOutput != null);
+        Throwable mergeFailure = failure;
+        if (mergeFailure != null) {
+            throw new IOException("Merge failed.", mergeFailure);
+        }
         return false;
     }
 
@@ -169,7 +181,7 @@ class BlockEntryStreamMerger<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE>
     /**
      * @return an empty batch to fill, or {@code null} if this merger was halted or cancelled while waiting for one.
      */
-    private Batch<KEY, VALUE> acquireBatch() {
+    private Batch<KEY, VALUE> acquireBatch() throws InterruptedIOException {
         Batch<KEY, VALUE> batch = freeBatches.poll();
         if (batch == null && allocatedBatches < maxBatches) {
             allocatedBatches++;
@@ -180,9 +192,8 @@ class BlockEntryStreamMerger<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE>
                 batch = freeBatches.poll(10, MILLISECONDS);
             }
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
             halted = true;
-            return null;
+            throw interrupted(e);
         }
         if (batch != null) {
             batch.reset();
@@ -190,7 +201,7 @@ class BlockEntryStreamMerger<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE>
         return batch;
     }
 
-    private void offer(Batch<KEY, VALUE> batch) {
+    private void offer(Batch<KEY, VALUE> batch) throws InterruptedIOException {
         if (samplingComparator != null) {
             includeInSample(batch);
         }
@@ -200,9 +211,16 @@ class BlockEntryStreamMerger<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE>
                 Thread.onSpinWait();
             }
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
             halted = true;
+            throw interrupted(e);
         }
+    }
+
+    private static InterruptedIOException interrupted(InterruptedException e) {
+        Thread.currentThread().interrupt();
+        InterruptedIOException interrupted = new InterruptedIOException("Interrupted while merging.");
+        interrupted.initCause(e);
+        return interrupted;
     }
 
     void halt() {

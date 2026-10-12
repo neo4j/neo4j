@@ -20,14 +20,17 @@
 package org.neo4j.kernel.impl.index.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.neo4j.kernel.impl.index.schema.BlockEntryMergerTestUtils.assertMergedPartStream;
 import static org.neo4j.kernel.impl.index.schema.BlockEntryMergerTestUtils.buildParts;
 import static org.neo4j.kernel.impl.index.schema.BlockStorage.Cancellation.NOT_CANCELLABLE;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
@@ -166,6 +169,83 @@ class BlockEntryStreamMergerTest {
             // then
             assertThat(firstRead.get()).isFalse();
         }
+    }
+
+    @Test
+    void shouldFailMergeAndReaderWhenInterrupted() throws Exception {
+        // given
+        List<BlockEntryCursor<RawBytes, RawBytes>> parts =
+                buildParts(random, layout, allData, 4, rng -> QUEUE_SIZE * BATCH_SIZE);
+
+        // when
+        try (BlockEntryStreamMerger<RawBytes, RawBytes> merger =
+                new BlockEntryStreamMerger<>(parts, layout, null, NOT_CANCELLABLE, BATCH_SIZE, QUEUE_SIZE)) {
+            // start the merge and wait for it to fill up the queue to the brim before interrupting it
+            Future<Void> invocation = t2.execute(merger);
+            t2.get().waitUntilWaiting(wait -> wait.isAt(BlockEntryStreamMerger.class, "offer"));
+            t2.interrupt();
+
+            // then neither the merge nor the reader may look like it completed
+            assertThatThrownBy(invocation::get)
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(InterruptedIOException.class);
+            assertThatThrownBy(() -> countEntries(merger))
+                    .isInstanceOf(IOException.class)
+                    .hasCauseInstanceOf(InterruptedIOException.class);
+        }
+    }
+
+    @Test
+    void shouldFailReaderWhenMergeFails() throws Exception {
+        // given
+        List<BlockEntryCursor<RawBytes, RawBytes>> parts =
+                buildParts(random, layout, allData, 4, rng -> QUEUE_SIZE * BATCH_SIZE);
+        IOException failure = new IOException("Failed to read part");
+        parts.set(0, failingAfter(parts.get(0), BATCH_SIZE, failure));
+
+        // when
+        try (BlockEntryStreamMerger<RawBytes, RawBytes> merger =
+                new BlockEntryStreamMerger<>(parts, layout, null, NOT_CANCELLABLE, BATCH_SIZE, QUEUE_SIZE)) {
+            Future<Void> invocation = t2.execute(merger);
+
+            // then
+            assertThatThrownBy(() -> countEntries(merger))
+                    .isInstanceOf(IOException.class)
+                    .hasCause(failure);
+            assertThatThrownBy(invocation::get)
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCause(failure);
+        }
+    }
+
+    private static BlockEntryCursor<RawBytes, RawBytes> failingAfter(
+            BlockEntryCursor<RawBytes, RawBytes> cursor, int entries, IOException failure) {
+        return new BlockEntryCursor<>() {
+            private int remaining = entries;
+
+            @Override
+            public boolean next() throws IOException {
+                if (remaining-- == 0) {
+                    throw failure;
+                }
+                return cursor.next();
+            }
+
+            @Override
+            public RawBytes key() {
+                return cursor.key();
+            }
+
+            @Override
+            public RawBytes value() {
+                return cursor.value();
+            }
+
+            @Override
+            public void close() throws IOException {
+                cursor.close();
+            }
+        };
     }
 
     private static int countEntries(BlockEntryStreamMerger<RawBytes, RawBytes> merger) throws IOException {
