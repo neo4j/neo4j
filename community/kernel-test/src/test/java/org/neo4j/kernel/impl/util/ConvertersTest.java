@@ -23,6 +23,14 @@ import static org.apache.commons.lang3.SystemUtils.IS_OS_WINDOWS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.neo4j.io.fs.FileSystemAbstraction.PatternStyle.GLOB;
 import static org.neo4j.io.fs.FileSystemAbstraction.PatternStyle.NONE;
 import static org.neo4j.io.fs.FileSystemAbstraction.PatternStyle.REGEX;
@@ -32,12 +40,16 @@ import static org.neo4j.kernel.impl.util.Converters.toFiles;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.neo4j.cloud.storage.SchemeFileSystemAbstraction;
+import org.neo4j.cloud.storage.StoragePath;
+import org.neo4j.cloud.storage.StorageSystem;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
@@ -142,6 +154,89 @@ class ConvertersTest {
         assertThatThrownBy(() -> converter.apply("thing1,'thing2,test,thing3"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("no matching end quote");
+    }
+
+    @Test
+    void shouldResolveCommaSeparatedExactFilesWithRegexStyle() throws IOException {
+        // given
+        var header = existenceOfFile("header.csv");
+        var file1 = existenceOfFile("file_1.csv");
+        var file2 = existenceOfFile("file_2.csv");
+
+        // when
+        var converter = toFiles(",", patternMatchFiles(directory.getFileSystem(), true, REGEX));
+
+        // then
+        assertThat(converter.apply(header + "," + file1 + "," + file2)).containsExactly(header, file1, file2);
+    }
+
+    @Test
+    void noCacheChecksPathEveryTime() throws IOException {
+        // given a value with several local files in one directory
+        var file1 = existenceOfFile("file_1.csv");
+        var file2 = existenceOfFile("file_2.csv");
+        var fs = spy(directory.getFileSystem());
+
+        // when
+        toFiles(",", patternMatchFiles(fs, true, REGEX)).apply(file1 + "," + file2);
+
+        // then
+        verify(fs, times(2)).listFiles(any(Path.class), any());
+        verify(fs, never()).listFiles(any(Path.class));
+    }
+
+    @Test
+    void shouldNotCacheLocalDirectories() throws IOException {
+        // given a value with several local files in one directory
+        var file1 = existenceOfFile("file_1.csv");
+        var file2 = existenceOfFile("file_2.csv");
+        var fs = spy(directory.getFileSystem());
+
+        // when
+        toFiles(",", patternMatchFiles(fs, true, REGEX, Validators.DirectoryListing.caching()))
+                .apply(file1 + "," + file2);
+
+        // then local directories are listed per pattern via matchFiles, not cached
+        verify(fs, times(2)).listFiles(any(Path.class), any());
+        verify(fs, never()).listFiles(any(Path.class));
+    }
+
+    @Test
+    void shouldCacheRemoteDirectories() throws IOException {
+        // given a value with several files in one storage directory
+        var fileA = existenceOfFile("a.csv");
+        var fileAX = existenceOfFile("aXcsv");
+        var fileB = existenceOfFile("b.csv");
+        var fileBX = existenceOfFile("bXcsv");
+        var storageDir = mock(StoragePath.class);
+        var storageSystem = mock(StorageSystem.class);
+        var fs = mock(SchemeFileSystemAbstraction.class);
+        when(fs.resolve("s3://bucket/dir/")).thenReturn(storageDir);
+        when(storageDir.toRealPath()).thenReturn(storageDir);
+        when(storageDir.getFileSystem()).thenReturn(storageSystem);
+        when(storageSystem.getPathMatcher(anyString()))
+                .thenAnswer(call -> FileSystems.getDefault().getPathMatcher(call.getArgument(0)));
+        when(fs.fileExists(storageDir)).thenReturn(true);
+        when(fs.listFiles(storageDir)).thenReturn(new Path[] {fileA, fileAX, fileB, fileBX});
+
+        // when
+        var result = toFiles(",", patternMatchFiles(fs, true, REGEX, Validators.DirectoryListing.caching()))
+                .apply("s3://bucket/dir/a.csv,s3://bucket/dir/b.csv");
+
+        // then both patterns matched against a single cached listing of the storage directory
+        assertThat(result).containsExactlyInAnyOrder(fileA, fileAX, fileB, fileBX);
+        verify(fs, times(1)).listFiles(storageDir);
+    }
+
+    @Test
+    void shouldResolveFilesAcrossDifferentDirectories() throws IOException {
+        // given
+        var inHome = existenceOfFile("a.csv");
+        var inSub = existenceOfFile(new String[] {"sub"}, "b.csv");
+
+        // when/then each file still resolves
+        var converter = toFiles(",", patternMatchFiles(directory.getFileSystem(), true, REGEX));
+        assertThat(converter.apply(inHome + "," + inSub)).containsExactly(inHome, inSub);
     }
 
     @Test

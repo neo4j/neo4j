@@ -36,6 +36,7 @@ import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.FileSystemAbstraction.PatternStyle;
 import org.neo4j.kernel.impl.util.Converters;
+import org.neo4j.kernel.impl.util.Validators;
 import org.neo4j.util.VisibleForTesting;
 import picocli.CommandLine.ITypeConverter;
 import picocli.CommandLine.TypeConversionException;
@@ -61,6 +62,11 @@ public final class ImportConverters {
 
         public Path[] toPathArray(FileSystemAbstraction fs, PatternStyle patternStyle) {
             return parseFilesList(fs, files, patternStyle);
+        }
+
+        public Path[] toPathArray(
+                FileSystemAbstraction fs, PatternStyle patternStyle, Validators.DirectoryListing cache) {
+            return parseFilesList(fs, files, patternStyle, cache);
         }
     }
 
@@ -155,7 +161,12 @@ public final class ImportConverters {
     }
 
     public static Path[] parseFilesList(FileSystemAbstraction fs, String str, PatternStyle patternStyle) {
-        return Converters.toFiles(MULTI_FILE_DELIMITER, Converters.patternMatchFiles(fs, true, patternStyle))
+        return parseFilesList(fs, str, patternStyle, Validators.DirectoryListing.NO_CACHE);
+    }
+
+    public static Path[] parseFilesList(
+            FileSystemAbstraction fs, String str, PatternStyle patternStyle, Validators.DirectoryListing cache) {
+        return Converters.toFiles(MULTI_FILE_DELIMITER, Converters.patternMatchFiles(fs, true, patternStyle, cache))
                 .apply(str);
     }
 

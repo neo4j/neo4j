@@ -25,9 +25,13 @@ import java.io.UncheckedIOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.ProviderMismatchException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.neo4j.cloud.storage.PathRepresentation;
 import org.neo4j.cloud.storage.SchemeFileSystemAbstraction;
+import org.neo4j.cloud.storage.StoragePath;
 import org.neo4j.cloud.storage.StorageSchemeResolver;
 import org.neo4j.common.Validator;
 import org.neo4j.io.fs.DefaultFileSystemAbstraction;
@@ -45,11 +49,16 @@ public final class Validators {
     private Validators() {}
 
     static List<Path> matchingFiles(FileSystemAbstraction fs, PatternStyle patternStyle, String pathPattern) {
+        return matchingFiles(fs, patternStyle, pathPattern, DirectoryListing.NO_CACHE);
+    }
+
+    static List<Path> matchingFiles(
+            FileSystemAbstraction fs, PatternStyle patternStyle, String pathPattern, DirectoryListing cache) {
         try {
             List<Path> paths =
                     switch (patternStyle) {
-                        case GLOB -> recursivePaths(fs, pathPattern);
-                        case REGEX -> regexPaths(fs, pathPattern);
+                        case GLOB -> recursivePaths(fs, pathPattern, cache);
+                        case REGEX -> regexPaths(fs, PatternStyle.REGEX, pathPattern, cache);
                         case NONE -> directPath(fs, pathPattern);
                     };
 
@@ -86,11 +95,12 @@ public final class Validators {
         return value -> {};
     }
 
-    private static List<Path> recursivePaths(FileSystemAbstraction fs, String pathPattern) throws IOException {
+    private static List<Path> recursivePaths(FileSystemAbstraction fs, String pathPattern, DirectoryListing cache)
+            throws IOException {
         int ix = pathPattern.indexOf(GLOB_PATTERN);
         if (ix == -1) {
             // no globs provided so fallback to parent path pattern matching
-            return regexPaths(fs, PatternStyle.GLOB, pathPattern);
+            return regexPaths(fs, PatternStyle.GLOB, pathPattern, cache);
         }
         Path parent = resolvePath(fs, pathPattern.substring(0, ix));
         if (!fs.fileExists(parent)) {
@@ -100,11 +110,8 @@ public final class Validators {
         return fs.matchFiles(parent, PatternStyle.GLOB, pathPattern.substring(ix));
     }
 
-    private static List<Path> regexPaths(FileSystemAbstraction fs, String pathPattern) throws IOException {
-        return regexPaths(fs, PatternStyle.REGEX, pathPattern);
-    }
-
-    private static List<Path> regexPaths(FileSystemAbstraction fs, PatternStyle patternStyle, String pathPattern)
+    private static List<Path> regexPaths(
+            FileSystemAbstraction fs, PatternStyle patternStyle, String pathPattern, DirectoryListing cache)
             throws IOException {
         RegexPath regexPath;
         if (pathSeparator(pathPattern).equals(WINDOWS_SEPARATOR)) {
@@ -118,7 +125,29 @@ public final class Validators {
             throw new NoSuchFileException(
                     parent.toString(), pathPattern, "Directory %s of %s doesn't exist".formatted(parent, pathPattern));
         }
-        return fs.matchFiles(parent, patternStyle, regexPath.regexPart.replace("\\\\", "\\"));
+        return matchFiles(fs, parent, patternStyle, regexPath.regexPart.replace("\\\\", "\\"), cache);
+    }
+
+    /**
+     * Mirrors {@link FileSystemAbstraction#matchFiles}. For a storage directory the listing is cached and
+     * filtered instead of being listed again for every pattern; local directories are listed directly.
+     */
+    private static List<Path> matchFiles(
+            FileSystemAbstraction fs, Path parent, PatternStyle patternStyle, String pattern, DirectoryListing cache)
+            throws IOException {
+        if (!(parent instanceof StoragePath) || (patternStyle == PatternStyle.GLOB && pattern.contains(GLOB_PATTERN))) {
+            // local directories are cheap to list, and a recursive glob needs a walk, not a single listing
+            return fs.matchFiles(parent, patternStyle, pattern);
+        }
+
+        var matcher = parent.getFileSystem().getPathMatcher(patternStyle.name() + ":" + pattern);
+        var matches = new ArrayList<Path>();
+        for (var candidate : cache.listDirectory(fs, parent)) {
+            if (matcher.matches(candidate.getFileName())) {
+                matches.add(candidate);
+            }
+        }
+        return matches;
     }
 
     private static RegexPath regexPathOnWindows(String pathPattern) throws IOException {
@@ -181,4 +210,74 @@ public final class Validators {
     }
 
     private record RegexPath(String parentPart, String regexPart) {}
+
+    /**
+     * Caches directory listings across a set of file-list values. Only remote ({@link StoragePath}) directories
+     * are cached, local directories are listed directly. A caching instance should be {@link #close() closed} once
+     * it is no longer needed to release the cached listings.
+     * Use {@link #NO_CACHE} when caching isn't wanted.
+     */
+    public abstract static class DirectoryListing implements AutoCloseable {
+
+        /** A cache that stores nothing; every directory listing goes straight to the file system. */
+        public static final DirectoryListing NO_CACHE = new NoCacheImpl();
+
+        public static DirectoryListing caching() {
+            return new DirectoryListingImpl();
+        }
+
+        DirectoryListing() {}
+
+        abstract Path[] listDirectory(FileSystemAbstraction fs, Path directory) throws IOException;
+
+        @Override
+        public abstract void close();
+
+        private static final class NoCacheImpl extends DirectoryListing {
+
+            @Override
+            Path[] listDirectory(FileSystemAbstraction fs, Path directory) throws IOException {
+                return listPaths(fs, directory);
+            }
+
+            @Override
+            public void close() {
+                // no resources to release
+            }
+        }
+
+        private static final class DirectoryListingImpl extends DirectoryListing {
+
+            private final Map<Path, Path[]> directoryListings = new HashMap<>();
+            private boolean closed;
+
+            @Override
+            Path[] listDirectory(FileSystemAbstraction fs, Path directory) throws IOException {
+                if (closed) {
+                    throw new IllegalStateException("Directory listing cache is closed");
+                }
+                if (!(directory instanceof StoragePath)) {
+                    return listPaths(fs, directory);
+                }
+                var cached = directoryListings.get(directory);
+                if (cached != null) {
+                    return cached;
+                }
+                var paths = listPaths(fs, directory);
+                directoryListings.putIfAbsent(directory, paths);
+                return paths;
+            }
+
+            @Override
+            public void close() {
+                closed = true;
+                directoryListings.clear();
+            }
+        }
+
+        private static Path[] listPaths(FileSystemAbstraction fs, Path directory) throws IOException {
+            var files = fs.listFiles(directory);
+            return files == null ? new Path[0] : files;
+        }
+    }
 }
