@@ -24,6 +24,7 @@ import org.neo4j.exceptions.EntityNotFoundException
 import org.neo4j.exceptions.KernelException
 import org.neo4j.graphdb.NotFoundException
 import org.neo4j.graphdb.TransactionFailureException
+import org.neo4j.internal.kernel.api
 import org.neo4j.kernel.api.exceptions.Status
 
 import java.io.PrintWriter
@@ -202,9 +203,10 @@ class DeleteConcurrencyIT extends ExecutionEngineFunSuite {
       }
     case ex: CypherExecutionException =>
       ex.status == Status.Statement.EntityNotFound
-    case _: NotFoundException       => true
-    case _: EntityNotFoundException => true
-    case _                          => false
+    case _: NotFoundException                      => true
+    case _: EntityNotFoundException                => true
+    case _: api.exceptions.EntityNotFoundException => true
+    case _                                         => false
   }
 
   private def prettyPrintErrors(errors: Seq[Throwable]): String = {
