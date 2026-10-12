@@ -97,10 +97,11 @@ abstract class ExpandAllTestBase[CONTEXT <: RuntimeContext](
 
     val runtimeResult = execute(logicalQuery, runtime)
 
+    val countUnderCypherSemantics = flowCount * parentCount
+
     runtimeResult should beColumns("count")
       .withRows(matching {
-        // From Cypher Semantics, we would expect parentCount, but the value that we get is not.
-        case Seq(Array(l: LongValue)) if l.value() != parentCount =>
+        case Seq(Array(l: LongValue)) if l.value() < countUnderCypherSemantics =>
       })
   }
 
