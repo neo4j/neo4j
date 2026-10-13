@@ -2283,6 +2283,13 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .build();
 
     @Internal
+    @Description("Maximum time an SPD import RPC call keeps retrying transient errors before giving up, "
+            + "measured from the first failure of the call.")
+    public static final Setting<Duration> spd_import_rpc_max_retry_duration = newBuilder(
+                    "internal.db.spd_import.rpc.max_retry_duration", DURATION, ofMinutes(5))
+            .build();
+
+    @Internal
     @Description("")
     public static final Setting<Duration> spd_import_rpc_connect_timeout = newBuilder(
                     "internal.db.spd_import.rpc.connect_timeout", DURATION, ofSeconds(30))
