@@ -38,6 +38,7 @@ import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.StoreIdentifier;
 import org.neo4j.wal.LogPosition;
+import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.LogHeaderReader;
@@ -127,7 +128,10 @@ public class EnvelopedLogTailChecker {
                         lastValidChecksum = readChannel.getChecksum();
                     }
                 } catch (ReadPastEndException e) {
-                    // reached end
+                    // zeros part way through an entry, e.g. the preallocated tail of a file created by a rotation
+                    // that crashed before the rest of the entry was written, leave the entry incomplete
+                    brokenLastEntry = readChannel.payloadType == EnvelopeType.BEGIN
+                            || readChannel.payloadType == EnvelopeType.MIDDLE;
                 } catch (UnsupportedLogVersionException | IllegalStateException | InvalidLogEnvelopeReadException e) {
                     throw e;
                 } catch (IncompleteEnvelopeReadException e) {

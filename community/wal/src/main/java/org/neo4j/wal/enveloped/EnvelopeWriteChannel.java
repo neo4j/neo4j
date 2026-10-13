@@ -166,7 +166,15 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         this.nextTerm = initialTerm;
         requireMultipleOf("Buffer", buffer.capacity(), "segment block size", segmentBlockSize);
 
-        initialPositions(channel.position());
+        boolean successfulInitialization = false;
+        try {
+            initialPositions(channel.position());
+            successfulInitialization = true;
+        } finally {
+            if (!successfulInitialization) {
+                scopedBuffer.close();
+            }
+        }
     }
 
     private static EnvelopeType completedEnvelopeType(boolean begin, boolean end) {
@@ -842,10 +850,16 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     @Override
     public void close() throws IOException {
         if (!closed) {
-            prepareForFlush().flush();
-            this.closed = true;
-            this.channel.close();
-            this.scopedBuffer.close();
+            try {
+                prepareForFlush().flush();
+            } finally {
+                this.closed = true;
+                try {
+                    this.channel.close();
+                } finally {
+                    this.scopedBuffer.close();
+                }
+            }
         }
     }
 

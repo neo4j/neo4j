@@ -43,6 +43,9 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.neo4j.adversaries.CountingAdversary;
+import org.neo4j.adversaries.MethodGuardedAdversary;
+import org.neo4j.adversaries.fs.AdversarialFileSystemAbstraction;
 import org.neo4j.configuration.DatabaseConfig;
 import org.neo4j.internal.helpers.collection.LongRange;
 import org.neo4j.internal.helpers.collection.Pair;
@@ -56,6 +59,7 @@ import org.neo4j.io.memory.HeapScopedBuffer;
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.logging.NullLogProvider;
 import org.neo4j.memory.EmptyMemoryTracker;
+import org.neo4j.memory.LocalMemoryTracker;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.StoreIdentifier;
 import org.neo4j.test.RandomSupport;
@@ -108,6 +112,8 @@ class EnvelopedLogFilesTest {
 
     private LogsRepository mirroringRepository;
 
+    private LocalMemoryTracker memoryTracker;
+
     private static void writeData(EnvelopeWriteChannel writeChannel, byte[] data) throws IOException {
         writeData(writeChannel, data, -1);
     }
@@ -137,10 +143,16 @@ class EnvelopedLogFilesTest {
     }
 
     private void recreateEnvelopedLogFiles(KernelVersion kernelVersion, LogTracers logTracers, int segmentsPerFile) {
+        recreateEnvelopedLogFiles(kernelVersion, logTracers, fs, segmentsPerFile);
+    }
+
+    private void recreateEnvelopedLogFiles(
+            KernelVersion kernelVersion, LogTracers logTracers, FileSystemAbstraction fileSystem, int segmentsPerFile) {
         var baseFileName = "raft.log";
         var baseFolder = testDirectory.directory("logsFolder");
         var filesHelper = new SequentialFileNameHelper(baseFolder, baseFileName);
-        mirroringRepository = new LogsRepository(fs, filesHelper);
+        mirroringRepository = new LogsRepository(fileSystem, filesHelper);
+        memoryTracker = new LocalMemoryTracker();
         logHeaderFactory = new BaseLogHeaderFactory(
                 new DatabaseConfig(DatabaseConfig.defaults()),
                 kernelVersion,
@@ -152,10 +164,10 @@ class EnvelopedLogFilesTest {
                 segmentBlockSize,
                 writeBufferedBlocks,
                 segmentsPerFile,
-                EmptyMemoryTracker.INSTANCE,
+                memoryTracker,
                 ThresholdFactory.PRUNE_ALL,
                 new StoreChannelNativeAccessor(
-                        fs, NativeAccessProvider.getNativeAccess(), NullLogProvider.getInstance(), s -> {}),
+                        fileSystem, NativeAccessProvider.getNativeAccess(), NullLogProvider.getInstance(), s -> {}),
                 NullLogProvider.getInstance(),
                 logTracers);
     }
@@ -2399,6 +2411,79 @@ class EnvelopedLogFilesTest {
                 readChannel.endChecksumAndValidate();
             }
         }
+    }
+
+    @Test
+    void shouldDeleteEntrylessTrailingFileWhenReopeningEarlierFile() throws IOException {
+        envelopedLogFiles.initialise();
+        var data = EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8);
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, data); // index 0
+        writeData(writeChannel, data); // index 1
+        writeData(writeChannel, data); // index 2
+        writeChannel.prepareForFlush().flush();
+        // lands mid-segment, so the truncation's fresh file 1 opens with a START_OFFSET filler
+        envelopedLogFiles.truncate(2);
+        envelopedLogFiles.close();
+
+        // restart before anything is appended to file 1: the tail is found at the end of file 0
+        recreateEnvelopedLogFiles(LatestVersions.LATEST_KERNEL_VERSION);
+        assertThat(envelopedLogFiles.initialise()).isEqualTo(1L);
+        assertThat(mirroringRepository.logVersionsRange().to()).isEqualTo(BASE_VERSION);
+        writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, data); // index 2
+        writeChannel.prepareForFlush().flush();
+        envelopedLogFiles.close();
+
+        recreateEnvelopedLogFiles(LatestVersions.LATEST_KERNEL_VERSION);
+        assertThat(envelopedLogFiles.initialise()).isEqualTo(2L);
+    }
+
+    @Test
+    void shouldRecoverWhenRotationOutOfReopenedEarlierFileCrashes() throws Exception {
+        envelopedLogFiles.initialise();
+        var data = EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8);
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, data); // index 0
+        writeData(writeChannel, data); // index 1
+        writeData(writeChannel, data); // index 2
+        writeChannel.prepareForFlush().flush();
+        // lands mid-segment, so the truncation's fresh file 1 opens with a START_OFFSET filler
+        envelopedLogFiles.truncate(2);
+        envelopedLogFiles.close();
+
+        // the process dies mid-rotation: the replacement file 1 is staged but never renamed into place
+        var crashOnPublish = new MethodGuardedAdversary(
+                new CountingAdversary(1, false), LogsRepository.class.getDeclaredMethod("publishTempFile", long.class));
+        recreateEnvelopedLogFiles(
+                LatestVersions.LATEST_KERNEL_VERSION,
+                LogTracers.NULL,
+                new AdversarialFileSystemAbstraction(crashOnPublish, fs),
+                totalSegments);
+        assertThat(envelopedLogFiles.initialise()).isEqualTo(1L);
+        writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, data); // index 2, appended to file 0
+        writeChannel.prepareForFlush().flush();
+        assertThatThrownBy(envelopedLogFiles::forceRotate);
+        assertThat(crashOnPublish.getLastAdversaryException()).isPresent();
+        envelopedLogFiles.close();
+
+        recreateEnvelopedLogFiles(LatestVersions.LATEST_KERNEL_VERSION);
+        assertThat(envelopedLogFiles.initialise()).isEqualTo(2L);
+    }
+
+    @Test
+    void shouldReleaseReplacedWriterWhenSkippingAhead() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        writeChannel.prepareForFlush().flush();
+
+        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1);
+        envelopedLogFiles.close();
+
+        assertThat(memoryTracker.estimatedHeapMemory()).isZero();
+        assertThat(memoryTracker.usedNativeMemory()).isZero();
     }
 
     @Test

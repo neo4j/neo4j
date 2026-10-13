@@ -707,10 +707,13 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     @Override
     public void close() throws IOException {
         if (!closed) {
-            channel.close();
-            scopedBuffer.close();
-            channel = null;
             closed = true;
+            try {
+                channel.close();
+            } finally {
+                scopedBuffer.close();
+                channel = null;
+            }
         }
     }
 

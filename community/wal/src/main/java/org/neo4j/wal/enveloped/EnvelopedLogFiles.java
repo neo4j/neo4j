@@ -270,12 +270,14 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 appendingChannel.close();
                 appendingChannel = null;
             }
+            long lastValidVersion = tailInfo.lastValidatedPosition().getLogVersion();
+            // later files hold no entries, but appending to an earlier file would break the chain into their headers
+            deleteLogFilesFrom(lastValidVersion + 1L);
             if (populateCache) {
                 populateCache();
             }
             var logChannelCtx = openWriteChannel(
-                    tailInfo.lastValidatedPosition().getLogVersion(),
-                    tailInfo.lastValidatedPosition().getByteOffset());
+                    lastValidVersion, tailInfo.lastValidatedPosition().getByteOffset());
             updateState(
                     logChannelCtx,
                     tailInfo.lastValidChecksum(),
@@ -345,9 +347,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             offset = readChannel.getSegmentOffset(position);
         }
         if (currentWriteChannel.version() != version) {
-            appendingChannel = null;
-            currentWriteChannel.channel().close();
-            currentWriteChannel = null;
+            closeCurrentWriteChannel();
             deleteLogFilesFrom(version + 1);
             currentWriteChannel = openWriteChannel(version, position);
             appendingChannel = envelopedWriteChannel(currentWriteChannel, -1, Integer.MAX_VALUE, prevTerm);
@@ -530,7 +530,9 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             appendingChannel.prepareForFlush().flush();
             currentWriteChannel.channel().flush();
             if (prevIndex != appendingChannel.currentIndex()) {
+                var replaced = appendingChannel;
                 appendingChannel = envelopedWriteChannel(logChannelCtx, checksumAtPosition, prevIndex, prevTerm);
+                replaced.close();
             } else {
                 appendingChannel.setChannel(logChannelCtx.channel());
             }
