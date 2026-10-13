@@ -546,7 +546,12 @@ class RecoveryIT {
         assertThatThrownBy(() -> performRecovery(context.startupChecker(RecoveryStartupChecker.EMPTY_CHECKER)
                         .clock(fakeClock)))
                 .rootCause()
-                .isInstanceOfAny(ChecksumMismatchException.class, InconsistentLogFilesException.class);
+                .isInstanceOfAny(
+                        ChecksumMismatchException.class,
+                        InconsistentLogFilesException.class,
+                        IllegalStateException.class)
+                .message()
+                .containsAnyOf("Log file has a broken last entry", "before requested maxOffset", "checksum");
     }
 
     @Test
