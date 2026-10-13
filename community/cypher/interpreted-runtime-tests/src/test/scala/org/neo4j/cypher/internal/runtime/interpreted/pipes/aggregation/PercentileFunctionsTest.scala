@@ -30,6 +30,7 @@ import org.neo4j.cypher.internal.runtime.interpreted.commands.LiteralHelper.lite
 import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.Expression
 import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.NumericHelper.asDouble
 import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.Variable
+import org.neo4j.exceptions.InvalidArgumentException
 import org.neo4j.kernel.impl.util.ValueUtils
 import org.neo4j.memory.EmptyMemoryTracker
 import org.neo4j.values.AnyValue
@@ -76,6 +77,12 @@ abstract class BasePercentileDiscTest extends InterpretedRuntimeTestSuite with P
     getPercentile(0.50, values) should equal(doubleValue(1.0))
     getPercentile(0.99, values) should equal(doubleValue(1.0))
     getPercentile(1.00, values) should equal(doubleValue(1.0))
+  }
+
+  test("nan and infinity percentiles should fail") {
+    the[InvalidArgumentException] thrownBy getPercentile(Double.NaN, List(1.0, 2.0, 3.0))
+    the[InvalidArgumentException] thrownBy getPercentile(Double.PositiveInfinity, List(1.0, 2.0, 3.0))
+    the[InvalidArgumentException] thrownBy getPercentile(Double.NegativeInfinity, List(1.0, 2.0, 3.0))
   }
 
   test("oneTwoThree") {
@@ -170,6 +177,12 @@ abstract class BasePercentileContTest extends InterpretedRuntimeTestSuite with P
     asDouble(getPercentile(0.50, values)).doubleValue() should equal(1.0 +- .01)
     asDouble(getPercentile(0.99, values)).doubleValue() should equal(1.0 +- .01)
     asDouble(getPercentile(1.00, values)).doubleValue() should equal(1.0 +- .01)
+  }
+
+  test("nan and infinity percentiles should fail") {
+    the[InvalidArgumentException] thrownBy getPercentile(Double.NaN, List(1.0, 2.0, 3.0))
+    the[InvalidArgumentException] thrownBy getPercentile(Double.PositiveInfinity, List(1.0, 2.0, 3.0))
+    the[InvalidArgumentException] thrownBy getPercentile(Double.NegativeInfinity, List(1.0, 2.0, 3.0))
   }
 
   test("oneTwoThree") {

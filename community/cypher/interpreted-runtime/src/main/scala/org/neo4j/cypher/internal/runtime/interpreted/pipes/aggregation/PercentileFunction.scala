@@ -27,6 +27,7 @@ import org.neo4j.cypher.internal.expressions.FunctionInvocation.ArgumentUnordere
 import org.neo4j.cypher.internal.runtime.ReadableRow
 import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.Expression
 import org.neo4j.cypher.internal.runtime.interpreted.pipes.QueryState
+import org.neo4j.cypher.internal.runtime.interpreted.pipes.aggregation.PercentileFunction.isValidPercentile
 import org.neo4j.cypher.operations.CypherCoercions
 import org.neo4j.cypher.operations.CypherFunctions
 import org.neo4j.exceptions.InternalException
@@ -78,7 +79,7 @@ trait OnePercentile extends InitiateOnFirstRow {
 
   override protected def onFirstRow(data: ReadableRow, state: QueryState): Unit = {
     perc = CypherCoercions.asNumberValue(percentile(data, state)).doubleValue()
-    if (perc < 0 || perc > 1.0) {
+    if (!isValidPercentile(perc)) {
       throw InvalidArgumentException.invalidPercentage(perc)
     }
   }
@@ -213,7 +214,7 @@ class PercentilesFunction(
     while (i < percsValue.intSize()) {
       val perc = CypherCoercions.asNumberValue(percsValue.value(i)).doubleValue()
       percs(i) = perc
-      if (perc < 0 || perc > 1.0) {
+      if (!isValidPercentile(perc)) {
         throw InvalidArgumentException.invalidPercentage(perc)
       }
       i += 1
@@ -284,4 +285,8 @@ class PercentilesFunction(
 
 object PercentilesFunction {
   val SHALLOW_SIZE: Long = shallowSizeOfInstance(classOf[PercentilesFunction])
+}
+
+object PercentileFunction {
+  def isValidPercentile(perc: Double): Boolean = perc >= 0 && perc <= 1.0
 }
