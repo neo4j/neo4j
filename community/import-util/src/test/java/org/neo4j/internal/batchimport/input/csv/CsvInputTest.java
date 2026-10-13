@@ -2666,6 +2666,52 @@ class CsvInputTest {
     }
 
     @Test
+    void relationshipHeaderRequiresStartIdColumn() throws IOException {
+        Iterable<DataFactory> nodeData = datas(data("id:ID(g1),name"));
+        Iterable<DataFactory> relData = datas(data("123,KNOWS"));
+        try (var input = new CsvInput(
+                nodeData,
+                defaultFormatNodeFileHeader(),
+                relData,
+                header(
+                        entry(null, Type.END_ID, "g1", CsvInput.idExtractor(STRING, extractors)),
+                        entry(null, Type.TYPE, extractors.string())),
+                STRING,
+                COMMAS,
+                false,
+                NO_MONITOR,
+                groups,
+                INSTANCE)) {
+            assertThatThrownBy(() -> input.validateAndEstimate(PROPERTY_SIZE_CALCULATOR, NUMBER_OF_ESTIMATE_THREADS))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Relationship header is missing a :START_ID column");
+        }
+    }
+
+    @Test
+    void relationshipHeaderRequiresEndIdColumn() throws IOException {
+        Iterable<DataFactory> nodeData = datas(data("id:ID(g1),name"));
+        Iterable<DataFactory> relData = datas(data("123,KNOWS"));
+        try (var input = new CsvInput(
+                nodeData,
+                defaultFormatNodeFileHeader(),
+                relData,
+                header(
+                        entry(null, Type.START_ID, "g1", CsvInput.idExtractor(STRING, extractors)),
+                        entry(null, Type.TYPE, extractors.string())),
+                STRING,
+                COMMAS,
+                false,
+                NO_MONITOR,
+                groups,
+                INSTANCE)) {
+            assertThatThrownBy(() -> input.validateAndEstimate(PROPERTY_SIZE_CALCULATOR, NUMBER_OF_ESTIMATE_THREADS))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Relationship header is missing a :END_ID column");
+        }
+    }
+
+    @Test
     void shouldHandleMultipleStartAndEndIdColumns() throws IOException {
         // given
         Iterable<DataFactory> nodeData = datas(data("""

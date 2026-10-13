@@ -422,6 +422,11 @@ public class CsvInput implements Input {
                             numEndIdColumnsGroups <= 1,
                             "There are multiple :END_ID columns, but they are referring to different groups");
 
+                    Preconditions.checkState(
+                            !startIdHeaders.isEmpty(), "Relationship header is missing a :START_ID column");
+                    Preconditions.checkState(
+                            !endIdHeaders.isEmpty(), "Relationship header is missing a :END_ID column");
+
                     final var startIdGroup = startIdHeaders.getFirst().group();
                     final var endIdGroup = endIdHeaders.getFirst().group();
 
