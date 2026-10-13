@@ -19,12 +19,18 @@
  */
 package org.neo4j.internal.kernel.api.security;
 
+import static org.neo4j.token.api.TokenConstants.NO_TOKEN;
+
 import java.net.InetAddress;
 import java.net.URI;
 import java.util.Collections;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
+import org.eclipse.collections.api.factory.primitive.IntSets;
+import org.eclipse.collections.api.map.primitive.IntObjectMap;
+import org.eclipse.collections.api.set.primitive.IntSet;
+import org.eclipse.collections.impl.factory.primitive.IntObjectMaps;
 import org.neo4j.internal.kernel.api.LabelsSupplier;
 import org.neo4j.internal.kernel.api.RelTypeSupplier;
 import org.neo4j.internal.kernel.api.TokenSet;
@@ -442,6 +448,172 @@ public interface AccessMode {
      * @return
      */
     default boolean isCacheable() {
+        return false;
+    }
+
+    /**
+     * The function allowsTraverseAllLabels() returns true when all labels are granted and none are denied.
+     * When you are interested in only the first part, where all labels are granted, but some may also be
+     * denied, then you can use this function.
+     *
+     * @return true if all labels are granted to be traversed. Some labels may be denied, which will still
+     *          restrict what the user can traverse. PBAC DENY rules are not reflected here — neither
+     *          per-label ones nor label-less ones — so traversal of nodes whose properties match such
+     *          a rule can still be denied.
+     */
+    default boolean grantedTraverseAllLabelsButMaybeDeniedSome() {
+        return allowsTraverseAllLabels();
+    }
+
+    /**
+     * @return true if all relationship types are granted to be traversed. Some types may be denied, which
+     *          will still restrict what the user can traverse. PBAC DENY rules are not reflected here —
+     *          neither per-type ones nor type-less ones — so traversal of relationships whose properties
+     *          match such a rule can still be denied.
+     */
+    default boolean grantedTraverseAllTypesButMaybeDeniedSome() {
+        return allowsTraverseAllRelTypes();
+    }
+
+    /**
+     * Note that PBAC DENY rules are not reflected here: no PBAC DENY rule — neither per-label nor
+     * label-less — makes this return true. In particular a label-less PBAC DENY rule (a denied property
+     * rule applying to all labels) can deny traversal of matching nodes of every label without making
+     * this return true, so {@code false} does not mean that labels may be traversed without further
+     * checks.
+     *
+     * @return true if all labels are denied to be traversed.
+     */
+    default boolean deniedTraverseAllLabels() {
+        return false;
+    }
+
+    /**
+     * Note that PBAC DENY rules are not reflected here: no PBAC DENY rule — neither per-type nor
+     * type-less — makes this return true. In particular a type-less PBAC DENY rule (a denied property
+     * rule applying to all relationship types) can deny traversal of matching relationships of every
+     * type without making this return true, so {@code false} does not mean that relationship types may
+     * be traversed without further checks.
+     *
+     * @return true if all relationship types are denied to be traversed.
+     */
+    default boolean deniedTraverseAllTypes() {
+        return false;
+    }
+
+    /**
+     * @return the set of labels that are granted to traverse through RBAC rules. PBAC DENY rules are not
+     *          reflected here — neither per-label ones nor label-less ones — so a granted label can still
+     *          be denied traversal by a matching PBAC DENY rule.
+     */
+    default IntSet grantedLabelsToTraverse() {
+        return IntSets.immutable.empty();
+    }
+
+    /**
+     * @return the set of relationship types that are granted to traverse through RBAC rules. PBAC DENY
+     *          rules are not reflected here — neither per-type ones nor type-less ones — so a granted
+     *          relationship type can still be denied traversal by a matching PBAC DENY rule.
+     */
+    default IntSet grantedTypesToTraverse() {
+        return IntSets.immutable.empty();
+    }
+
+    /**
+     * Note that PBAC DENY rules are not reflected here: no PBAC DENY rule — neither per-label nor
+     * label-less — is in this set. In particular a label-less PBAC DENY rule (a denied property rule
+     * applying to all labels) can deny traversal of any node whose properties match the rule without
+     * appearing anywhere in this set.
+     *
+     * @return the set of labels that are denied to traverse through RBAC rules.
+     */
+    default IntSet deniedLabelsToTraverse() {
+        return IntSets.immutable.empty();
+    }
+
+    /**
+     * Note that PBAC DENY rules are not reflected here: no PBAC DENY rule — neither per-type nor
+     * type-less — is in this set. In particular a type-less PBAC DENY rule (a denied property rule
+     * applying to all relationship types) can deny traversal of any relationship whose properties match
+     * the rule without appearing anywhere in this set.
+     *
+     * @return the set of relationship types that are denied to traverse through RBAC rules.
+     */
+    default IntSet deniedTypesToTraverse() {
+        return IntSets.immutable.empty();
+    }
+
+    /**
+     * @return The set of granted PBAC property rules per node label id. Rules that apply to all labels are
+     *         stored under the key {@link org.neo4j.token.api.TokenConstants#NO_TOKEN}, which is not a real
+     *         label id.
+     */
+    default IntObjectMap<Set<PropertyRule>> grantedLabelsToTraversePBAC() {
+        return IntObjectMaps.immutable.empty();
+    }
+
+    /**
+     * @return The set of granted PBAC property rules per relationship type id. Rules that apply to all
+     *         relationship types are stored under the key {@link org.neo4j.token.api.TokenConstants#NO_TOKEN},
+     *         which is not a real relationship type id.
+     */
+    default IntObjectMap<Set<PropertyRule>> grantedTypesToTraversePBAC() {
+        return IntObjectMaps.immutable.empty();
+    }
+
+    /**
+     * @return The set of denied PBAC property rules per node label id. Rules that apply to all labels are
+     *         stored under the key {@link org.neo4j.token.api.TokenConstants#NO_TOKEN}, which is not a real
+     *         label id.
+     */
+    default IntObjectMap<Set<PropertyRule>> deniedLabelsToTraversePBAC() {
+        return IntObjectMaps.immutable.empty();
+    }
+
+    /**
+     * @return The set of denied PBAC property rules per relationship type id. Rules that apply to all
+     *         relationship types are stored under the key {@link org.neo4j.token.api.TokenConstants#NO_TOKEN},
+     *         which is not a real relationship type id.
+     */
+    default IntObjectMap<Set<PropertyRule>> deniedTypesToTraversePBAC() {
+        return IntObjectMaps.immutable.empty();
+    }
+
+    /**
+     * A label-less PBAC DENY (e.g. {@code DENY MATCH {*} ... FOR (n) WHERE n.p > 10}) is not visible through
+     * {@link #deniedTraverseAllLabels()} or {@link #deniedLabelsToTraverse()}; it appears in
+     * {@link #deniedLabelsToTraversePBAC()} under the
+     * {@link org.neo4j.token.api.TokenConstants#NO_TOKEN} key, which is not a real label id. This method
+     * is the only boolean signal for the presence of such rules, so an absence of label-scoped denies
+     * combined with {@code grantedTraverseAllLabelsButMaybeDeniedSome()} is not sufficient to conclude
+     * that traversal is unrestricted.
+     *
+     * @return true if there are denied PBAC property rules that apply to all labels.
+     */
+    default boolean hasDeniedTraversePropertyRulesForAllLabels() {
+        return deniedLabelsToTraversePBAC().containsKey(NO_TOKEN);
+    }
+
+    /**
+     * The relationship-type equivalent of {@link #hasDeniedTraversePropertyRulesForAllLabels()}.
+     *
+     * @return true if there are denied PBAC property rules that apply to all relationship types.
+     */
+    default boolean hasDeniedTraversePropertyRulesForAllTypes() {
+        return deniedTypesToTraversePBAC().containsKey(NO_TOKEN);
+    }
+
+    /**
+     * @return true if the user is allowed to read the property id 'propertyKey' on all nodes
+     */
+    default boolean allowsReadPropertyAllLabels(int propertyKey) {
+        return false;
+    }
+
+    /**
+     * @return true if the user is allowed to read the property id 'propertyKey' on all relationships
+     */
+    default boolean allowsReadPropertyAllRelTypes(int propertyKey) {
         return false;
     }
 }

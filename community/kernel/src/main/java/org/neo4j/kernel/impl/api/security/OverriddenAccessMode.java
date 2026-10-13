@@ -21,14 +21,18 @@ package org.neo4j.kernel.impl.api.security;
 
 import java.net.InetAddress;
 import java.net.URI;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
+import org.eclipse.collections.api.map.primitive.IntObjectMap;
+import org.eclipse.collections.api.set.primitive.IntSet;
 import org.neo4j.internal.kernel.api.LabelsSupplier;
 import org.neo4j.internal.kernel.api.RelTypeSupplier;
 import org.neo4j.internal.kernel.api.TokenSet;
 import org.neo4j.internal.kernel.api.security.AccessMode;
 import org.neo4j.internal.kernel.api.security.PermissionState;
 import org.neo4j.internal.kernel.api.security.PrivilegeAction;
+import org.neo4j.internal.kernel.api.security.PropertyRule;
 import org.neo4j.internal.kernel.api.security.SelectedPropertiesProvider;
 import org.neo4j.internal.kernel.api.security.StaticAccessMode;
 import org.neo4j.messages.MessageUtil;
@@ -232,6 +236,76 @@ public class OverriddenAccessMode extends WrappedAccessMode {
     @Override
     public PermissionState allowsLoadUri(URI url, InetAddress inetAddress) {
         return wrapping.allowsLoadUri(url, inetAddress);
+    }
+
+    @Override
+    public boolean grantedTraverseAllLabelsButMaybeDeniedSome() {
+        return wrapping.grantedTraverseAllLabelsButMaybeDeniedSome();
+    }
+
+    @Override
+    public boolean grantedTraverseAllTypesButMaybeDeniedSome() {
+        return wrapping.grantedTraverseAllTypesButMaybeDeniedSome();
+    }
+
+    @Override
+    public boolean deniedTraverseAllLabels() {
+        return wrapping.deniedTraverseAllLabels();
+    }
+
+    @Override
+    public boolean deniedTraverseAllTypes() {
+        return wrapping.deniedTraverseAllTypes();
+    }
+
+    @Override
+    public IntSet grantedLabelsToTraverse() {
+        return wrapping.grantedLabelsToTraverse();
+    }
+
+    @Override
+    public IntSet grantedTypesToTraverse() {
+        return wrapping.grantedTypesToTraverse();
+    }
+
+    @Override
+    public IntSet deniedLabelsToTraverse() {
+        return wrapping.deniedLabelsToTraverse();
+    }
+
+    @Override
+    public IntSet deniedTypesToTraverse() {
+        return wrapping.deniedTypesToTraverse();
+    }
+
+    @Override
+    public IntObjectMap<Set<PropertyRule>> grantedLabelsToTraversePBAC() {
+        return wrapping.grantedLabelsToTraversePBAC();
+    }
+
+    @Override
+    public IntObjectMap<Set<PropertyRule>> grantedTypesToTraversePBAC() {
+        return wrapping.grantedTypesToTraversePBAC();
+    }
+
+    @Override
+    public IntObjectMap<Set<PropertyRule>> deniedLabelsToTraversePBAC() {
+        return wrapping.deniedLabelsToTraversePBAC();
+    }
+
+    @Override
+    public IntObjectMap<Set<PropertyRule>> deniedTypesToTraversePBAC() {
+        return wrapping.deniedTypesToTraversePBAC();
+    }
+
+    @Override
+    public boolean allowsReadPropertyAllLabels(int propertyKey) {
+        return wrapping.allowsReadPropertyAllLabels(propertyKey);
+    }
+
+    @Override
+    public boolean allowsReadPropertyAllRelTypes(int propertyKey) {
+        return wrapping.allowsReadPropertyAllRelTypes(propertyKey);
     }
 
     @Override

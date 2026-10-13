@@ -182,6 +182,26 @@ public class TestAccessMode implements AccessMode {
     }
 
     @Override
+    public boolean allowsReadPropertyAllLabels(int propertyKey) {
+        return allowRead;
+    }
+
+    @Override
+    public boolean allowsReadPropertyAllRelTypes(int propertyKey) {
+        return allowRead;
+    }
+
+    @Override
+    public boolean deniedTraverseAllLabels() {
+        return !allowRead && !allowReadAll;
+    }
+
+    @Override
+    public boolean deniedTraverseAllTypes() {
+        return !allowRead && !allowReadAll;
+    }
+
+    @Override
     public PermissionState allowsExecuteProcedure(int procedureId) {
         return PermissionState.EXPLICIT_GRANT;
     }

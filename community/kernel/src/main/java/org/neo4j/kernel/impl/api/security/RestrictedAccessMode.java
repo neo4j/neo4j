@@ -21,9 +21,15 @@ package org.neo4j.kernel.impl.api.security;
 
 import java.net.InetAddress;
 import java.net.URI;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
+import org.eclipse.collections.api.factory.primitive.IntObjectMaps;
 import org.eclipse.collections.api.factory.primitive.IntSets;
+import org.eclipse.collections.api.map.primitive.IntObjectMap;
+import org.eclipse.collections.api.map.primitive.MutableIntObjectMap;
+import org.eclipse.collections.api.set.primitive.IntSet;
 import org.eclipse.collections.api.set.primitive.MutableIntSet;
 import org.neo4j.internal.kernel.api.LabelsSupplier;
 import org.neo4j.internal.kernel.api.RelTypeSupplier;
@@ -31,6 +37,7 @@ import org.neo4j.internal.kernel.api.TokenSet;
 import org.neo4j.internal.kernel.api.security.AccessMode;
 import org.neo4j.internal.kernel.api.security.PermissionState;
 import org.neo4j.internal.kernel.api.security.PrivilegeAction;
+import org.neo4j.internal.kernel.api.security.PropertyRule;
 import org.neo4j.internal.kernel.api.security.SelectedPropertiesProvider;
 import org.neo4j.internal.kernel.api.security.StaticAccessMode;
 import org.neo4j.messages.MessageUtil;
@@ -41,8 +48,19 @@ import org.neo4j.storageengine.api.PropertySelection;
  * original and the restricting mode allows, while retaining the meta data of the original mode only.
  */
 public class RestrictedAccessMode extends WrappedAccessMode {
+    private final IntSet deniedLabelsToTraverse;
+    private final IntSet deniedTypesToTraverse;
+    private final IntObjectMap<Set<PropertyRule>> deniedLabelsToTraversePBAC;
+    private final IntObjectMap<Set<PropertyRule>> deniedTypesToTraversePBAC;
+
     public RestrictedAccessMode(AccessMode original, StaticAccessMode restricting) {
         super(original, restricting);
+        this.deniedLabelsToTraverse = union(original.deniedLabelsToTraverse(), wrapping.deniedLabelsToTraverse());
+        this.deniedTypesToTraverse = union(original.deniedTypesToTraverse(), wrapping.deniedTypesToTraverse());
+        this.deniedLabelsToTraversePBAC =
+                unionRules(original.deniedLabelsToTraversePBAC(), wrapping.deniedLabelsToTraversePBAC());
+        this.deniedTypesToTraversePBAC =
+                unionRules(original.deniedTypesToTraversePBAC(), wrapping.deniedTypesToTraversePBAC());
     }
 
     @Override
@@ -247,8 +265,122 @@ public class RestrictedAccessMode extends WrappedAccessMode {
     }
 
     @Override
+    public boolean grantedTraverseAllLabelsButMaybeDeniedSome() {
+        return original.grantedTraverseAllLabelsButMaybeDeniedSome()
+                && wrapping.grantedTraverseAllLabelsButMaybeDeniedSome();
+    }
+
+    @Override
+    public boolean grantedTraverseAllTypesButMaybeDeniedSome() {
+        return original.grantedTraverseAllTypesButMaybeDeniedSome()
+                && wrapping.grantedTraverseAllTypesButMaybeDeniedSome();
+    }
+
+    @Override
+    public boolean deniedTraverseAllLabels() {
+        return original.deniedTraverseAllLabels() || wrapping.deniedTraverseAllLabels();
+    }
+
+    @Override
+    public boolean deniedTraverseAllTypes() {
+        return original.deniedTraverseAllTypes() || wrapping.deniedTraverseAllTypes();
+    }
+
+    @Override
+    public IntSet grantedLabelsToTraverse() {
+        // the static wrapping mode grants either all labels or none, so its per-label set is always empty
+        return wrapping.grantedTraverseAllLabelsButMaybeDeniedSome()
+                ? original.grantedLabelsToTraverse()
+                : IntSets.immutable.empty();
+    }
+
+    @Override
+    public IntSet grantedTypesToTraverse() {
+        // the static wrapping mode grants either all relationship types or none, so its per-type set is always empty
+        return wrapping.grantedTraverseAllTypesButMaybeDeniedSome()
+                ? original.grantedTypesToTraverse()
+                : IntSets.immutable.empty();
+    }
+
+    @Override
+    public IntSet deniedLabelsToTraverse() {
+        return deniedLabelsToTraverse;
+    }
+
+    @Override
+    public IntSet deniedTypesToTraverse() {
+        return deniedTypesToTraverse;
+    }
+
+    @Override
+    public IntObjectMap<Set<PropertyRule>> grantedLabelsToTraversePBAC() {
+        // the static wrapping mode grants either all labels or none, so its PBAC rule map is always empty
+        return wrapping.grantedTraverseAllLabelsButMaybeDeniedSome()
+                ? original.grantedLabelsToTraversePBAC()
+                : IntObjectMaps.immutable.empty();
+    }
+
+    @Override
+    public IntObjectMap<Set<PropertyRule>> grantedTypesToTraversePBAC() {
+        // the static wrapping mode grants either all relationship types or none, so its PBAC rule map is always empty
+        return wrapping.grantedTraverseAllTypesButMaybeDeniedSome()
+                ? original.grantedTypesToTraversePBAC()
+                : IntObjectMaps.immutable.empty();
+    }
+
+    @Override
+    public IntObjectMap<Set<PropertyRule>> deniedLabelsToTraversePBAC() {
+        return deniedLabelsToTraversePBAC;
+    }
+
+    @Override
+    public IntObjectMap<Set<PropertyRule>> deniedTypesToTraversePBAC() {
+        return deniedTypesToTraversePBAC;
+    }
+
+    @Override
+    public boolean allowsReadPropertyAllLabels(int propertyKey) {
+        return original.allowsReadPropertyAllLabels(propertyKey) && wrapping.allowsReadPropertyAllLabels(propertyKey);
+    }
+
+    @Override
+    public boolean allowsReadPropertyAllRelTypes(int propertyKey) {
+        return original.allowsReadPropertyAllRelTypes(propertyKey)
+                && wrapping.allowsReadPropertyAllRelTypes(propertyKey);
+    }
+
+    @Override
     public String name() {
         return MessageUtil.restrictedMode(original.name(), wrapping.name());
+    }
+
+    private static IntSet union(IntSet first, IntSet second) {
+        if (second.isEmpty()) {
+            return first;
+        }
+        if (first.isEmpty()) {
+            return second;
+        }
+        MutableIntSet union = IntSets.mutable.withAll(first);
+        union.addAll(second);
+        return union.toImmutable();
+    }
+
+    private static IntObjectMap<Set<PropertyRule>> unionRules(
+            IntObjectMap<Set<PropertyRule>> first, IntObjectMap<Set<PropertyRule>> second) {
+        if (second.isEmpty()) {
+            return first;
+        }
+        if (first.isEmpty()) {
+            return second;
+        }
+        MutableIntObjectMap<Set<PropertyRule>> merged = IntObjectMaps.mutable.empty();
+        first.forEachKeyValue((key, rules) -> merged.put(key, new HashSet<>(rules)));
+        second.forEachKeyValue(
+                (key, rules) -> merged.getIfAbsentPut(key, HashSet::new).addAll(rules));
+        MutableIntObjectMap<Set<PropertyRule>> union = IntObjectMaps.mutable.empty();
+        merged.forEachKeyValue((key, rules) -> union.put(key, Set.copyOf(rules)));
+        return union.toImmutable();
     }
 
     private static PropertySelection combinePropertySelections(

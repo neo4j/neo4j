@@ -214,6 +214,26 @@ public enum StaticAccessMode implements AccessMode {
     }
 
     @Override
+    public boolean allowsReadPropertyAllLabels(int propertyKey) {
+        return read;
+    }
+
+    @Override
+    public boolean allowsReadPropertyAllRelTypes(int propertyKey) {
+        return read;
+    }
+
+    @Override
+    public boolean deniedTraverseAllLabels() {
+        return !read;
+    }
+
+    @Override
+    public boolean deniedTraverseAllTypes() {
+        return !read;
+    }
+
+    @Override
     public PermissionState allowsExecuteProcedure(int procedureId) {
         return PermissionState.EXPLICIT_GRANT;
     }
