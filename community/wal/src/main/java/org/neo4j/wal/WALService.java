@@ -28,7 +28,6 @@ import org.neo4j.wal.enveloped.EnvelopeReadChannel;
 import org.neo4j.wal.enveloped.EnvelopeWriteChannel;
 import org.neo4j.wal.enveloped.LogFilesMetadata;
 import org.neo4j.wal.enveloped.LogHeaderFactory;
-import org.neo4j.wal.enveloped.StoreChannelsForTransfer;
 import org.neo4j.wal.pruning.LogPruneThreshold;
 
 /**
@@ -73,8 +72,6 @@ public interface WALService extends Lifecycle {
     void remove() throws IOException; // ???
 
     void setPruneThreshold(LogPruneThreshold logPruneThreshold);
-
-    StoreChannelsForTransfer entryStreamChannels(long fromIndex, long toIndex) throws IOException;
 
     long initialise() throws IOException;
 

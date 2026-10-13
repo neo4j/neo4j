@@ -74,7 +74,7 @@ class EnvelopeLogRangeFuzzerIT {
     @Inject
     RandomSupport randomSupport;
 
-    private WALService walService;
+    private EnvelopedWALService walService;
     private EnvelopeLogFilesRangeReader envelopeLogFilesRangeReader;
 
     @BeforeEach
@@ -213,7 +213,7 @@ class EnvelopeLogRangeFuzzerIT {
         writeChannel.endCurrentEntry();
     }
 
-    WALService logFiles() throws IOException {
+    EnvelopedWALService logFiles() throws IOException {
         var baseFileName = "raft.log";
         var baseFolder = testDirectory.directory("logsFolder");
         return new EnvelopedWALService(

@@ -31,10 +31,17 @@ public interface EnvelopeLogRangeReader {
      * @param fromIndex start of range. This is required to start the range. Pass -1 for earliest available.
      * @param desiredToIndex desired end of range. This is not required to be the end of the range. If the log
      *                       cannot serve this index it will still return a lower index.
+     * @param previousEnd {@link StoreChannelsForTransfer#end()} of an earlier range to continue from when it ended at
+     *                    the entry before {@code fromIndex}, or {@code null}.
      * @return  Returns a {@link StoreChannelsForTransfer} for the given {@code fromIndex} and {@code desiredToIndex}.
      * @throws IOException
      */
-    StoreChannelsForTransfer entryStreamChannels(long fromIndex, long desiredToIndex) throws IOException;
+    StoreChannelsForTransfer entryStreamChannels(long fromIndex, long desiredToIndex, EntryEnd previousEnd)
+            throws IOException;
+
+    default StoreChannelsForTransfer entryStreamChannels(long fromIndex, long desiredToIndex) throws IOException {
+        return entryStreamChannels(fromIndex, desiredToIndex, null);
+    }
 
     long term(long index) throws IOException;
 

@@ -25,7 +25,6 @@ import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.wal.LogTracers;
 import org.neo4j.wal.StoreChannelNativeAccessor;
-import org.neo4j.wal.WALService;
 import org.neo4j.wal.pruning.LogPruneThreshold;
 
 public class EnvelopeLogFilesFactory {
@@ -60,15 +59,16 @@ public class EnvelopeLogFilesFactory {
         this.logTracers = logTracers;
     }
 
-    public WALService createWithoutCache(SequentialFileNameHelper fileNameHelper, LogHeaderFactory logHeaderFactory) {
+    public EnvelopedWALService createWithoutCache(
+            SequentialFileNameHelper fileNameHelper, LogHeaderFactory logHeaderFactory) {
         return instantiateEnvelopedLogFiles(fileNameHelper, logHeaderFactory, EnvelopedLogHeaderCache.NULL);
     }
 
-    public WALService create(SequentialFileNameHelper fileNameHelper, LogHeaderFactory logHeaderFactory) {
+    public EnvelopedWALService create(SequentialFileNameHelper fileNameHelper, LogHeaderFactory logHeaderFactory) {
         return instantiateEnvelopedLogFiles(fileNameHelper, logHeaderFactory, new EnvelopedLogHeaderCacheImpl());
     }
 
-    private WALService instantiateEnvelopedLogFiles(
+    private EnvelopedWALService instantiateEnvelopedLogFiles(
             SequentialFileNameHelper fileNameHelper,
             LogHeaderFactory logHeaderFactory,
             EnvelopedLogHeaderCache headerCache) {

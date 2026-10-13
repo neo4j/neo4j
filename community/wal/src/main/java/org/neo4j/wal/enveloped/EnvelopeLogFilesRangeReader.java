@@ -25,39 +25,47 @@ import java.nio.file.NoSuchFileException;
 import org.neo4j.function.ThrowingSupplier;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.logging.InternalLogProvider;
-import org.neo4j.wal.WALService;
 
 public class EnvelopeLogFilesRangeReader implements EnvelopeLogRangeReader {
     private static final int MAX_RETRIES = 2;
 
-    private final WALService walService;
+    private final EnvelopedWALService walService;
     private final InternalLog log;
 
-    public EnvelopeLogFilesRangeReader(WALService walService, InternalLogProvider logProvider) {
+    public EnvelopeLogFilesRangeReader(EnvelopedWALService walService, InternalLogProvider logProvider) {
         this.walService = walService;
         this.log = logProvider.getLog(getClass());
     }
 
     @Override
-    public StoreChannelsForTransfer entryStreamChannels(long fromIndex, long desiredToIndex) throws IOException {
+    public StoreChannelsForTransfer entryStreamChannels(long fromIndex, long desiredToIndex, EntryEnd previousEnd)
+            throws IOException {
         return retryOnConcurrentDeletion(() -> {
             long toIndex = Long.min(highestReadableIndex(), desiredToIndex);
             long availableFromIndex = availableFromIndex();
             if (fromIndex == -1) {
-                return channelsFor(availableFromIndex, toIndex);
+                return channelsFor(availableFromIndex, toIndex, null);
             }
             if (fromIndex < availableFromIndex) {
                 return StoreChannelsForTransfer.nothingToTransfer(availableFromIndex, fromIndex);
             }
-            return channelsFor(fromIndex, toIndex);
+            return channelsFor(fromIndex, toIndex, previousEnd);
         });
     }
 
-    private StoreChannelsForTransfer channelsFor(long fromIndex, long toIndex) throws IOException {
+    private StoreChannelsForTransfer channelsFor(long fromIndex, long toIndex, EntryEnd previousEnd)
+            throws IOException {
         if (toIndex < fromIndex) {
             return StoreChannelsForTransfer.nothingToTransfer(fromIndex, toIndex);
         }
-        return walService.entryStreamChannels(fromIndex, toIndex);
+        return walService.entryStreamChannels(fromIndex, toIndex, previousEnd, knownEnd());
+    }
+
+    /**
+     * Where an entry ends that a range may end at without searching for it, or {@code null}.
+     */
+    protected EntryEnd knownEnd() {
+        return null;
     }
 
     protected long availableFromIndex() throws IOException {

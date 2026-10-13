@@ -36,9 +36,20 @@ import org.neo4j.io.fs.StoreChannel;
  * @param fromIndex        first index in the range
  * @param toIndex          last index in the range
  * @param segmentBlockSize size of one envelope segment in bytes; {@code 0} when the transfer is empty.
+ * @param end              where {@code toIndex} ends, to continue the next range from; {@code null} when not known.
  */
 public record StoreChannelsForTransfer(
-        List<StoreChannel> storeChannels, long toPosition, long fromIndex, long toIndex, int segmentBlockSize) {
+        List<StoreChannel> storeChannels,
+        long toPosition,
+        long fromIndex,
+        long toIndex,
+        int segmentBlockSize,
+        EntryEnd end) {
+
+    public StoreChannelsForTransfer(
+            List<StoreChannel> storeChannels, long toPosition, long fromIndex, long toIndex, int segmentBlockSize) {
+        this(storeChannels, toPosition, fromIndex, toIndex, segmentBlockSize, null);
+    }
 
     public static StoreChannelsForTransfer nothingToTransfer(long fromIndex, long toIndex) {
         return new StoreChannelsForTransfer(List.of(), -1, fromIndex, toIndex, 0);

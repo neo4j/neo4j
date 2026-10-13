@@ -195,9 +195,16 @@ public class EnvelopedWALService implements WALService {
         delegate.setPruneThreshold(logPruneThreshold);
     }
 
-    @Override
     public StoreChannelsForTransfer entryStreamChannels(long fromIndex, long toIndex) throws IOException {
         return delegate.entryStreamChannels(fromIndex, toIndex);
+    }
+
+    /**
+     * @see EnvelopedLogFiles#entryStreamChannels(long, long, EntryEnd, EntryEnd)
+     */
+    public StoreChannelsForTransfer entryStreamChannels(
+            long fromIndex, long toIndex, EntryEnd previousEnd, EntryEnd knownEnd) throws IOException {
+        return delegate.entryStreamChannels(fromIndex, toIndex, previousEnd, knownEnd);
     }
 
     @Override

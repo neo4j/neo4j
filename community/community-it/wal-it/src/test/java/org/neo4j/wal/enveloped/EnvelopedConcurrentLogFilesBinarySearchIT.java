@@ -70,7 +70,6 @@ import org.neo4j.test.extension.RandomSupportExtension;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
 import org.neo4j.wal.StoreChannelNativeAccessor;
-import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.pruning.ThresholdFactory;
@@ -103,7 +102,7 @@ public class EnvelopedConcurrentLogFilesBinarySearchIT {
     private RandomSupport randomSupport;
 
     private final ExecutorService executor = Executors.newCachedThreadPool();
-    private WALService walService;
+    private EnvelopedWALService walService;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -237,7 +236,7 @@ public class EnvelopedConcurrentLogFilesBinarySearchIT {
         writeChannel.endCurrentEntry();
     }
 
-    private WALService createLogFiles() {
+    private EnvelopedWALService createLogFiles() {
         var baseFolder = testDirectory.directory("logsFolder");
         var filesHelper = new SequentialFileNameHelper(baseFolder, "raft.log");
         return new EnvelopedWALService(

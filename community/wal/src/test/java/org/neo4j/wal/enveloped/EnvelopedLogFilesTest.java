@@ -1707,6 +1707,306 @@ class EnvelopedLogFilesTest {
         assertThat(mismatches).isEmpty();
     }
 
+    @Test
+    void nextEntryShouldStartWhereAnIndependentSeekPutsItWhereverThePreviousEnded() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        // Fillers of every size move the probe's start across a segment. The probe opens with a long, which cannot
+        // be split, so at a tail too short for it the first envelope is discarded and the entry starts a segment on.
+        // Files hold two data segments, so entries also start in the file after the one the previous ended in.
+        long entryCount = 0;
+        for (int fillerSize = 1; fillerSize <= segmentBlockSize - HEADER_SIZE; fillerSize++) {
+            writeData(writeChannel, new byte[fillerSize]);
+            writeEntryOpeningWithLong(writeChannel, entryCount + 1);
+            entryCount += 2;
+        }
+        writeChannel.prepareForFlush().flush();
+
+        var mismatches = new ArrayList<String>();
+        boolean sawEndOnSegmentBoundary = false;
+        boolean sawDiscardedFirstEnvelope = false;
+        boolean sawStartInNextFile = false;
+        for (long index = 1; index < entryCount; index++) {
+            var previousEnd = seekEndOfEntry(index - 1);
+            var expectedStart = seekStartOfEntry(index);
+            var start = envelopedLogFiles.startOfEntryAfter(new EntryEnd(index - 1, previousEnd));
+            if (!expectedStart.equals(start)) {
+                mismatches.add(
+                        "%d: after %s started at %s, expected %s".formatted(index, previousEnd, start, expectedStart));
+            }
+            long tail = segmentBlockSize - previousEnd.getByteOffset() % segmentBlockSize;
+            sawEndOnSegmentBoundary |= tail == segmentBlockSize;
+            sawDiscardedFirstEnvelope |= index % 2 == 1 && tail > HEADER_SIZE && tail < HEADER_SIZE + Long.BYTES;
+            sawStartInNextFile |= expectedStart.getLogVersion() > previousEnd.getLogVersion();
+        }
+        assertThat(mismatches).isEmpty();
+        assertThat(sawEndOnSegmentBoundary).isTrue();
+        assertThat(sawDiscardedFirstEnvelope).isTrue();
+        assertThat(sawStartInNextFile).isTrue();
+    }
+
+    @Test
+    void nextEntryShouldStartInTheFileAForcedRotationOpened() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, new byte[13]);
+        writeData(writeChannel, new byte[13]);
+        writeChannel.prepareForFlush().flush();
+        // As at a version upgrade: the file is cut mid-segment, right after entry 1
+        envelopedLogFiles.forceRotate();
+        writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, new byte[13]);
+        writeChannel.prepareForFlush().flush();
+
+        assertThat(seekStartOfEntry(2).getLogVersion())
+                .isGreaterThan(seekEndOfEntry(1).getLogVersion());
+        assertThat(envelopedLogFiles.startOfEntryAfter(endOf(1))).isEqualTo(seekStartOfEntry(2));
+    }
+
+    @Test
+    void nextEntryShouldBeUnknownUntilItIsWritten() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, new byte[13]);
+        writeData(writeChannel, new byte[13]);
+        writeChannel.prepareForFlush().flush();
+        var endOfLast = endOf(1);
+
+        assertThat(envelopedLogFiles.startOfEntryAfter(endOfLast)).isNull();
+
+        writePseudoPreallocatedTail(endOfLast.position.getLogVersion());
+
+        assertThat(envelopedLogFiles.startOfEntryAfter(endOfLast)).isNull();
+    }
+
+    @Test
+    void consecutiveRangesShouldContinueWhereThePreviousEnded() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        int[] sizes = {3, 13, 307, 1111};
+        int entryCount = 60;
+        for (int i = 0; i < entryCount; i++) {
+            var payload = new byte[sizes[i % sizes.length]];
+            Arrays.fill(payload, (byte) (i + 1));
+            writeData(writeChannel, payload);
+        }
+        writeChannel.prepareForFlush().flush();
+
+        EntryEnd previousEnd = null;
+        var mismatches = new ArrayList<String>();
+        for (long from = 0, to = 0; from < entryCount; from = to + 1, to = Math.min(entryCount - 1, from + 2)) {
+            var transfer = envelopedLogFiles.entryStreamChannels(from, to, previousEnd, null);
+            try {
+                assertRangeMatchesIndependentSeeks(transfer, from, to, mismatches);
+            } finally {
+                IOUtils.closeAllSilently(transfer.storeChannels());
+            }
+            assertThat(transfer.end().index).isEqualTo(to);
+            previousEnd = transfer.end();
+        }
+        assertThat(mismatches).isEmpty();
+    }
+
+    @Test
+    void rangeShouldContinueFromTheGivenEndInsteadOfSearching() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        for (int i = 0; i < 10; i++) {
+            writeData(writeChannel, new byte[3]);
+        }
+        writeChannel.prepareForFlush().flush();
+        var endOfThree = endOf(3);
+        var startOfFour = seekStartOfEntry(4);
+        var endOfNine = endOf(9);
+        var endsToCorrupt = new ArrayList<LogPosition>();
+        for (int index = 0; index <= 3; index++) {
+            endsToCorrupt.add(seekEndOfEntry(index));
+        }
+
+        // A search checksums every envelope from the segment start up to the entry; the forward read only reads
+        // the entry's own header, so only a range that continues from the given end gets past these
+        for (var end : endsToCorrupt) {
+            corruptLastPayloadByte(end);
+        }
+        assertThatThrownBy(() -> seekStartOfEntry(4)).isInstanceOf(IOException.class);
+
+        var transfer = envelopedLogFiles.entryStreamChannels(4, 9, endOfThree, endOfNine);
+        try {
+            assertThat(transfer.storeChannels().getFirst().position()).isEqualTo(startOfFour.getByteOffset());
+        } finally {
+            IOUtils.closeAllSilently(transfer.storeChannels());
+        }
+    }
+
+    @Test
+    void rangeShouldSearchForItsStartWhenTheGivenEndIsMisplaced() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        for (int i = 0; i < 10; i++) {
+            writeData(writeChannel, new byte[13]);
+        }
+        writeChannel.prepareForFlush().flush();
+
+        // Claims to be where entry 4 ends but is where entry 6 ends: a range that trusted it would start at entry 7
+        var misplacedEnd = new EntryEnd(4, seekEndOfEntry(6));
+        var transfer = envelopedLogFiles.entryStreamChannels(5, 9, misplacedEnd, null);
+        try {
+            assertThat(transfer.storeChannels().getFirst().position())
+                    .isEqualTo(seekStartOfEntry(5).getByteOffset());
+        } finally {
+            IOUtils.closeAllSilently(transfer.storeChannels());
+        }
+    }
+
+    @Test
+    void rangeShouldSearchForItsStartWhenTheGivenEndIsAnotherEntrys() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        for (int i = 0; i < 10; i++) {
+            writeData(writeChannel, new byte[13]);
+        }
+        writeChannel.prepareForFlush().flush();
+
+        // Entry 7 does start after where entry 6 ends, so only the index tells this range not to continue from it
+        var transfer = envelopedLogFiles.entryStreamChannels(5, 9, endOf(6), null);
+        try {
+            assertThat(transfer.storeChannels().getFirst().position())
+                    .isEqualTo(seekStartOfEntry(5).getByteOffset());
+        } finally {
+            IOUtils.closeAllSilently(transfer.storeChannels());
+        }
+    }
+
+    @Test
+    void nextEntryShouldBeUnknownWhenTheHeaderFoundContinuesAnEntry() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, new byte[3]);
+        writeData(writeChannel, new byte[2 * segmentBlockSize]);
+        writeChannel.prepareForFlush().flush();
+        var startOfOne = seekStartOfEntry(1);
+        var boundaryInsideOne = new LogPosition(
+                startOfOne.getLogVersion(), (startOfOne.getByteOffset() / segmentBlockSize + 1) * segmentBlockSize);
+        assertThat(boundaryInsideOne).isGreaterThan(startOfOne).isLessThan(seekEndOfEntry(1));
+
+        assertThat(envelopedLogFiles.startOfEntryAfter(new EntryEnd(0, boundaryInsideOne)))
+                .isNull();
+    }
+
+    @Test
+    void rangeShouldRejectAGivenEndBeforeItsStart() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        for (int i = 0; i < 10; i++) {
+            writeData(writeChannel, new byte[13]);
+        }
+        writeChannel.prepareForFlush().flush();
+
+        var endBeforeStart = new EntryEnd(9, seekEndOfEntry(3));
+        assertThatThrownBy(() -> envelopedLogFiles.entryStreamChannels(5, 9, null, endBeforeStart))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rangeShouldEndAtTheGivenEndInsteadOfSearching() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        for (int i = 0; i < 10; i++) {
+            writeData(writeChannel, new byte[13]);
+        }
+        writeChannel.prepareForFlush().flush();
+
+        // Claims to be where entry 9 ends but is where entry 7 ends: only a range that trusts it stops there
+        var misplacedEnd = new EntryEnd(9, seekEndOfEntry(7));
+        var transfer = envelopedLogFiles.entryStreamChannels(5, 9, null, misplacedEnd);
+        try {
+            assertThat(transfer.toPosition()).isEqualTo(seekEndOfEntry(7).getByteOffset());
+        } finally {
+            IOUtils.closeAllSilently(transfer.storeChannels());
+        }
+    }
+
+    @Test
+    void rangeShouldSearchForItsEndWhenTheGivenEndIsAnotherEntrys() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        for (int i = 0; i < 10; i++) {
+            writeData(writeChannel, new byte[13]);
+        }
+        writeChannel.prepareForFlush().flush();
+
+        var transfer = envelopedLogFiles.entryStreamChannels(5, 8, null, new EntryEnd(9, seekEndOfEntry(9)));
+        try {
+            assertThat(transfer.toPosition()).isEqualTo(seekEndOfEntry(8).getByteOffset());
+        } finally {
+            IOUtils.closeAllSilently(transfer.storeChannels());
+        }
+    }
+
+    @Test
+    void nextEntryShouldStartPastTheFillerOpeningAFileCreatedByTruncation() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        for (int i = 0; i < 10; i++) {
+            writeData(writeChannel, new byte[13]);
+        }
+        writeChannel.prepareForFlush().flush();
+        envelopedLogFiles.truncate(5);
+        writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        for (int i = 0; i < 5; i++) {
+            writeData(writeChannel, new byte[307]);
+        }
+        writeChannel.prepareForFlush().flush();
+
+        assertThat(seekStartOfEntry(5).getLogVersion())
+                .isGreaterThan(seekEndOfEntry(4).getLogVersion());
+        assertThat(envelopedLogFiles.startOfEntryAfter(endOf(4))).isEqualTo(seekStartOfEntry(5));
+    }
+
+    private void assertRangeMatchesIndependentSeeks(
+            StoreChannelsForTransfer transfer, long from, long to, List<String> mismatches) throws IOException {
+        var expectedFrom = seekStartOfEntry(from);
+        var expectedTo = seekEndOfEntry(to);
+        var first = transfer.storeChannels().getFirst();
+        var last = transfer.storeChannels().getLast();
+        if (first.position() != expectedFrom.getByteOffset()
+                || transfer.toPosition() != expectedTo.getByteOffset()
+                || !Arrays.equals(
+                        bytesAt(first, first.position(), HEADER_SIZE), fileBytesAt(expectedFrom, 0, HEADER_SIZE))
+                || !Arrays.equals(bytesAt(last, transfer.toPosition() - 1, 1), fileBytesAt(expectedTo, -1, 1))) {
+            mismatches.add("[%d..%d] from %d, expected %s; to %d, expected %s"
+                    .formatted(from, to, first.position(), expectedFrom, transfer.toPosition(), expectedTo));
+        }
+    }
+
+    private static void writeEntryOpeningWithLong(EnvelopeWriteChannel writeChannel, long value) throws IOException {
+        writeChannel.beginChecksumForWriting();
+        writeChannel.putVersion(KernelVersion.V2026_01.version());
+        writeChannel.putContentType(LogEnvelopeHeader.KERNEL_CONTENT_TYPE);
+        writeChannel.putLong(value);
+        writeChannel.put(new byte[] {1, 2, 3}, 3);
+        writeChannel.endCurrentEntry();
+    }
+
+    private LogPosition seekStartOfEntry(long index) throws IOException {
+        try (var channel = envelopedLogFiles.openReadChannel(index)) {
+            long offset = channel.goToEntry(index);
+            return new LogPosition(channel.getLogVersion(), offset);
+        }
+    }
+
+    private EntryEnd endOf(long index) throws IOException {
+        return new EntryEnd(index, seekEndOfEntry(index));
+    }
+
+    private LogPosition seekEndOfEntry(long index) throws IOException {
+        try (var channel = envelopedLogFiles.openReadChannel(index)) {
+            channel.goToEntry(index);
+            long offset = channel.goToEndOfEntry().getByteOffset();
+            return new LogPosition(channel.getLogVersion(), offset);
+        }
+    }
+
     private byte[] fileBytesAt(LogPosition position, long delta, int length) throws IOException {
         try (var context = mirroringRepository.openReadChannel(position.getLogVersion())) {
             return bytesAt(context.channel(), position.getByteOffset() + delta, length);
@@ -1865,6 +2165,20 @@ class EnvelopedLogFilesTest {
             zeros.position(0);
             channel.writeAll(zeros);
             channel.flush();
+        }
+    }
+
+    private void corruptLastPayloadByte(LogPosition endOfEntry) throws IOException {
+        try (var channel = fs.write(mirroringRepository.pathFor(endOfEntry.getLogVersion()))) {
+            channel.position(endOfEntry.getByteOffset() - 1);
+            channel.writeAll(ByteBuffer.wrap(new byte[] {Byte.MAX_VALUE}));
+        }
+    }
+
+    private void writePseudoPreallocatedTail(long logVersion) throws IOException {
+        try (var channel = fs.write(mirroringRepository.pathFor(logVersion))) {
+            channel.position(channel.size());
+            channel.writeAll(ByteBuffer.allocate(2 * segmentBlockSize));
         }
     }
 
@@ -3043,7 +3357,7 @@ class EnvelopedLogFilesTest {
         int readCount = 0;
         for (var pos : positions) {
             var channel = mirroringRepository.openReadChannel(pos.first());
-            try (var reader = envelopedLogFiles.envelopedReadChannel(channel, false)) {
+            try (var reader = envelopedLogFiles.envelopedReadChannel(channel)) {
                 var posMarker = new LogPositionMarker();
                 posMarker.mark(pos.first(), pos.other());
                 reader.setLogPosition(posMarker);

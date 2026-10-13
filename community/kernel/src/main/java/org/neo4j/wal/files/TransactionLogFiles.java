@@ -36,7 +36,6 @@ import org.neo4j.wal.enveloped.EnvelopeReadChannel;
 import org.neo4j.wal.enveloped.EnvelopeWriteChannel;
 import org.neo4j.wal.enveloped.LogFilesMetadata;
 import org.neo4j.wal.enveloped.LogHeaderFactory;
-import org.neo4j.wal.enveloped.StoreChannelsForTransfer;
 import org.neo4j.wal.files.checkpoint.CheckpointLogFile;
 import org.neo4j.wal.pruning.LogPruneThreshold;
 
@@ -178,11 +177,6 @@ public class TransactionLogFiles extends LifecycleAdapter implements WALService 
 
     @Override
     public void setPruneThreshold(LogPruneThreshold logPruneThreshold) {
-        throw new UnsupportedOperationException("Not for transaction log files");
-    }
-
-    @Override
-    public StoreChannelsForTransfer entryStreamChannels(long fromIndex, long toIndex) {
         throw new UnsupportedOperationException("Not for transaction log files");
     }
 

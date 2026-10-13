@@ -54,7 +54,6 @@ import org.neo4j.wal.LogVersionedStoreChannel;
 import org.neo4j.wal.LogWriter;
 import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
 import org.neo4j.wal.ReadableLogChannel;
-import org.neo4j.wal.UnclosableChannel;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.IncompleteLogHeaderException;
 import org.neo4j.wal.entry.LogEnvelopeHeader;
@@ -153,14 +152,14 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         if (longRange.isEmpty()) {
             throw new IllegalStateException("No log files found " + logsRepository);
         }
-        return envelopedReadChannel(logsRepository.openReadChannel(longRange.from()), false);
+        return envelopedReadChannel(logsRepository.openReadChannel(longRange.from()));
     }
 
     @Override
     public EnvelopeReadChannel openReadChannel(long entryIndex) throws IOException {
         long fileVersion = getFileVersion(entryIndex);
         if (fileVersion != -1) {
-            return envelopedReadChannel(logsRepository.openReadChannel(fileVersion), false);
+            return envelopedReadChannel(logsRepository.openReadChannel(fileVersion));
         }
         return null;
     }
@@ -206,7 +205,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
     private long recoverLogTail(long fromVersion, boolean populateCache) throws IOException {
         var tailChecker = new EnvelopedLogTailChecker(
                 logsRepository,
-                logFileVersion -> envelopedReadChannel(logsRepository.openReadChannel(logFileVersion), false),
+                logFileVersion -> envelopedReadChannel(logsRepository.openReadChannel(logFileVersion)),
                 memoryTracker,
                 logProvider);
         var tailInfo = tailChecker.checkEnvelopedLogTail(fromVersion);
@@ -487,7 +486,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         }
 
         long currentVersion = currentWriteChannel.version();
-        try (var readChannel = envelopedReadChannel(logsRepository.openReadChannel(currentVersion), false)) {
+        try (var readChannel = envelopedReadChannel(logsRepository.openReadChannel(currentVersion))) {
             readChannel.position(segmentBoundary);
 
             // Read through all entries to validate the checksum chain
@@ -581,19 +580,13 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         return new HeapScopedBuffer(writerBufferedBlocks * segmentBlockSize, ByteOrder.LITTLE_ENDIAN, memoryTracker);
     }
 
-    public EnvelopeReadChannel envelopedReadChannel(
-            LogChannelContext<StoreChannel> logChannelCtx, boolean keepChannelOpenOnClose) throws IOException {
+    public EnvelopeReadChannel envelopedReadChannel(LogChannelContext<StoreChannel> logChannelCtx) throws IOException {
         LogHeader logHeader = readLogHeader(logChannelCtx);
         LogVersionedStoreChannel logVersionedChannel = logVersionedChannel(logChannelCtx, logHeader, true);
-        if (keepChannelOpenOnClose) {
-            logVersionedChannel = new UnclosableChannel(logVersionedChannel);
-        }
         return new EnvelopeReadChannel(
                 logVersionedChannel,
                 logHeader.getSegmentBlockSize(),
-                keepChannelOpenOnClose
-                        ? new KeepChannelOpenEnvelopedLogVersionBridge(this)
-                        : new EnvelopedLogVersionBridge(this),
+                new EnvelopedLogVersionBridge(this),
                 memoryTracker,
                 true);
     }
@@ -649,77 +642,140 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
     /** Channels over the pure entry stream, per the {@link EnvelopeLogRangeReader#entryStreamChannels} contract. */
     public StoreChannelsForTransfer entryStreamChannels(long fromIndex, long toIndex) throws IOException {
+        return entryStreamChannels(fromIndex, toIndex, null, null);
+    }
+
+    /**
+     * @param previousEnd where the entry before {@code fromIndex} ends, from an earlier range; ignored unless it is
+     *                    that entry's. Must not outlive a rewrite of that entry. {@code null} when not known.
+     * @param knownEnd    where {@code toIndex} ends, if known without searching; ignored unless it is that entry's.
+     */
+    StoreChannelsForTransfer entryStreamChannels(long fromIndex, long toIndex, EntryEnd previousEnd, EntryEnd knownEnd)
+            throws IOException {
         if (toIndex < fromIndex) {
             throw new IllegalArgumentException(
                     String.format("From index %d is higher than to index %d", fromIndex, toIndex));
         }
+        var end = knownEnd != null && knownEnd.index == toIndex ? knownEnd.position : seekEndOfEntry(toIndex);
 
-        long toFileVersion = getFileVersion(toIndex);
-        if (toFileVersion == -1) {
-            throw new NoSuchFileException(
-                    "No log files containing toIndex " + toIndex + " found because they have been pruned.");
+        LogPosition start = null;
+        if (previousEnd != null && previousEnd.index == fromIndex - 1) {
+            start = startOfEntryAfter(previousEnd);
         }
+        if (start == null) {
+            start = seekStartOfEntry(fromIndex);
+        }
+        return channelsBetween(start, end, fromIndex, toIndex, new EntryEnd(toIndex, end));
+    }
 
+    private LogPosition seekEndOfEntry(long index) throws IOException {
+        long version = getFileVersion(index);
+        if (version == -1) {
+            throw new NoSuchFileException(
+                    "No log files containing toIndex " + index + " found because they have been pruned.");
+        }
+        try (var channel = envelopedReadChannel(logsRepository.openReadChannel(version))) {
+            channel.goToEntry(index);
+            return channel.goToEndOfEntry();
+        }
+    }
+
+    private LogPosition seekStartOfEntry(long index) throws IOException {
+        long version = getFileVersion(index);
+        if (version == -1) {
+            throw new NoSuchFileException("No log file found for from index " + index);
+        }
+        try (var channel = envelopedReadChannel(logsRepository.openReadChannel(version))) {
+            long offset = channel.goToEntry(index);
+            return new LogPosition(channel.getLogVersion(), offset);
+        }
+    }
+
+    /**
+     * Where the entry after {@code previousEnd} starts, read off the bytes after it: past segment-tail padding, past
+     * the end of the file and past a truncated file's START_OFFSET filler. Unlike seeking with a read channel this
+     * reads envelope headers, not segments.
+     *
+     * @return {@code null} when that entry is not in the files yet, or the header found is not its start.
+     */
+    @VisibleForTesting
+    LogPosition startOfEntryAfter(EntryEnd previousEnd) throws IOException {
+        long version = previousEnd.position.getLogVersion();
+        long offset = previousEnd.position.getByteOffset();
+        var header = ByteBuffer.allocate(LogEnvelopeHeader.HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+        while (logsRepository.logVersionsRange().isWithinRange(version)) {
+            try (var context = logsRepository.openReadChannel(version)) {
+                var channel = context.channel();
+                long size = channel.size();
+                while (offset < size) {
+                    int segmentTail = segmentBlockSize - (int) (offset % segmentBlockSize);
+                    if (segmentTail <= LogEnvelopeHeader.HEADER_SIZE) {
+                        // The writer pads a tail that cannot hold a header
+                        offset += segmentTail;
+                        continue;
+                    }
+                    header.clear();
+                    while (header.hasRemaining() && channel.read(header, offset + header.position()) >= 0) {
+                        // keep reading until the header is complete or the file ends
+                    }
+                    if (header.hasRemaining()) {
+                        return null;
+                    }
+                    byte type = header.get(LogEnvelopeHeader.OFFSET_ENVELOPE_TYPE);
+                    if (type == EnvelopeType.ZERO.typeValue) {
+                        if (segmentTail == segmentBlockSize) {
+                            // Padding only ever ends a segment; zeros at its start are bytes not written yet
+                            return null;
+                        }
+                        offset += segmentTail;
+                    } else if (type == EnvelopeType.START_OFFSET.typeValue) {
+                        offset +=
+                                LogEnvelopeHeader.HEADER_SIZE + header.getInt(LogEnvelopeHeader.OFFSET_PAYLOAD_LENGTH);
+                    } else {
+                        boolean startsNextEntry = (type == EnvelopeType.FULL.typeValue
+                                        || type == EnvelopeType.BEGIN.typeValue)
+                                && header.getLong(LogEnvelopeHeader.OFFSET_APPEND_INDEX) == previousEnd.index + 1;
+                        return startsNextEntry ? new LogPosition(version, offset) : null;
+                    }
+                }
+            }
+            version++;
+            offset = segmentBlockSize;
+        }
+        return null;
+    }
+
+    private StoreChannelsForTransfer channelsBetween(
+            LogPosition start, LogPosition end, long fromIndex, long toIndex, EntryEnd entryEnd) throws IOException {
+        checkArgument(
+                start.isBefore(end),
+                "Entry %d starts at %s, after entry %d ends at %s",
+                fromIndex,
+                start,
+                toIndex,
+                end);
         var storeChannels = new ArrayList<StoreChannel>();
         try {
-            long toPosition;
-            try (var envToChannel = envelopedReadChannel(logsRepository.openReadChannel(toFileVersion), true)) {
-                try {
-                    envToChannel.goToEntry(toIndex);
-                    toPosition = envToChannel.goToEndOfEntry().getByteOffset();
-                } catch (Exception e) {
-                    // Closing envToChannel leaves the file open, and it is not in storeChannels yet
-                    IOUtils.closeAllSilently(ensureClosable(envToChannel.channel()));
-                    throw e;
-                }
-                toFileVersion = envToChannel.getLogVersion();
-                var channelToAdd = ensureClosable(envToChannel.channel());
-                storeChannels.add(channelToAdd);
-                var logHeader = envToChannel.logHeader();
+            var firstChannel =
+                    logsRepository.openReadChannel(start.getLogVersion()).channel();
+            storeChannels.add(firstChannel);
+            firstChannel.position(start.getByteOffset());
 
-                // If fromIndex is in the same file, we position the channel and we're done with the logic
-                if (logHeader.getLastAppendIndex() < fromIndex) {
-                    var position = envToChannel.goToEntry(fromIndex);
-                    channelToAdd.position(position);
-                    return new StoreChannelsForTransfer(
-                            storeChannels, toPosition, fromIndex, toIndex, segmentBlockSize);
-                }
-                // Otherwise, toChannel starts at its log header's data start
-                channelToAdd.position(logHeader.getStartPosition().getByteOffset());
-            }
-
-            // Find and position the start channel
-            var fromVersion = getFileVersion(fromIndex);
-            if (fromVersion == -1) {
-                throw new NoSuchFileException("No log file found for from index " + fromIndex);
-            }
-
-            var fromChannelCtx = logsRepository.openReadChannel(fromVersion);
-            storeChannels.addFirst(fromChannelCtx.channel());
-            try (var envFromChannel = envelopedReadChannel(fromChannelCtx, true)) {
-                fromChannelCtx.channel().position(envFromChannel.goToEntry(fromIndex));
-            }
-
-            // Fill in the gaps between fromVersion and toVersion
-            for (var v = toFileVersion - 1; v > fromVersion; v--) {
-                var midChannel = logsRepository.openReadChannel(v).channel();
-                if (midChannel.size() <= segmentBlockSize) {
+            for (var v = start.getLogVersion() + 1; v <= end.getLogVersion(); v++) {
+                var followOnChannel = logsRepository.openReadChannel(v).channel();
+                storeChannels.add(followOnChannel);
+                if (followOnChannel.size() <= segmentBlockSize) {
                     // less than should not be possible. In any case. Files may be empty due to truncation events.
                     // There is no reason to include these for transfer.
-                    midChannel.close();
+                    storeChannels.removeLast().close();
                     continue;
                 }
-                storeChannels.add(1, midChannel); // Maintain order: [from, ..., to]
-                midChannel.position(segmentBlockSize);
+                followOnChannel.position(segmentBlockSize);
+                skipLeadingStartOffset(followOnChannel);
             }
 
-            // The first channel is at an entry already (goToEntry lands past any START_OFFSET filler);
-            // follow-on channels sit at their file's first data segment and may need the skip.
-            for (var i = 1; i < storeChannels.size(); i++) {
-                skipLeadingStartOffset(storeChannels.get(i));
-            }
-
-            return new StoreChannelsForTransfer(storeChannels, toPosition, fromIndex, toIndex, segmentBlockSize);
+            return new StoreChannelsForTransfer(
+                    storeChannels, end.getByteOffset(), fromIndex, toIndex, segmentBlockSize, entryEnd);
         } catch (Exception e) {
             IOUtils.closeAllSilently(storeChannels);
             throw e;
@@ -793,7 +849,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             log.info(
                     "Recalibrating write-channel checksum-chain mirrors from on-disk tail (fileVersion=%d, segmentBoundary=%d, currentPosition=%d).",
                     currentVersion, segmentBoundary, currentPosition);
-            try (var readChannel = envelopedReadChannel(logsRepository.openReadChannel(currentVersion), false)) {
+            try (var readChannel = envelopedReadChannel(logsRepository.openReadChannel(currentVersion))) {
                 // Position the read channel at the segment boundary
                 readChannel.position(segmentBoundary);
 
@@ -1189,30 +1245,5 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             }
             return channel;
         }
-    }
-
-    private static class KeepChannelOpenEnvelopedLogVersionBridge implements LogVersionBridge {
-        private final EnvelopedLogFiles envelopedLogFiles;
-
-        public KeepChannelOpenEnvelopedLogVersionBridge(EnvelopedLogFiles envelopedLogFiles) {
-            this.envelopedLogFiles = envelopedLogFiles;
-        }
-
-        @Override
-        public LogVersionedStoreChannel next(LogVersionedStoreChannel channel, boolean raw) throws IOException {
-            var nextChannel = envelopedLogFiles.safeOpenChannel(channel.getLogVersion() + 1, raw);
-            if (nextChannel != null) {
-                ((UnclosableChannel) channel).toClosable().close();
-                return new UnclosableChannel(nextChannel);
-            }
-            return channel;
-        }
-    }
-
-    private static LogVersionedStoreChannel ensureClosable(LogVersionedStoreChannel channel) {
-        if (channel instanceof UnclosableChannel unclosableChannel) {
-            return unclosableChannel.toClosable();
-        }
-        return channel;
     }
 }
