@@ -21,6 +21,7 @@ package org.neo4j.cypher.internal.runtime.interpreted.commands.expressions
 
 import org.neo4j.cypher.internal.runtime.interpreted.InterpretedRuntimeTestSuite
 import org.neo4j.cypher.operations.CypherMath
+import org.neo4j.values.storable.FloatingPointValue
 import org.neo4j.values.storable.Values.doubleValue
 import org.neo4j.values.storable.Values.longValue
 
@@ -32,5 +33,9 @@ class ModuloTest extends InterpretedRuntimeTestSuite {
 
   test("should handle large integers and floating point values") {
     CypherMath.modulo(longValue(16000000000000001L), doubleValue(16000d)) should equal(doubleValue(0.0))
+  }
+
+  test("should return NaN for floating point modulo by integer zero") {
+    CypherMath.modulo(doubleValue(5.5), longValue(0L)).asInstanceOf[FloatingPointValue].isNaN shouldBe true
   }
 }

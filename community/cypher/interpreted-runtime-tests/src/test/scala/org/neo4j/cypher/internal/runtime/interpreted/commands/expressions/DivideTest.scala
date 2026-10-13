@@ -35,7 +35,6 @@ class DivideTest extends InterpretedRuntimeTestSuite {
     val state = QueryStateHelper.empty
 
     intercept[ArithmeticException](Divide(literal(1), literal(0))(ctx, state))
-    intercept[ArithmeticException](Divide(literal(1.4), literal(0))(ctx, state))
     // Floating point division should not throw "/ by zero".
     // The JVM does not trap IEEE-754 exceptional conditions (see https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-2.html#jvms-2.8.1)
     // The behaviour is defined as:
@@ -46,6 +45,13 @@ class DivideTest extends InterpretedRuntimeTestSuite {
       Double.NegativeInfinity
     )
     Divide(literal(0), literal(0.0))(ctx, state).asInstanceOf[FloatingPointValue].isNaN shouldBe true
+    Divide(literal(1.4), literal(0))(ctx, state).asInstanceOf[NumberValue].doubleValue() should equal(
+      Double.PositiveInfinity
+    )
+    Divide(literal(-1.4), literal(0))(ctx, state).asInstanceOf[NumberValue].doubleValue() should equal(
+      Double.NegativeInfinity
+    )
+    Divide(literal(0.0), literal(0))(ctx, state).asInstanceOf[FloatingPointValue].isNaN shouldBe true
   }
 
   test("should_propagate_null_instead_of_throwing_for_divide_by_zero") {

@@ -291,7 +291,7 @@ public final class CypherMath {
         if (lhs == NO_VALUE || rhs == NO_VALUE) {
             return true;
         }
-        if (rhs instanceof IntegralValue && rhs.equals(ZERO_INT)) {
+        if (rhs instanceof IntegralValue && rhs.equals(ZERO_INT) && !(lhs instanceof FloatingPointValue)) {
             throw ArithmeticException.divisionByZero();
         }
         return false;
