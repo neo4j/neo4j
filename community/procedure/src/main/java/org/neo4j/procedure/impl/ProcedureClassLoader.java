@@ -26,17 +26,15 @@ import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Predicate;
-import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
-import org.neo4j.configuration.GraphDatabaseInternalSettings;
+import org.neo4j.configuration.GraphDatabaseInternalSettings.ProcedureClassPreloading;
 import org.neo4j.internal.kernel.api.exceptions.ProcedureException;
 import org.neo4j.kernel.extension.ExtensionFactory;
 import org.neo4j.logging.InternalLog;
@@ -65,12 +63,13 @@ class ProcedureClassLoader extends URLClassLoader {
      * @return the created classloader and a list of classes it has resolved.
      */
     public static Result setup(
-            Collection<Path> jars,
-            InternalLog log,
-            boolean procedureReloadEnabled,
-            GraphDatabaseInternalSettings.ProcedureClassPreloading preload)
+            Collection<Path> jars, InternalLog log, boolean procedureReloadEnabled, ProcedureClassPreloading preload)
             throws ZipException, ProcedureException {
         return setup(ProcedureClassLoader.class.getClassLoader(), jars, log, procedureReloadEnabled, preload);
+    }
+
+    private static List<JarContent> reloadable(List<JarContent> all) {
+        return all.stream().filter(JarContent::reloadable).toList();
     }
 
     @VisibleForTesting
@@ -79,53 +78,66 @@ class ProcedureClassLoader extends URLClassLoader {
             Collection<Path> jars,
             InternalLog log,
             boolean procedureReloadEnabled,
-            GraphDatabaseInternalSettings.ProcedureClassPreloading preload)
+            ProcedureClassPreloading preload)
             throws ZipException, ProcedureException {
+
+        // Process classes to determine if a JAR is reloadable or not.
+        // Memoize all class names of the reloadable JARs, and override classloader for these.
+        var content = enumerateJarContent(jars, log, preload);
+
+        // Add the classes to resolve on-demand locally in the ProcedureClassLoader
         var loader = new ProcedureClassLoader(
-                jars.stream().map(ProcedureClassLoader::toURL).toArray(URL[]::new), parent);
+                jars.stream().map(ProcedureClassLoader::toURL).toArray(URL[]::new),
+                parent,
+                procedureReloadEnabled ? reloadable(content) : List.of());
 
-        // Resolve classes from JARs with extensions using the normal classloader hierarchy.
-        ClassResolver extensionResolver = loader::loadClass;
-
-        // Optionally resolve classes from JARs that do not contain extensions directly in the
-        // ProcedureClassLoader to make it possible to reload these.
-        ClassResolver extensionlessResolver = (procedureReloadEnabled ? loader::preload : loader::loadClass);
-
-        // Enumerate all classes present in the provided JARs.
-        var classes = enumerateClasses(jars, log, preload);
-        var entries = resolveAll(classes, log, extensionResolver, extensionlessResolver);
+        // Actively classload classes discovered procedures (or everything, if requested).
+        var entries = resolveAll(content, log, loader::loadClass);
 
         return new Result(loader, entries);
     }
 
     public record Result(ProcedureClassLoader loader, List<Entry> loadedClasses) {}
 
-    private ProcedureClassLoader(URL[] urls, ClassLoader parent) {
+    private final Set<String> localClasses = new HashSet<>();
+
+    private ProcedureClassLoader(URL[] urls, ClassLoader parent, List<JarContent> reloadableJarContent) {
         super(urls, parent);
+        for (var entry : reloadableJarContent) {
+            localClasses.addAll(entry.classes());
+        }
     }
 
     // Register the classloader as parallel capable to avoid deadlocks. We want to mimic the
-    // behaviour of the URLClassLoader and implement the same behaviour.
+    // behaviour of the URLClassLoader.
     static {
         ClassLoader.registerAsParallelCapable();
     }
 
-    private Class<?> preload(String name) throws ClassNotFoundException {
-        // Validate that the class was not already loaded in the parent class loader.
-        Class<?> klass = super.findLoadedClass(name);
-        if (klass != null) {
-            return klass;
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+        if (!localClasses.contains(name)) {
+            // If the JAR/class was not determined to be reloadable, then defer to parent loader.
+            return super.loadClass(name, resolve);
         }
 
         // Find the class directly among the JARs of this classloader.
         // If we can't find it for some reason, fail with a ClassNotFoundException.
-        klass = findClass(name);
+        synchronized (getClassLoadingLock(name)) {
+            // Load the class, if already resolved
+            Class<?> klass = findLoadedClass(name);
+            if (klass == null) {
+                // Go look in the JARs
+                klass = findClass(name);
+            }
 
-        // Resolve it in this classloader so that we do not attempt to
-        // load it in the parent in the future.
-        resolveClass(klass);
+            if (resolve) {
+                // Avoid re-resolving the class if requested.
+                resolveClass(klass);
+            }
 
-        return klass;
+            return klass;
+        }
     }
 
     private interface ClassResolver {
@@ -134,32 +146,25 @@ class ProcedureClassLoader extends URLClassLoader {
 
     public record Entry(Path jar, Class<?> cls) {}
 
-    private static List<Entry> resolveAll(
-            ClassEnumeration enumeration,
-            InternalLog log,
-            ClassResolver extensionResolver,
-            ClassResolver extensionlessResolver)
+    private static List<Entry> resolveAll(List<JarContent> enumeration, InternalLog log, ClassResolver resolver)
             throws ProcedureException {
         var entries = new ArrayList<Entry>();
-        // Ordering here is important. Stateless classes should be loaded before stateful to
-        // ensure that the classes can be classload:ed again.
-        entries.addAll(resolve(enumeration.withoutExtensions, log, extensionlessResolver));
-        entries.addAll(resolve(enumeration.withExtensions, log, extensionResolver));
+        for (var jc : enumeration) {
+            entries.addAll(resolve(jc.jar, jc.toLoadEagerly(), log, resolver));
+        }
         return entries;
     }
 
-    private static List<Entry> resolve(Map<String, Path> classes, InternalLog log, ClassResolver method)
+    private static List<Entry> resolve(Path jar, Set<String> classes, InternalLog log, ClassResolver resolver)
             throws ProcedureException {
 
         List<Throwable> exceptions = new ArrayList<>();
         List<Entry> entries = new ArrayList<>();
-        for (var entry : classes.entrySet()) {
-            var className = entry.getKey();
-            var jar = entry.getValue().toAbsolutePath();
+        for (var className : classes) {
 
             Class<?> klass;
             try {
-                klass = method.resolve(entry.getKey());
+                klass = resolver.resolve(className);
             } catch (ClassNotFoundException exc) {
                 // Should not happen...
                 exceptions.add(exc);
@@ -218,21 +223,15 @@ class ProcedureClassLoader extends URLClassLoader {
         }
     }
 
-    private record ClassEnumeration(Map<String, Path> withExtensions, Map<String, Path> withoutExtensions) {}
-
-    private static ClassEnumeration enumerateClasses(
-            Collection<Path> jars, InternalLog log, GraphDatabaseInternalSettings.ProcedureClassPreloading preload)
-            throws ZipException {
-        var out = new ClassEnumeration(new HashMap<>(), new HashMap<>());
-        var invalidFiles = new ArrayList<String>();
+    private static List<JarContent> enumerateJarContent(
+            Collection<Path> jars, InternalLog log, ProcedureClassPreloading preload) throws ZipException {
+        List<JarContent> out = new ArrayList<>();
+        List<String> invalidFiles = new ArrayList<>();
 
         for (Path pth : jars) {
             try (var jf = open(pth)) {
-                var content = listClasses(jf, preload);
-                var destination = (content.hasExtension ? out.withExtensions : out.withoutExtensions);
-                for (var klass : content.classes()) {
-                    destination.put(klass, pth);
-                }
+                var content = listContent(pth, jf, preload);
+                out.add(content);
             } catch (IOException exc) {
                 log.error(String.format("Plugin jar file: %s corrupted.", pth));
                 invalidFiles.add(pth.getFileName().toString());
@@ -248,39 +247,44 @@ class ProcedureClassLoader extends URLClassLoader {
         return out;
     }
 
-    private record Content(List<String> classes, boolean hasExtension) {}
+    private record JarContent(Path jar, Set<String> classes, Set<String> toLoadEagerly, boolean reloadable) {}
 
-    private static Content listClasses(JarFile jf, GraphDatabaseInternalSettings.ProcedureClassPreloading preload) {
-        List<String> classes =
-                switch (preload) {
-                    case ALL -> eagerLoadedClasses(jf, entry -> entry.getName().endsWith(".class"));
-                    case ANNOTATED -> {
-                        final ASMAnnotationScanner asmScanner = new ASMAnnotationScanner(Set.of(
-                                Procedure.class,
-                                UserFunction.class,
-                                UserAggregationFunction.class,
-                                UserAggregationUpdate.class,
-                                UserAggregationResult.class));
-                        yield eagerLoadedClasses(jf, entry -> asmScanner.checkIfClassContainsAnnotation(jf, entry));
-                    }
-                };
+    private static JarContent listContent(Path jar, JarFile jf, ProcedureClassPreloading preload) {
+        final ASMAnnotationScanner procedureScanner = new ASMAnnotationScanner(Set.of(
+                Procedure.class,
+                UserFunction.class,
+                UserAggregationFunction.class,
+                UserAggregationUpdate.class,
+                UserAggregationResult.class));
 
-        boolean hasExtension = jf.getEntry("META-INF/services/" + ExtensionFactory.class.getCanonicalName()) != null;
-
-        return new Content(classes, hasExtension);
-    }
-
-    private static List<String> eagerLoadedClasses(JarFile jf, Predicate<JarEntry> shouldLoad) {
-        var classes = new ArrayList<String>();
+        Set<String> classes = new HashSet<>();
+        Set<String> toLoadEagerly = new HashSet<>();
         var it = jf.versionedStream().iterator();
+        // Process all entries in the JAR
         while (it.hasNext()) {
             var entry = it.next();
             var name = entry.getName();
-            if (shouldLoad.test(entry)) {
-                classes.add(qualifiedName(name));
+
+            // If classfile, find all constituents for the localized classloader, and which classes to eagerly load.
+            if (entry.getName().endsWith(".class")) {
+                var qn = qualifiedName(name);
+
+                classes.add(qn);
+                if (preload == ProcedureClassPreloading.ALL
+                        || procedureScanner.checkIfClassContainsAnnotation(jf, entry)) {
+                    toLoadEagerly.add(qn);
+                }
+            } else if (false) {
+                // HANDLE RESOURCES
             }
         }
-        return classes;
+
+        // A JAR must have a service loading record, for extensions to be loaded.
+        boolean hasExtension = jf.getEntry("META-INF/services/" + ExtensionFactory.class.getCanonicalName()) != null;
+        boolean reloadable = !hasExtension;
+
+        return new JarContent(
+                jar, Collections.unmodifiableSet(classes), Collections.unmodifiableSet(toLoadEagerly), reloadable);
     }
 
     private static String qualifiedName(String name) {
