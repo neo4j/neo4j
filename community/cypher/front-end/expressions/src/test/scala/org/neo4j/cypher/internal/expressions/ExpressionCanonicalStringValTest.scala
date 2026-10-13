@@ -19,6 +19,7 @@ package org.neo4j.cypher.internal.expressions
 import org.neo4j.cypher.internal.expressions.SemanticDirection.BOTH
 import org.neo4j.cypher.internal.expressions.SemanticDirection.INCOMING
 import org.neo4j.cypher.internal.expressions.SemanticDirection.OUTGOING
+import org.neo4j.cypher.internal.expressions.functions.Id
 import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.test_helpers.CypherFunSuite
 
@@ -31,6 +32,16 @@ class ExpressionCanonicalStringValTest extends CypherFunSuite {
 
   test("collect all should render nicely") {
     CollectAll(varFor("x"))(pos).asCanonicalStringVal should equal("collect_all(x)")
+  }
+
+  test("collect distinct ids should render nicely") {
+    CollectDistinctIds(Id(varFor("x"))(pos))(pos).asCanonicalStringVal should equal("collect_distinct(id(x))")
+  }
+
+  test("compile entity filter should render nicely") {
+    CompileEntityFilter(Id(varFor("x"))(pos), "index")(pos).asCanonicalStringVal should equal(
+      "compile_match_filter(id(x))"
+    )
   }
 
   test("get degree should render nicely") {

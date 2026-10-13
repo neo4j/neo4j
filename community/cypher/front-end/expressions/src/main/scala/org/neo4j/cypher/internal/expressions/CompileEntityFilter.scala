@@ -25,7 +25,7 @@ import org.neo4j.cypher.internal.util.InputPosition
  */
 case class CompileEntityFilter(expr: Expression, indexName: String)(val position: InputPosition)
     extends Expression {
-  override def asCanonicalStringVal: String = s"compile_match_filter(id(${expr.asCanonicalStringVal}))"
+  override def asCanonicalStringVal: String = s"compile_match_filter(${expr.asCanonicalStringVal})"
 
   override def isConstantForQuery: Boolean = expr.isConstantForQuery
 }
