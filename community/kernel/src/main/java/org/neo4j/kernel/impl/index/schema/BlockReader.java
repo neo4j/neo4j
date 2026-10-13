@@ -21,6 +21,7 @@ package org.neo4j.kernel.impl.index.schema;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import org.neo4j.index.internal.gbptree.Layout;
 import org.neo4j.io.fs.FileSystemAbstraction;
@@ -51,14 +52,17 @@ public class BlockReader<KEY, VALUE> implements Closeable {
     }
 
     BlockEntryReader<KEY, VALUE> nextBlock(ScopedBuffer blockBuffer) throws IOException {
+        return nextBlock(blockBuffer.getBuffer());
+    }
+
+    BlockEntryReader<KEY, VALUE> nextBlock(ByteBuffer blockBuffer) throws IOException {
         long position = channel.position();
         if (position >= channel.size()) {
             return null;
         }
         StoreChannel blockChannel = fs.read(path);
         blockChannel.position(position);
-        PageCursor pageCursor =
-                new ReadableChannelPageCursor(new ReadAheadChannel<>(blockChannel, blockBuffer.getBuffer()));
+        PageCursor pageCursor = new ReadableChannelPageCursor(new ReadAheadChannel<>(blockChannel, blockBuffer));
         BlockEntryReader<KEY, VALUE> blockEntryReader =
                 new BlockEntryReader<>(pageCursor, layout, produceNewKeyAndValueInstances);
         long blockSize = blockEntryReader.blockSize();

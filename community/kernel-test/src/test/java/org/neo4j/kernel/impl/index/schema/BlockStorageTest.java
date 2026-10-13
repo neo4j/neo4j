@@ -26,16 +26,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.neo4j.io.ByteUnit.kibiBytes;
+import static org.neo4j.io.ByteUnit.mebiBytes;
 import static org.neo4j.io.memory.ByteBufferFactory.heapBufferFactory;
 import static org.neo4j.kernel.impl.index.schema.BlockStorage.Cancellation.NOT_CANCELLABLE;
+import static org.neo4j.kernel.impl.index.schema.BlockStorage.MIN_MERGE_READ_BUFFER_SIZE;
 import static org.neo4j.kernel.impl.index.schema.BlockStorage.Monitor.NO_MONITOR;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
 import static org.neo4j.test.OtherThreadExecutor.command;
 import static org.neo4j.test.Race.throwing;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -52,9 +57,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.neo4j.index.internal.gbptree.RawBytes;
+import org.neo4j.index.internal.gbptree.SimpleByteArrayLayout;
 import org.neo4j.index.internal.gbptree.SimpleLongLayout;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.memory.HeapScopedBuffer;
+import org.neo4j.memory.LocalMemoryTracker;
 import org.neo4j.test.Barrier;
 import org.neo4j.test.OtherThreadExecutor;
 import org.neo4j.test.Race;
@@ -91,8 +99,15 @@ class BlockStorageTest {
     void shouldCreateAndCloseTheBlockFile() throws IOException {
         // given
         assertFalse(fileSystem.fileExists(file));
-        try (BlockStorage<MutableLong, MutableLong> ignored =
-                new BlockStorage<>(layout, heapBufferFactory(100), fileSystem, file, NO_MONITOR, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> ignored = new BlockStorage<>(
+                layout,
+                heapBufferFactory(100),
+                fileSystem,
+                file,
+                NO_MONITOR,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             // then
             assertTrue(fileSystem.fileExists(file));
         }
@@ -105,8 +120,15 @@ class BlockStorageTest {
         int blockSize = 100;
         MutableLong key = new MutableLong(10);
         MutableLong value = new MutableLong(20);
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                new BlockStorage<>(layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(blockSize),
+                fileSystem,
+                file,
+                monitor,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             // when
             storage.add(key, value);
             storage.doneAdding();
@@ -127,8 +149,15 @@ class BlockStorageTest {
         TrackingMonitor monitor = new TrackingMonitor();
         int blockSize = 1_000;
         List<BlockEntry<MutableLong, MutableLong>> expected = new ArrayList<>();
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                new BlockStorage<>(layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(blockSize),
+                fileSystem,
+                file,
+                monitor,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             // when
             for (int i = 0; i < 10; i++) {
                 long keyNumber = random.nextLong(10_000_000);
@@ -150,8 +179,15 @@ class BlockStorageTest {
         // given
         TrackingMonitor monitor = new TrackingMonitor();
         int blockSize = 1_000;
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                new BlockStorage<>(layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(blockSize),
+                fileSystem,
+                file,
+                monitor,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             // when
             List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks =
                     addACoupleOfBlocksOfEntries(monitor, storage, 3);
@@ -166,8 +202,15 @@ class BlockStorageTest {
         // given
         TrackingMonitor monitor = new TrackingMonitor();
         int blockSize = 1_000;
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                new BlockStorage<>(layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(blockSize),
+                fileSystem,
+                file,
+                monitor,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             // when
             storage.merge(randomMergeFactor(), NOT_CANCELLABLE);
 
@@ -182,8 +225,15 @@ class BlockStorageTest {
         // given
         TrackingMonitor monitor = new TrackingMonitor();
         int blockSize = 1_000;
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                new BlockStorage<>(layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(blockSize),
+                fileSystem,
+                file,
+                monitor,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks = singletonList(addEntries(storage, 4));
             storage.doneAdding();
 
@@ -203,7 +253,14 @@ class BlockStorageTest {
         TrackingMonitor monitor = new TrackingMonitor();
         int blockSize = 1_000;
         try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
-                layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, legacyMerge)) {
+                layout,
+                heapBufferFactory(blockSize),
+                fileSystem,
+                file,
+                monitor,
+                INSTANCE,
+                legacyMerge,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             int numberOfBlocks = random.nextInt(100) + 2;
             List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks =
                     addACoupleOfBlocksOfEntries(monitor, storage, numberOfBlocks);
@@ -223,8 +280,15 @@ class BlockStorageTest {
     void shouldOnlyLeaveSingleFileAfterMerge() throws IOException {
         TrackingMonitor monitor = new TrackingMonitor();
         int blockSize = 1_000;
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                new BlockStorage<>(layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(blockSize),
+                fileSystem,
+                file,
+                monitor,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             int numberOfBlocks = random.nextInt(100) + 2;
             addACoupleOfBlocksOfEntries(monitor, storage, numberOfBlocks);
             storage.doneAdding();
@@ -241,8 +305,15 @@ class BlockStorageTest {
     @Test
     void shouldNotAcceptAddedEntriesAfterDoneAdding() throws IOException {
         // given
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                new BlockStorage<>(layout, heapBufferFactory(100), fileSystem, file, NO_MONITOR, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(100),
+                fileSystem,
+                file,
+                NO_MONITOR,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             // when
             storage.doneAdding();
 
@@ -255,8 +326,15 @@ class BlockStorageTest {
     void shouldNotFlushAnythingOnEmptyBufferInDoneAdding() throws IOException {
         // given
         TrackingMonitor monitor = new TrackingMonitor();
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                new BlockStorage<>(layout, heapBufferFactory(100), fileSystem, file, monitor, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(100),
+                fileSystem,
+                file,
+                monitor,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             // when
             storage.doneAdding();
 
@@ -280,8 +358,15 @@ class BlockStorageTest {
         int mergeFactor = 2;
         MutableLongSet uniqueKeys = new LongHashSet();
         AtomicBoolean cancelled = new AtomicBoolean();
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                        new BlockStorage<>(layout, heapBufferFactory(100), fileSystem, file, monitor, INSTANCE, false);
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                        layout,
+                        heapBufferFactory(100),
+                        fileSystem,
+                        file,
+                        monitor,
+                        INSTANCE,
+                        false,
+                        MIN_MERGE_READ_BUFFER_SIZE);
                 OtherThreadExecutor t2 = new OtherThreadExecutor("T2")) {
             while (monitor.blockFlushedCallCount < blocks) {
                 storage.add(uniqueKey(uniqueKeys), new MutableLong());
@@ -319,9 +404,257 @@ class BlockStorageTest {
     }
 
     @Test
+    void shouldMergeMoreBlocksThanMergeFactorInOnePassWithSlicedReadBuffers() throws IOException {
+        // given 2 read buffers of 1000 bytes, which fit 2 * (1000 / 64) = 30 read buffers of at least 64 bytes
+        TrackingMonitor monitor = new TrackingMonitor();
+        int blockSize = 1_000;
+        int mergeFactor = 2;
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false, 64)) {
+            int numberOfBlocks = random.nextInt(3, 31);
+            List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks =
+                    addACoupleOfBlocksOfEntries(monitor, storage, numberOfBlocks);
+
+            // when
+            storage.merge(mergeFactor, NOT_CANCELLABLE);
+
+            // then
+            assertContents(layout, storage, asOneBigBlock(expectedBlocks));
+            assertEquals(1, monitor.mergeIterationCallCount);
+            assertEquals(1, monitor.mergedBlocksCallCount);
+            assertEquals(numberOfBlocks, monitor.lastNumberOfBlocksBefore);
+            assertEquals(1, monitor.lastNumberOfBlocksAfter);
+            assertEquals(monitor.entryAddedCallCount, monitor.totalEntriesToMerge);
+            assertEquals(monitor.totalEntriesToMerge, monitor.entriesMerged);
+        }
+    }
+
+    @Test
+    void shouldMergeInMorePassesWhenBlocksDoNotFitTheSmallestReadBuffers() throws IOException {
+        // given 2 read buffers of 1000 bytes, which fit at most 30 read buffers of at least 64 bytes
+        TrackingMonitor monitor = new TrackingMonitor();
+        int blockSize = 1_000;
+        int mergeFactor = 2;
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false, 64)) {
+            int numberOfBlocks = random.nextInt(31, 200);
+            List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks =
+                    addACoupleOfBlocksOfEntries(monitor, storage, numberOfBlocks);
+
+            // when
+            storage.merge(mergeFactor, NOT_CANCELLABLE);
+
+            // then
+            assertContents(layout, storage, asOneBigBlock(expectedBlocks));
+            assertEquals(2, monitor.mergeIterationCallCount);
+            assertEquals(1, monitor.lastNumberOfBlocksAfter);
+            assertThat(monitor.lastNumberOfBlocksBefore).isBetween(2L, 7L);
+            assertEquals(2 * monitor.entryAddedCallCount, monitor.totalEntriesToMerge);
+            assertEquals(monitor.totalEntriesToMerge, monitor.entriesMerged);
+        }
+    }
+
+    @Test
+    void shouldMergeMergeFactorBlocksAtATimeWithTheLegacyMerger() throws IOException {
+        TrackingMonitor monitor = new TrackingMonitor();
+        int blockSize = 1_000;
+        int mergeFactor = 2;
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, true, 64)) {
+            List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks =
+                    addACoupleOfBlocksOfEntries(monitor, storage, 8);
+
+            // when
+            storage.merge(mergeFactor, NOT_CANCELLABLE);
+
+            // then
+            assertContents(layout, storage, asOneBigBlock(expectedBlocks));
+            assertEquals(3, monitor.mergeIterationCallCount);
+            assertEquals(3 * monitor.entryAddedCallCount, monitor.totalEntriesToMerge);
+            assertEquals(monitor.totalEntriesToMerge, monitor.entriesMerged);
+        }
+    }
+
+    @Test
+    void shouldMergeEntriesLargerThanTheSmallestReadBuffer() throws IOException {
+        // given entries of 120 bytes and a smallest read buffer of 16 bytes
+        layout = SimpleLongLayout.longLayout().withKeyPadding(100).build();
+        TrackingMonitor monitor = new TrackingMonitor();
+        int blockSize = 1_000;
+        int mergeFactor = 2;
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false, 16)) {
+            List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks =
+                    addACoupleOfBlocksOfEntries(monitor, storage, 30);
+            assertEquals(120, monitor.lastEntrySize);
+
+            // when
+            storage.merge(mergeFactor, NOT_CANCELLABLE);
+
+            // then the read buffers fit an entry, i.e. at most 2 * (1000 / 120) = 16 blocks are merged at a time
+            assertContents(layout, storage, asOneBigBlock(expectedBlocks));
+            assertEquals(2, monitor.mergeIterationCallCount);
+            assertEquals(2 * monitor.entryAddedCallCount, monitor.totalEntriesToMerge);
+            assertEquals(monitor.totalEntriesToMerge, monitor.entriesMerged);
+        }
+    }
+
+    @Test
+    void shouldMergeWithReadBuffersThatFitASingleLargeEntry() throws IOException {
+        // given entries of 20 bytes, except a single one of 320 bytes somewhere, and a smallest read buffer of 16 bytes
+        SimpleByteArrayLayout byteArrayLayout = new SimpleByteArrayLayout();
+        TrackingMonitor monitor = new TrackingMonitor();
+        int blockSize = 1_000;
+        int mergeFactor = 2;
+        int numberOfBlocks = 20;
+        List<BlockEntry<RawBytes, RawBytes>> expected = new ArrayList<>();
+        try (BlockStorage<RawBytes, RawBytes> storage = new BlockStorage<>(
+                byteArrayLayout, heapBufferFactory(blockSize), fileSystem, file, monitor, INSTANCE, false, 16)) {
+            MutableLongSet uniqueKeys = LongSets.mutable.empty();
+            int largeEntryIndex = random.nextInt(numberOfBlocks * blockSize / 20 - 100);
+            while (monitor.blockFlushedCallCount < numberOfBlocks - 1) {
+                int keySize = expected.size() == largeEntryIndex ? 308 : Long.BYTES;
+                RawBytes key = new RawBytes(ByteBuffer.allocate(keySize)
+                        .putLong(uniqueKey(uniqueKeys).longValue())
+                        .array());
+                RawBytes value = new RawBytes(ByteBuffer.allocate(Long.BYTES)
+                        .putLong(random.nextLong())
+                        .array());
+                storage.add(key, value);
+                expected.add(new BlockEntry<>(key, value));
+            }
+            storage.doneAdding();
+            assertEquals(numberOfBlocks, monitor.blockFlushedCallCount);
+
+            // when
+            storage.merge(mergeFactor, NOT_CANCELLABLE);
+
+            // then the read buffers fit the large entry, i.e. at most 2 * (1000 / 320) = 6 blocks are merged at a time,
+            // where 2 * (1000 / 16) = 124 would have merged all blocks in one pass
+            expected.sort((e0, e1) -> byteArrayLayout.compare(e0.key(), e1.key()));
+            try (BlockReader<RawBytes, RawBytes> reader = storage.reader(false);
+                    BlockEntryReader<RawBytes, RawBytes> block =
+                            reader.nextBlock(new HeapScopedBuffer(1024, ByteOrder.LITTLE_ENDIAN, INSTANCE))) {
+                assertEquals(expected.size(), block.entryCount());
+                for (BlockEntry<RawBytes, RawBytes> expectedEntry : expected) {
+                    assertTrue(block.next());
+                    assertEquals(0, byteArrayLayout.compare(expectedEntry.key(), block.key()));
+                    assertEquals(expectedEntry.value(), block.value());
+                }
+                assertFalse(block.next());
+                assertNull(reader.nextBlock(new HeapScopedBuffer(1024, ByteOrder.LITTLE_ENDIAN, INSTANCE)));
+            }
+            assertEquals(2, monitor.mergeIterationCallCount);
+            assertEquals(2 * monitor.entryAddedCallCount, monitor.totalEntriesToMerge);
+            assertEquals(monitor.totalEntriesToMerge, monitor.entriesMerged);
+        }
+    }
+
+    @Test
+    void shouldMergeRandomNumberOfBlocksWithRandomReadBufferSizes() throws IOException {
+        TrackingMonitor monitor = new TrackingMonitor();
+        int blockSize = random.nextInt(200, 2_000);
+        int mergeFactor = randomMergeFactor();
+        int minReadBufferSize = random.nextInt(1, blockSize + 100);
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(blockSize),
+                fileSystem,
+                file,
+                monitor,
+                INSTANCE,
+                random.nextBoolean(),
+                minReadBufferSize)) {
+            int numberOfBlocks = random.nextInt(100) + 2;
+            List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks =
+                    addACoupleOfBlocksOfEntries(monitor, storage, numberOfBlocks);
+
+            // when
+            storage.merge(mergeFactor, NOT_CANCELLABLE);
+
+            // then
+            assertContents(layout, storage, asOneBigBlock(expectedBlocks));
+            assertThat(monitor.totalEntriesToMerge).isGreaterThanOrEqualTo(monitor.entryAddedCallCount);
+            assertEquals(monitor.totalEntriesToMerge, monitor.entriesMerged);
+            assertEquals(monitor.totalEntriesToMerge / monitor.entryAddedCallCount, monitor.mergeIterationCallCount);
+        }
+    }
+
+    @Test
+    void shouldReleaseMergeBuffersAfterMerge() throws IOException {
+        LocalMemoryTracker memoryTracker = new LocalMemoryTracker();
+        TrackingMonitor monitor = new TrackingMonitor();
+        int blockSize = 1_000;
+        int mergeFactor = 2;
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout, heapBufferFactory(blockSize), fileSystem, file, monitor, memoryTracker, false, 64)) {
+            List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks =
+                    addACoupleOfBlocksOfEntries(monitor, storage, 20);
+            long heapBeforeMerge = memoryTracker.estimatedHeapMemory();
+
+            // when
+            storage.merge(mergeFactor, NOT_CANCELLABLE);
+
+            // then the 20 blocks were read with slices of the 2 read buffers, next to the write buffer
+            assertEquals(1, monitor.mergeIterationCallCount);
+            assertEquals(heapBeforeMerge, memoryTracker.estimatedHeapMemory());
+            assertEquals(heapBeforeMerge + (mergeFactor + 1L) * blockSize, memoryTracker.heapHighWaterMark());
+            assertContents(layout, storage, asOneBigBlock(expectedBlocks));
+        }
+    }
+
+    @Test
+    void shouldPlanMergeOfFewerBlocksThanMergeFactorWithWholeBuffers() {
+        int mebi = (int) mebiBytes(1);
+        assertEquals(new BlockStorage.MergePlan(8, mebi), BlockStorage.planMerge(2, 8, mebi, (int) kibiBytes(8)));
+        assertEquals(new BlockStorage.MergePlan(8, mebi), BlockStorage.planMerge(8, 8, mebi, (int) kibiBytes(8)));
+        // a smallest read buffer as large as the buffers leaves them whole
+        assertEquals(new BlockStorage.MergePlan(8, mebi), BlockStorage.planMerge(1_000, 8, mebi, mebi));
+        assertEquals(new BlockStorage.MergePlan(8, mebi), BlockStorage.planMerge(1_000, 8, mebi, 2 * mebi));
+    }
+
+    @Test
+    void shouldPlanMergeOfMoreBlocksThanMergeFactorInOnePass() {
+        int mebi = (int) mebiBytes(1);
+        int minReadBufferSize = (int) kibiBytes(8);
+        for (long blocks : new long[] {9, 14, 211, 880, 1024}) {
+            BlockStorage.MergePlan plan = BlockStorage.planMerge(blocks, 8, mebi, minReadBufferSize);
+            assertThat(plan.fanIn()).isGreaterThanOrEqualTo((int) blocks);
+            assertThat(plan.readBufferSize()).isGreaterThanOrEqualTo(minReadBufferSize);
+            assertThat((long) plan.fanIn() * plan.readBufferSize()).isLessThanOrEqualTo(8L * mebi);
+            assertEquals(
+                    1, BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(1, blocks, 8, mebi, minReadBufferSize));
+        }
+        assertEquals(
+                new BlockStorage.MergePlan(880, mebi / 110), BlockStorage.planMerge(880, 8, mebi, minReadBufferSize));
+    }
+
+    @Test
+    void shouldPlanMergeOfBlocksThatDoNotFitTheSmallestReadBuffersInMorePasses() {
+        int mebi = (int) mebiBytes(1);
+        int minReadBufferSize = (int) kibiBytes(8);
+        // 8 buffers of 128 slices of 8 KiB fit 1024 blocks, 2000 blocks are merged 1000 at a time
+        BlockStorage.MergePlan plan = BlockStorage.planMerge(2_000, 8, mebi, minReadBufferSize);
+        assertEquals(new BlockStorage.MergePlan(1_000, mebi / 125), plan);
+        assertEquals(
+                200, BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(100, 2_000, 8, mebi, minReadBufferSize));
+        assertEquals(
+                300,
+                BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(
+                        100, 1024 * 1024 + 1, 8, mebi, minReadBufferSize));
+    }
+
+    @Test
     void shouldShareOneBlockStorageWithMultipleThreads() throws IOException {
-        try (BlockStorage<MutableLong, MutableLong> storage =
-                new BlockStorage<>(layout, heapBufferFactory(100), fileSystem, file, NO_MONITOR, INSTANCE, false)) {
+        try (BlockStorage<MutableLong, MutableLong> storage = new BlockStorage<>(
+                layout,
+                heapBufferFactory(100),
+                fileSystem,
+                file,
+                NO_MONITOR,
+                INSTANCE,
+                false,
+                MIN_MERGE_READ_BUFFER_SIZE)) {
             // given concurrent additions
             Race addRace = new Race();
             int numContestants = 4;
@@ -460,6 +793,7 @@ class BlockStorageTest {
 
         // For mergeIteration
         int mergeIterationCallCount;
+        int mergedBlocksCallCount;
         long lastNumberOfBlocksBefore;
         long lastNumberOfBlocksAfter;
 
@@ -490,7 +824,8 @@ class BlockStorageTest {
         }
 
         @Override
-        public void mergedBlocks(long resultingBlockSize, long resultingEntryCount, long numberOfBlocks) { // no-op
+        public void mergedBlocks(long resultingBlockSize, long resultingEntryCount, long numberOfBlocks) {
+            mergedBlocksCallCount++;
         }
 
         @Override

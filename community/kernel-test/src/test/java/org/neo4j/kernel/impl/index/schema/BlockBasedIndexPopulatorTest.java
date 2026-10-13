@@ -214,7 +214,7 @@ abstract class BlockBasedIndexPopulatorTest<KEY extends NativeIndexKey<KEY>> {
     @Test
     void shouldHandleBeingAbortedWhileMerging() throws Exception {
         // given
-        TrappingMonitor monitor = new TrappingMonitor(numberOfBlocks -> numberOfBlocks == 2);
+        TrappingMonitor monitor = new TrappingMonitor(numberOfBlocks -> numberOfBlocks == 1);
         BlockBasedIndexPopulator<KEY> populator = instantiatePopulator(monitor);
         boolean closed = false;
         try {
@@ -255,8 +255,9 @@ abstract class BlockBasedIndexPopulatorTest<KEY extends NativeIndexKey<KEY>> {
             Future<Object> mergeFuture = merger.submit(scanCompletedTask(populator));
             // and waiting for merge to get going
             monitor.barrier.awaitUninterruptibly();
-            // this is a bit fuzzy, but what we want is to assert that the scan doesn't represent 100% of the work
-            assertEquals(0.6f, populator.progress(PopulationProgress.DONE).getProgress(), 0.1f);
+            // this is a bit fuzzy, but what we want is to assert that the scan doesn't represent 100% of the work,
+            // the blocks are merged in one pass so the first merge completes the merge part of it
+            assertEquals(0.7f, populator.progress(PopulationProgress.DONE).getProgress(), 0.1f);
             monitor.barrier.release();
             monitor.mergeFinishedBarrier.awaitUninterruptibly();
             assertEquals(0.7f, populator.progress(PopulationProgress.DONE).getProgress(), 0.1f);

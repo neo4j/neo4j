@@ -19,7 +19,8 @@
  */
 package org.neo4j.kernel.impl.index.schema;
 
-import static java.lang.Math.ceil;
+import static java.lang.Math.ceilDiv;
+import static org.neo4j.io.ByteUnit.kibiBytes;
 import static org.neo4j.kernel.impl.index.schema.BlockStorage.Cancellation.NOT_CANCELLABLE;
 
 import java.io.Closeable;
@@ -55,6 +56,7 @@ import org.neo4j.util.Preconditions;
 class BlockStorage<KEY, VALUE> implements Closeable {
     static final int BLOCK_HEADER_SIZE = Long.BYTES // blockSize
             + Long.BYTES; // entryCount
+    static final int MIN_MERGE_READ_BUFFER_SIZE = (int) kibiBytes(8);
 
     private final Layout<KEY, VALUE> layout;
     private final FileSystemAbstraction fs;
@@ -67,7 +69,9 @@ class BlockStorage<KEY, VALUE> implements Closeable {
     private final ByteBufferFactory bufferFactory;
     private final Path blockFile;
     private final boolean legacyMerge;
+    private final int minMergeReadBufferSize;
     private long numberOfBlocksInCurrentFile;
+    private int maxEntrySize;
     private int currentBufferSize;
     private boolean doneAdding;
     private long entryCount;
@@ -79,9 +83,11 @@ class BlockStorage<KEY, VALUE> implements Closeable {
             Path blockFile,
             Monitor monitor,
             MemoryTracker memoryTracker,
-            boolean legacyMerge)
+            boolean legacyMerge,
+            int minMergeReadBufferSize)
             throws IOException {
         this.layout = layout;
+        this.minMergeReadBufferSize = minMergeReadBufferSize;
         this.legacyMerge = legacyMerge;
         this.fs = fs;
         this.blockFile = blockFile;
@@ -116,6 +122,7 @@ class BlockStorage<KEY, VALUE> implements Closeable {
 
         bufferedEntries.add(new BlockEntry<>(key, value));
         currentBufferSize += entrySize;
+        maxEntrySize = Math.max(maxEntrySize, entrySize);
         monitor.entryAdded(entrySize);
     }
 
@@ -161,28 +168,31 @@ class BlockStorage<KEY, VALUE> implements Closeable {
     }
 
     /**
-     * There are two files: sourceFile and targetFile. Blocks are merged, mergeFactor at the time, from source to target. When all blocks from source have
-     * been merged into a larger block one merge iteration is done and source and target are flipped. As long as source contain more than a single block more
-     * merge iterations are needed and we start over again.
+     * There are two files: sourceFile and targetFile. Blocks are merged, up to {@link MergePlan#fanIn()} at the time, from source to target.
+     * When all blocks from source have been merged into a larger block one merge iteration is done and source and target are flipped.
+     * As long as source contain more than a single block more merge iterations are needed and we start over again.
      * When source only contain a single block we are finished and the extra file is deleted and {@link #blockFile} contains the result with a single sorted
      * block.
      *
-     * See {@link #performSingleMerge(int, BlockReader, StoreChannel, Cancellation, ScopedBuffer[], ByteBuffer)} for further details.
+     * See {@link #performSingleMerge(int, BlockReader, StoreChannel, Cancellation, ByteBuffer[], ByteBuffer)} for further details.
      *
-     * @param mergeFactor See {@link #performSingleMerge(int, BlockReader, StoreChannel, Cancellation, ScopedBuffer[], ByteBuffer)}.
+     * @param mergeFactor number of read buffers of the block size to merge with, which is what bounds the memory used by a merge.
+     * With fewer blocks than this every block gets a whole buffer.
      * @param cancellation Injected so that this merge can be cancelled, if an external request to do that comes in.
      * A cancelled merge will leave the same end state file/channel-wise, just not quite completed, which is fine because the merge
      * was cancelled meaning that the result will not be used for anything other than deletion.
      * @throws IOException If something goes wrong when reading from file.
      */
     void merge(int mergeFactor, Cancellation cancellation) throws IOException {
+        int bufferSize = bufferFactory.bufferSize();
+        int minReadBufferSize = minMergeReadBufferSize();
         monitor.mergeStarted(
                 entryCount,
-                calculateNumberOfEntriesWrittenDuringMerges(entryCount, numberOfBlocksInCurrentFile, mergeFactor));
+                calculateNumberOfEntriesWrittenDuringMerges(
+                        entryCount, numberOfBlocksInCurrentFile, mergeFactor, bufferSize, minReadBufferSize));
         Path sourceFile = blockFile;
         Path tempFile = blockFile.resolveSibling(blockFile.getFileName() + ".b");
         Path targetFile = tempFile;
-        int bufferSize = bufferFactory.bufferSize();
 
         try (Allocator mergeBufferAllocator = bufferFactory.newLocalAllocator();
                 ScopedBuffer writeBuffer = mergeBufferAllocator.allocate(bufferSize, memoryTracker);
@@ -191,17 +201,19 @@ class BlockStorage<KEY, VALUE> implements Closeable {
             while (numberOfBlocksInCurrentFile > 1) {
                 // Perform one complete merge iteration, merging all blocks from source into target.
                 // After this step, target will contain fewer blocks than source, but may need another merge iteration.
+                MergePlan plan = planMerge(numberOfBlocksInCurrentFile, mergeFactor, bufferSize, minReadBufferSize);
+                ByteBuffer[] blockBuffers = readBuffers.slice(plan.readBufferSize());
                 try (BlockReader<KEY, VALUE> reader = reader(sourceFile, false);
                         StoreChannel targetChannel = fs.write(targetFile)) {
                     long blocksMergedSoFar = 0;
                     long blocksInMergedFile = 0;
                     while (!cancellation.cancelled() && blocksMergedSoFar < numberOfBlocksInCurrentFile) {
                         blocksMergedSoFar += performSingleMerge(
-                                mergeFactor,
+                                plan.fanIn(),
                                 reader,
                                 targetChannel,
                                 cancellation,
-                                readBuffers.getScopedBuffers(),
+                                blockBuffers,
                                 writeBuffer.getBuffer());
                         blocksInMergedFile++;
                     }
@@ -226,26 +238,69 @@ class BlockStorage<KEY, VALUE> implements Closeable {
         }
     }
 
+    private int minMergeReadBufferSize() {
+        if (legacyMerge) {
+            // The legacy merger scans all its sources for every entry, so it keeps merging mergeFactor blocks at a time
+            return bufferFactory.bufferSize();
+        }
+        // A read buffer has to fit the block header, and one that fits the largest entry reads every entry in one go
+        return Math.max(BLOCK_HEADER_SIZE, Math.max(minMergeReadBufferSize, maxEntrySize));
+    }
+
     /**
-     * Calculates number of entries that will be written, given an entry count, number of blocks and a merge factor.
+     * How the blocks of one merge iteration are merged.
+     *
+     * @param fanIn the maximum number of blocks merged into one block.
+     * @param readBufferSize the size of the read buffer of each merged block.
+     */
+    record MergePlan(int fanIn, int readBufferSize) {}
+
+    /**
+     * Plans one merge iteration over {@code numberOfBlocks} blocks, given {@code mergeFactor} read buffers of {@code bufferSize} each.
+     */
+    static MergePlan planMerge(long numberOfBlocks, int mergeFactor, int bufferSize, int minReadBufferSize) {
+        int maxSlicesPerBuffer = Math.max(1, bufferSize / Math.max(1, minReadBufferSize));
+        long maxFanIn = (long) mergeFactor * maxSlicesPerBuffer;
+        long merges = ceilDiv(Math.max(1, numberOfBlocks), maxFanIn);
+        long fanIn = ceilDiv(numberOfBlocks, merges);
+        int slicesPerBuffer = (int) Math.max(1, ceilDiv(fanIn, mergeFactor));
+        return new MergePlan(mergeFactor * slicesPerBuffer, bufferSize / slicesPerBuffer);
+    }
+
+    /**
+     * Calculates number of entries that will be written, given an entry count, number of blocks and a merge factor,
+     * when every merged block gets a whole read buffer, i.e. at most {@code mergeFactor} blocks are merged at a time.
+     */
+    static long calculateNumberOfEntriesWrittenDuringMerges(long entryCount, long numberOfBlocks, int mergeFactor) {
+        return calculateNumberOfEntriesWrittenDuringMerges(entryCount, numberOfBlocks, mergeFactor, 1, 1);
+    }
+
+    /**
+     * Calculates number of entries that will be written, given an entry count, number of blocks and how they are merged, see
+     * {@link #planMerge(long, int, int, int)}.
      * During merge entries are merged and written, potentially multiple times depending on number of blocks and merge factor.
      *
      * @param entryCount number of entries to merge.
      * @param numberOfBlocks number of blocks that these entries exist in.
      * @param mergeFactor the merge factor to use when merging.
-     * @return number of entries written in total when merging these entries, which exists in the given number of blocks,
-     * merged with the given merge factor.
+     * @param bufferSize the size of each of the {@code mergeFactor} read buffers.
+     * @param minReadBufferSize the smallest read buffer a merged block can get.
+     * @return number of entries written in total when merging these entries, which exists in the given number of blocks.
      */
-    static long calculateNumberOfEntriesWrittenDuringMerges(long entryCount, long numberOfBlocks, int mergeFactor) {
+    static long calculateNumberOfEntriesWrittenDuringMerges(
+            long entryCount, long numberOfBlocks, int mergeFactor, int bufferSize, int minReadBufferSize) {
         int singleMerges = 0;
-        for (long blocks = numberOfBlocks; blocks > 1; blocks = (long) ceil((double) blocks / mergeFactor)) {
+        long blocks = numberOfBlocks;
+        while (blocks > 1) {
+            MergePlan plan = planMerge(blocks, mergeFactor, bufferSize, minReadBufferSize);
+            blocks = ceilDiv(blocks, plan.fanIn());
             singleMerges++;
         }
         return singleMerges * entryCount;
     }
 
     /**
-     * Merge some number of blocks, how many is decided by mergeFactor, into a single sorted block. This is done by opening {@link BlockEntryReader} on each
+     * Merge some number of blocks, how many is decided by fanIn, into a single sorted block. This is done by opening {@link BlockEntryReader} on each
      * block that we want to merge and give them to a {@link MergingBlockEntryReader}. The {@link BlockEntryReader}s are pulled from a {@link BlockReader}
      * that iterate over Blocks in file in sequential order.
      *
@@ -255,30 +310,29 @@ class BlockStorage<KEY, VALUE> implements Closeable {
      * The large block resulting from the merge is written down to targetChannel by calling
      * {@link #writeBlock(StoreChannel, BlockEntryCursor, long, long, Cancellation, IntConsumer, ByteBuffer)}.
      *
-     * @param mergeFactor How many blocks to merge at the same time. Influence how much memory will be used because each merge block will have it's own
-     * {@link ByteBuffer} that they read from.
+     * @param fanIn How many blocks to merge at the same time, at most the number of read buffers.
      * @param reader The {@link BlockReader} to pull blocks / {@link BlockEntryReader}s from.
      * @param targetChannel The {@link StoreChannel} to write the merge result to. Result will be appended to current position.
      * @param cancellation Injected so that this merge can be cancelled, if an external request to do that comes in.
-     * @param readBuffers buffers for all block readers.
+     * @param readBuffers buffers for all block readers, one per merged block.
      * @param writeBuffer buffer for writing merged blocks.
-     * @return The number of blocks that where merged, most often this will be equal to mergeFactor but can be less if there are fewer blocks left in source.
+     * @return The number of blocks that where merged, most often this will be equal to fanIn but can be less if there are fewer blocks left in source.
      * @throws IOException If something goes wrong when reading from file.
      */
     private int performSingleMerge(
-            int mergeFactor,
+            int fanIn,
             BlockReader<KEY, VALUE> reader,
             StoreChannel targetChannel,
             Cancellation cancellation,
-            ScopedBuffer[] readBuffers,
+            ByteBuffer[] readBuffers,
             ByteBuffer writeBuffer)
             throws IOException {
         try (BlockEntryMerger<KEY, VALUE> merger = newBlockEntryMerger()) {
             long blockSize = 0;
             long entryCount = 0;
             int blocksMerged = 0;
-            for (int i = 0; i < mergeFactor; i++) {
-                readBuffers[i].getBuffer().clear();
+            for (int i = 0; i < fanIn; i++) {
+                readBuffers[i].clear();
                 BlockEntryReader<KEY, VALUE> source = reader.nextBlock(readBuffers[i]);
                 if (source != null) {
                     blockSize += source.blockSize();
@@ -501,8 +555,18 @@ class BlockStorage<KEY, VALUE> implements Closeable {
             }
         }
 
-        public ScopedBuffer[] getScopedBuffers() {
-            return scopedBuffers;
+        /**
+         * @return the buffers sliced into slices of {@code sliceSize}, which is at most the size of one buffer, in the same byte order.
+         */
+        ByteBuffer[] slice(int sliceSize) {
+            MutableList<ByteBuffer> slices = Lists.mutable.empty();
+            for (ScopedBuffer scopedBuffer : scopedBuffers) {
+                ByteBuffer buffer = scopedBuffer.getBuffer();
+                for (int offset = 0; offset + sliceSize <= buffer.capacity(); offset += sliceSize) {
+                    slices.add(buffer.slice(offset, sliceSize).order(buffer.order()));
+                }
+            }
+            return slices.toArray(new ByteBuffer[0]);
         }
 
         @Override

@@ -90,8 +90,9 @@ import org.neo4j.values.storable.Value;
  * usage for one population job (which can populate multiple index) is ~80 MiB.
  * <p>
  * Regarding block size: as entries gets written to a BlockStorage, they are buffered up to this size, then sorted and written out.
- * As blocks gets merged into bigger blocks, this is still the size of the read buffer for each block no matter its size.
- * Each thread has its own buffer when writing and each thread has {@link #mergeFactor} buffers when merging.
+ * Each thread has its own buffer when writing and each thread has {@link #mergeFactor} buffers when merging. With more blocks than
+ * {@link #mergeFactor} those buffers are sliced into smaller read buffers, one per block, so that the blocks can be merged in one pass,
+ * see {@link BlockStorage#merge(int, BlockStorage.Cancellation)}.
  * The memory usage will be at its biggest during merge and a total memory usage sum can be calculated like so:
  *
  * <pre>
@@ -114,9 +115,9 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
     private final boolean archiveFailedIndex;
     private final MemoryTracker memoryTracker;
     /**
-     * When merging all blocks together the algorithm does multiple passes over the block storage, until the number of blocks reaches 1.
-     * Every pass does one or more merges and every merge merges up to {@link #mergeFactor} number of blocks into one block,
-     * i.e. the number of blocks shrinks by a factor {@link #mergeFactor} every pass, until one block is left.
+     * The number of read buffers of the block size that merging the blocks of one part uses. The buffers are sliced into smaller ones
+     * when there are more blocks than that, so that all blocks are merged in one pass unless the slices would get too small,
+     * in which case the merge takes several passes, see {@link BlockStorage#merge(int, BlockStorage.Cancellation)}.
      */
     private final int mergeFactor;
 
@@ -700,7 +701,14 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
             Path storeFile = indexFiles.getStoreFile().baseSegment();
             Path blockFile = storeFile.resolveSibling(storeFile.getFileName() + ".scan-" + id);
             this.blockStorage = new BlockStorage<>(
-                    layout, bufferFactory, fileSystem, blockFile, this, memoryTracker, legacyPartMerge);
+                    layout,
+                    bufferFactory,
+                    fileSystem,
+                    blockFile,
+                    this,
+                    memoryTracker,
+                    legacyPartMerge,
+                    BlockStorage.MIN_MERGE_READ_BUFFER_SIZE);
         }
 
         @Override
