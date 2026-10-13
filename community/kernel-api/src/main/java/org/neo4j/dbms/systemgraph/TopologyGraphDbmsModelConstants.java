@@ -148,6 +148,7 @@ public interface TopologyGraphDbmsModelConstants {
     String TOPOLOGY_GRAPH_CONFIG_INITIAL_INSTANCES_ENABLED_FLAG = "initial_instances_enabled";
     String TOPOLOGY_GRAPH_CONFIG_AUTO_ENABLE_FREE_SERVERS_FLAG = "auto_enable_free_servers";
     String TOPOLOGY_GRAPH_CONFIG_CREATE_DEFAULT_DATABASE = "create_default_database";
+    String TOPOLOGY_GRAPH_CONFIG_MANUAL_ALLOCATION_MODE = "manual_allocation_mode";
     String TOPOLOGY_GRAPH_CONFIG_DEFAULT_ALLOCATION_HINT_PREFIX = "default_allocation_hint_";
     Label SUPPORTED_COMPONENT_VERSIONS_LABEL = Label.label("SupportedVersions");
     String SUPPORTED_COMPONENT_VERSIONS_UUID_PROPERTY = "__uuid";
