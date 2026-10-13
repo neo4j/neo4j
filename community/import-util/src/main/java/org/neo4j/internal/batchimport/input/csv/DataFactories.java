@@ -129,9 +129,18 @@ public class DataFactories {
      * is the first in the list of files supplied to {@link #data}.
      * @param defaultTimeZone A supplier of the time zone to be used for temporal values when not specified explicitly
      * @param normalizeTypes whether or not to normalize types.
+     * @param incrementalImport whether the import that reads these headers is an incremental import.
+     */
+    public static Header.Factory defaultFormatNodeFileHeader(
+            Supplier<ZoneId> defaultTimeZone, boolean normalizeTypes, boolean incrementalImport) {
+        return new DefaultNodeFileHeaderParser(defaultTimeZone, normalizeTypes, incrementalImport);
+    }
+
+    /**
+     * Like {@link #defaultFormatNodeFileHeader(Supplier, boolean, boolean)} for a full import.
      */
     public static Header.Factory defaultFormatNodeFileHeader(Supplier<ZoneId> defaultTimeZone, boolean normalizeTypes) {
-        return new DefaultNodeFileHeaderParser(defaultTimeZone, normalizeTypes);
+        return defaultFormatNodeFileHeader(defaultTimeZone, normalizeTypes, false);
     }
 
     /**
@@ -157,10 +166,19 @@ public class DataFactories {
      * is the first in the list of files supplied to {@link #data}.
      * @param defaultTimeZone A supplier of the time zone to be used for temporal values when not specified explicitly
      * @param normalizeTypes whether or not to normalize types.
+     * @param incrementalImport whether the import that reads these headers is an incremental import.
+     */
+    public static Header.Factory defaultFormatRelationshipFileHeader(
+            Supplier<ZoneId> defaultTimeZone, boolean normalizeTypes, boolean incrementalImport) {
+        return new DefaultRelationshipFileHeaderParser(defaultTimeZone, normalizeTypes, incrementalImport);
+    }
+
+    /**
+     * Like {@link #defaultFormatRelationshipFileHeader(Supplier, boolean, boolean)} for a full import.
      */
     public static Header.Factory defaultFormatRelationshipFileHeader(
             Supplier<ZoneId> defaultTimeZone, boolean normalizeTypes) {
-        return new DefaultRelationshipFileHeaderParser(defaultTimeZone, normalizeTypes);
+        return defaultFormatRelationshipFileHeader(defaultTimeZone, normalizeTypes, false);
     }
 
     /**
@@ -247,11 +265,16 @@ public class DataFactories {
         private final Type[] mandatoryTypes;
         private final Supplier<ZoneId> defaultTimeZone;
         private final boolean normalizeTypes;
+        private final boolean incrementalImport;
 
         AbstractDefaultFileHeaderParser(
-                Supplier<ZoneId> defaultTimeZone, boolean normalizeTypes, Type... mandatoryTypes) {
+                Supplier<ZoneId> defaultTimeZone,
+                boolean normalizeTypes,
+                boolean incrementalImport,
+                Type... mandatoryTypes) {
             this.defaultTimeZone = defaultTimeZone;
             this.normalizeTypes = normalizeTypes;
+            this.incrementalImport = incrementalImport;
             this.mandatoryTypes = mandatoryTypes;
         }
 
@@ -370,6 +393,13 @@ public class DataFactories {
                                     existingSingletonEntry, entry, dataSeeker.sourceDescription());
                         }
                         singletonEntries.put(entry.type(), entry);
+                    }
+                    case REMOVE_PROPERTY, REMOVE_LABEL, ACTION -> {
+                        if (!incrementalImport) {
+                            throw new HeaderException(
+                                    "Header entry '%s' in '%s' is only supported by incremental import"
+                                            .formatted(entry.rawEntry(), dataSeeker.sourceDescription()));
+                        }
                     }
                     default -> {}
                     // No need to validate other headers
@@ -499,8 +529,9 @@ public class DataFactories {
     }
 
     private static class DefaultNodeFileHeaderParser extends AbstractDefaultFileHeaderParser {
-        DefaultNodeFileHeaderParser(Supplier<ZoneId> defaultTimeZone, boolean normalizeTypes) {
-            super(defaultTimeZone, normalizeTypes);
+        DefaultNodeFileHeaderParser(
+                Supplier<ZoneId> defaultTimeZone, boolean normalizeTypes, boolean incrementalImport) {
+            super(defaultTimeZone, normalizeTypes, incrementalImport);
         }
 
         @Override
@@ -547,9 +578,10 @@ public class DataFactories {
 
         private final MutableMap<RelIdGroup, MutableIntIntMap> relIdGroupTypes = Maps.mutable.empty();
 
-        DefaultRelationshipFileHeaderParser(Supplier<ZoneId> defaultTimeZone, boolean normalizeTypes) {
+        DefaultRelationshipFileHeaderParser(
+                Supplier<ZoneId> defaultTimeZone, boolean normalizeTypes, boolean incrementalImport) {
             // Don't have TYPE as mandatory since a decorator could provide that
-            super(defaultTimeZone, normalizeTypes, Type.START_ID, Type.END_ID);
+            super(defaultTimeZone, normalizeTypes, incrementalImport, Type.START_ID, Type.END_ID);
         }
 
         @Override

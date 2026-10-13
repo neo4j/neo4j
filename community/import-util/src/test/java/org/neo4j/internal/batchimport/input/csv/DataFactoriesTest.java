@@ -589,8 +589,10 @@ class DataFactoriesTest {
         var alt2 = seeker(":ID,:+LABEL,:-LABEL");
 
         // WHEN
-        var header1 = defaultFormatNodeFileHeader().create(alt1, COMMAS, IdType.STRING, groups);
-        var header2 = defaultFormatNodeFileHeader().create(alt2, COMMAS, IdType.STRING, groups);
+        var header1 = defaultFormatNodeFileHeader(() -> ZoneOffset.UTC, false, true)
+                .create(alt1, COMMAS, IdType.STRING, groups);
+        var header2 = defaultFormatNodeFileHeader(() -> ZoneOffset.UTC, false, true)
+                .create(alt2, COMMAS, IdType.STRING, groups);
 
         // THEN
         var extractors = new Extractors();
@@ -604,6 +606,31 @@ class DataFactoriesTest {
                         entry(null, Type.ID, globalGroup, extractors.string()),
                         entry(null, Type.LABEL, extractors.stringArray()),
                         entry(null, Type.REMOVE_LABEL, extractors.stringArray())));
+    }
+
+    @Test
+    void shouldFailOnIncrementalOnlyHeaderEntriesInFullImport() {
+        assertThatThrownBy(() ->
+                        defaultFormatNodeFileHeader().create(seeker(":ID,:ACTION"), COMMAS, IdType.STRING, groups))
+                .isInstanceOf(HeaderException.class)
+                .hasMessageContaining(":ACTION")
+                .hasMessageContaining("incremental import");
+        assertThatThrownBy(() ->
+                        defaultFormatNodeFileHeader().create(seeker(":ID,:-LABEL"), COMMAS, IdType.STRING, groups))
+                .isInstanceOf(HeaderException.class)
+                .hasMessageContaining(":-LABEL");
+        assertThatThrownBy(() ->
+                        defaultFormatNodeFileHeader().create(seeker(":ID,:-PROPERTY"), COMMAS, IdType.STRING, groups))
+                .isInstanceOf(HeaderException.class)
+                .hasMessageContaining(":-PROPERTY");
+        assertThatThrownBy(() -> defaultFormatRelationshipFileHeader()
+                        .create(seeker(":START_ID,:END_ID,:TYPE,:ACTION"), COMMAS, IdType.STRING, groups))
+                .isInstanceOf(HeaderException.class)
+                .hasMessageContaining(":ACTION");
+        assertThatThrownBy(() -> defaultFormatRelationshipFileHeader()
+                        .create(seeker(":START_ID,:END_ID,:TYPE,:-PROPERTY"), COMMAS, IdType.STRING, groups))
+                .isInstanceOf(HeaderException.class)
+                .hasMessageContaining(":-PROPERTY");
     }
 
     @Test

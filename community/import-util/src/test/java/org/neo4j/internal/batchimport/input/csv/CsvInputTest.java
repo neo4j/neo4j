@@ -68,6 +68,7 @@ import java.io.UncheckedIOException;
 import java.lang.reflect.Array;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -3390,7 +3391,7 @@ class CsvInputTest {
         // when
         try (var input = new CsvInput(
                 datas(DataFactories.data(NO_DECORATOR, defaultCharset(), file)),
-                defaultFormatNodeFileHeader(),
+                defaultFormatNodeFileHeader(() -> ZoneOffset.UTC, false, true),
                 datas(),
                 defaultFormatRelationshipFileHeader(),
                 STRING,
@@ -3422,7 +3423,7 @@ class CsvInputTest {
         // when
         try (var input = new CsvInput(
                 datas(DataFactories.data(NO_DECORATOR, defaultCharset(), file)),
-                defaultFormatNodeFileHeader(),
+                defaultFormatNodeFileHeader(() -> ZoneOffset.UTC, false, true),
                 datas(),
                 defaultFormatRelationshipFileHeader(),
                 STRING,
@@ -3451,7 +3452,7 @@ class CsvInputTest {
         // when
         try (var input = new CsvInput(
                 datas(DataFactories.data(NO_DECORATOR, defaultCharset(), file)),
-                defaultFormatNodeFileHeader(),
+                defaultFormatNodeFileHeader(() -> ZoneOffset.UTC, false, true),
                 datas(),
                 defaultFormatRelationshipFileHeader(),
                 STRING,
@@ -3479,7 +3480,7 @@ class CsvInputTest {
         // when
         try (var input = new CsvInput(
                 datas(DataFactories.data(NO_DECORATOR, defaultCharset(), file)),
-                defaultFormatNodeFileHeader(),
+                defaultFormatNodeFileHeader(() -> ZoneOffset.UTC, false, true),
                 datas(),
                 defaultFormatRelationshipFileHeader(),
                 STRING,

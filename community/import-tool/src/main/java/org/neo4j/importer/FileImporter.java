@@ -213,7 +213,7 @@ public class FileImporter {
     public void dryRun(ImportCommand.Base type) throws IOException {
         printOverview(true);
 
-        try (var input = importInput();
+        try (var input = importInput(type.isIncrementalImport());
                 var jobScheduler = createInitialisedScheduler()) {
             type.doDryRun(
                     input,
@@ -274,7 +274,7 @@ public class FileImporter {
         }
 
         try (var badCollector = getBadCollector();
-                var input = importInput()) {
+                var input = importInput(type.isIncrementalImport())) {
             doImport(input, badCollector, type, resumable, resume);
         }
     }
@@ -322,12 +322,12 @@ public class FileImporter {
                         .startsWith(storeBaseSegment.getFileName().toString());
     }
 
-    private Input importInput() {
+    private Input importInput(boolean incrementalImport) {
         // extract the default time zone from the database configuration
         var dbTimeZone = databaseConfig.get(db_temporal_timezone);
         var nodeData = nodeData();
         var relationshipsData = relationshipData();
-        return importInput(nodeData, relationshipsData, () -> dbTimeZone);
+        return importInput(nodeData, relationshipsData, () -> dbTimeZone, incrementalImport);
     }
 
     private void abortIfVectorsUnsupported(Input input) {
@@ -338,14 +338,17 @@ public class FileImporter {
     }
 
     private Input importInput(
-            Iterable<DataFactory> nodeData, Iterable<DataFactory> relationshipsData, Supplier<ZoneId> defaultTimeZone) {
+            Iterable<DataFactory> nodeData,
+            Iterable<DataFactory> relationshipsData,
+            Supplier<ZoneId> defaultTimeZone,
+            boolean incrementalImport) {
         return switch (fileInputType) {
             case CSV ->
                 new CsvInput(
                         nodeData,
-                        defaultFormatNodeFileHeader(defaultTimeZone, normalizeTypes),
+                        defaultFormatNodeFileHeader(defaultTimeZone, normalizeTypes, incrementalImport),
                         relationshipsData,
-                        defaultFormatRelationshipFileHeader(defaultTimeZone, normalizeTypes),
+                        defaultFormatRelationshipFileHeader(defaultTimeZone, normalizeTypes, incrementalImport),
                         schemaCommands,
                         defaultIdType,
                         csvConfig,

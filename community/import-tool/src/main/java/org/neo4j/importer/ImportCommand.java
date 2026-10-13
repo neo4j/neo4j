@@ -1116,6 +1116,8 @@ public class ImportCommand {
 
         public abstract String importType();
 
+        public abstract boolean isIncrementalImport();
+
         public abstract boolean isDistributedGraphShard();
 
         public abstract boolean isDistributedPropShard();
@@ -1515,6 +1517,11 @@ public class ImportCommand {
         @Override
         public String importType() {
             return "Full import";
+        }
+
+        @Override
+        public boolean isIncrementalImport() {
+            return false;
         }
 
         @Override
