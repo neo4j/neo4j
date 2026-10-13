@@ -19,16 +19,25 @@
  */
 package org.neo4j.cypher.util
 
-import org.neo4j.cypher.CypherITTestSuite
 import org.neo4j.test.TestDatabaseManagementServiceFactorySupplier.isSpd
-import org.scalatest
-import org.scalatest.Args
-import org.scalatest.Status
+import org.neo4j.test.extension.SkipOnSpd.Note
 
-trait DontRunOnSpdBuild extends CypherITTestSuite {
+/**
+ * Mix into a suite to skip all of its tests when running on SPD.
+ *
+ * This is the suite-wide counterpart to the per-test [[SkipOnSpd]] tag. Both are evaluated before
+ * `beforeAll`, but this trait guarantees that every test is tagged: a single runnable test is enough
+ * to make `beforeAll` run, so partial tagging does not help suites whose shared setup does not work
+ * on SPD.
+ *
+ * Override [[spdSkip]] to document why the suite is skipped, in the same way [[SkipOnSpd]] documents
+ * individual skips.
+ */
+trait DontRunOnSpdBuild extends IgnoreAllTests {
 
-  override protected def runTests(testName: Option[String], args: Args): Status = {
-    if (isSpd) scalatest.SucceededStatus
-    else super.runTests(testName, args)
-  }
+  protected def spdSkip: SkipOnSpd = SkipOnSpd(note = Note.temporary)
+
+  override protected def ignoreAllTests: Boolean = isSpd
+
+  override protected def ignoreTag: String = spdSkip.name
 }

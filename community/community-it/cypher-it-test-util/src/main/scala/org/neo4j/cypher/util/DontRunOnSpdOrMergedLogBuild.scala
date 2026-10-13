@@ -19,17 +19,16 @@
  */
 package org.neo4j.cypher.util
 
-import org.neo4j.cypher.CypherITTestSuite
 import org.neo4j.test.TestDatabaseManagementServiceFactorySupplier.isMergedLog
 import org.neo4j.test.TestDatabaseManagementServiceFactorySupplier.isSpd
-import org.scalatest
-import org.scalatest.Args
-import org.scalatest.Status
 
-trait DontRunOnSpdOrMergedLogBuild extends CypherITTestSuite {
+/**
+ * Mix into a suite to skip all of its tests when running on SPD or with the merged raft log.
+ *
+ * Like [[DontRunOnSpdBuild]], this marks the tests as ignored before ScalaTest runs the suite, so
+ * `beforeAll` is never invoked.
+ */
+trait DontRunOnSpdOrMergedLogBuild extends IgnoreAllTests {
 
-  override protected def runTests(testName: Option[String], args: Args): Status = {
-    if (isSpd || isMergedLog) scalatest.SucceededStatus
-    else super.runTests(testName, args)
-  }
+  override protected def ignoreAllTests: Boolean = isSpd || isMergedLog
 }
