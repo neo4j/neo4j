@@ -22,14 +22,23 @@ package org.neo4j.cypher.cucumber.steps
 import io.cucumber.datatable.DataTable
 import io.cucumber.scala.EN
 import io.cucumber.scala.ScalaDsl
+import io.cucumber.scala.Scenario
 import org.apache.commons.io.IOUtils
+import org.neo4j.cypher.cucumber.fuzz.ExpressionSeed
+import org.neo4j.cypher.cucumber.fuzz.FuzzScenario
+import org.neo4j.cypher.cucumber.fuzz.FuzzSeed
+import org.neo4j.cypher.cucumber.fuzz.FuzzSpec
+import org.neo4j.cypher.cucumber.fuzz.ValueSeed
 import org.neo4j.cypher.cucumber.steps.CypherCucumberSteps.ExpectedGqlError
 import org.neo4j.cypher.cucumber.steps.CypherCucumberSteps.ExpectedGqlNotification
+import org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.FuzzColumns
+import org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.FuzzNameToken
 import org.neo4j.cypher.cucumber.steps.Result.DoublePrecision.Exact
 import org.neo4j.cypher.cucumber.steps.Result.DoublePrecision.Within
 import org.neo4j.cypher.cucumber.steps.Result.Order.Ordered
 import org.neo4j.cypher.cucumber.steps.Result.Order.Unordered
 import org.neo4j.cypher.cucumber.steps.Result.Single
+import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.kernel.api.QueryLanguage
 
 import java.nio.charset.StandardCharsets
@@ -77,18 +86,35 @@ trait CypherCucumberSteps extends InOpenTxCypherCucumberSteps {
     registerUserFunction(func)
   }
 
+  // **name** is any [simple|deep] <CYPHER TYPE> expression [equivalent to <seed>]
+  // Without simple or deep the generated expression takes the default size, between the two.
+  // The name is matched loosely so that a malformed one is reported as such, rather than surfacing
+  // as an undefined step.
+  Given("""^(.*?) is any (.+?) expression equivalent to (.+)$""") {
+    (token: String, spec: String, seed: String) =>
+      declareFuzzExpression(fuzzNameOf(token, s"$token is any $spec expression equivalent to $seed"), spec, Some(seed))
+  }
+
+  Given("""^(?!.* expression equivalent to )(.*?) is any (.+?) expression$""") { (token: String, spec: String) =>
+    declareFuzzExpression(fuzzNameOf(token, s"$token is any $spec expression"), spec, None)
+  }
+
+  Given("these fuzzed expressions:") { (declarations: DataTable) =>
+    declareFuzzExpressions(declarations)
+  }
+
   // And
   // ===
 
-  And("having executed:") { (query: String) => havingExecuted(query) }
+  And("having executed:") { (query: String) => havingExecuted(fuzz.query(query)) }
 
   // When
   // ====
 
-  When("executing query:") { (query: String) => executingQuery(query) }
+  When("executing query:") { (query: String) => executingQueryVariants(fuzz.queryVariants(query)) }
 
   When("""executing control query:""") { (query: String) =>
-    executingControlQuery(query)
+    executingControlQuery(fuzz.query(query))
   }
 
   // Then
@@ -99,7 +125,7 @@ trait CypherCucumberSteps extends InOpenTxCypherCucumberSteps {
   }
 
   Then("the approximate result should be {int} rows, in order:") { (nbrOfResults: Int, expected: DataTable) =>
-    approximateResultShouldBe(expected, nbrOfResults)
+    approximateResultShouldBe(fuzz.table(expected), nbrOfResults)
   }
 
   Then("the result should be, in order, to within {double}:") { (epsilon: Double, expected: DataTable) =>
@@ -107,19 +133,22 @@ trait CypherCucumberSteps extends InOpenTxCypherCucumberSteps {
   }
 
   Then("""the result should be, in order \(or any order if executed in parallel):""") { (expected: DataTable) =>
-    resultShouldBe(expected, Result.ParallelOverride(Result.InOrder, Result.InAnyOrder))
+    resultShouldBe(fuzz.table(expected), Result.ParallelOverride(Result.InOrder, Result.InAnyOrder))
   }
 
   Then("""the result should be, in order \(or any order ignoring element order for lists if executed in parallel):""") {
     (expected: DataTable) =>
-      resultShouldBe(expected, Result.ParallelOverride(Result.InAnyOrder, Result.InAnyOrderWithUnorderedLists))
+      resultShouldBe(
+        fuzz.table(expected),
+        Result.ParallelOverride(Result.InAnyOrder, Result.InAnyOrderWithUnorderedLists)
+      )
   }
 
   Then(
     """the result should be, in order \(or any order if executed in parallel) \(ignoring element order for lists):"""
   ) { (expected: DataTable) =>
     resultShouldBe(
-      expected,
+      fuzz.table(expected),
       Result.ParallelOverride(Result.InOrderWithUnorderedLists, Result.InAnyOrderWithUnorderedLists)
     )
   }
@@ -128,7 +157,10 @@ trait CypherCucumberSteps extends InOpenTxCypherCucumberSteps {
     """the result should be, in any order \(and ignoring element order for lists if executed in parallel):"""
   ) {
     (expected: DataTable) =>
-      resultShouldBe(expected, Result.ParallelOverride(Result.InAnyOrder, Result.InAnyOrderWithUnorderedLists))
+      resultShouldBe(
+        fuzz.table(expected),
+        Result.ParallelOverride(Result.InAnyOrder, Result.InAnyOrderWithUnorderedLists)
+      )
   }
 
   Then("the result should be, in any order:") { (expected: DataTable) =>
@@ -160,7 +192,7 @@ trait CypherCucumberSteps extends InOpenTxCypherCucumberSteps {
   }
 
   Then("the side effects should be:") { (expected: DataTable) =>
-    sideEffectsShouldBe(expected)
+    sideEffectsShouldBe(fuzz.table(expected))
   }
 
   // Needs table including headers:
@@ -207,8 +239,17 @@ trait CypherCucumberSteps extends InOpenTxCypherCucumberSteps {
   def givenCsvFile(urlParam: String, content: DataTable): Unit
   def havingExecuted(cypher: String): Unit
   def executingQuery(cypher: String): Unit
+
+  /**
+   * Defaulted, rather than abstract, so that a JVM-wide sweep property cannot leak into the glues that do
+   * not want it. Only the regular glue overrides this; the obfuscator, prettifier, scenario recording and
+   * graph engine glues inherit the default and so stay at one variant by construction.
+   */
+  def executingQueryVariants(variants: Seq[String]): Unit = executingQuery(variants.head)
   def executingControlQuery(cypher: String): Unit
-  private def resultShouldBe(expected: DataTable, a: Result.Assertion): Unit = resultShouldBe(expected, Single(a))
+
+  private def resultShouldBe(expected: DataTable, a: Result.Assertion): Unit =
+    resultShouldBe(fuzz.table(expected), Single(a))
   def resultShouldBe(expected: DataTable, assert: Result.Assertions): Unit
   def queryShouldNotFail(): Unit
   def approximateResultShouldBe(expected: DataTable, rowCount: Int): Unit
@@ -266,6 +307,66 @@ object CypherCucumberSteps {
 
 trait InOpenTxCypherCucumberSteps extends ScalaDsl with EN {
 
+  protected val fuzz: FuzzScenario = new FuzzScenario
+
+  Before { (scenario: Scenario) => fuzz.reset(scenario) }
+
+  /** The Cypher versions a generated expression must be valid in; rules outside them are not offered. */
+  def fuzzCypherVersions: Set[CypherVersion] = CypherVersion.values().toSet
+
+  /** When false, a declared expression stays at its seed, for glue that cannot treat generated text as an oracle. */
+  def fuzzGenerates: Boolean = true
+
+  protected def declareFuzzExpression(name: String, spec: String, seedText: Option[String]): Unit = {
+    val parsed = FuzzSpec(spec)
+    val seed = seedText.map(FuzzSeed.of).getOrElse(ValueSeed(fuzz.randomValueOf(parsed.declaredType, name)))
+    if (parsed.notNull && !seed.isInstanceOf[ExpressionSeed]) {
+      throw new IllegalArgumentException(
+        s"NOT NULL is redundant for **$name**: the value is known, so whether it is null is not in question"
+      )
+    }
+    fuzz.declare(
+      name = name,
+      declaredType = parsed.declaredType,
+      seed = seed,
+      literalSource = if (seed.isInstanceOf[ValueSeed]) seedText else None,
+      notNull = parsed.notNull,
+      budget = if (fuzzGenerates) FuzzScenario.budgetOf(parsed.shape) else 0,
+      versions = fuzzCypherVersions
+    )
+  }
+
+  protected def declareFuzzExpressions(declarations: DataTable): Unit = {
+    val columns = declarations.row(0).asScala.toSeq
+    columns.filterNot(FuzzColumns.contains) match {
+      case Nil => ()
+      case unknown =>
+        throw new IllegalArgumentException(
+          s"Unrecognised fuzzed expression columns: ${unknown.mkString(", ")}, expected ${FuzzColumns.mkString(", ")}"
+        )
+    }
+    Seq("name", "type").filterNot(columns.contains).foreach(missing =>
+      throw new IllegalArgumentException(s"A fuzzed expression table needs a '$missing' column")
+    )
+    declarations.asMaps().asScala.foreach { row =>
+      def cell(column: String) = Option(row.get(column)).map(_.trim).filter(_.nonEmpty)
+      val name = cell("name").getOrElse(throw new IllegalArgumentException("A fuzzed expression needs a name"))
+      val declaredType = cell("type").getOrElse(
+        throw new IllegalArgumentException(s"Fuzzed expression '$name' needs a type")
+      )
+      declareFuzzExpression(name, s"${cell("shape").getOrElse("")} $declaredType".trim, cell("equivalent to"))
+    }
+  }
+
+  protected def fuzzNameOf(token: String, step: String): String = token match {
+    case FuzzNameToken(name) => name
+    case _ =>
+      throw new IllegalArgumentException(
+        s"A fuzzed expression must be declared as **name**, but the step reads: $step." +
+          s" The name itself must match ${FuzzScenario.ValidName.regex}."
+      )
+  }
+
   // Given
   // =====
 
@@ -274,13 +375,13 @@ trait InOpenTxCypherCucumberSteps extends ScalaDsl with EN {
   // And
   // ===
 
-  And("having executed, in open tx:") { (query: String) => havingExecutedInOpenTx(query) }
+  And("having executed, in open tx:") { (query: String) => havingExecutedInOpenTx(fuzz.query(query)) }
 
   // When
   // ====
 
-  When("executing query, in open tx:") { (query: String) => executingQueryInOpenTx(query) }
-  When("executing control query, in open tx:") { (query: String) => executingControlQueryInOpenTx(query) }
+  When("executing query, in open tx:") { (query: String) => executingQueryInOpenTx(fuzz.query(query)) }
+  When("executing control query, in open tx:") { (query: String) => executingControlQueryInOpenTx(fuzz.query(query)) }
 
   When("open transaction is commited and re-opened") {
     commitOpenTx()
@@ -299,6 +400,11 @@ trait InOpenTxCypherCucumberSteps extends ScalaDsl with EN {
   def executingQueryInOpenTx(cypher: String): Unit
   def executingControlQueryInOpenTx(cypher: String): Unit
   def commitOpenTx(): Unit
+}
+
+object InOpenTxCypherCucumberSteps {
+  val FuzzNameToken = s"""\\*\\*(${FuzzScenario.ValidName.regex})\\*\\*""".r
+  val FuzzColumns = Seq("name", "type", "shape", "equivalent to")
 }
 
 object Result {

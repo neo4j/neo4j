@@ -449,7 +449,15 @@ class CypherCucumberTest extends CypherFunSuite with LoneElement {
       "public abstract void org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.openTransaction()",
       "public abstract void org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.havingExecutedInOpenTx(java.lang.String)",
       "public abstract void org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.executingQueryInOpenTx(java.lang.String)",
-      "public default void org.neo4j.cypher.cucumber.steps.CypherCucumberSteps.loadNamedGraph(java.lang.String)"
+      "public default void org.neo4j.cypher.cucumber.steps.CypherCucumberSteps.loadNamedGraph(java.lang.String)",
+      "public default void org.neo4j.cypher.cucumber.steps.CypherCucumberSteps.executingQueryVariants(scala.collection.immutable.Seq)",
+      "public abstract org.neo4j.cypher.cucumber.fuzz.FuzzScenario org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.fuzz()",
+      "public abstract void org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.org$neo4j$cypher$cucumber$steps$InOpenTxCypherCucumberSteps$_setter_$fuzz_$eq(org.neo4j.cypher.cucumber.fuzz.FuzzScenario)",
+      "public default boolean org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.fuzzGenerates()",
+      "public default scala.collection.immutable.Set org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.fuzzCypherVersions()",
+      "public default java.lang.String org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.fuzzNameOf(java.lang.String,java.lang.String)",
+      "public default void org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.declareFuzzExpression(java.lang.String,java.lang.String,scala.Option)",
+      "public default void org.neo4j.cypher.cucumber.steps.InOpenTxCypherCucumberSteps.declareFuzzExpressions(io.cucumber.datatable.DataTable)"
     )
     val methods = classOf[CypherCucumberSteps].getMethods
       .filter(c => c.toString.contains("org.neo4j.cypher.cucumber"))

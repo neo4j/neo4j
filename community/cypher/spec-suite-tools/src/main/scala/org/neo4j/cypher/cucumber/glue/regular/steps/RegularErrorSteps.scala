@@ -56,7 +56,7 @@ trait RegularErrorSteps { this: CypherCucumberSteps =>
   def conf: TestConf
 
   final override def errorShouldBeRaised(expected: ExpectedGqlError): Unit = lastExecutionResult match {
-    case result: QueryResults => unexpectedSuccess(result, conf, describePlan(result))
+    case result: QueryResults => unexpectedSuccess(result, conf, describePlan(result), fuzz.describe)
     case failure: QueryFailure =>
       val actual = errorHierarchy(originalError(failure.cause))
       if (!errorsMatch(actual, expected)) {
@@ -68,7 +68,7 @@ trait RegularErrorSteps { this: CypherCucumberSteps =>
              >${expected.table}
              >
              >${doDescribeFailure(failure)}
-             >
+             >${fuzz.describe}
              >Plan:
              >${describePlan(failure)}
              >""".stripMargin('>')
@@ -89,11 +89,12 @@ trait RegularErrorSteps { this: CypherCucumberSteps =>
              >
              >Query:
              >${result.query}
+             >${fuzz.describe}
              >""".stripMargin('>')
         )
       }
 
-    case failure: QueryFailure => unexpectedFailure(failure, conf, describePlan(failure))
+    case failure: QueryFailure => unexpectedFailure(failure, conf, describePlan(failure), fuzz.describe)
   }
 }
 

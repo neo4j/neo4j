@@ -194,6 +194,8 @@ final class ObfuscatorSteps @Inject() (
        |""".stripMargin
   }
 
+  override def fuzzCypherVersions: Set[CypherVersion] = Set(CypherVersion.Cypher25)
+
   override def parametersAre(params: Map[String, String]): Unit = inner.parametersAre(params)
 
   override def registerProcedure(sign: String, results: DataTable, supportedLanguages: Set[QueryLanguage]): Unit =

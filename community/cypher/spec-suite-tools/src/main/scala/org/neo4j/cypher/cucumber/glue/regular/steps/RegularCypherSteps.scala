@@ -25,6 +25,7 @@ import io.cucumber.scala.Scenario
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Assumptions.assumeFalse
+import org.neo4j.cypher.cucumber.fuzz.FuzzScenario
 import org.neo4j.cypher.cucumber.glue.regular.CompositeExecutorPool
 import org.neo4j.cypher.cucumber.glue.regular.DbAccessor
 import org.neo4j.cypher.cucumber.glue.regular.Executors
@@ -62,6 +63,7 @@ import org.neo4j.cypher.cucumber.value.ResultValueMapper
 import org.neo4j.cypher.cucumber.value.ResultValueMapper.CloseEnoughNumbersList.rowsWithCloseEnoughNumbers
 import org.neo4j.cypher.cucumber.value.ResultValueMapper.UnorderedList.rowsWithUnorderedLists
 import org.neo4j.cypher.cucumber.value.ValueRepresentation
+import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.testing.api.ConsumedResult
 import org.neo4j.cypher.testing.api.CypherExecutorException
 import org.neo4j.cypher.testing.api.CypherExecutorTransaction
@@ -101,10 +103,13 @@ final class RegularCypherSteps @Inject() (
   private[this] var parameters = Map.empty[String, AnyRef]
   private[this] var lastGraphState: GraphState = _
   private[this] var lastResult: QueryExecution = _
+  private[this] var sweepResults = Seq.empty[(String, QueryExecution)]
   private[this] var registeredProcedures = Seq.empty[QualifiedName]
   private[this] var openTx: CypherExecutorTransaction = _ // Only used for certain steps
 
   override def lastExecutionResult: QueryExecution = lastResult
+
+  override def fuzzCypherVersions: Set[CypherVersion] = Set(conf.cypherVersion)
 
   Before { (scenario: Scenario) => initialize(scenario) }
 
@@ -122,6 +127,37 @@ final class RegularCypherSteps @Inject() (
     if (openTx != null) openTx.close()
     if (db != null) db.unregisterProcedures(registeredProcedures)
     if (dbmsAccessor != null) executors.release(dbmsAccessor)
+  }
+
+  // Runs after the scenario's own Then steps, so a sweep crash is reported separately from,
+  // and never instead of, an assertion failure on the scenario as normally run (variant 0).
+  After { sweepShouldNotHaveFailed() }
+
+  def sweepShouldNotHaveFailed(): Unit = {
+    // 1-based over the whole sweep: iteration 1 is variant 0, already asserted above; iterations 2..N
+    // are sweepResults, which is variants.tail.
+    val failed = sweepResults.zipWithIndex.collect {
+      case ((query, failure: QueryFailure), i) => (i + 2, query, failure)
+    }
+    if (failed.nonEmpty) {
+      val n = sweepResults.size + 1
+      val details = failed.map { case (iteration, query, failure) =>
+        s"""
+           >Iteration $iteration:
+           >$query
+           >Cause: ${Exceptions.stringify(originalError(failure.cause))}""".stripMargin('>')
+      }.mkString("\n")
+      fail(
+        s"""
+           >Fuzz sweep: N=$n, 1 asserted, ${n - 1} crash-checked, ${failed.size} failed
+           >These are iterations 2..N, which are only checked for not failing. The scenario as normally run
+           >is iteration 1 and is reported by its own steps, so this is either a real find or a scenario
+           >that is not sweep-friendly.
+           >$details
+           >${fuzz.describe}
+           >""".stripMargin('>')
+      )
+    }
   }
 
   override def registerProcedure(
@@ -209,6 +245,34 @@ final class RegularCypherSteps @Inject() (
     lastResult = executeRestricted(conf.preparserPrefix + cypher)
   }
 
+  /**
+   * Variant 0 runs exactly like `executingQuery`, so the scenario's own `Then` steps assert it as always.
+   * Variants 1..N-1 are only crash-checked (by the `After` hook below), not asserted against the result
+   * table: a scenario's expected rows are pinned to the seed the author wrote, which only variant 0 uses.
+   * A variant 0 failure isn't swept over - a query that legitimately errors can't be meaningfully swept.
+   */
+  override def executingQueryVariants(variants: Seq[String]): Unit = {
+    sweepResults = Seq.empty
+    lastGraphState = KernelGraphState.recordGraphState(db.database)
+    logVariant(1, variants.head)
+    executingQueryWithoutGraphState(variants.head)
+    lastResult match {
+      case _: QueryFailure => ()
+      case _: QueryResults =>
+        sweepResults = variants.tail.zipWithIndex.map { case (variant, index) =>
+          logVariant(index + 2, variant)
+          variant -> executeRestricted(conf.preparserPrefix + variant)
+        }
+    }
+  }
+
+  /** Scenarios run in parallel, so the id is what makes interleaved lines attributable. */
+  private def logVariant(iteration: Int, cypher: String): Unit =
+    if (FuzzScenario.Debug.LogSweepQueries) {
+      val id = fuzz.id.substring(fuzz.id.lastIndexOf('/') + 1)
+      println(s"[fuzz $id #$iteration]\n$cypher\n")
+    }
+
   override def executingControlQuery(cypher: String): Unit = {
     lastResult = execute(cypher)
   }
@@ -245,17 +309,17 @@ final class RegularCypherSteps @Inject() (
   }
 
   override def resultShouldBe(expected: DataTable, assertions: Assertions): Unit = lastResult match {
-    case failure: QueryFailure => unexpectedFailure(failure, conf, describePlan(failure))
+    case failure: QueryFailure => unexpectedFailure(failure, conf, describePlan(failure), fuzz.describe)
     case actual: QueryResults  => assertResult(actual, expected, assertions.configure(conf.runtime))
   }
 
   override def queryShouldNotFail(): Unit = lastResult match {
-    case failure: QueryFailure => unexpectedFailure(failure, conf, describePlan(failure))
+    case failure: QueryFailure => unexpectedFailure(failure, conf, describePlan(failure), fuzz.describe)
     case _: QueryResults       => ()
   }
 
   override def approximateResultShouldBe(expected: DataTable, rowCount: Int): Unit = lastResult match {
-    case failure: QueryFailure => unexpectedFailure(failure, conf, describePlan(failure))
+    case failure: QueryFailure => unexpectedFailure(failure, conf, describePlan(failure), fuzz.describe)
     case actual: QueryResults  => assertApproxResult(actual, expected, rowCount)
   }
 
@@ -275,7 +339,7 @@ final class RegularCypherSteps @Inject() (
            >$actual
            >Expected side effects:
            >$expected
-           >
+           >${fuzz.describe}
            >Plan:
            >${describePlan(lastResult)}
            >""".stripMargin('>') // | margins messes with the tables
@@ -333,7 +397,7 @@ final class RegularCypherSteps @Inject() (
        >${renderAsTable(ConsumedResult(expectedHeaders, toResultRows(expected), null))}
        >Query:
        >${actual.query}
-       >
+       >${fuzz.describe}
        >Config (excl tag based config, @conf:...):
        >${describeConf(conf)}
        >
@@ -497,12 +561,13 @@ object RegularCypherSteps {
 
   def describeConf(conf: TestConf): String = conf.neo4jConf.map { case (key, value) => s"$key=$value" }.mkString("\n")
 
-  def unexpectedFailure(failure: QueryFailure, conf: TestConf, planDesc: String): Unit = fail(
+  def unexpectedFailure(failure: QueryFailure, conf: TestConf, planDesc: String, fuzzed: String = ""): Unit = fail(
     s"""
        >Query failed but was expected to succeed.
        >Phase: ${failure.phase}
        >Query:
        >${failure.query}
+       >$fuzzed
        >
        >Note: Scroll for plan description.
        >Cause: ${Exceptions.stringify(originalError(failure.cause))}
@@ -516,7 +581,7 @@ object RegularCypherSteps {
     originalError(failure.cause)
   )
 
-  def unexpectedSuccess(results: QueryResults, conf: TestConf, planDesc: String): Unit = fail(
+  def unexpectedSuccess(results: QueryResults, conf: TestConf, planDesc: String, fuzzed: String = ""): Unit = fail(
     s"""
        >Query was expected to fail, but executed successfully.
        >
@@ -524,6 +589,7 @@ object RegularCypherSteps {
        >${RegularCypherSteps.renderAsTable(results.results)}
        >Query:
        >${results.query}
+       >$fuzzed
        >
        >Config (excl tag based config, @conf:...):
        >${describeConf(conf)}

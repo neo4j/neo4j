@@ -23,6 +23,7 @@ import org.neo4j.configuration.Config
 import org.neo4j.configuration.GraphDatabaseSettings
 import org.neo4j.cypher.cucumber.CypherCucumber.Tag
 import org.neo4j.cypher.cucumber.glue.regular.TestConf.Settings
+import org.neo4j.cypher.internal.CypherVersion
 
 import java.util.Locale
 import java.util.concurrent.ThreadLocalRandom
@@ -61,6 +62,9 @@ case class TestConf(
   val ignoreTags: Set[String] = tagContext.map(name => Tag.IgnorePrefix + name) + Tag.IgnoreAll
 
   def runtime: String = preparserOptions.getOrElse("runtime", "")
+
+  def cypherVersion: CypherVersion =
+    if (tagContext.contains("cypher-25")) CypherVersion.Cypher25 else CypherVersion.Cypher5
 }
 
 object TestConf {

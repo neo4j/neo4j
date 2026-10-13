@@ -65,6 +65,8 @@ import scala.util.Try
 final class PrettifierSteps @Inject() () extends CypherCucumberSteps {
   private[this] val allVersions = CypherVersion.values()
 
+  override def fuzzGenerates: Boolean = false
+
   // Mutable state
   private[this] var atLeastOneSuccess = false
   private[this] var lastParseFailure: Throwable = _
