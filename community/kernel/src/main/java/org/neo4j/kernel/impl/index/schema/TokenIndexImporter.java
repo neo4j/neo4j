@@ -26,9 +26,9 @@ import static org.neo4j.io.async.AsyncBlockAccessor.EMPTY_ASYNC_BLOCK_ACCESSOR;
 import static org.neo4j.io.pagecache.impl.muninn.VersionStorage.EMPTY_STORAGE;
 import static org.neo4j.kernel.impl.api.index.IndexUpdateMode.ONLINE;
 
-import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.OpenOption;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.eclipse.collections.api.set.ImmutableSet;
 import org.neo4j.batchimport.api.IndexImporter;
 import org.neo4j.internal.schema.AllIndexProviderDescriptors;
@@ -45,6 +45,7 @@ import org.neo4j.kernel.api.exceptions.index.IndexEntryConflictException;
 import org.neo4j.kernel.api.index.IndexDirectoryStructure;
 import org.neo4j.kernel.api.index.IndexUpdater;
 import org.neo4j.storageengine.api.TokenIndexEntryUpdate;
+import org.neo4j.util.Preconditions;
 
 public class TokenIndexImporter implements IndexImporter {
     private static final String INDEX_TOKEN_IMPORTER_TAG = "indexTokenImporter";
@@ -52,6 +53,7 @@ public class TokenIndexImporter implements IndexImporter {
     private final PageCacheTracer pageCacheTracer;
     private final TokenIndexAccessor<?> accessor;
     private final CursorContext cursorContext;
+    private final AtomicInteger openWriters = new AtomicInteger();
 
     TokenIndexImporter(
             IndexDescriptor index,
@@ -64,14 +66,15 @@ public class TokenIndexImporter implements IndexImporter {
             StorageEngineIndexingBehaviour indexingBehaviour) {
         this.index = index;
         this.pageCacheTracer = pageCacheTracer;
-        this.accessor =
-                tokenIndexAccessor(layout, fs, cache, contextFactory, pageCacheTracer, openOptions, indexingBehaviour);
+        this.accessor = tokenIndexAccessor(
+                index, layout, fs, cache, contextFactory, pageCacheTracer, openOptions, indexingBehaviour);
         this.cursorContext = contextFactory.create(INDEX_TOKEN_IMPORTER_TAG);
     }
 
     @Override
     public Writer writer(boolean parallel) {
         IndexUpdater actual = accessor.newUpdater(ONLINE, cursorContext, parallel);
+        openWriters.incrementAndGet();
         return new Writer() {
             @Override
             public void change(long entity, int[] removals, int[] additions) {
@@ -93,22 +96,31 @@ public class TokenIndexImporter implements IndexImporter {
                     actual.close();
                 } catch (IndexEntryConflictException e) {
                     throw new IOException(e);
+                } finally {
+                    openWriters.decrementAndGet();
                 }
             }
         };
     }
 
     @Override
-    public void close() throws IOException {
-        Closeable flush = () -> {
-            try (FileFlushEvent flushEvent = pageCacheTracer.beginFileFlush()) {
-                accessor.force(flushEvent, EMPTY_ASYNC_BLOCK_ACCESSOR, cursorContext);
-            }
-        };
-        closeAll(flush, accessor);
+    public void checkpoint() {
+        // An open writer holds the tree's checkpoint read lock, so checkpointing past it would block, forever if on
+        // this thread.
+        int open = openWriters.get();
+        Preconditions.checkState(open == 0, "Cannot checkpoint while %d writers are open", open);
+        try (FileFlushEvent flushEvent = pageCacheTracer.beginFileFlush()) {
+            accessor.force(flushEvent, EMPTY_ASYNC_BLOCK_ACCESSOR, cursorContext);
+        }
     }
 
-    private TokenIndexAccessor<?> tokenIndexAccessor(
+    @Override
+    public void close() throws IOException {
+        closeAll(this::checkpoint, accessor);
+    }
+
+    static TokenIndexAccessor<?> tokenIndexAccessor(
+            IndexDescriptor index,
             DatabaseLayout layout,
             FileSystemAbstraction fs,
             PageCache pageCache,

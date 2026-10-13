@@ -37,7 +37,19 @@ public interface IndexImporter extends Closeable {
      */
     Writer writer(boolean parallel);
 
+    /**
+     * Makes what every closed writer wrote durable, as one consistent state. Called only while no writer is open.
+     *
+     * @throws UnsupportedOperationException for an importer whose index cannot be checkpointed while it is open.
+     */
+    default void checkpoint() throws IOException {
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " cannot be checkpointed");
+    }
+
     class EmptyIndexImporter implements IndexImporter, Writer {
+        @Override
+        public void checkpoint() {}
+
         @Override
         public void change(long entity, int[] removals, int[] additions) {}
 

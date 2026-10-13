@@ -51,13 +51,11 @@ import org.neo4j.internal.kernel.api.exceptions.schema.IndexNotFoundKernelExcept
 import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.layout.DatabaseLayout;
-import org.neo4j.io.pagecache.PageCache;
 import org.neo4j.io.pagecache.context.CursorContext;
 import org.neo4j.io.pagecache.context.CursorContextFactory;
 import org.neo4j.io.pagecache.impl.muninn.VersionStorage;
 import org.neo4j.io.pagecache.tracing.DatabaseFlushEvent;
 import org.neo4j.io.pagecache.tracing.FileFlushEvent;
-import org.neo4j.io.pagecache.tracing.PageCacheTracer;
 import org.neo4j.kernel.api.exceptions.index.IndexPopulationFailedKernelException;
 import org.neo4j.kernel.api.index.KernelSchemaLifecycleContext;
 import org.neo4j.kernel.impl.api.DatabaseSchemaState;
@@ -231,52 +229,19 @@ public class KernelIndexesLifecycleManager implements IndexesLifecycleManager {
         JobScheduler jobScheduler = context.jobScheduler();
         DatabaseLayout databaseLayout = context.databaseLayout();
         Config config = context.config();
-        PageCache pageCache = context.pageCache();
         FileSystemAbstraction fileSystem = context.fileSystem();
         TokenHolders tokenHolders = context.tokenHolders();
         CursorContextFactory contextFactory = context.contextFactory();
-        PageCacheTracer pageCacheTracer = context.pageCacheTracer();
         ReadableStorageEngine storageEngine = context.storageEngine();
 
-        GroupingRecoveryCleanupWorkCollector cleanupCollector = life.add(new GroupingRecoveryCleanupWorkCollector(
-                jobScheduler, INDEX_POPULATION, INDEX_POPULATION_WORK, databaseLayout.getDatabaseName()));
-
-        Dependencies indexDependencies = new Dependencies();
-        indexDependencies.satisfyDependencies(VersionStorage.EMPTY_STORAGE);
-
-        StaticIndexProviderMap indexProviderMap = life.add(StaticIndexProviderMapFactory.create(
-                life,
-                config,
-                context.kernelVersionProvider(),
-                pageCache,
-                fileSystem,
-                logService,
-                new Monitors(),
-                readOnlyChecker,
-                HostedOnMode.SINGLE,
-                cleanupCollector,
-                databaseLayout,
-                tokenHolders,
-                jobScheduler,
-                contextFactory,
-                pageCacheTracer,
-                indexDependencies));
+        StaticIndexProviderMap indexProviderMap = createIndexProviderMap(life, context);
 
         FullScanStoreView fullScanStoreView =
                 new FullScanStoreView(NO_LOCK_SERVICE, storageEngine, config, jobScheduler);
         IndexStoreViewFactory indexStoreViewFactory = new IndexStoreViewFactory(
                 config, storageEngine, NO_LOCKS_LOCK_MANAGER, fullScanStoreView, NO_LOCK_SERVICE, logProvider);
 
-        IndexStatisticsStore indexStatisticsStore = new IndexStatisticsStore(
-                pageCache,
-                fileSystem,
-                databaseLayout.indexStatisticsStore(),
-                immediate(),
-                false,
-                databaseLayout.getDatabaseName(),
-                contextFactory,
-                pageCacheTracer,
-                storageEngine.getOpenOptions());
+        IndexStatisticsStore indexStatisticsStore = createIndexStatisticsStore(context);
         life.add(onShutdown(() -> {
             // this is for the case when only constraints were created (i.e. no indexes) BUT the schema store has been
             // updated and any consistency checks would then require the stats store to be present
@@ -311,6 +276,50 @@ public class KernelIndexesLifecycleManager implements IndexesLifecycleManager {
                 fileSystem,
                 EMPTY_VISIBILITY_PROVIDER,
                 EMPTY_RUNNABLE));
+    }
+
+    /**
+     * @return the index providers over the context's database, added to {@code life} and usable once it has started.
+     */
+    static StaticIndexProviderMap createIndexProviderMap(LifeSupport life, KernelSchemaLifecycleContext context) {
+        JobScheduler jobScheduler = context.jobScheduler();
+        DatabaseLayout databaseLayout = context.databaseLayout();
+        GroupingRecoveryCleanupWorkCollector cleanupCollector = life.add(new GroupingRecoveryCleanupWorkCollector(
+                jobScheduler, INDEX_POPULATION, INDEX_POPULATION_WORK, databaseLayout.getDatabaseName()));
+
+        Dependencies indexDependencies = new Dependencies();
+        indexDependencies.satisfyDependencies(VersionStorage.EMPTY_STORAGE);
+
+        return life.add(StaticIndexProviderMapFactory.create(
+                life,
+                context.config(),
+                context.kernelVersionProvider(),
+                context.pageCache(),
+                context.fileSystem(),
+                context.logService(),
+                new Monitors(),
+                DatabaseReadOnlyChecker.writable(),
+                HostedOnMode.SINGLE,
+                cleanupCollector,
+                databaseLayout,
+                context.tokenHolders(),
+                jobScheduler,
+                context.contextFactory(),
+                context.pageCacheTracer(),
+                indexDependencies));
+    }
+
+    static IndexStatisticsStore createIndexStatisticsStore(KernelSchemaLifecycleContext context) throws IOException {
+        return new IndexStatisticsStore(
+                context.pageCache(),
+                context.fileSystem(),
+                context.databaseLayout().indexStatisticsStore(),
+                immediate(),
+                false,
+                context.databaseLayout().getDatabaseName(),
+                context.contextFactory(),
+                context.pageCacheTracer(),
+                context.storageEngine().getOpenOptions());
     }
 
     private IndexDescriptor reportIndexPopulationFailure(IndexProxy indexProxy, CreationListener creationListener) {
