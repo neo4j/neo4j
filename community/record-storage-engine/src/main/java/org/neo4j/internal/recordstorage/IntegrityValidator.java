@@ -54,6 +54,26 @@ class IntegrityValidator {
         }
     }
 
+    static void validateSchemaRule(SchemaRule schemaRule, KernelVersion kernelVersion)
+            throws TransactionFailureException {
+        checkSupported(schemaRule);
+        checkUpgrade(schemaRule, kernelVersion);
+    }
+
+    /**
+     * Validates that this storage engine supports the given schema rule.
+     */
+    private static void checkSupported(SchemaRule schemaRule) throws TransactionFailureException {
+        if (schemaRule instanceof ConstraintDescriptor constraint && constraint.isPropertyTypeConstraint()) {
+            if (constraint.asPropertyTypeConstraint().defaultValue().isPresent()) {
+                throw TransactionFailureException.internalError(
+                        Status.Data.DataUnsupportedByStoreFormat,
+                        "Unsupported constraint",
+                        "Default value on type constraint unsupported by this storage engine");
+            }
+        }
+    }
+
     /**
      * Validates that the kernelVersion is now up to what it needs to be to allow new types.
      * Things should only have been let through this far if the runtime version was high enough
@@ -61,7 +81,7 @@ class IntegrityValidator {
      * the upgrade transaction has not succeeded we need to abort this commit with unsupported
      * features now.
      */
-    static void validateSchemaRule(SchemaRule schemaRule, KernelVersion kernelVersion)
+    private static void checkUpgrade(SchemaRule schemaRule, KernelVersion kernelVersion)
             throws TransactionFailureException {
         if (kernelVersion.isAtLeast(LATEST_SCHEMA_CHANGE)) {
             return;
@@ -120,14 +140,6 @@ class IntegrityValidator {
                         && kernelVersion.isLessThan(VERSION_VECTOR_TYPE_INTRODUCED)) {
                     throw upgradeNeededForSchemaRule(
                             schemaType, constraint, kernelVersion, VERSION_VECTOR_TYPE_INTRODUCED);
-                }
-
-                if (typeConstraint.defaultValue().isPresent()) {
-                    // TODO temporarily disabled in this storage engine until decision is final
-                    throw TransactionFailureException.internalError(
-                            Status.Data.DataUnsupportedByStoreFormat,
-                            "Unsupported constraint",
-                            "Default value on type constraint unsupported by this storage engine");
                 }
             }
 
