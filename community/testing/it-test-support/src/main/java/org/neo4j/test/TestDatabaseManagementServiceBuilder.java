@@ -55,6 +55,7 @@ import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.UncloseableDelegatingFileSystemAbstraction;
 import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.io.layout.Neo4jLayout;
+import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.database.NoOpSystemGraphInitializer;
 import org.neo4j.kernel.extension.ExtensionFactory;
 import org.neo4j.logging.InternalLogProvider;
@@ -122,6 +123,7 @@ public class TestDatabaseManagementServiceBuilder extends DatabaseManagementServ
         Config cfg = config.set(GraphDatabaseSettings.neo4j_home, homeDirectory.toAbsolutePath())
                 .fromConfig(fromConfig)
                 .build();
+        assumeKernelVersionSufficientForLogsMode(cfg);
 
         var originalDependencies = dependencies;
         if (noOpSystemGraphInitializer) {
@@ -136,6 +138,14 @@ public class TestDatabaseManagementServiceBuilder extends DatabaseManagementServ
         var dbms = newDatabaseManagementService(cfg, databaseDependencies());
         dependencies = originalDependencies;
         return dbms;
+    }
+
+    private void assumeKernelVersionSufficientForLogsMode(Config cfg) {
+        var kernelVersion = KernelVersion.getLatestVersion(cfg);
+        if (cfg.get(GraphDatabaseInternalSettings.merged_log)
+                && kernelVersion.isLessThan(KernelVersion.VERSION_MERGED_LOG_INFO_IN_START_ENTRIES)) {
+            throw new TestAbortedException("Cannot run test with merged log for kernel version " + kernelVersion);
+        }
     }
 
     @Override
