@@ -22,12 +22,11 @@ package org.neo4j.internal.kernel.api.helpers.traversal.ppbfs
 import org.neo4j.cypher.internal.logical.plans.TraversalPathMode
 import org.neo4j.cypher.internal.runtime.RuntimeUtilTestSuite
 import org.neo4j.cypher.internal.util.test_helpers.GraphOperations
-import org.neo4j.cypher.internal.util.test_helpers.InMemoryGraph
-import org.neo4j.cypher.internal.util.test_helpers.InMemoryGraph.StringMapped.GraphOps
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.GeneratedPGPathPropagatingBFSTest.CobwebGraph
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.GeneratedPGPathPropagatingBFSTest.DewyCobwebGraph
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.GeneratedPGPathPropagatingBFSTest.HierarchicalCluster
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.GeneratedPGPathPropagatingBFSTest.testGraphs
+import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.InMemoryGraph.StringMapped.GraphOps
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.PGPathPropagatingBFSTestBase.Nfa
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.PGPathPropagatingBFSTestBase.nfa
 

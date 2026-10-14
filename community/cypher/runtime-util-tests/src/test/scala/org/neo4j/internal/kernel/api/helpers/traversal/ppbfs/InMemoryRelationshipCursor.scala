@@ -19,10 +19,9 @@
  */
 package org.neo4j.internal.kernel.api.helpers.traversal.ppbfs
 
-import org.neo4j.cypher.internal.util.test_helpers.InMemoryGraph
-import org.neo4j.cypher.internal.util.test_helpers.InMemoryGraph.Rel
 import org.neo4j.internal.kernel.api.KernelReadTracer
 import org.neo4j.internal.kernel.api.RelationshipTraversalEntities
+import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.InMemoryGraph.Rel
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.InMemoryRelationshipCursor.TraversedRel
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.hooks.PPBFSHooks
 import org.neo4j.internal.kernel.api.helpers.traversal.productgraph.ProductGraphTraversalCursor.DataGraphRelationshipCursor

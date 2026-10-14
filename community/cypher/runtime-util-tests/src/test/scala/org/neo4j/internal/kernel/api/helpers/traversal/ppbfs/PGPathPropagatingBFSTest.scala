@@ -21,7 +21,6 @@ package org.neo4j.internal.kernel.api.helpers.traversal.ppbfs
 
 import org.neo4j.cypher.internal.logical.plans.TraversalPathMode
 import org.neo4j.cypher.internal.runtime.RuntimeUtilTestSuite
-import org.neo4j.cypher.internal.util.test_helpers.InMemoryGraph
 import org.neo4j.function.Predicates
 import org.neo4j.graphdb.Direction
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.NfaDsl.Implicits._
