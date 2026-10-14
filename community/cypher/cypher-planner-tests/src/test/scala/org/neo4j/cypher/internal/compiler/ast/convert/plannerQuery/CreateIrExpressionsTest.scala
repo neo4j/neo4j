@@ -2023,4 +2023,33 @@ class CreateIrExpressionsTest extends CypherPlannerTestSuite with AstConstructio
     )
   }
 
+  test("Rewriting nested call subqueries is linear in the nesting depth") {
+    def nested(depth: Int): ScopeClauseSubqueryCall = {
+      val innermost = scopeClauseSubqueryCall(false, Seq.empty, return_(aliasedReturnItem(literalInt(1), "x")))
+      (1 until depth).foldLeft(innermost) { (inner, _) =>
+        scopeClauseSubqueryCall(false, Seq.empty, inner, return_(aliasedReturnItem(v"x")))
+      }
+    }
+
+    def rewriterSteps(depth: Int): Int = {
+      var steps = 0
+      val checker = new CancellationChecker {
+        override def throwIfCancelled(): Unit = steps += 1
+      }
+      nested(depth).endoRewrite(CreateIrExpressions(
+        StatementConverters.withDefaultConfig,
+        makeAnonymousVariableNameGenerator(),
+        new SemanticTable(),
+        checker
+      ))
+      steps
+    }
+
+    val stepsAtDepth8 = rewriterSteps(8)
+    val stepsAtDepth16 = rewriterSteps(16)
+
+    // Linear growth roughly doubles the steps, exponential growth multiplies them by 2^8
+    stepsAtDepth16 should be < (3 * stepsAtDepth8)
+  }
+
 }

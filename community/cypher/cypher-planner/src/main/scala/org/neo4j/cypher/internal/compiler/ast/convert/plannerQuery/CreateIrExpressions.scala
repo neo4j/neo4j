@@ -22,6 +22,7 @@ package org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery
 import org.neo4j.cypher.internal.ast.CollectExpression
 import org.neo4j.cypher.internal.ast.CountExpression
 import org.neo4j.cypher.internal.ast.ExistsExpression
+import org.neo4j.cypher.internal.ast.Query
 import org.neo4j.cypher.internal.ast.ScopeClauseSubqueryCall
 import org.neo4j.cypher.internal.ast.prettifier.ExpressionStringifier
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
@@ -43,7 +44,8 @@ import org.neo4j.cypher.internal.ir.ordering.InterestingOrder
 import org.neo4j.cypher.internal.util.AnonymousVariableNameGenerator
 import org.neo4j.cypher.internal.util.CancellationChecker
 import org.neo4j.cypher.internal.util.Rewriter
-import org.neo4j.cypher.internal.util.topDown
+import org.neo4j.cypher.internal.util.RewriterWithParent
+import org.neo4j.cypher.internal.util.topDownWithParent
 
 case class CreateIrExpressions(
   statementConverters: StatementConverters,
@@ -53,10 +55,12 @@ case class CreateIrExpressions(
 ) extends Rewriter {
   private val stringifier = ExpressionStringifier(_.asCanonicalStringVal)
 
-  private def instance(importedVariablesByLastCallSubquery: Seq[LogicalVariable] = Seq.empty): Rewriter = topDown(
-    Rewriter.lift {
+  private def instance(
+    importedVariablesByLastCallSubquery: Seq[LogicalVariable] = Seq.empty
+  ): Rewriter = topDownWithParent(
+    RewriterWithParent.lift {
 
-      case q @ ScopeClauseSubqueryCall(innerQuery, _, importedVariables, _, _, _) =>
+      case (q @ ScopeClauseSubqueryCall(innerQuery, _, importedVariables, _, _, _), _) =>
         val innerRewriter = instance(importedVariables)
         q.copy(innerQuery = innerQuery.endoRewrite(innerRewriter))(q.position)
 
@@ -65,7 +69,7 @@ case class CreateIrExpressions(
      * IR for MATCH (n)-[anon_0]->(anon_1:M) RETURN n
      *
      */
-      case existsExpression @ ExistsExpression(q) =>
+      case (existsExpression @ ExistsExpression(q), _) =>
         val existsVariable = varFor(anonymousVariableNameGenerator.nextName)
         val plannerQuery = statementConverters.convertToPlannerQuery(
           q,
@@ -84,7 +88,7 @@ case class CreateIrExpressions(
      * Rewrites COUNT { (n)-[anon_0]->(anon_1:M) } into
      * IR for MATCH (n)-[anon_0]->(anon_1:M) RETURN count(*)
      */
-      case countExpression @ CountExpression(q) =>
+      case (countExpression @ CountExpression(q), _) =>
         val countVariable = varFor(anonymousVariableNameGenerator.nextName)
         val arguments = countExpression.dependencies
         val plannerQuery = statementConverters.convertToPlannerQuery(
@@ -164,7 +168,7 @@ case class CreateIrExpressions(
      * Rewrites COLLECT { (n)-[anon_0]->(anon_1:M) RETURN n } into
      * IR for MATCH (n)-[anon_0]->(anon_1:M) RETURN n
      */
-      case collectExpression @ CollectExpression(q) =>
+      case (collectExpression @ CollectExpression(q), _) =>
         val collectVariable = varFor(anonymousVariableNameGenerator.nextName)
         val arguments = collectExpression.dependencies
         val plannerQuery = statementConverters.convertToPlannerQuery(
@@ -186,6 +190,11 @@ case class CreateIrExpressions(
           collectExpression.computedIntroducedVariables,
           collectExpression.computedScopeDependencies
         )
+    },
+    // The inner query of a call is already rewritten eagerly above, so do not descend into it again.
+    stopper = {
+      case (_: Query, Some(_: ScopeClauseSubqueryCall)) => true
+      case _                                            => false
     },
     cancellation = cancellationChecker
   )
