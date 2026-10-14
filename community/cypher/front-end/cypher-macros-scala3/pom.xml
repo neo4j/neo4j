@@ -38,18 +38,6 @@
       <artifactId>scala3-library_3</artifactId>
       <version>${scala3.version}</version>
     </dependency>
-    <dependency>
-      <groupId>org.neo4j</groupId>
-      <artifactId>neo4j-graphdb-api</artifactId>
-      <version>${project.version}</version>
-      <scope>provided</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.neo4j</groupId>
-      <artifactId>neo4j-kernel</artifactId>
-      <version>${project.version}</version>
-      <scope>provided</scope>
-    </dependency>
 
     <!-- scala -->
     <dependency>
@@ -121,8 +109,6 @@
         <configuration>
           <failOnWarning>true</failOnWarning>
           <ignoredUnusedDeclaredDependencies>
-            <dependency>org.neo4j:neo4j-graphdb-api</dependency>
-            <dependency>org.neo4j:neo4j-kernel</dependency>
             <dependency>org.scala-lang:scala3-library_3</dependency>
           </ignoredUnusedDeclaredDependencies>
         </configuration>
