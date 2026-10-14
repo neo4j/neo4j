@@ -66,6 +66,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -848,6 +849,7 @@ class FakeDbmsLaunchTest {
     }
 
     @Test
+    @EnabledIfSystemProperty(named = "sun.jnu.encoding", matches = "UTF-8")
     void shouldLoadConfigFromNeo4jConfDirWithNonAsciiPath(@TempDir Path tempDir) throws IOException {
         Path confDir = Files.createDirectories(tempDir.resolve("pa᷄̈th̊/wı̈́t̂h/wàc̈ḱỹ/ǖn̈ïćo̊d̃ė̂/c̈hǎr̃ạĉt̀ēr̊s"));
         Files.writeString(

@@ -87,6 +87,7 @@ import java.util.function.BiFunction;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.neo4j.configuration.helpers.SocketAddress;
@@ -509,6 +510,12 @@ class SettingTest {
         assertThat(setting.parse("/absolute/path")).isEqualTo(Path.of("/absolute/path"));
         assertThat(setting.parse("/absolute/wrong/../path")).isEqualTo(Path.of("/absolute/path"));
         assertThat(setting.parse("\test\\escaped\\chars\r\n\\\\dir")).isEqualTo(Path.of("/test/escaped/chars/r/n/dir"));
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "sun.jnu.encoding", matches = "UTF-8")
+    void testPathWithNonAsciiCharacters() {
+        var setting = setting("setting", PATH);
         assertThat(setting.parse("/pa᷄̈th̊/wı̈́t̂h/wàc̈ḱỹ/ǖn̈ïćo̊d̃ė̂/c̈hǎr̃ạĉt̀ēr̊s"))
                 .isEqualTo(Path.of("/pa᷄̈th̊/wı̈́t̂h/wàc̈ḱỹ/ǖn̈ïćo̊d̃ė̂/c̈hǎr̃ạĉt̀ēr̊s"));
         assertThat(setting.parse("C:\\pa᷄̈th̊\\wı̈́t̂h\\wàc̈ḱỹ\\ǖn̈ïćo̊d̃ė̂\\c̈hǎr̃ạĉt̀ēr̊s"))
