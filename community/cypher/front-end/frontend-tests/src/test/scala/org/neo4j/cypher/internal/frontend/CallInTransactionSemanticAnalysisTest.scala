@@ -608,6 +608,17 @@ class CallInTransactionSemanticAnalysisTest extends SemanticAnalysisTestSuite {
     run(query).hasNoErrors
   }
 
+  test("CALL IN TRANSACTIONS ON ERROR BREAK should pass semantic check with correct typed values") {
+    val query =
+      """CALL() {
+        |  RETURN 1/0 AS dummy
+        |} IN TRANSACTIONS OF 1 ROW ON ERROR BREAK REPORT STATUS AS s
+        |WITH s WHERE s.started AND NOT s.committed
+        |RETURN s
+        |""".stripMargin
+    run(query).hasNoErrors
+  }
+
   test("CALL IN TRANSACTIONS ON ERROR BREAK with inner return and no outer return should fail semantic check") {
     val query =
       """CALL {

@@ -181,6 +181,7 @@ import org.neo4j.cypher.internal.util.symbols.CTPath
 import org.neo4j.cypher.internal.util.symbols.CTRelationship
 import org.neo4j.cypher.internal.util.symbols.CTString
 import org.neo4j.cypher.internal.util.symbols.CypherType
+import org.neo4j.cypher.internal.util.symbols.TypeRange
 import org.neo4j.cypher.internal.util.symbols.TypeSpec
 import org.neo4j.cypher.internal.util.symbols.invariantTypeSpec
 import org.neo4j.exceptions.InternalException
@@ -2383,9 +2384,22 @@ object SubqueryCall {
   final case class InTransactionsReportParameters(reportAs: LogicalVariable)(val position: InputPosition)
       extends ASTNode with SemanticCheckable with SemanticAnalysisTooling {
 
+    private val statusType: TypeSpec = new TypeSpec(Vector(TypeRange(
+      CTMap,
+      MapExtendedType(
+        CTMap,
+        Map(
+          "transactionId" -> CTString.covariant,
+          "started" -> CTBoolean.covariant,
+          "committed" -> CTBoolean.covariant,
+          "errorMessage" -> CTString.covariant
+        ),
+        CTString.covariant
+      )
+    )))
+
     override def semanticCheck: SemanticCheck =
-      declareVariable(reportAs, MapExtendedType.getTypeSpec(CTMap, CTString.covariant)) chain
-        specifyType(MapExtendedType.getTypeSpec(CTMap, CTString.covariant), reportAs)
+      declareVariable(reportAs, statusType) chain specifyType(statusType, reportAs)
   }
 
   final case class InTransactionsErrorParameters(
