@@ -1005,8 +1005,10 @@ class LogicalPlanToPlanBuilderStringTest
         "x",
         "L",
         Seq("p1" -> "i", "p2" -> "true"),
-        onMatch = Seq("created" -> "false"),
-        onCreate = Seq("created" -> "true"),
+        onMatchProperties = Seq("created" -> "false"),
+        onCreateProperties = Seq("created" -> "true"),
+        onMatchLabels = Set("A", "B", "C"),
+        onCreateLabels = Set("D", "E"),
         args = Set("i"),
         indexType = IndexType.POINT
       )
@@ -1024,8 +1026,8 @@ class LogicalPlanToPlanBuilderStringTest
         "x",
         "L",
         Seq("p1" -> "i", "p2" -> "true"),
-        onMatch = Seq("created" -> literalBoolean(false)),
-        onCreate = Seq("created" -> literalBoolean(true)),
+        onMatchProperties = Seq("created" -> literalBoolean(false)),
+        onCreateProperties = Seq("created" -> literalBoolean(true)),
         args = Set("i"),
         indexType = IndexType.POINT
       )
@@ -1043,8 +1045,8 @@ class LogicalPlanToPlanBuilderStringTest
         "x",
         "L",
         Seq("p1" -> "i", "p2" -> "true"),
-        onMatch = Seq("created" -> "false"),
-        onCreate = Seq("created" -> "true"),
+        onMatchProperties = Seq("created" -> "false"),
+        onCreateProperties = Seq("created" -> "true"),
         args = Set("i"),
         indexType = IndexType.POINT
       )
@@ -1062,8 +1064,8 @@ class LogicalPlanToPlanBuilderStringTest
         "x",
         "L",
         Seq("p1" -> "i", "p2" -> "true"),
-        onMatch = Seq("created" -> literalBoolean(false)),
-        onCreate = Seq("created" -> literalBoolean(true)),
+        onMatchProperties = Seq("created" -> literalBoolean(false)),
+        onCreateProperties = Seq("created" -> literalBoolean(true)),
         args = Set("i"),
         indexType = IndexType.POINT
       )

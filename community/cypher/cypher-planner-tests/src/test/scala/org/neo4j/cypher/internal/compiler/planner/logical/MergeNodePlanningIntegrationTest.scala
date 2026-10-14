@@ -25,6 +25,7 @@ import org.neo4j.cypher.internal.compiler.planner.BeLikeMatcher.beLike
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.ir.EagernessReason.Conflict
+import org.neo4j.cypher.internal.ir.EagernessReason.LabelReadSetConflict
 import org.neo4j.cypher.internal.ir.EagernessReason.ReadCreateConflict
 import org.neo4j.cypher.internal.ir.EagernessReason.UnknownLabelReadSetConflict
 import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.createNode
@@ -240,6 +241,115 @@ class MergeNodePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
       )
       .allNodeScan("a")
       .build()
+  }
+
+  test("should plan merge node with on create and on match labels on a unique index seek") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(10)
+      .setLabelCardinality("X", 5)
+      .addNodeIndex("X", Seq("prop"), 1.0, 0.1, isUnique = true)
+      .build()
+
+    val plan = planner
+      .plan("MERGE (a:X {prop: 42}) ON MATCH SET a:L1, a:L2 ON CREATE SET a:L3")
+      .stripProduceResults
+
+    plan should equal(planner.subPlanBuilder()
+      .emptyResult()
+      .mergeUniqueNode(
+        "a",
+        "X",
+        Seq("prop" -> "42"),
+        onMatchLabels = Set("L1", "L2"),
+        onCreateLabels = Set("L3")
+      )
+      .build())
+  }
+
+  test("should plan merge node with multiple labels in a single on create and on match SET item") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(10)
+      .setLabelCardinality("X", 5)
+      .addNodeIndex("X", Seq("prop"), 1.0, 0.1, isUnique = true)
+      .build()
+
+    val plan = planner
+      .plan("MERGE (a:X {prop: 42}) ON MATCH SET a:L1:L2 ON CREATE SET a:L3:L4")
+      .stripProduceResults
+
+    plan should equal(planner.subPlanBuilder()
+      .emptyResult()
+      .mergeUniqueNode(
+        "a",
+        "X",
+        Seq("prop" -> "42"),
+        onMatchLabels = Set("L1", "L2"),
+        onCreateLabels = Set("L3", "L4")
+      )
+      .build())
+  }
+
+  test("should not plan merge unique node when on match sets a dynamic label on a unique index seek") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(10)
+      .setLabelCardinality("X", 5)
+      .addNodeIndex("X", Seq("prop"), 1.0, 0.1, isUnique = true)
+      .build()
+
+    val plan = planner
+      .plan("MERGE (a:X {prop: 42}) ON MATCH SET a:$('L' + '1')")
+      .stripProduceResults
+
+    plan should equal(planner.subPlanBuilder()
+      .emptyResult()
+      .merge(
+        nodes = Seq(createNodeWithProperties("a", Seq("X"), "{prop: 42}")),
+        onMatch = Seq(setLabel("a", Seq.empty, Seq("'L' + '1'")))
+      )
+      .nodeIndexOperator("a:X(prop = 42)", unique = true, indexType = IndexType.RANGE)
+      .build())
+  }
+
+  test("should insert eager between merge unique node with on match labels and a label read") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(10)
+      .setLabelCardinality("X", 5)
+      .setLabelCardinality("L", 5)
+      .addNodeIndex("X", Seq("prop"), 1.0, 0.1, isUnique = true)
+      .build()
+
+    val plan = planner
+      .plan("MERGE (a:X {prop: 42}) ON MATCH SET a:L WITH * MATCH (b:L) RETURN count(*) AS c")
+      .stripProduceResults
+
+    plan should equal(planner.subPlanBuilder()
+      .aggregation(Seq(), Seq("count(*) AS c"))
+      .apply()
+      .|.nodeByLabelScan("b", "L", IndexOrderNone, "a")
+      .eager(ListSet(LabelReadSetConflict(labelName("L")).withConflict(Conflict(Id(5), Id(3)))))
+      .mergeUniqueNode("a", "X", Seq("prop" -> "42"), onMatchLabels = Set("L"))
+      .build())
+  }
+
+  test("should not insert eager between merge unique node with on match labels and a disjoint label read") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(10)
+      .setLabelCardinality("X", 5)
+      .setLabelCardinality("L", 5)
+      .setLabelCardinality("O", 5)
+      .addNodeIndex("X", Seq("prop"), 1.0, 0.1, isUnique = true)
+      .build()
+
+    val plan = planner
+      .plan("MERGE (a:X {prop: 42}) ON MATCH SET a:L WITH * MATCH (b:O) RETURN count(*) AS c")
+      .stripProduceResults
+
+    plan should equal(planner.subPlanBuilder()
+      .aggregation(Seq(), Seq("count(*) AS c"))
+      .apply()
+      .|.nodeByLabelScan("b", "O", IndexOrderNone, "a")
+      .mergeUniqueNode("a", "X", Seq("prop" -> "42"), onMatchLabels = Set("L"))
+      .build())
   }
 
   test("single node - should add argument for dependency of ON MATCH") {

@@ -4554,7 +4554,9 @@ case class MergeUniqueNode(
   override val indexOrder: IndexOrder,
   override val indexType: IndexType,
   onMatchProperties: Seq[(PropertyKeyName, Expression)],
-  onCreateProperties: Seq[(PropertyKeyName, Expression)]
+  onCreateProperties: Seq[(PropertyKeyName, Expression)],
+  onMatchLabels: Set[LabelName] = Set.empty,
+  onCreateLabels: Set[LabelName] = Set.empty
 )(implicit idGen: IdGen) extends NodeIndexSingleLabelLeafPlan(idGen) with StableLeafPlan with UpdatingPlan {
   override def localAvailableSymbols: Set[LogicalVariable] = Set(idName)
 

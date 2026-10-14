@@ -61,8 +61,11 @@ public interface Write {
      * @param index {@link IndexReadSession} for the index to query.
      * @param cursor cursor to use for performing the index seek
      * @param predicates predicates Combination of {@link PropertyIndexQuery.ExactPredicate index queries} to run against referenced index.
-     * @param onMatchProperties if relationships exists, these properties will be set on the existing relationship
-     * @param onCreateProperties if no relationship exists, these properties will be set on the newly created relationship
+     * @param onMatchProperties if a node exists, these properties will be set on the existing node
+     * @param onMatchLabels if a node exists, these labels will be added to the existing node
+     * @param onCreateProperties if no node exists, these properties will be set on the newly created node
+     * @param onCreateLabels if no node exists, these labels will be added to the newly created node, in addition to
+     *                       the labels implied by the index.
      * @return a node id of either found in the unique index, or a newly created one.
      */
     long uniqueNodeMerge(
@@ -70,7 +73,9 @@ public interface Write {
             NodeValueIndexCursor cursor,
             PropertyIndexQuery.ExactPredicate[] predicates,
             IntObjectMap<Value> onMatchProperties,
+            IntSet onMatchLabels,
             IntObjectMap<Value> onCreateProperties,
+            IntSet onCreateLabels,
             MutationCallback onMutation)
             throws KernelException;
 

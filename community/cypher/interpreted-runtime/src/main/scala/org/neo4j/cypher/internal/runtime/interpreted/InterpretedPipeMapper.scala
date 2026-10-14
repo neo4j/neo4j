@@ -1165,7 +1165,9 @@ case class InterpretedPipeMapper(
           _,
           indexType,
           onMatchProperties,
-          onCreateProperties
+          onCreateProperties,
+          onMatchLabels,
+          onCreateLabels
         ) =>
 
         new MergeUniqueNodePipe(
@@ -1175,7 +1177,9 @@ case class InterpretedPipeMapper(
           properties.toArray,
           seekExpressions.map(buildExpression).toArray,
           MergePropertySets(compilePropertyExpressions(id, onMatchProperties)),
-          MergePropertySets(compilePropertyExpressions(id, onCreateProperties))
+          MergePropertySets(compilePropertyExpressions(id, onCreateProperties)),
+          onMatchLabels.map(l => LazyLabel(l)(semanticTable)).toSeq,
+          onCreateLabels.map(l => LazyLabel(l)(semanticTable)).toSeq
         )(id)
 
       case NodeIndexScan(ident, label, properties, _, indexOrder, indexType, _) =>

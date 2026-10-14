@@ -153,12 +153,17 @@ case class RemoteIndexSeekRewriter(
         indexOrder,
         indexType,
         onMatchProperties,
-        onCreateProperties
+        onCreateProperties,
+        onMatchLabels,
+        onCreateLabels
       )
-      if argumentIds.nonEmpty && rewriteNodes && rewriteForWriteQuery(
-        RemoteNodeIndexWriteOperators.MERGE_UNIQUE_NODE,
-        insideCallInTransactionsIds.contains(merge.id)
-      ) =>
+      if argumentIds.nonEmpty && rewriteNodes &&
+        // RemoteMergeUniqueNode has no support for mutating labels
+        onMatchLabels.isEmpty && onCreateLabels.isEmpty &&
+        rewriteForWriteQuery(
+          RemoteNodeIndexWriteOperators.MERGE_UNIQUE_NODE,
+          insideCallInTransactionsIds.contains(merge.id)
+        ) =>
       RemoteMergeUniqueNode(
         idName,
         label,

@@ -221,8 +221,8 @@ abstract class MergeUniqueNodeTestBase[CONTEXT <: RuntimeContext](
         "x",
         "Honey",
         Seq("prop" -> s"$propToFind"),
-        onMatch = Seq("p1" -> "true", "p2" -> "42"),
-        onCreate = Seq("p1" -> "false", "p2" -> "'forty-two'")
+        onMatchProperties = Seq("p1" -> "true", "p2" -> "42"),
+        onCreateProperties = Seq("p1" -> "false", "p2" -> "'forty-two'")
       )
       .build(readOnly = false)
 
@@ -256,8 +256,8 @@ abstract class MergeUniqueNodeTestBase[CONTEXT <: RuntimeContext](
         "x",
         "Honey",
         Seq("prop" -> s"$sizeHint"),
-        onMatch = Seq("p1" -> "true", "p2" -> "42"),
-        onCreate = Seq("p1" -> "false", "p2" -> "'forty-two'")
+        onMatchProperties = Seq("p1" -> "true", "p2" -> "42"),
+        onCreateProperties = Seq("p1" -> "false", "p2" -> "'forty-two'")
       )
       .build(readOnly = false)
 
@@ -272,6 +272,162 @@ abstract class MergeUniqueNodeTestBase[CONTEXT <: RuntimeContext](
       nodesCreated = 1,
       labelsAdded = 1,
       propertiesSet = 3
+    )
+  }
+
+  test("mergeUnique should perform on match label side effect") {
+    val nodes = givenGraph {
+      uniqueNodeIndex(IndexType.RANGE, "Honey", "prop")
+      nodeGraph(5, "Milk")
+      nodePropertyGraph(
+        sizeHint,
+        {
+          case i => Map("prop" -> i)
+        },
+        "Honey"
+      )
+    }
+    val propToFind = Random.nextInt(sizeHint)
+
+    // when
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("x")
+      .filter("true")
+      .mergeUniqueNode("x", "Honey", Seq("prop" -> s"$propToFind"), onMatchLabels = Set("Bee", "Wasp"))
+      .build(readOnly = false)
+
+    val runtimeResult = execute(logicalQuery, runtime)
+    consume(runtimeResult)
+
+    // then
+    val expected = nodes(propToFind)
+    expected.hasLabel(Label.label("Bee")) shouldBe true
+    expected.hasLabel(Label.label("Wasp")) shouldBe true
+    runtimeResult should beColumns("x").withSingleRow(expected).withStatistics(labelsAdded = 2)
+
+    // when executed again, the labels are already there and should not be counted as added
+    val runtimeResult2 = execute(logicalQuery, runtime)
+    consume(runtimeResult2)
+    runtimeResult2 should beColumns("x").withSingleRow(expected).withNoUpdates()
+  }
+
+  test("mergeUnique should perform on create label side effect") {
+    givenGraph {
+      uniqueNodeIndex(IndexType.RANGE, "Honey", "prop")
+      nodeGraph(5, "Milk")
+      nodePropertyGraph(
+        sizeHint,
+        {
+          case i => Map("prop" -> i)
+        },
+        "Honey"
+      )
+    }
+
+    // when
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("x")
+      .filter("true")
+      .mergeUniqueNode(
+        "x",
+        "Honey",
+        Seq("prop" -> s"$sizeHint"),
+        onMatchLabels = Set("Wasp"),
+        onCreateLabels = Set("Bee")
+      )
+      .build(readOnly = false)
+
+    val runtimeResult = execute(logicalQuery, runtime)
+    consume(runtimeResult)
+
+    // then
+    val newNode = Iterators.single(tx.findNodes(Label.label("Honey"), "prop", sizeHint))
+    newNode.hasLabel(Label.label("Bee")) shouldBe true
+    newNode.hasLabel(Label.label("Wasp")) shouldBe false
+    runtimeResult should beColumns("x").withSingleRow(newNode).withStatistics(
+      nodesCreated = 1,
+      labelsAdded = 2,
+      propertiesSet = 1
+    )
+  }
+
+  test("mergeUnique should not double count on create label overlapping the merge label") {
+    givenGraph {
+      uniqueNodeIndex(IndexType.RANGE, "Honey", "prop")
+      nodeGraph(5, "Milk")
+      nodePropertyGraph(
+        sizeHint,
+        {
+          case i => Map("prop" -> i)
+        },
+        "Honey"
+      )
+    }
+
+    // when
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("x")
+      .filter("true")
+      .mergeUniqueNode(
+        "x",
+        "Honey",
+        Seq("prop" -> s"$sizeHint"),
+        onCreateLabels = Set("Honey")
+      )
+      .build(readOnly = false)
+
+    val runtimeResult = execute(logicalQuery, runtime)
+    consume(runtimeResult)
+
+    // then
+    val newNode = Iterators.single(tx.findNodes(Label.label("Honey"), "prop", sizeHint))
+    newNode.hasLabel(Label.label("Honey")) shouldBe true
+    runtimeResult should beColumns("x").withSingleRow(newNode).withStatistics(
+      nodesCreated = 1,
+      labelsAdded = 1,
+      propertiesSet = 1
+    )
+  }
+
+  test("mergeUnique should perform on match label and property side effects together") {
+    val nodes = givenGraph {
+      uniqueNodeIndex(IndexType.RANGE, "Honey", "prop")
+      nodeGraph(5, "Milk")
+      nodePropertyGraph(
+        sizeHint,
+        {
+          case i => Map("prop" -> i)
+        },
+        "Honey"
+      )
+    }
+    val propToFind = Random.nextInt(sizeHint)
+
+    // when
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("x")
+      .filter("true")
+      .mergeUniqueNode(
+        "x",
+        "Honey",
+        Seq("prop" -> s"$propToFind"),
+        onMatchProperties = Seq("p1" -> "42"),
+        onMatchLabels = Set("Bee"),
+        onCreateProperties = Seq("p1" -> "'forty-two'"),
+        onCreateLabels = Set("Bee", "Wasp")
+      )
+      .build(readOnly = false)
+
+    val runtimeResult = execute(logicalQuery, runtime)
+    consume(runtimeResult)
+
+    // then
+    val expected = nodes(propToFind)
+    expected.hasLabel(Label.label("Bee")) shouldBe true
+    expected.getProperty("p1") shouldBe 42
+    runtimeResult should beColumns("x").withSingleRow(expected).withStatistics(
+      labelsAdded = 1,
+      propertiesSet = 1
     )
   }
 
@@ -295,8 +451,8 @@ abstract class MergeUniqueNodeTestBase[CONTEXT <: RuntimeContext](
         "x",
         "Honey",
         Seq("prop" -> s"$sizeHint"),
-        onMatch = Seq("p1" -> "true", "p2" -> "42"),
-        onCreate = Seq("p1" -> "false", "p2" -> "'forty-two'")
+        onMatchProperties = Seq("p1" -> "true", "p2" -> "42"),
+        onCreateProperties = Seq("p1" -> "false", "p2" -> "'forty-two'")
       )
       .build(readOnly = false)
 
@@ -310,6 +466,58 @@ abstract class MergeUniqueNodeTestBase[CONTEXT <: RuntimeContext](
       labelsAdded = 1,
       propertiesSet = 3
     )
+  }
+
+  test("mergeUnique should report label statistics while profiling") {
+    val nodes = givenGraph {
+      uniqueNodeIndex(IndexType.RANGE, "Honey", "prop")
+      nodeGraph(5, "Milk")
+      nodePropertyGraph(
+        sizeHint,
+        {
+          case i => Map("prop" -> i)
+        },
+        "Honey"
+      )
+    }
+    val propToFind = Random.nextInt(sizeHint)
+
+    // when
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("x")
+      .filter("true")
+      .mergeUniqueNode(
+        "x",
+        "Honey",
+        Seq("prop" -> s"$sizeHint"),
+        onMatchLabels = Set("Wasp"),
+        onCreateLabels = Set("Bee")
+      )
+      .build(readOnly = false)
+
+    val runtimeResult = profile(logicalQuery, runtime)
+    consume(runtimeResult)
+
+    // then
+    val newNode = Iterators.single(tx.findNodes(Label.label("Honey"), "prop", sizeHint))
+    runtimeResult should beColumns("x").withSingleRow(newNode).withStatistics(
+      nodesCreated = 1,
+      labelsAdded = 2,
+      propertiesSet = 1
+    )
+
+    // when profiling the match path
+    val matchQuery = new LogicalQueryBuilder(this)
+      .produceResults("x")
+      .filter("true")
+      .mergeUniqueNode("x", "Honey", Seq("prop" -> s"$propToFind"), onMatchLabels = Set("Bee"))
+      .build(readOnly = false)
+
+    val matchResult = profile(matchQuery, runtime)
+    consume(matchResult)
+
+    // then
+    matchResult should beColumns("x").withSingleRow(nodes(propToFind)).withStatistics(labelsAdded = 1)
   }
 
   test("profile dbhits on match") {
@@ -573,17 +781,17 @@ abstract class MergeUniqueNodeTestBase[CONTEXT <: RuntimeContext](
         "x",
         "Label",
         Seq("prop" -> "42"),
-        onCreate = Seq("newProp" -> nestedPlanCollectExpression(
-          new LogicalQueryBuilder(this, wholePlan = false, idGen = idGen)
-            .expand("(a)-[:NOT_NEXT]->(c)")
-            .nodeByLabelScan("a", "A"),
-          prop("c", "p1")
-        )),
-        onMatch = Seq("newProp" -> nestedPlanCollectExpression(
+        onMatchProperties = Seq("newProp" -> nestedPlanCollectExpression(
           new LogicalQueryBuilder(this, wholePlan = false, idGen = idGen)
             .expand("(a)-[:NOT_NEXT]->(c)")
             .nodeByLabelScan("a", "A"),
           prop("c", "p2")
+        )),
+        onCreateProperties = Seq("newProp" -> nestedPlanCollectExpression(
+          new LogicalQueryBuilder(this, wholePlan = false, idGen = idGen)
+            .expand("(a)-[:NOT_NEXT]->(c)")
+            .nodeByLabelScan("a", "A"),
+          prop("c", "p1")
         )),
         args = Set("x", "y", "ONE", "TWO")
       )

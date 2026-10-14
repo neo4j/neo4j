@@ -431,7 +431,19 @@ object LogicalPlanToPlanBuilderString {
       case FusedMerge(_, createNodes, createRelationships, onMatch, onCreate, nodesToLock) =>
         params(createNodes, createRelationships, onMatch, onCreate, nodesToLock)
 
-      case MergeUniqueNode(node, label, props, seekExpressions, args, _, indexType, onMatch, onCreate) =>
+      case MergeUniqueNode(
+          node,
+          label,
+          props,
+          seekExpressions,
+          args,
+          _,
+          indexType,
+          onMatch,
+          onCreate,
+          onMatchLabels,
+          onCreateLabels
+        ) =>
         val combined = props.zip(seekExpressions).map {
           case (p, e) => Param.tupleArrow(p.propertyKeyToken, e.quoted)
         }
@@ -441,6 +453,8 @@ object LogicalPlanToPlanBuilderString {
           combined,
           s"Seq(${setPropertiesParam(onMatch)})",
           s"Seq(${setPropertiesParam(onCreate)})",
+          setParam(onMatchLabels),
+          setParam(onCreateLabels),
           args.map(_.escaped),
           indexType
         )

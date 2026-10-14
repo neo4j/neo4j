@@ -315,7 +315,7 @@ object WriteFinder {
 
           PlanWrites(setPart, createPart)
 
-        case MergeUniqueNode(idName, label, properties, _, _, _, _, onMatch, onCreate) =>
+        case MergeUniqueNode(idName, label, properties, _, _, _, _, onMatch, onCreate, onMatchLabels, onCreateLabels) =>
           val setPart = Function.chain[PlanSets](Seq(
             onMatch.foldLeft(_) {
               case (acc, (p, _)) =>
@@ -324,13 +324,16 @@ object WriteFinder {
             onCreate.foldLeft(_) {
               case (acc, (p, _)) =>
                 acc.withNodePropertyWritten(AccessedProperty(p, Some(idName)))
-            }
+            },
+            _.withLabelsWritten((onMatchLabels ++ onCreateLabels).map(AccessedLabel(_, Some(idName))))
           ))(PlanSets())
 
           val createPart =
             PlanCreates()
               .withCreatedNode(CreatedNode(
-                CreatesStaticNodeLabels(Set(LabelName(label.name)(InputPosition.NONE))),
+                CreatesStaticNodeLabels(
+                  onCreateLabels + LabelName(label.name)(InputPosition.NONE)
+                ),
                 CreatesKnownPropertyKeys(properties.map(p =>
                   PropertyKeyName(p.propertyKeyToken.name)(InputPosition.NONE)
                 ).toSet)

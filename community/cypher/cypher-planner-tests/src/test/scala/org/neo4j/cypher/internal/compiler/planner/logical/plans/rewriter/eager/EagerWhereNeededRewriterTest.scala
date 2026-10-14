@@ -1022,6 +1022,66 @@ class EagerWhereNeededRewriterTest extends CypherPlannerTestSuite with LogicalPl
     rewrittenPlan should equal(plan)
   }
 
+  test("inserts eager between merge unique node with on match labels and label read") {
+    val planBuilder = new LogicalPlanBuilder()
+      .produceResults("result")
+      .projection("1 AS result")
+      .apply()
+      .|.nodeByLabelScan("n", "N")
+      .mergeUniqueNode("m", "M", Seq("prop" -> "42"), onMatchLabels = Set("N"))
+    val plan = planBuilder.build()
+    val rewrittenPlan = eagerizePlan(planBuilder, plan)
+
+    rewrittenPlan should equal(
+      new LogicalPlanBuilder()
+        .produceResults("result")
+        .projection("1 AS result")
+        .apply()
+        .|.nodeByLabelScan("n", "N")
+        .eager(ListSet(LabelReadSetConflict(labelName("N")).withConflict(Conflict(Id(4), Id(3)))))
+        .mergeUniqueNode("m", "M", Seq("prop" -> "42"), onMatchLabels = Set("N"))
+        .build()
+    )
+  }
+
+  test("inserts eager between merge unique node with on create labels and label read") {
+    val planBuilder = new LogicalPlanBuilder()
+      .produceResults("result")
+      .projection("1 AS result")
+      .apply()
+      .|.nodeByLabelScan("n", "N")
+      .mergeUniqueNode("m", "M", Seq("prop" -> "42"), onCreateLabels = Set("N"))
+    val plan = planBuilder.build()
+    val rewrittenPlan = eagerizePlan(planBuilder, plan)
+
+    rewrittenPlan should equal(
+      new LogicalPlanBuilder()
+        .produceResults("result")
+        .projection("1 AS result")
+        .apply()
+        .|.nodeByLabelScan("n", "N")
+        .eager(ListSet(
+          LabelReadSetConflict(labelName("N")).withConflict(Conflict(Id(4), Id(3))),
+          LabelReadSetConflict(labelName("M")).withConflict(Conflict(Id(4), Id(3)))
+        ))
+        .mergeUniqueNode("m", "M", Seq("prop" -> "42"), onCreateLabels = Set("N"))
+        .build()
+    )
+  }
+
+  test("inserts no eager between merge unique node and label read if labels are disjoint") {
+    val planBuilder = new LogicalPlanBuilder()
+      .produceResults("result")
+      .projection("1 AS result")
+      .apply()
+      .|.nodeByLabelScan("n", "N")
+      .mergeUniqueNode("m", "M", Seq("prop" -> "42"), onMatchLabels = Set("O"), onCreateLabels = Set("P"))
+    val plan = planBuilder.build()
+    val rewrittenPlan = eagerizePlan(planBuilder, plan)
+
+    rewrittenPlan should equal(plan)
+  }
+
   test("inserts eager between label set and label read in nested plan expression") {
     val nestedPlan = subPlanBuilderWithIdOffset()
       .filter("m:N")

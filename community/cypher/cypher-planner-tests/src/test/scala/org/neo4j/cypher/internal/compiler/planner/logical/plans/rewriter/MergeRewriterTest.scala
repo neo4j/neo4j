@@ -219,12 +219,92 @@ class MergeRewriterTest extends CypherPlannerTestSuite with LogicalPlanningTestS
         "x",
         "X",
         Seq("prop" -> "42"),
-        onMatch = Seq(("onMatch", "rand()")),
-        onCreate = Seq(("onCreate", "rand()"))
+        onMatchProperties = Seq(("onMatch", "rand()")),
+        onCreateProperties = Seq(("onCreate", "rand()"))
       )
       .build()
 
     rewrite(before) should equal(after)
+  }
+
+  test("should rewrite merge + unique node index seek with on match and on create labels") {
+    val before = new LogicalPlanBuilder()
+      .produceResults("x")
+      .merge(
+        Seq(createNodeWithProperties("x", Seq("X"), "{prop: 42}")),
+        onMatch = Seq(setLabel("x", "L1", "L2")),
+        onCreate = Seq(setLabel("x", "L3"))
+      )
+      .nodeIndexOperator("x:X(prop=42)", unique = true)
+      .build()
+
+    val after = new LogicalPlanBuilder()
+      .produceResults("x")
+      .mergeUniqueNode(
+        "x",
+        "X",
+        Seq("prop" -> "42"),
+        onMatchLabels = Set("L1", "L2"),
+        onCreateLabels = Set("L3")
+      )
+      .build()
+
+    rewrite(before) should equal(after)
+  }
+
+  test("should rewrite merge + unique node index seek with on match properties and labels") {
+    val before = new LogicalPlanBuilder()
+      .produceResults("x")
+      .merge(
+        Seq(createNodeWithProperties("x", Seq("X"), "{prop: 42}")),
+        onMatch = Seq(setNodeProperty("x", "onMatch", "rand()"), setLabel("x", "L1")),
+        onCreate = Seq(setLabel("x", "L3"), setNodeProperty("x", "onCreate", "rand()"))
+      )
+      .nodeIndexOperator("x:X(prop=42)", unique = true)
+      .build()
+
+    val after = new LogicalPlanBuilder()
+      .produceResults("x")
+      .mergeUniqueNode(
+        "x",
+        "X",
+        Seq("prop" -> "42"),
+        onMatchProperties = Seq(("onMatch", "rand()")),
+        onMatchLabels = Set("L1"),
+        onCreateProperties = Seq(("onCreate", "rand()")),
+        onCreateLabels = Set("L3")
+      )
+      .build()
+
+    rewrite(before) should equal(after)
+  }
+
+  test("should not rewrite merge + unique node index seek when on match has dynamic labels") {
+    val plan = new LogicalPlanBuilder()
+      .produceResults("x")
+      .merge(
+        Seq(createNodeWithProperties("x", Seq("X"), "{prop: 42}")),
+        onMatch = Seq(setLabel("x", Seq("L1"), Seq("'L' + '2'")))
+      )
+      .nodeIndexOperator("x:X(prop=42)", unique = true)
+      .build()
+
+    assertNotRewritten(plan)
+  }
+
+  test("should not rewrite merge + unique node index seek when on match sets labels on another variable") {
+    val plan = new LogicalPlanBuilder()
+      .produceResults("x", "y")
+      .merge(
+        Seq(createNodeWithProperties("x", Seq("X"), "{prop: 42}")),
+        onMatch = Seq(setLabel("y", "L1"))
+      )
+      .apply()
+      .|.nodeByLabelScan("y", "Y")
+      .nodeIndexOperator("x:X(prop=42)", unique = true)
+      .build()
+
+    assertNotRewritten(plan)
   }
 
   test("should not rewrite merge + unique node index when onMatch depends on merge variable") {

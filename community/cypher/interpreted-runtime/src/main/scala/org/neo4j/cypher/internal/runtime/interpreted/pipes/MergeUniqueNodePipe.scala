@@ -19,11 +19,14 @@
  */
 package org.neo4j.cypher.internal.runtime.interpreted.pipes
 
+import org.eclipse.collections.api.set.primitive.IntSet
+import org.eclipse.collections.impl.factory.primitive.IntSets
 import org.neo4j.cypher.internal.expressions.ASTCachedProperty
 import org.neo4j.cypher.internal.logical.plans.IndexedProperty
 import org.neo4j.cypher.internal.macros.TranslateExceptionMacros3
 import org.neo4j.cypher.internal.runtime.ClosingIterator
 import org.neo4j.cypher.internal.runtime.CypherRow
+import org.neo4j.cypher.internal.runtime.QueryContext
 import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.Expression
 import org.neo4j.cypher.internal.runtime.interpreted.pipes.MergeUniqueNodePipe.cacheProperties
 import org.neo4j.cypher.internal.runtime.interpreted.pipes.MergeUniqueNodePipe.computePredicates
@@ -41,7 +44,9 @@ case class MergeUniqueNodePipe(
   indexedProperties: Array[IndexedProperty],
   seekExpressions: Array[Expression],
   onMatchProperties: MergePropertySets,
-  onCreateProperties: MergePropertySets
+  onCreateProperties: MergePropertySets,
+  onMatchLabels: Seq[LazyLabel] = Seq.empty,
+  onCreateLabels: Seq[LazyLabel] = Seq.empty
 )(val id: Id = Id.INVALID_ID) extends Pipe {
   private[this] val properties = indexedProperties.map(_.propertyKeyToken.nameId.id)
 
@@ -62,7 +67,9 @@ case class MergeUniqueNodePipe(
         queryIndexId,
         predicates,
         onMatchProperties,
-        onCreateProperties
+        onMatchLabels,
+        onCreateProperties,
+        onCreateLabels
       ))
     )
     if (shouldCacheProperties) {
@@ -99,7 +106,9 @@ object MergeUniqueNodePipe {
     queryIndexId: Int,
     predicates: Array[PropertyIndexQuery.ExactPredicate],
     onMatchProperties: MergePropertySets,
-    onCreateProperties: MergePropertySets
+    onMatchLabels: Seq[LazyLabel],
+    onCreateProperties: MergePropertySets,
+    onCreateLabels: Seq[LazyLabel]
   ): Long = {
     val query = state.query
     val cursor = query.nodeValueIndexCursor()
@@ -113,7 +122,9 @@ object MergeUniqueNodePipe {
           cursor,
           predicates,
           onMatchProperties.compute(row, state),
+          labelIds(onMatchLabels, query),
           onCreateProperties.compute(row, state),
+          labelIds(onCreateLabels, query),
           query
         )
       )
@@ -121,6 +132,10 @@ object MergeUniqueNodePipe {
       cursor.close()
     }
   }
+
+  private def labelIds(labels: Seq[LazyLabel], query: QueryContext): IntSet =
+    if (labels.isEmpty) IntSets.immutable.empty()
+    else IntSets.immutable.of(labels.map(_.getOrCreateId(query)): _*)
 
   def computePredicates(
     labelName: String,

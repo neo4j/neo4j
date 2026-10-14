@@ -414,7 +414,9 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             NodeValueIndexCursor cursor,
             PropertyIndexQuery.ExactPredicate[] predicates,
             IntObjectMap<Value> onMatchProperties,
+            IntSet onMatchLabels,
             IntObjectMap<Value> onCreateProperties,
+            IntSet onCreateLabels,
             MutationCallback onMutation)
             throws KernelException {
         ktx.assertOpen();
@@ -444,20 +446,45 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 }
                 ktx.txState().nodeDoAddProperty(node, propertyKey, value);
             }
-            if (!onCreateProperties.isEmpty()) {
+            int addedLabels = countLabelsNotOnNode(node, onCreateLabels);
+            if (!onCreateProperties.isEmpty() || !onCreateLabels.isEmpty()) {
                 // we could probably do a bit better here since we know the node was just created,
                 // for example this will do singleNode again etc
-                nodeApplyChanges(node, IntSets.immutable.empty(), IntSets.immutable.empty(), onCreateProperties);
+                // The ON CREATE labels deliberately go through nodeApplyChanges rather than being folded into the
+                // node creation above, so that they are authorized as SET LABEL rather than as CREATE NODE, matching
+                // what a non-rewritten MERGE ... ON CREATE SET n:L would do.
+                nodeApplyChanges(node, onCreateLabels, IntSets.immutable.empty(), onCreateProperties);
             }
-            onMutation.onMutation(1, 0, labels.length, predicates.length + onCreateProperties.size());
+            onMutation.onMutation(1, 0, labels.length + addedLabels, predicates.length + onCreateProperties.size());
             return node;
         } else { // the node was there, let's return it
-            if (!onMatchProperties.isEmpty()) {
-                nodeApplyChanges(node, IntSets.immutable.empty(), IntSets.immutable.empty(), onMatchProperties);
+            int addedLabels = countLabelsNotOnNode(node, onMatchLabels);
+            if (!onMatchProperties.isEmpty() || !onMatchLabels.isEmpty()) {
+                nodeApplyChanges(node, onMatchLabels, IntSets.immutable.empty(), onMatchProperties);
             }
-            onMutation.onMutation(0, 0, 0, onMatchProperties.size());
+            onMutation.onMutation(0, 0, addedLabels, onMatchProperties.size());
             return node;
         }
+    }
+
+    /**
+     * Counts how many of {@code labels} the node does not already have, i.e. how many labels a subsequent
+     * {@link #nodeApplyChanges} would actually add. Must be called before those changes are applied.
+     */
+    private int countLabelsNotOnNode(long node, IntSet labels) throws EntityNotFoundException {
+        if (labels.isEmpty()) {
+            return 0;
+        }
+        singleNode(node);
+        int[] existingLabels = localNodeCursor.labels().all();
+        int count = 0;
+        IntIterator iterator = labels.intIterator();
+        while (iterator.hasNext()) {
+            if (!contains(existingLabels, iterator.next())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private long[] acquireSharedLabelLocks(int[] labels) {

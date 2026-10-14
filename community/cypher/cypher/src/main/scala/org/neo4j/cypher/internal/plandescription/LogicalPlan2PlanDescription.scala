@@ -1030,7 +1030,7 @@ case class LogicalPlan2PlanDescription(
           withDistinctness
         )
 
-      case MergeUniqueNode(idName, label, properties, seekExpressions, _, _, indexType, onMatch, onCreate) =>
+      case MergeUniqueNode(idName, label, properties, seekExpressions, _, _, indexType, onMatch, onCreate, _, _) =>
         val queryExpression = if (seekExpressions.length == 1) {
           SingleQueryExpression(seekExpressions.head)
         } else {

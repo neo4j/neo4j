@@ -3347,8 +3347,10 @@ abstract class AbstractLogicalPlanBuilder[T, IMPL <: AbstractLogicalPlanBuilder[
     node: String,
     labelName: String,
     predicates: Seq[(String, String)],
-    onMatch: Seq[(String, String)] = Seq.empty,
-    onCreate: Seq[(String, String)] = Seq.empty,
+    onMatchProperties: Seq[(String, String)] = Seq.empty,
+    onCreateProperties: Seq[(String, String)] = Seq.empty,
+    onMatchLabels: Set[String] = Set.empty,
+    onCreateLabels: Set[String] = Set.empty,
     args: Set[String] = Set.empty,
     indexType: IndexType = IndexType.RANGE,
     cacheValues: Boolean = false
@@ -3357,8 +3359,10 @@ abstract class AbstractLogicalPlanBuilder[T, IMPL <: AbstractLogicalPlanBuilder[
       node,
       labelName,
       predicates,
-      onMatch.map(e => e._1 -> parseExpression(e._2)),
-      onCreate.map(e => e._1 -> parseExpression(e._2)),
+      onMatchProperties.map(e => e._1 -> parseExpression(e._2)),
+      onCreateProperties.map(e => e._1 -> parseExpression(e._2)),
+      onMatchLabels,
+      onCreateLabels,
       args,
       indexType,
       cacheValues
@@ -3369,8 +3373,10 @@ abstract class AbstractLogicalPlanBuilder[T, IMPL <: AbstractLogicalPlanBuilder[
     node: String,
     labelName: String,
     predicates: Seq[(String, String)],
-    onMatch: Seq[(String, Expression)] = Seq.empty,
-    onCreate: Seq[(String, Expression)] = Seq.empty,
+    onMatchProperties: Seq[(String, Expression)] = Seq.empty,
+    onCreateProperties: Seq[(String, Expression)] = Seq.empty,
+    onMatchLabels: Set[String] = Set.empty,
+    onCreateLabels: Set[String] = Set.empty,
     args: Set[String] = Set.empty,
     indexType: IndexType = IndexType.RANGE,
     cacheValues: Boolean = false
@@ -3400,12 +3406,14 @@ abstract class AbstractLogicalPlanBuilder[T, IMPL <: AbstractLogicalPlanBuilder[
       args.map(a => VariableParser.unescapedVar(a)),
       IndexOrderNone,
       indexType,
-      onMatch.map {
+      onMatchProperties.map {
         case (k, v) => PropertyKeyName(k)(pos) -> v
       },
-      onCreate.map {
+      onCreateProperties.map {
         case (k, v) => PropertyKeyName(k)(pos) -> v
-      }
+      },
+      onMatchLabels.map(LabelName(_)(pos)),
+      onCreateLabels.map(LabelName(_)(pos))
     )(_)))
   }
 

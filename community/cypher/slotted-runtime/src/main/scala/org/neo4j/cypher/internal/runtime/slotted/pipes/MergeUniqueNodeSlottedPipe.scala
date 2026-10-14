@@ -23,6 +23,7 @@ import org.neo4j.cypher.internal.physicalplanning.SlottedIndexedProperty
 import org.neo4j.cypher.internal.runtime.ClosingIterator
 import org.neo4j.cypher.internal.runtime.CypherRow
 import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.Expression
+import org.neo4j.cypher.internal.runtime.interpreted.pipes.LazyLabel
 import org.neo4j.cypher.internal.runtime.interpreted.pipes.MergePropertySets
 import org.neo4j.cypher.internal.runtime.interpreted.pipes.MergeUniqueNodePipe.computePredicates
 import org.neo4j.cypher.internal.runtime.interpreted.pipes.MergeUniqueNodePipe.mergeUniqueNodeId
@@ -39,7 +40,9 @@ class MergeUniqueNodeSlottedPipe(
   indexedProperties: Array[SlottedIndexedProperty],
   seekExpressions: Array[Expression],
   onMatchProperties: MergePropertySets,
-  onCreateProperties: MergePropertySets
+  onCreateProperties: MergePropertySets,
+  onMatchLabels: Seq[LazyLabel],
+  onCreateLabels: Seq[LazyLabel]
 )(val id: Id = Id.INVALID_ID) extends Pipe {
   private[this] val properties = indexedProperties.map(_.propertyKeyId)
 
@@ -58,7 +61,9 @@ class MergeUniqueNodeSlottedPipe(
         queryIndexId,
         predicates,
         onMatchProperties,
-        onCreateProperties
+        onMatchLabels,
+        onCreateProperties,
+        onCreateLabels
       )
     )
     if (shouldCacheProperties) {

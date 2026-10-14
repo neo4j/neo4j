@@ -554,7 +554,9 @@ class SlottedPipeMapper(
           _,
           indexType,
           onMatchProperties,
-          onCreateProperties
+          onCreateProperties,
+          onMatchLabels,
+          onCreateLabels
         ) =>
         new MergeUniqueNodeSlottedPipe(
           slots.longOffset(idName.name),
@@ -563,7 +565,9 @@ class SlottedPipeMapper(
           properties.map(SlottedIndexedProperty(idName, _, slots)).toArray,
           seekExpressions.map(convertExpressions).toArray,
           MergePropertySets(compilePropertyExpressions(id, onMatchProperties)),
-          MergePropertySets(compilePropertyExpressions(id, onCreateProperties))
+          MergePropertySets(compilePropertyExpressions(id, onCreateProperties)),
+          onMatchLabels.map(l => LazyLabel(l)(semanticTable)).toSeq,
+          onCreateLabels.map(l => LazyLabel(l)(semanticTable)).toSeq
         )(id)
 
       case NodeByLabelScan(column, label, _, indexOrder) =>

@@ -499,7 +499,7 @@ object ReadFinder {
       case RemoteNodeUniqueIndexSeek(node, LabelToken(labelName, _), properties, _, _, _, _, _) =>
         processNodeIndexPlan(node, labelName, properties)
 
-      case MergeUniqueNode(node, LabelToken(labelName, _), properties, _, _, _, _, _, _) =>
+      case MergeUniqueNode(node, LabelToken(labelName, _), properties, _, _, _, _, _, _, _, _) =>
         processNodeIndexPlan(node, labelName, properties)
 
       case RemoteMergeUniqueNode(node, LabelToken(labelName, _), properties, _, _, _, _, _, _) =>

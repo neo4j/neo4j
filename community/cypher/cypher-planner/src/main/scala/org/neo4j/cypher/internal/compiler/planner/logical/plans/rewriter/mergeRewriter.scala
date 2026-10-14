@@ -20,10 +20,12 @@
 package org.neo4j.cypher.internal.compiler.planner.logical.plans.rewriter
 
 import org.neo4j.cypher.internal.expressions.Expression
+import org.neo4j.cypher.internal.expressions.LabelName
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.RelTypeName
 import org.neo4j.cypher.internal.expressions.SemanticDirection
+import org.neo4j.cypher.internal.ir.SetLabelPattern
 import org.neo4j.cypher.internal.ir.SetMutatingPattern
 import org.neo4j.cypher.internal.ir.SetNodePropertiesPattern
 import org.neo4j.cypher.internal.ir.SetNodePropertyPattern
@@ -102,9 +104,16 @@ case class mergeRewriter(supportsFastExpandInto: Boolean) extends Rewriter with 
         _,
         _
       ) if seekExpressions.length == properties.length =>
-      val NodeProperties = NodePropertiesForName(idName)
+      val NodeMutations = NodeMutationsForName(idName)
       m match {
-        case Merge(_, _, _, NodeProperties(onMatch), NodeProperties(onCreate), _) =>
+        case Merge(
+            _,
+            _,
+            _,
+            NodeMutations(onMatchProperties, onMatchLabels),
+            NodeMutations(onCreateProperties, onCreateLabels),
+            _
+          ) =>
           MergeUniqueNode(
             idName,
             label,
@@ -113,8 +122,10 @@ case class mergeRewriter(supportsFastExpandInto: Boolean) extends Rewriter with 
             args,
             indexOrder,
             indexType,
-            onMatch,
-            onCreate
+            onMatchProperties,
+            onCreateProperties,
+            onMatchLabels,
+            onCreateLabels
           )(SameId(m.id))
         case _ => m
       }
@@ -148,21 +159,27 @@ case class mergeRewriter(supportsFastExpandInto: Boolean) extends Rewriter with 
     }
   }
 
-  private case class NodePropertiesForName(nodeName: LogicalVariable) {
+  private case class NodeMutationsForName(nodeName: LogicalVariable) {
 
-    def unapply(in: Seq[SetMutatingPattern]): Option[Seq[(PropertyKeyName, Expression)]] = {
-      val list = new ArrayBuffer[(PropertyKeyName, Expression)]()
+    def unapply(
+      in: Seq[SetMutatingPattern]
+    ): Option[(Seq[(PropertyKeyName, Expression)], Set[LabelName])] = {
+      val properties = new ArrayBuffer[(PropertyKeyName, Expression)]()
+      val labels = new ArrayBuffer[LabelName]()
       val it = in.iterator
       while (it.hasNext) {
         it.next() match {
           case SetNodePropertyPattern(variable, key, value)
-            if variable == nodeName && !value.dependencies.contains(nodeName) => list.append(key -> value)
+            if variable == nodeName && !value.dependencies.contains(nodeName) => properties.append(key -> value)
           case SetNodePropertiesPattern(variable, items)
-            if variable == nodeName && items.forall(!_._2.dependencies.contains(nodeName)) => list.appendAll(items)
+            if variable == nodeName && items.forall(!_._2.dependencies.contains(nodeName)) =>
+            properties.appendAll(items)
+          case SetLabelPattern(variable, labelNames, dynamicLabels)
+            if variable == nodeName && dynamicLabels.isEmpty => labels.appendAll(labelNames)
           case _ => return None
         }
       }
-      Some(list.toSeq)
+      Some(properties.toSeq -> labels.toSet)
     }
   }
 
