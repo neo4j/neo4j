@@ -32,11 +32,13 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
@@ -51,6 +53,7 @@ import org.neo4j.internal.helpers.collection.LongRange;
 import org.neo4j.internal.helpers.collection.Pair;
 import org.neo4j.internal.nativeimpl.NativeAccessProvider;
 import org.neo4j.io.IOUtils;
+import org.neo4j.io.fs.DelegatingFileSystemAbstraction;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.ReadPastEndException;
 import org.neo4j.io.fs.StoreChannel;
@@ -148,6 +151,16 @@ class EnvelopedLogFilesTest {
 
     private void recreateEnvelopedLogFiles(
             KernelVersion kernelVersion, LogTracers logTracers, FileSystemAbstraction fileSystem, int segmentsPerFile) {
+        recreateEnvelopedLogFiles(
+                kernelVersion, logTracers, fileSystem, segmentsPerFile, new EnvelopedLogHeaderCacheImpl());
+    }
+
+    private void recreateEnvelopedLogFiles(
+            KernelVersion kernelVersion,
+            LogTracers logTracers,
+            FileSystemAbstraction fileSystem,
+            int segmentsPerFile,
+            EnvelopedLogHeaderCache headerCache) {
         var baseFileName = "raft.log";
         var baseFolder = testDirectory.directory("logsFolder");
         var filesHelper = new SequentialFileNameHelper(baseFolder, baseFileName);
@@ -169,7 +182,8 @@ class EnvelopedLogFilesTest {
                 new StoreChannelNativeAccessor(
                         fileSystem, NativeAccessProvider.getNativeAccess(), NullLogProvider.getInstance(), s -> {}),
                 NullLogProvider.getInstance(),
-                logTracers);
+                logTracers,
+                headerCache);
     }
 
     @AfterEach
@@ -1747,19 +1761,42 @@ class EnvelopedLogFilesTest {
 
     @Test
     void nextEntryShouldStartInTheFileAForcedRotationOpened() throws IOException {
-        envelopedLogFiles.initialise();
-        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
-        writeData(writeChannel, new byte[13]);
-        writeData(writeChannel, new byte[13]);
-        writeChannel.prepareForFlush().flush();
-        // As at a version upgrade: the file is cut mid-segment, right after entry 1
-        envelopedLogFiles.forceRotate();
-        writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
-        writeData(writeChannel, new byte[13]);
-        writeChannel.prepareForFlush().flush();
+        writeTwoEntriesThenOneInANewFile();
 
-        assertThat(seekStartOfEntry(2).getLogVersion())
-                .isGreaterThan(seekEndOfEntry(1).getLogVersion());
+        assertThat(envelopedLogFiles.startOfEntryAfter(endOf(1))).isEqualTo(seekStartOfEntry(2));
+    }
+
+    @Test
+    void nextEntryShouldBeFoundWithoutListingTheLogDirectory() throws IOException {
+        var listings = new AtomicInteger();
+        var countingFs = new DelegatingFileSystemAbstraction(fs) {
+            @Override
+            public Path[] listFiles(Path directory, DirectoryStream.Filter<Path> filter) throws IOException {
+                listings.incrementAndGet();
+                return super.listFiles(directory, filter);
+            }
+        };
+        envelopedLogFiles.close();
+        recreateEnvelopedLogFiles(LatestVersions.LATEST_KERNEL_VERSION, LogTracers.NULL, countingFs, totalSegments);
+        writeTwoEntriesThenOneInANewFile();
+        var endOfFirst = endOf(0);
+        var endOfSecond = endOf(1);
+        var startOfSecond = seekStartOfEntry(1);
+        var startOfThird = seekStartOfEntry(2);
+        int listingsBefore = listings.get();
+
+        assertThat(envelopedLogFiles.startOfEntryAfter(endOfFirst)).isEqualTo(startOfSecond);
+        assertThat(envelopedLogFiles.startOfEntryAfter(endOfSecond)).isEqualTo(startOfThird);
+        assertThat(listings.get()).isEqualTo(listingsBefore);
+    }
+
+    @Test
+    void nextEntryInANewFileShouldBeFoundWithoutAHeaderCache() throws IOException {
+        envelopedLogFiles.close();
+        recreateEnvelopedLogFiles(
+                LatestVersions.LATEST_KERNEL_VERSION, LogTracers.NULL, fs, totalSegments, EnvelopedLogHeaderCache.NULL);
+        writeTwoEntriesThenOneInANewFile();
+
         assertThat(envelopedLogFiles.startOfEntryAfter(endOf(1))).isEqualTo(seekStartOfEntry(2));
     }
 
@@ -1986,6 +2023,21 @@ class EnvelopedLogFilesTest {
         writeChannel.putLong(value);
         writeChannel.put(new byte[] {1, 2, 3}, 3);
         writeChannel.endCurrentEntry();
+    }
+
+    private void writeTwoEntriesThenOneInANewFile() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, new byte[13]);
+        writeData(writeChannel, new byte[13]);
+        writeChannel.prepareForFlush().flush();
+        // As at a version upgrade: the file is cut mid-segment, right after entry 1
+        envelopedLogFiles.forceRotate();
+        writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, new byte[13]);
+        writeChannel.prepareForFlush().flush();
+        assertThat(seekStartOfEntry(2).getLogVersion())
+                .isGreaterThan(seekEndOfEntry(1).getLogVersion());
     }
 
     private LogPosition seekStartOfEntry(long index) throws IOException {

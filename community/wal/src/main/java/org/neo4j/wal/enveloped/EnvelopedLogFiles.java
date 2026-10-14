@@ -31,6 +31,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.LongSupplier;
 import org.eclipse.collections.api.map.primitive.LongObjectMap;
+import org.neo4j.internal.helpers.collection.LongRange;
 import org.neo4j.io.IOUtils;
 import org.neo4j.io.fs.ChannelNativeAccessor;
 import org.neo4j.io.fs.ReadPastEndException;
@@ -703,7 +704,8 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         long version = previousEnd.position.getLogVersion();
         long offset = previousEnd.position.getByteOffset();
         var header = ByteBuffer.allocate(LogEnvelopeHeader.HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
-        while (logsRepository.logVersionsRange().isWithinRange(version)) {
+        var logVersions = cachedLogVersionsRange();
+        while (logVersions.isWithinRange(version)) {
             try (var context = logsRepository.openReadChannel(version)) {
                 var channel = context.channel();
                 long size = channel.size();
@@ -743,6 +745,10 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             offset = segmentBlockSize;
         }
         return null;
+    }
+
+    private LongRange cachedLogVersionsRange() throws IOException {
+        return logHeaderCache.isEmpty() ? logsRepository.logVersionsRange() : logHeaderCache.logVersionsRange();
     }
 
     private StoreChannelsForTransfer channelsBetween(
