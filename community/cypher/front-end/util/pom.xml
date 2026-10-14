@@ -75,12 +75,6 @@
       <version>${teavm.version}</version>
       <scope>provided</scope>
     </dependency>
-    <dependency>
-      <groupId>org.teavm</groupId>
-      <artifactId>teavm-metaprogramming-api</artifactId>
-      <version>${teavm.version}</version>
-      <scope>provided</scope>
-    </dependency>
 
     <dependency>
       <groupId>com.lihaoyi</groupId>
@@ -167,7 +161,6 @@
             <dependency>org.scalatestplus:junit-5-14_${scala.binary.version}</dependency>
             <dependency>org.scalatest:scalatest_3</dependency>
             <dependency>org.teavm:teavm-interop</dependency>
-            <dependency>org.teavm:teavm-metaprogramming-api</dependency>
           </ignoredUnusedDeclaredDependencies>
           <ignoredNonTestScopedDependencies>
             <ignoredNonTestScopedDependency>org.scala-lang:scala-library</ignoredNonTestScopedDependency>

@@ -96,29 +96,14 @@ object RewriterWithParent {
 
 object Rewritable {
 
-  def copyProduct(product: Product, children: Array[AnyRef]): AnyRef = {
-    if (CrossCompilation.isTeaVM())
-      RewritableJavascript.copyProduct(product, children)
-    else {
-      RewritableJava.copyProduct(product, children)
-    }
-  }
+  def copyProduct(product: Product, children: Array[AnyRef]): AnyRef =
+    RewritableJava.copyProduct(product, children)
 
-  def numParameters(product: Product): Int = {
-    if (CrossCompilation.isTeaVM())
-      RewritableJavascript.numParameters(product.getClass)
-    else {
-      RewritableJava.numParameters(product)
-    }
-  }
+  def numParameters(product: Product): Int =
+    RewritableJava.numParameters(product)
 
-  def includesPosition(product: Product): Boolean = {
-    if (CrossCompilation.isTeaVM())
-      RewritableJavascript.lastParamIsPosition(product.getClass)
-    else {
-      RewritableJava.includesPosition(product)
-    }
-  }
+  def includesPosition(product: Product): Boolean =
+    RewritableJava.includesPosition(product)
 
   implicit class IteratorEq[A <: AnyRef](val iterator: Iterator[A]) {
 
