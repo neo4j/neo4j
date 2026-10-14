@@ -136,7 +136,9 @@ public final class UnsafeUtil {
             try {
                 MethodHandles.Lookup directByteBufferLookup =
                         MethodHandles.privateLookupIn(dbbClass, MethodHandles.lookup());
-                return directByteBufferLookup.findConstructor(dbbClass, methodType(void.class, long.class, long.class));
+                return directByteBufferLookup
+                        .findConstructor(dbbClass, methodType(void.class, long.class, long.class))
+                        .asType(methodType(ByteBuffer.class, long.class, long.class));
             } catch (Throwable e1) {
                 // ignore
             }
@@ -764,7 +766,7 @@ public final class UnsafeUtil {
     }
 
     public static ByteBuffer newUnsafeDirectByteBuffer(long addr, long cap) throws Throwable {
-        return (ByteBuffer) DIRECT_BYTE_BUFFER_CONSTRUCTOR.invoke(addr, cap);
+        return (ByteBuffer) DIRECT_BYTE_BUFFER_CONSTRUCTOR.invokeExact(addr, cap);
     }
 
     /**
