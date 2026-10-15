@@ -24,6 +24,7 @@ import org.neo4j.cypher.internal.expressions.In
 import org.neo4j.cypher.internal.expressions.ListLiteral
 import org.neo4j.cypher.internal.expressions.Literal
 import org.neo4j.cypher.internal.expressions.Not
+import org.neo4j.cypher.internal.expressions.Null
 import org.neo4j.cypher.internal.expressions.Or
 import org.neo4j.cypher.internal.expressions.True
 import org.neo4j.cypher.internal.rewriting.conditions.LiteralsExtracted
@@ -54,14 +55,63 @@ import org.neo4j.cypher.internal.util.topDown
  * MATCH (n) WHERE n.prop IN [1,2,3] OR NOT n.prop IN [2,3,4] RETURN n.prop
  * -> MATCH (n) WHERE NOT n.prop IN [4]
  *
- * MATCH (n) WHERE n.prop IN [1,2,3] AND n.prop IN [4,5,6] RETURN n.prop
+ * MATCH (n) WHERE n.prop IN [1,2,3] AND NOT n.prop IN [2,3,4] RETURN n.prop
+ * -> MATCH (n) WHERE n.prop IN [1]
+ *
+ * MATCH (n) WHERE n.prop IN [1,2,3] AND n.prop IN [] RETURN n.prop
  * -> MATCH (n) WHERE FALSE
  * </pre>
- * Any Expression that is `AND` or `OR` that immediately contains an `IN()` or 
- * `NOT(IN())` is a candidate for a rewrite. All child expressions that are 
+ * Any Expression that is `AND` or `OR` that immediately contains an `IN()` or
+ * `NOT(IN())` is a candidate for a rewrite. All child expressions that are
  * `IN()` or `NOT(IN())` with list literals on their RHS are added to a list of
- * expressions to rewrite, along with a lookup from their predicand to the new 
+ * expressions to rewrite, along with a lookup from their predicand to the new
  * list literal formed by merging.
+ * <p>
+ * Merging replaces two comparisons of the same predicand v by one, computing its list by a set operation:
+ * <pre>
+ *   #  original                   merged           set operation
+ *   1  v IN A AND v IN B          v IN A∩B         intersection
+ *   2  v IN A AND NOT v IN B      v IN A∖B         difference
+ *   3  NOT v IN A AND v IN B      v IN B∖A         difference
+ *   4  NOT v IN A AND NOT v IN B  NOT v IN A∪B     union
+ *   5  v IN A OR v IN B           v IN A∪B         union
+ *   6  v IN A OR NOT v IN B       NOT v IN B∖A     difference
+ *   7  NOT v IN A OR v IN B       NOT v IN A∖B     difference
+ *   8  NOT v IN A OR NOT v IN B   NOT v IN A∩B     intersection
+ * </pre>
+ * This is only correct in two-valued logic (TRUE/FALSE).
+ * <p>
+ * Three-valued logic (TRUE/FALSE/null) has a third value, which can be interpreted as "unknown value".
+ * E.g. `[1, null]` can be understood as "1 and some other element". If we now want to test whether 2 is in the
+ * list, we cannot say "no" because we don't know what the second element is. Therefore, the result is null.
+ * In summary, `v IN list` is
+ * <ul>
+ *  <li>TRUE if an element equals v,</li>
+ *  <li>null if v is null or the list contains null,</li>
+ *  <li>FALSE otherwise,</li>
+ * </ul>
+ * with one exception: `v IN []` is FALSE even for v = null, because the list is empty and therefore does not
+ * contain null.
+ * <p>
+ * For a non-null v, we can understand a list to be the set of its non-null elements plus a default: null if the
+ * list contains null, FALSE if not. The merged comparison has a single default, so the merge is only correct if
+ * both lists' defaults combine to it:
+ * <ul>
+ *  <li>union: always,</li>
+ *  <li>intersection: only if either both lists contain null or neither does,</li>
+ *  <li>difference: only if no list contains null.</li>
+ * </ul>
+ * For a null v, every comparison with a non-empty list is null. So an empty merged list is only correct if one of
+ * the merged comparisons already is the resulting constant, i.e. `v IN []` (FALSE) or `NOT v IN []` (TRUE).
+ * <p>
+ * Hence two guards:
+ * <ul>
+ *  <li>Lists containing null are not merged at all, not even for a union or an intersection where it would be
+ *      correct. E.g. `v IN [1, 2] AND NOT v IN [2, null]` must not become `v IN [1]`.</li>
+ *  <li>An empty merged list only becomes FALSE (for IN) or TRUE (for NOT IN) if one of the merged comparisons
+ *      already is that constant. Otherwise, the comparisons are not merged, e.g. `v IN [1] AND v IN [2]` is null,
+ *      not FALSE, for a null v.</li>
+ * </ul>
  *
  * The AND and OR are further simplified using these operations:
  * <pre>
@@ -75,11 +125,9 @@ import org.neo4j.cypher.internal.util.topDown
  * The rewriter works bottom up, allowing it to make a series of simplifications
  * that ripple upwards. For example:
  * <pre>
- *    And(Not(And(In(v, [1, 2]), In(v, [3, 4]))), Not(Or(In(v, [3, 4]), In([4, 5]))))
- * -> And(Not(    In(v, [])                    ), Not(   In(v, [3, 4, 5])          ))
- * -> And(Not(    False()                      ), Not(   In(v, [3, 4, 5])          ))
- * -> And(        True()                        , Not(   In(v, [3, 4, 5])          ))
- * ->                                             Not(   In(v, [3, 4, 5])          )
+ *    And(Not(And(In(v, [1, 2]), In(v, [2, 3]))), Not(Or(In(v, [3, 4]), In(v, [4, 5]))))
+ * -> And(Not(    In(v, [2])                   ), Not(   In(v, [3, 4, 5])             ))
+ * ->     Not(    In(v, [2, 3, 4, 5])                                                  )
  * </pre>
  * NOTE: this rewriter must be applied before auto parameterization, since after
  * that we are just dealing with opaque parameters.
@@ -118,10 +166,12 @@ case object MergeInPredicates extends Step with DefaultPostCondition with Prepar
   sealed private trait ListComparison {
     def predicand: Expression
     def list: Seq[Expression]
+    def isNegated: Boolean
     def rewrite(original: Expression): Expression
   }
 
   private case class InList(predicand: Expression, list: Seq[Expression]) extends ListComparison {
+    def isNegated: Boolean = false
 
     def rewrite(original: Expression): Expression = original match {
       case AsComparisonPositions(positions) =>
@@ -135,6 +185,7 @@ case object MergeInPredicates extends Step with DefaultPostCondition with Prepar
   }
 
   private case class NotInList(predicand: Expression, list: Seq[Expression]) extends ListComparison {
+    def isNegated: Boolean = true
 
     def rewrite(original: Expression): Expression = original match {
       case AsComparisonPositions(positions) =>
@@ -170,10 +221,29 @@ case object MergeInPredicates extends Step with DefaultPostCondition with Prepar
           case None                => Some(newComparison)
         }
       )
+
+    def hasEmptyListComparison(predicand: Expression, isNegated: Boolean): Boolean =
+      comparisonsToUpdate.exists {
+        case AsListComparison(comparison) =>
+          comparison.predicand == predicand && comparison.list.isEmpty && comparison.isNegated == isNegated
+        case _ => false
+      }
   }
 
   private object PendingUpdates {
     def empty: PendingUpdates = PendingUpdates(Seq.empty, Map.empty)
+  }
+
+  /**
+   * Matches one of the comparisons to update, extracting the merged comparison that replaces it.
+   */
+  private class MergedComparisonExtractor(pendingUpdates: PendingUpdates) {
+
+    def unapply(comparison: Expression): Option[ListComparison] = comparison match {
+      case AsListComparison(listComparison) if pendingUpdates.comparisonsToUpdate.exists(_ eq comparison) =>
+        pendingUpdates.updates.get(listComparison.predicand)
+      case _ => None
+    }
   }
 
   private case class ComparisonPositions(exprPosition: InputPosition, listPosition: InputPosition)
@@ -204,12 +274,23 @@ case object MergeInPredicates extends Step with DefaultPostCondition with Prepar
 
   private def comparisonRewriter(root: BinaryBoolean) = {
 
-    val PendingUpdates(toUpdate, updates) = comparisonsToUpdate(root)
+    val pendingUpdates = comparisonsToUpdate(root)
+
+    val predicandsToMerge =
+      pendingUpdates.updates
+        .filter { case (predicand, merged) =>
+          // An empty merged list becomes FALSE (IN) or TRUE (NOT IN), which for a null predicand is only
+          // equivalent if one of the merged comparisons already was that constant: `IN []` or `NOT IN []`.
+          merged.list.nonEmpty || pendingUpdates.hasEmptyListComparison(predicand, merged.isNegated)
+        }
+
+    val MergedComparison = new MergedComparisonExtractor(pendingUpdates)
 
     topDown {
       Rewriter.lift {
-        case node @ AsListComparison(listComparison) if toUpdate.exists(_ eq node) =>
-          updates(listComparison.predicand).rewrite(node)
+        case comparison @ MergedComparison(mergedComparison)
+          if predicandsToMerge.contains(mergedComparison.predicand) =>
+          mergedComparison.rewrite(comparison)
       }
     }
   }
@@ -283,7 +364,7 @@ case object MergeInPredicates extends Step with DefaultPostCondition with Prepar
       expression.folder.treeFold(pendingUpdates) {
 
         case expr @ AsListComparison(listComparison) =>
-          if (keys.contains(listComparison.predicand) && listComparison.list.forall(isLiteral))
+          if (keys.contains(listComparison.predicand) && listComparison.list.forall(isNonNullLiteral))
             acc => SkipChildren(acc.addComparison(binaryBoolean, expr, listComparison))
           else
             acc => SkipChildren(acc)
@@ -306,7 +387,8 @@ case object MergeInPredicates extends Step with DefaultPostCondition with Prepar
     )
   }
 
-  private def isLiteral(v: Expression): Boolean = v match {
+  private def isNonNullLiteral(v: Expression): Boolean = v match {
+    case _: Null    => false
     case _: Literal => true
     case _          => false
   }

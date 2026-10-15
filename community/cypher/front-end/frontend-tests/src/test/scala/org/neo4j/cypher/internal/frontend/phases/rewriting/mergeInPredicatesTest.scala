@@ -27,54 +27,216 @@ import org.neo4j.cypher.internal.util.test_helpers.CypherFunSuite
 
 class mergeInPredicatesTest extends CypherFunSuite with AstRewritingTestSupport {
 
-  test("should merge INs by intersection when IN lists joined by AND") {
+  /*
+   * The grids below check every way to merge two comparisons of the same predicand v (see `mergeCases`) in the two
+   * situations that decide whether a merge is correct under three-valued logic: a list containing null, and an empty
+   * merged list. The scaladoc of MergeInPredicates explains why. Each cell states one of:
+   *   - Merges(to)    the comparisons are rewritten to `to`
+   *   - MustNotMerge  the comparisons are left as they are, and must be: merging would change the result
+   *   - MayMerge(to)  the comparisons are left as they are, although `to` would be equivalent. The rewriter never
+   *                   merges lists containing null, to keep it simple. A finer guard may turn these into Merges(to).
+   */
+
+  sealed private trait Expected {
+
+    def describe: String = this match {
+      case Merges(to)   => s"merges to `$to`"
+      case MustNotMerge => "must not merge"
+      case MayMerge(to) => s"does not merge, although `$to` would be equivalent"
+    }
+
+    def mapMerged(f: String => String): Expected = this match {
+      case Merges(to)   => Merges(f(to))
+      case MustNotMerge => MustNotMerge
+      case MayMerge(to) => MayMerge(f(to))
+    }
+  }
+  private case class Merges(to: String) extends Expected
+  private case object MustNotMerge extends Expected
+  private case class MayMerge(to: String) extends Expected
+
+  private case class MergeCase(original: (String, String) => String, merged: String => String) {
+    def template: String = original("A", "B")
+  }
+
+  // All ways to merge two comparisons of the same predicand, with the merged comparison
+  private val mergeCases: Map[Int, MergeCase] = Map(
+    // AND
+    1 -> MergeCase((a, b) => s"v IN $a AND v IN $b", l => s"v IN $l"), // v IN A∩B
+    2 -> MergeCase((a, b) => s"v IN $a AND NOT v IN $b", l => s"v IN $l"), // v IN A∖B
+    3 -> MergeCase((a, b) => s"NOT v IN $a AND v IN $b", l => s"v IN $l"), // v IN B∖A
+    4 -> MergeCase((a, b) => s"NOT v IN $a AND NOT v IN $b", l => s"NOT v IN $l"), // NOT v IN A∪B
+    // OR
+    5 -> MergeCase((a, b) => s"v IN $a OR v IN $b", l => s"v IN $l"), // v IN A∪B
+    6 -> MergeCase((a, b) => s"v IN $a OR NOT v IN $b", l => s"NOT v IN $l"), // NOT v IN B∖A
+    7 -> MergeCase((a, b) => s"NOT v IN $a OR v IN $b", l => s"NOT v IN $l"), // NOT v IN A∖B
+    8 -> MergeCase((a, b) => s"NOT v IN $a OR NOT v IN $b", l => s"NOT v IN $l") // NOT v IN A∩B
+  )
+
+  /*
+   * Null in a list. Every column uses A = [1, 2] and B = [2, 3], with null appended as the header says, so that
+   * A∩B, A∖B and B∖A are all non-empty. A cell gives the merged list; the case turns it into the merged comparison.
+   */
+  private val nullInListColumns = Seq(
+    ("no null", "[1, 2]", "[2, 3]"),
+    ("null in A", "[1, 2, null]", "[2, 3]"),
+    ("null in B", "[1, 2]", "[2, 3, null]"),
+    ("null in both", "[1, 2, null]", "[2, 3, null]")
+  )
+
+  private val nullInList: Seq[(Int, Expected, Expected, Expected, Expected)] = Seq(
+    // format: off
+    //  no null              null in A                    null in B                    null in both
+    (1, Merges("[2]"),       MustNotMerge,                MustNotMerge,                MayMerge("[2, null]")),
+    (2, Merges("[1]"),       MustNotMerge,                MustNotMerge,                MustNotMerge),
+    (3, Merges("[3]"),       MustNotMerge,                MustNotMerge,                MustNotMerge),
+    (4, Merges("[1, 2, 3]"), MayMerge("[1, 2, null, 3]"), MayMerge("[1, 2, 3, null]"), MayMerge("[1, 2, null, 3]")),
+    (5, Merges("[1, 2, 3]"), MayMerge("[1, 2, null, 3]"), MayMerge("[1, 2, 3, null]"), MayMerge("[1, 2, null, 3]")),
+    (6, Merges("[3]"),       MustNotMerge,                MustNotMerge,                MustNotMerge),
+    (7, Merges("[1]"),       MustNotMerge,                MustNotMerge,                MustNotMerge),
+    (8, Merges("[2]"),       MustNotMerge,                MustNotMerge,                MayMerge("[2, null]"))
+    // format: on
+  )
+
+  for {
+    (caseNumber, noNull, nullInA, nullInB, nullInBoth) <- nullInList
+    ((column, a, b), expected) <- nullInListColumns.zip(Seq(noNull, nullInA, nullInB, nullInBoth))
+  } {
+    val mergeCase = mergeCases(caseNumber)
+    checkCell(caseNumber, column, mergeCase.original(a, b), expected.mapMerged(mergeCase.merged))
+  }
+
+  /**
+   * Cases that would result in a comparison to an empty list.
+   * Cases 4 and 5 result in unions, which can only be empty if both lists are empty.
+   */
+  private val emptyMergedList: Seq[(Int, Option[(String, String, Expected)], (String, String, Expected))] = Seq(
+    // format: off
+    //  A and B non-empty                      A or B empty
+    (1, Some(("[1]", "[2]", MustNotMerge)),    ("[]", "[1]", Merges("false"))),
+    (2, Some(("[1]", "[1]", MustNotMerge)),    ("[]", "[1]", Merges("false"))),
+    (3, Some(("[1, 2]", "[2]", MustNotMerge)), ("[1]", "[]", Merges("false"))),
+    (4, None,                                  ("[]", "[]", Merges("true"))),
+    (5, None,                                  ("[]", "[]", Merges("false"))),
+    (6, Some(("[1]", "[1]", MustNotMerge)),    ("[1]", "[]", Merges("true"))),
+    (7, Some(("[1]", "[1, 2]", MustNotMerge)), ("[]", "[1]", Merges("true"))),
+    (8, Some(("[1]", "[2]", MustNotMerge)),    ("[]", "[1]", Merges("true")))
+    // format: on
+  )
+
+  for ((caseNumber, absent, present) <- emptyMergedList) {
+    val mergeCase = mergeCases(caseNumber)
+    for ((a, b, expected) <- absent) {
+      checkCell(caseNumber, "empty merged list, constant absent", mergeCase.original(a, b), expected)
+    }
+    val (a, b, expected) = present
+    checkCell(caseNumber, "empty merged list, constant present", mergeCase.original(a, b), expected)
+  }
+
+  private def checkCell(caseNumber: Int, column: String, original: String, expected: Expected): Unit = {
+    test(s"case $caseNumber (${mergeCases(caseNumber).template}), $column: `$original` ${expected.describe}") {
+      expected match {
+        case Merges(to)                 => shouldRewrite(s"RETURN $original AS result", s"RETURN $to AS result")
+        case MustNotMerge | MayMerge(_) => shouldNotRewrite(s"RETURN $original AS result")
+      }
+    }
+  }
+
+  // Three-valued logic in larger expressions
+
+  test("should merge the IN lists without null and leave the one containing null joined by AND") {
     shouldRewrite(
-      "RETURN v IN [1, 2] AND v IN [2, 3] AS result",
-      "RETURN v IN [2] AS result"
+      "RETURN v IN [1, 2] AND NOT v IN [2, null] AND v IN [1, 3] AS result",
+      "RETURN v IN [1] AND NOT v IN [2, null] AS result"
     )
   }
 
-  test("should merge by diff of IN list from NOT IN list joined by AND") {
+  test("should merge IN lists of one predicand when a list of another predicand contains null") {
     shouldRewrite(
-      "RETURN v IN [1, 2] AND NOT v IN [2, 3] AS result",
+      "RETURN v IN [1, 2] AND w IN [null] AND v IN [2, 3] AS result",
+      "RETURN v IN [2] AND w IN [null] AS result"
+    )
+  }
+
+  // `v IN []` is FALSE for every v, so the whole conjunction is FALSE
+  test("should replace with false IN lists joined by AND if one of them is empty") {
+    shouldRewrite(
+      "RETURN v IN [1] AND v IN [2] AND v IN [] AS result",
+      "RETURN false AS result"
+    )
+  }
+
+  // The empty list has the wrong polarity to dominate the conjunction.
+  // v = null: original `null AND null AND TRUE` = null; merged FALSE
+  test("should not replace with false IN lists without overlap joined by AND with empty NOT IN list") {
+    shouldNotRewrite("RETURN v IN [1] AND v IN [2] AND NOT v IN [] AS result")
+  }
+
+  // The guard against an empty merged list applies per predicand: v is left as it is, w is still merged
+  test("should merge IN lists of one predicand joined by AND when another predicand would merge to an empty list") {
+    shouldRewrite(
+      "RETURN v IN [1] AND v IN [2] AND w IN [1, 2] AND w IN [2, 3] AS result",
+      "RETURN v IN [1] AND v IN [2] AND w IN [2] AS result"
+    )
+  }
+
+  // Without the list containing null, the other two would merge to an empty list.
+  // v = null: original `null AND null AND NOT null` = null; merged FALSE
+  test("should not replace with false IN lists without overlap and NOT IN list containing null joined by AND") {
+    shouldNotRewrite("RETURN v IN [1] AND v IN [2] AND NOT v IN [3, null] AS result")
+  }
+
+  // `v IN []` is FALSE for every v, so the whole conjunction is FALSE, whatever the list containing null evaluates to
+  test("should replace with false IN lists joined by AND with an empty one and NOT IN list containing null") {
+    shouldRewrite(
+      "RETURN v IN [1] AND v IN [] AND NOT v IN [3, null] AS result",
+      "RETURN false AS result"
+    )
+  }
+
+  // v = null, n.q = 2: original `null AND TRUE AND NOT null` = null; merged FALSE
+  test("should not replace with false IN list and same NOT IN list joined by AND around an unrelated predicate") {
+    shouldNotRewrite("RETURN v IN [1] AND n.q > 1 AND NOT v IN [1] AS result")
+  }
+
+  // Replacing the inner conjunction by FALSE would leave `w IN [3]`.
+  // v = null, w = 4: original `(null AND null) OR FALSE` = null; rewritten FALSE
+  test("should not replace with false nested IN lists without overlap joined by AND") {
+    shouldNotRewrite("RETURN (v IN [1] AND v IN [2]) OR w IN [3] AS result")
+  }
+
+  // NaN and Infinity
+
+  // NaN never matches, so v = NaN makes both sides FALSE, and dropping NaN from the IN list changes nothing
+  test("should merge IN list containing NaN with NOT IN list containing NaN joined by AND") {
+    shouldRewrite(
+      "RETURN v IN [1, NaN] AND NOT v IN [NaN] AS result",
       "RETURN v IN [1] AS result"
     )
   }
 
-  test("should merge by diff of NOT IN list from IN list joined by AND") {
+  // `v IN [NaN]` is FALSE for a non-null v and null for a null v, just like the original
+  test("should merge IN lists containing NaN joined by AND") {
     shouldRewrite(
-      "RETURN NOT v IN [1, 2] AND v IN [2, 3] AS result",
-      "RETURN v IN [3] AS result"
+      "RETURN v IN [NaN, 1] AND v IN [NaN, 2] AS result",
+      "RETURN v IN [NaN] AS result"
     )
   }
 
-  test("should merge by union when IN lists joined by OR") {
+  // `NOT v IN [NaN]` is TRUE for a non-null v and null for a null v, just like the original
+  test("should merge NOT IN lists containing NaN joined by OR") {
     shouldRewrite(
-      "RETURN v IN [1, 2] OR v IN [2, 3] AS result",
-      "RETURN v IN [1, 2, 3] AS result"
+      "RETURN NOT v IN [NaN, 1] OR NOT v IN [NaN, 2] AS result",
+      "RETURN NOT v IN [NaN] AS result"
     )
   }
 
-  test("should merge by NOT diff of IN list and NOT IN list joined by OR") {
-    shouldRewrite(
-      "RETURN v IN [1, 2] OR NOT v IN [2, 3] AS result",
-      "RETURN NOT v IN [3] AS result"
-    )
+  // The original is FALSE for every non-null v, including NaN, but null for a null v
+  test("should not replace with false IN list of NaN and NOT IN list of NaN joined by AND") {
+    shouldNotRewrite("RETURN v IN [NaN] AND NOT v IN [NaN] AS result")
   }
 
-  test("should merge by NOT diff of NOT IN list and IN list joined by OR") {
-    shouldRewrite(
-      "RETURN NOT v IN [1, 2] OR v IN [2, 3] AS result",
-      "RETURN NOT v IN [1] AS result"
-    )
-  }
-
-  test("should merge to NOT intersection of NOT IN list and NOT IN list joined by OR") {
-    shouldRewrite(
-      "RETURN NOT v IN [1, 2] OR NOT v IN [2, 3] AS result",
-      "RETURN NOT v IN [2] AS result"
-    )
-  }
+  // Boolean structure
 
   test("should merge a series of IN and NOT IN joined by AND") {
     shouldRewrite(
@@ -123,76 +285,6 @@ class mergeInPredicatesTest extends CypherFunSuite with AstRewritingTestSupport 
     )
   }
 
-  test("should replace with false three non-overlapping IN lists joined by AND") {
-    shouldRewrite(
-      "RETURN v IN [1, 2] AND v IN [3, 4] AND v IN [5, 6] AS result",
-      "RETURN false AS result"
-    )
-  }
-
-  test("should replace with true three non-overlapping NOT IN lists joined by OR") {
-    shouldRewrite(
-      "RETURN NOT v IN [1, 2] OR NOT v IN [3, 4] OR NOT v IN [5, 6] AS result",
-      "RETURN true AS result"
-    )
-  }
-
-  test("should replace with false a sequence of AND IN where non-overlapping lists for one of two predicands") {
-    shouldRewrite(
-      "RETURN v IN [1, 2] AND u IN [3, 4] AND v IN [5, 6] AS result",
-      "RETURN false AS result"
-    )
-  }
-
-  test("should replace (NOT _ IN [] AND predicate) with (predicate) as LHS is always TRUE") {
-    shouldRewrite(
-      "RETURN NOT n.prop IN [] AND n.prop IS NOT NULL AS result",
-      "RETURN n.prop IS NOT NULL AS result"
-    )
-  }
-
-  test("should replace with true a sequence of OR NOT IN where non-overlapping lists for one of two predicands") {
-    shouldRewrite(
-      "RETURN NOT v IN [1, 2] OR NOT u IN [3, 4] OR NOT v IN [5, 6] AS result",
-      "RETURN true AS result"
-    )
-  }
-
-  test("should merge only IN comparisons for the same predicand") {
-    shouldRewrite(
-      "WITH 1 AS v RETURN v IN [1] OR (w IN [2] OR (v IN [3] OR v IN [4])) AS result",
-      "WITH 1 AS v RETURN v IN [1, 3, 4] OR w IN [2] AS result"
-    )
-  }
-
-  test("should merge when lhs expression is parameter") {
-    shouldRewrite(
-      "RETURN NOT $p IN [1, 2] AND NOT $q IN [2, 3] AND NOT $p IN [1, 3] AS result",
-      "RETURN NOT $p IN [1, 2, 3] AND NOT $q IN [2, 3] AS result"
-    )
-  }
-
-  test("should merge for multiple predicands") {
-    shouldRewrite(
-      "WITH 1 AS p, 2 AS q RETURN NOT p IN [1, 2] AND NOT q IN [2, 3] AND NOT p IN [1, 3] AND q IN [4] AS result",
-      "WITH 1 AS p, 2 AS q RETURN NOT p IN [1, 2, 3] AND q IN [4] AS result"
-    )
-  }
-
-  test("should not consolidate lists of integers with lists of expressions") {
-    shouldRewrite(
-      "WITH 1 AS v RETURN v IN [1] OR (w IN [2] OR (v IN [v IN [3]] OR v IN [4])) AS result",
-      "WITH 1 AS v RETURN v IN [1, 4] OR w IN [2] OR v IN [v IN [3]] AS result"
-    )
-  }
-
-  test("should collapse collection containing ConstValues for id function") {
-    shouldRewrite(
-      "MATCH (a) WHERE id(a) IN [42] OR id(a) IN [13] RETURN a",
-      "MATCH (a) WHERE id(a) IN [42, 13] RETURN a"
-    )
-  }
-
   test("should merge two mergeable ANDs joined by OR") {
     shouldRewrite(
       "MATCH (a) WHERE (a.prop IN [1,2,3] AND a.prop IN [2,3,4]) OR (a.prop IN [2,3,4] AND a.prop IN [3,4,5]) RETURN *",
@@ -213,13 +305,6 @@ class mergeInPredicatesTest extends CypherFunSuite with AstRewritingTestSupport 
     shouldRewrite(
       "MATCH (a) WHERE NOT (a.prop IN [1,2] AND a.prop IN [2,3])",
       "MATCH (a) WHERE NOT a.prop IN [2]"
-    )
-  }
-
-  test("should merge lists for multiple properties") {
-    shouldRewrite(
-      "MATCH (a) WHERE a.prop IN [1,2,3] AND a.foo IN ['foo','bar'] AND a.prop IN [2,3,4] AND a.foo IN ['bar'] RETURN *",
-      "MATCH (a) WHERE a.prop IN [2,3] AND a.foo IN ['bar'] RETURN *"
     )
   }
 
@@ -244,14 +329,24 @@ class mergeInPredicatesTest extends CypherFunSuite with AstRewritingTestSupport 
     )
   }
 
-  test("should not merge IN that are in different any()") {
-    shouldNotRewrite("MATCH (n) WHERE ANY(i IN n.prop WHERE i IN [1,2]) AND ANY(i IN n.prop WHERE i IN [3]) RETURN n")
+  test("should replace (NOT _ IN [] AND predicate) with (predicate) as LHS is always TRUE") {
+    shouldRewrite(
+      "RETURN NOT n.prop IN [] AND n.prop IS NOT NULL AS result",
+      "RETURN n.prop IS NOT NULL AS result"
+    )
   }
 
-  test("should merge IN that are in the same any()") {
+  test("should make list elements distinct") {
     shouldRewrite(
-      "MATCH (n) WHERE ANY(i IN n.prop WHERE i IN [1,2] AND i IN [3]) RETURN n",
-      "MATCH (n) WHERE ANY(i IN n.prop WHERE FALSE) RETURN n"
+      "MATCH (n:Label) WHERE n.prop1 IN [43, 44] AND n.prop2 IN [3, 3]",
+      "MATCH (n:Label) WHERE n.prop1 IN [43, 44] AND n.prop2 IN [3]"
+    )
+  }
+
+  test("should collapse collection containing ConstValues for id function") {
+    shouldRewrite(
+      "MATCH (a) WHERE id(a) IN [42] OR id(a) IN [13] RETURN a",
+      "MATCH (a) WHERE id(a) IN [42, 13] RETURN a"
     )
   }
 
@@ -271,18 +366,42 @@ class mergeInPredicatesTest extends CypherFunSuite with AstRewritingTestSupport 
     shouldNotRewrite("RETURN [1] AND [1] AS n")
   }
 
-  test("should make list elements distinct") {
+  // Predicands
+
+  test("should merge only IN comparisons for the same predicand") {
     shouldRewrite(
-      "MATCH (n:Label) WHERE n.prop1 IN [43, 44] AND n.prop2 IN [3, 3]",
-      "MATCH (n:Label) WHERE n.prop1 IN [43, 44] AND n.prop2 IN [3]"
+      "WITH 1 AS v RETURN v IN [1] OR (w IN [2] OR (v IN [3] OR v IN [4])) AS result",
+      "WITH 1 AS v RETURN v IN [1, 3, 4] OR w IN [2] AS result"
     )
   }
 
-  test("should collapse collection containing ConstValues for id function but keep unrelated list") {
+  test("should merge when lhs expression is parameter") {
     shouldRewrite(
-      "MATCH (a) WHERE id(a) IN [42] OR [] OR id(a) IN [13] RETURN a",
-      "MATCH (a) WHERE id(a) IN [42, 13] OR [] RETURN a"
+      "RETURN NOT $p IN [1, 2] AND NOT $q IN [2, 3] AND NOT $p IN [1, 3] AS result",
+      "RETURN NOT $p IN [1, 2, 3] AND NOT $q IN [2, 3] AS result"
     )
+  }
+
+  test("should merge for multiple predicands") {
+    shouldRewrite(
+      "WITH 1 AS p, 2 AS q RETURN NOT p IN [1, 2] AND NOT q IN [2, 3] AND NOT p IN [1, 3] AND q IN [4] AS result",
+      "WITH 1 AS p, 2 AS q RETURN NOT p IN [1, 2, 3] AND q IN [4] AS result"
+    )
+  }
+
+  test("should merge lists for multiple properties") {
+    shouldRewrite(
+      "MATCH (a) WHERE a.prop IN [1,2,3] AND a.foo IN ['foo','bar'] AND a.prop IN [2,3,4] AND a.foo IN ['bar'] RETURN *",
+      "MATCH (a) WHERE a.prop IN [2,3] AND a.foo IN ['bar'] RETURN *"
+    )
+  }
+
+  test("should not replace with false a sequence of AND IN where non-overlapping lists for one of two predicands") {
+    shouldNotRewrite("RETURN v IN [1, 2] AND u IN [3, 4] AND v IN [5, 6] AS result")
+  }
+
+  test("should not replace with true a sequence of OR NOT IN where non-overlapping lists for one of two predicands") {
+    shouldNotRewrite("RETURN NOT v IN [1, 2] OR NOT u IN [3, 4] OR NOT v IN [5, 6] AS result")
   }
 
   test("should not merge IN for different variables") {
@@ -339,6 +458,19 @@ class mergeInPredicatesTest extends CypherFunSuite with AstRewritingTestSupport 
     )
   }
 
+  // Scopes
+
+  test("should not merge IN that are in different any()") {
+    shouldNotRewrite("MATCH (n) WHERE ANY(i IN n.prop WHERE i IN [1,2]) AND ANY(i IN n.prop WHERE i IN [3]) RETURN n")
+  }
+
+  test("should merge IN that are in the same any()") {
+    shouldRewrite(
+      "MATCH (n) WHERE ANY(i IN n.prop WHERE i IN [1,2] AND i IN [2,3]) RETURN n",
+      "MATCH (n) WHERE ANY(i IN n.prop WHERE i IN [2]) RETURN n"
+    )
+  }
+
   test("should not merge IN comparisons across QPP boundary") {
     shouldRewrite(
       "MATCH (a WHERE v IN ['a', 'b'] AND NOT v IN ['b']) ((l)-->(r) WHERE v IN [4.5, 10.1] AND NOT v IN [10.01])+",
@@ -357,6 +489,15 @@ class mergeInPredicatesTest extends CypherFunSuite with AstRewritingTestSupport 
     shouldRewrite(
       "RETURN v IN [1, 2] AND NOT v IN [2, 3] AND size([v IN $p WHERE v IN [1]]) > 0 AS result",
       "RETURN v IN [1] AND size([v IN $p WHERE v IN [1]]) > 0 AS result"
+    )
+  }
+
+  // List elements that are not literals
+
+  test("should not consolidate lists of integers with lists of expressions") {
+    shouldRewrite(
+      "WITH 1 AS v RETURN v IN [1] OR (w IN [2] OR (v IN [v IN [3]] OR v IN [4])) AS result",
+      "WITH 1 AS v RETURN v IN [1, 4] OR w IN [2] OR v IN [v IN [3]] AS result"
     )
   }
 
