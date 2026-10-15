@@ -230,6 +230,11 @@ public class FormatSwitchingReadAheadLogChannel implements ReadableLogChannel {
     }
 
     @Override
+    public long getMaxTxId() throws IOException {
+        return delegate.getMaxTxId();
+    }
+
+    @Override
     public void position(long byteOffset) throws IOException {
         delegate.position(byteOffset);
     }

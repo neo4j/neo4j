@@ -27,6 +27,7 @@ import static org.neo4j.monitoring.HealthEventGenerator.NO_OP;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHUNK_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.test.extension.SkipOnSpd.Note.incompatible;
 
 import java.io.IOException;
@@ -57,6 +58,7 @@ import org.neo4j.test.extension.SkipOnSpd;
 import org.neo4j.wal.CompleteCommandBatch;
 import org.neo4j.wal.LogAppendEvent;
 import org.neo4j.wal.WALService;
+import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.rotation.FileLogRotation;
 import org.neo4j.wal.rotation.LogRotation;
 import org.neo4j.wal.rotation.NextLogHeader;
@@ -182,15 +184,22 @@ class TransactionLogFileIT {
         long testAppendIndex = metadataProvider.getLastAppendIndex() + 101;
         int testCRC = 789;
         long testTerm = 17;
+        long testTxId = 19;
         // rotate with explicit appendIndex should respect passed in value
         logRotation.locklessRotateLogFile(
-                LogAppendEvent.NULL, NextLogHeader.builder().withTail(testAppendIndex, testCRC, testTerm));
+                LogAppendEvent.NULL, NextLogHeader.builder().withTail(testAppendIndex, testCRC, testTerm, testTxId));
         var header2 =
                 walService.getLogFile().extractHeader(walService.getLogFile().getCurrentLogVersion());
         assertEquals(testAppendIndex, header2.getLastAppendIndex());
-        if (header2.getLogFormatVersion().usesSegments()) { // no checksum or term before envelopes
+        LogFormat logFormat = header2.getLogFormatVersion();
+        if (logFormat.usesSegments()) { // no checksum or term before envelopes
             assertEquals(testCRC, header2.getPreviousLogFileChecksum());
             assertEquals(testTerm, header2.getLastTerm());
+            if (logFormat.supportsConsensusEntries()) {
+                assertEquals(testTxId, header2.getPreviousFileMaxTxId());
+            } else {
+                assertEquals(UNKNOWN_TX_ID, header2.getPreviousFileMaxTxId());
+            }
         }
     }
 

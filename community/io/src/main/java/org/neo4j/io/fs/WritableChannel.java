@@ -147,6 +147,21 @@ public interface WritableChannel extends WritableByteChannel, ChecksumWriter {
     }
 
     /**
+     * Declare the transaction id of the entry about to be written, so that a channel with headers can track the
+     * highest transaction id its log holds. Implementations may choose to ignore this value.
+     * <p>
+     * Only entries that carry a transaction should call this; entries that do not (raft membership, leader
+     * barriers) simply leave the tracked maximum where it is. Passing an id that has already been seen - a later
+     * chunk of the same transaction, or an MVCC follow-on naming an older one - is expected and has no effect.
+     *
+     * @param transactionId the transaction id of the next log entry.
+     * @return this channel, for fluent usage.
+     */
+    default WritableChannel putTxId(long transactionId) {
+        return this;
+    }
+
+    /**
      * Write an append index represented by a {@code long} to this channel.
      * <p>
      * Implementations can keep append index information separate from the stream of data, so

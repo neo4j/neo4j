@@ -26,6 +26,7 @@ import static org.neo4j.kernel.KernelVersion.VERSION_ENVELOPED_TRANSACTION_LOGS_
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
 import static org.neo4j.test.LatestVersions.LATEST_RUNTIME_VERSION;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_PREVIOUS_CHECKSUM;
 
 import java.io.IOException;
 import java.nio.ByteOrder;
@@ -57,13 +58,18 @@ import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.TransactionLogWriter;
 import org.neo4j.wal.WALService;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.LogHeaderReader;
-import org.neo4j.wal.entry.v202608.DetachedCheckpointLogEntrySerializerV2026_08;
+import org.neo4j.wal.entry.v202611.DetachedCheckpointLogEntrySerializerV2026_11;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 
 class EnvelopedRecoveryCorruptedTransactionLogIT extends RecoveryCorruptedTransactionLogIT {
+    private static final LogFormat LOG_FORMAT =
+            LogFormat.fromKernelVersion(VERSION_ENVELOPED_TRANSACTION_LOGS_GUARANTEED);
+    private static final int ENVELOPE_HEADER_SIZE =
+            LogEnvelopeHeader.envelopeHeaderSerializer(LOG_FORMAT).envelopeHeaderSize();
+
     // TODO MERGELOG turn into no-op when default format
     @Override
     protected Map<Setting<?>, Object> additionalConfig() {
@@ -85,14 +91,14 @@ class EnvelopedRecoveryCorruptedTransactionLogIT extends RecoveryCorruptedTransa
 
     @Override
     protected int checkpointRecordSize() {
-        return DetachedCheckpointLogEntrySerializerV2026_08.checkPointRecordSizeDependingOnVersion(true);
+        return DetachedCheckpointLogEntrySerializerV2026_11.checkPointRecordSizeDependingOnVersion(LOG_FORMAT);
     }
 
     @Override
     protected int minimumBytesToConsiderARecordBroken() {
         // Anything the length of an envelope header or less is just considered a broken
         // last entry by default and will not be considered corrupted (just last broken entry which is recoverable).
-        return LogEnvelopeHeader.HEADER_SIZE + 1;
+        return ENVELOPE_HEADER_SIZE + 1;
     }
 
     @Test
@@ -116,9 +122,9 @@ class EnvelopedRecoveryCorruptedTransactionLogIT extends RecoveryCorruptedTransa
         // Will break it in the middle of the previousChecksum field
         managementService.shutdown();
         long offset = logOffsetAfterTestTransactions.getByteOffset()
-                + (LogEnvelopeHeader.HEADER_SIZE
-                        - (Long.BYTES + Byte.BYTES) // fields after checksum
-                        - (Short.BYTES)); // most of checksum
+                // offset of previous checksum (although I am trying to reduce layout specific use outside WAL module)
+                + OFFSET_PREVIOUS_CHECKSUM
+                + Short.BYTES; // zero most of checksum
         try (StoreChannel storeChannel = fileSystem.write(walService
                 .getLogFile()
                 .getLogFileForVersion(walService.getLogFile().getCurrentLogVersion()))) {
@@ -236,7 +242,7 @@ class EnvelopedRecoveryCorruptedTransactionLogIT extends RecoveryCorruptedTransa
                             currentHeader.getPreviousLogFileChecksum(),
                             currentHeader.getKernelVersion(),
                             UNSPECIFIED_CREATION_TIME,
-                            currentHeader.getLastTxId());
+                            currentHeader.getPreviousFileMaxTxId());
             storeChannel.position(0L);
             LogFormat.writeLogHeader(storeChannel, newHeader, INSTANCE);
         }

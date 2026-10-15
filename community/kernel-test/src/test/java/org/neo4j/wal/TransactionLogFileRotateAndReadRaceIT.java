@@ -47,8 +47,8 @@ import org.neo4j.test.extension.LifeExtension;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
 import org.neo4j.test.extension.OtherThread;
 import org.neo4j.test.extension.OtherThreadExtension;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.enveloped.InvalidEndOfFileReadException;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 import org.neo4j.wal.files.LogFilesBuilder;
 
 /**

@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import org.neo4j.io.fs.FlushableChannel;
 import org.neo4j.io.fs.PhysicalFlushableChannel;
 import org.neo4j.io.fs.PhysicalFlushableLogChannel;
@@ -175,6 +176,11 @@ public class PhysicalFlushableLogPositionAwareChannel implements FlushableLogPos
     }
 
     @Override
+    public FlushableChannel putTxId(long transactionId) {
+        return checksumChannel.putTxId(transactionId);
+    }
+
+    @Override
     public boolean isOpen() {
         return checksumChannel.isOpen();
     }
@@ -229,6 +235,17 @@ public class PhysicalFlushableLogPositionAwareChannel implements FlushableLogPos
         }
     }
 
+    /**
+     * @return the highest transaction id written to the log so far (if supported)
+     */
+    public OptionalLong currentMaxTxId() {
+        if (checksumChannel instanceof EnvelopeWriteChannel writeChannel) {
+            return OptionalLong.of(writeChannel.currentMaxTxId());
+        } else {
+            return OptionalLong.empty();
+        }
+    }
+
     public interface PhysicalFlushableLogChannelProvider {
         /**
          * @param currentChannel the current log file or <code>null</code> if the channel does not yet exist
@@ -263,8 +280,7 @@ public class PhysicalFlushableLogPositionAwareChannel implements FlushableLogPos
         public boolean isNewChannelRequired(
                 LogVersionedStoreChannel currentChannel, LogVersionedStoreChannel newLogChannel) {
             return currentChannel == null
-                    || currentChannel.getLogFormatVersion().usesSegments()
-                            != newLogChannel.getLogFormatVersion().usesSegments();
+                    || currentChannel.getLogFormatVersion() != newLogChannel.getLogFormatVersion();
         }
 
         @Override
@@ -275,10 +291,12 @@ public class PhysicalFlushableLogPositionAwareChannel implements FlushableLogPos
                 return new EnvelopeWriteChannel(
                         logChannel,
                         buffer,
+                        logHeader.getLogFormatVersion(),
                         logHeader.getSegmentBlockSize(),
                         previous.previousChecksum,
                         previous.previousAppendIndex,
                         previous.previousTerm,
+                        previous.previousMaxTxId,
                         databaseTracer,
                         logRotation);
             } else {
@@ -303,10 +321,12 @@ public class PhysicalFlushableLogPositionAwareChannel implements FlushableLogPos
                 return new EnvelopeWriteChannel(
                         logChannel,
                         new HeapScopedBuffer(logHeader.getSegmentBlockSize(), ByteOrder.LITTLE_ENDIAN, memoryTracker),
+                        logHeader.getLogFormatVersion(),
                         logHeader.getSegmentBlockSize(),
                         previous.previousChecksum,
                         previous.previousAppendIndex,
                         previous.previousTerm,
+                        previous.previousMaxTxId,
                         DatabaseTracer.NULL,
                         LogRotation.NO_ROTATION);
             } else {
@@ -316,13 +336,14 @@ public class PhysicalFlushableLogPositionAwareChannel implements FlushableLogPos
         }
     }
 
-    record PreviousInfo(int previousChecksum, long previousAppendIndex, long previousTerm) {}
+    record PreviousInfo(int previousChecksum, long previousAppendIndex, long previousTerm, long previousMaxTxId) {}
 
     private static PreviousInfo figureOutPreviousChecksumForEnvelopeChannel(
             LogVersionedStoreChannel logChannel, LogHeader logHeader) throws IOException {
         int previousChecksum = logHeader.getPreviousLogFileChecksum();
         long previousAppendIndex = logHeader.getLastAppendIndex();
         long previousTerm = logHeader.getLastTerm();
+        long previousMaxTxId = logHeader.getPreviousFileMaxTxId();
 
         // Apparently not at the start of the file - must update to the correct checksum
         long position = logChannel.position();
@@ -337,9 +358,10 @@ public class PhysicalFlushableLogPositionAwareChannel implements FlushableLogPos
                 previousChecksum = envelopeReadChannel.temporaryFindPreviousChecksumBeforePosition(position);
                 previousAppendIndex = envelopeReadChannel.entryIndex();
                 previousTerm = envelopeReadChannel.getTerm();
+                previousMaxTxId = envelopeReadChannel.getMaxTxId();
                 logChannel.position(position);
             }
         }
-        return new PreviousInfo(previousChecksum, previousAppendIndex, previousTerm);
+        return new PreviousInfo(previousChecksum, previousAppendIndex, previousTerm, previousMaxTxId);
     }
 }

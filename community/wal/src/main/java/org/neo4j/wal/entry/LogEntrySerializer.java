@@ -27,6 +27,7 @@ import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.CommandReader;
 import org.neo4j.storageengine.api.CommandReaderFactory;
 import org.neo4j.wal.LogPositionMarker;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 
 /**
  * Reads and writes {@link LogEntry}s, given a provided version.

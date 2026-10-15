@@ -22,7 +22,6 @@ package org.neo4j.wal.files;
 import static java.lang.String.format;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.dynamic_read_only_failover;
 import static org.neo4j.configuration.GraphDatabaseSettings.read_only_databases;
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.entry.LogFormat.writeLogHeader;
 import static org.neo4j.wal.entry.LogHeaderReader.readLogHeader;
 
@@ -84,7 +83,8 @@ public class TransactionLogChannelAllocator {
             int previousLogFileChecksum,
             KernelVersionProvider kernelVersionProvider,
             LogFormatVersionProvider logFormatProvider,
-            LogTermProvider logTermProvider)
+            LogTermProvider logTermProvider,
+            long previousFileMaxTxId)
             throws IOException {
         AllocatedFile allocatedFile = allocateFile(version);
         var storeChannel = allocatedFile.storeChannel();
@@ -96,6 +96,7 @@ public class TransactionLogChannelAllocator {
                 kernelVersionProvider,
                 logFormatProvider,
                 logTermProvider,
+                previousFileMaxTxId,
                 storeChannel,
                 logFile);
         assert header.getLogVersion() == version;
@@ -113,7 +114,8 @@ public class TransactionLogChannelAllocator {
             int previousLogFileChecksum,
             KernelVersionProvider kernelVersionProvider,
             LogFormatVersionProvider logFormatVersionProvider,
-            LogTermProvider termProvider)
+            LogTermProvider termProvider,
+            long previousFileMaxTxId)
             throws IOException {
         var allocatedFile = allocateFile(version);
         try (StoreChannel storeChannel = allocatedFile.storeChannel()) {
@@ -124,6 +126,7 @@ public class TransactionLogChannelAllocator {
                     kernelVersionProvider,
                     logFormatVersionProvider,
                     termProvider,
+                    previousFileMaxTxId,
                     storeChannel,
                     allocatedFile.path());
         }
@@ -136,6 +139,7 @@ public class TransactionLogChannelAllocator {
             KernelVersionProvider kernelVersionProvider,
             LogFormatVersionProvider logFormatProvider,
             LogTermProvider termProvider,
+            long previousFileMaxTxId,
             StoreChannel storeChannel,
             Path logFile)
             throws IOException {
@@ -157,7 +161,7 @@ public class TransactionLogChannelAllocator {
                                 previousLogFileChecksum,
                                 kernelVersion,
                                 logFilesContext.clock().millis(),
-                                UNKNOWN_TX_ID);
+                                previousFileMaxTxId);
                 writeLogHeader(storeChannel, header, logFilesContext.memoryTracker());
                 createEvent.fileCreated(header.getStartPosition().getByteOffset());
             }

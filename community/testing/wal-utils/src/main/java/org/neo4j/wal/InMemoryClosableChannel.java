@@ -225,6 +225,11 @@ public class InMemoryClosableChannel
     }
 
     @Override
+    public long getMaxTxId() throws IOException {
+        throw new IllegalStateException("Max transaction id not supported");
+    }
+
+    @Override
     public byte markAndGetVersion(LogPositionMarker marker) throws IOException {
         return ReadableLogPositionAwareChannel.super.markAndGetVersion(marker);
     }
@@ -649,6 +654,11 @@ public class InMemoryClosableChannel
         @Override
         public LogPosition goToEndOfEntry() throws IOException {
             throw new IllegalStateException("Skipping log entries not supported");
+        }
+
+        @Override
+        public long getMaxTxId() throws IOException {
+            throw new IllegalStateException("Max transaction id not supported");
         }
 
         @Override

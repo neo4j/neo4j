@@ -31,6 +31,7 @@ import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHUNK_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.GivenCommandBatchCursor.exhaust;
 import static org.neo4j.wal.LogTermProvider.UNKNOWN_TERM_PROVIDER;
 import static org.neo4j.wal.TestLogEntryReader.logEntryReader;
@@ -313,7 +314,8 @@ class ReversedEnvelopedCommandBatchCursorTest {
                 fixed(KernelVersion.GLORIOUS_FUTURE),
                 BASE_CHECKSUM,
                 () -> LogFormat.V10,
-                UNKNOWN_TERM_PROVIDER)) {
+                UNKNOWN_TERM_PROVIDER,
+                UNKNOWN_TX_ID)) {
             var zeros = ByteBuffer.allocate(DEFAULT_LOG_SEGMENT_SIZE);
             for (int i = 0; i < ROTATION_THRESHOLD / DEFAULT_LOG_SEGMENT_SIZE; i++) {
                 channel.writeAll(zeros);

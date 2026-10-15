@@ -38,7 +38,6 @@ package org.neo4j.wal.enveloped; /*
                                   */
 
 import static java.util.concurrent.TimeUnit.MINUTES;
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
 
 import java.io.IOException;
@@ -70,7 +69,6 @@ import org.neo4j.test.extension.RandomSupportExtension;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
 import org.neo4j.wal.StoreChannelNativeAccessor;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.pruning.ThresholdFactory;
 
@@ -241,18 +239,18 @@ public class EnvelopedConcurrentLogFilesBinarySearchIT {
         var filesHelper = new SequentialFileNameHelper(baseFolder, "raft.log");
         return new EnvelopedWALService(
                 new LogsRepository(fs, filesHelper),
-                (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm) -> LogFormat.fromKernelVersion(
-                                KernelVersion.GLORIOUS_FUTURE)
-                        .newHeader(
-                                fileVersion,
-                                preFileIndex,
-                                lastTerm,
-                                StoreIdentifier.newStoreIdentifier(12345),
-                                segmentSize,
-                                preFileChecksum,
-                                KernelVersion.GLORIOUS_FUTURE,
-                                UNSPECIFIED_CREATION_TIME,
-                                UNKNOWN_TX_ID),
+                (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm, preFileMaxTxId) ->
+                        LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE)
+                                .newHeader(
+                                        fileVersion,
+                                        preFileIndex,
+                                        lastTerm,
+                                        StoreIdentifier.newStoreIdentifier(12345),
+                                        segmentSize,
+                                        preFileChecksum,
+                                        KernelVersion.GLORIOUS_FUTURE,
+                                        UNSPECIFIED_CREATION_TIME,
+                                        preFileMaxTxId),
                 SEGMENT_BLOCK_SIZE,
                 WRITE_BUFFERED_BLOCKS,
                 TOTAL_SEGMENTS,

@@ -29,12 +29,14 @@ import static org.neo4j.kernel.KernelVersion.VERSION_ENVELOPED_TRANSACTION_LOGS_
 import static org.neo4j.kernel.KernelVersionProviders.fixed;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION_PROVIDER;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT;
 import static org.neo4j.test.LatestVersions.LATEST_LOG_FORMAT_PROVIDER;
 import static org.neo4j.wal.LogTermProvider.UNKNOWN_TERM_PROVIDER;
 import static org.neo4j.wal.entry.LogFormat.V10;
 import static org.neo4j.wal.entry.LogSegments.DEFAULT_LOG_SEGMENT_SIZE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
 import static org.neo4j.wal.files.TransactionLogFilesHelper.CHECKPOINT_FILE_PREFIX;
 import static org.neo4j.wal.files.TransactionLogFilesHelper.DEFAULT_NAME;
 
@@ -57,7 +59,6 @@ import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogTracers;
 import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
 import org.neo4j.wal.WALService;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.enveloped.EnvelopeWriteChannel;
 import org.neo4j.wal.rotation.LogRotation;
@@ -245,7 +246,8 @@ class TransactionLogFilesTest {
                 LATEST_KERNEL_VERSION_PROVIDER,
                 BASE_CHECKSUM,
                 LATEST_LOG_FORMAT_PROVIDER,
-                UNKNOWN_TERM_PROVIDER)) {
+                UNKNOWN_TERM_PROVIDER,
+                UNKNOWN_TX_ID)) {
             assertThat(channel.size()).isGreaterThanOrEqualTo(LATEST_LOG_FORMAT.getHeaderSize());
             assertFalse(logFile.hasAnyEntries(1));
         }
@@ -266,11 +268,17 @@ class TransactionLogFilesTest {
 
     private int writeEntryAndGetChecksum(LogFile logFile, KernelVersion kernelVersion, int payload) throws IOException {
         try (PhysicalLogVersionedStoreChannel channel = logFile.createLogChannelForVersion(
-                        1, () -> 1L, fixed(kernelVersion), BASE_CHECKSUM, () -> V10, UNKNOWN_TERM_PROVIDER);
+                        1,
+                        () -> 1L,
+                        fixed(kernelVersion),
+                        BASE_CHECKSUM,
+                        () -> V10,
+                        UNKNOWN_TERM_PROVIDER,
+                        UNKNOWN_TX_ID);
                 EnvelopeWriteChannel envelopeWriteChannel = getEnvelopeChannel(channel)) {
             envelopeWriteChannel.beginChecksumForWriting();
             envelopeWriteChannel.putVersion(kernelVersion.version());
-            envelopeWriteChannel.putContentType(LogEnvelopeHeader.KERNEL_CONTENT_TYPE);
+            envelopeWriteChannel.putContentType(KERNEL_CONTENT_TYPE);
             envelopeWriteChannel.putInt(payload);
             envelopeWriteChannel.endCurrentEntry();
             return envelopeWriteChannel.currentChecksum();
@@ -282,10 +290,12 @@ class TransactionLogFilesTest {
         return new EnvelopeWriteChannel(
                 channel,
                 new NativeScopedBuffer(DEFAULT_LOG_SEGMENT_SIZE, ByteOrder.LITTLE_ENDIAN, INSTANCE),
+                channel.getLogFormatVersion(),
                 DEFAULT_LOG_SEGMENT_SIZE,
                 BASE_CHECKSUM,
                 1,
                 BASE_TERM,
+                UNKNOWN_TX_ID,
                 LogTracers.NULL,
                 LogRotation.NO_ROTATION);
     }

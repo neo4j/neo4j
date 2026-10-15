@@ -21,11 +21,10 @@ package org.neo4j.wal.enveloped;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType.FULL;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.MAX_ZERO_PADDING_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_CHECKSUM;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_PREVIOUS_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType.FULL;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_CHECKSUM;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_PREVIOUS_CHECKSUM;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -196,8 +195,8 @@ class EnvelopeWriteChannelRawAppendTest extends EnvelopeWriteChannelTestSupport 
         int envelopeA = segmentSize - tail; // 96
         ByteBuffer entryA = zeroBased(rawEntry(segmentSize, bytes(random, envelopeA - HEADER_SIZE), T1));
         // Entry B, shipped from a segment-aligned leader: a clean FULL envelope larger than `tail`, chained after A.
-        ByteBuffer entryB = zeroBased(
-                rawEntry(segmentSize, bytes(random, 40), T2, entryA.getInt(OFFSET_CHECKSUM), FIRST_INDEX, T1));
+        ByteBuffer entryB = zeroBased(rawEntry(
+                segmentSize, bytes(random, 40), T2, entryA.getInt(OFFSET_CHECKSUM), FIRST_INDEX, T1, UNKNOWN_TX_ID));
 
         var fileChannel = storeChannel(0);
         try (var channel = writeChannel(fileChannel, segmentSize, buffer(segmentSize * 8))) {
@@ -227,7 +226,13 @@ class EnvelopeWriteChannelRawAppendTest extends EnvelopeWriteChannelTestSupport 
         // Entry B is a FULL envelope of exactly `tail` bytes (HEADER_SIZE + 8), filling the tail to the boundary,
         // chained after A as the leader would have written it.
         ByteBuffer entryB = zeroBased(rawEntry(
-                segmentSize, bytes(random, tail - HEADER_SIZE), T2, entryA.getInt(OFFSET_CHECKSUM), FIRST_INDEX, T1));
+                segmentSize,
+                bytes(random, tail - HEADER_SIZE),
+                T2,
+                entryA.getInt(OFFSET_CHECKSUM),
+                FIRST_INDEX,
+                T1,
+                UNKNOWN_TX_ID));
 
         var fileChannel = storeChannel(0);
         try (var channel = writeChannel(fileChannel, segmentSize, buffer(segmentSize * 8))) {

@@ -75,6 +75,7 @@ import org.neo4j.wal.entry.v202608.DetachedCheckpointLogEntrySerializerV2026_08;
 import org.neo4j.wal.entry.v202608.LogEntryDetachedCheckpointV2026_08;
 import org.neo4j.wal.entry.v202610.DetachedCheckpointLogEntrySerializerV2026_10;
 import org.neo4j.wal.entry.v202610.LogEntryDetachedCheckpointV2026_10;
+import org.neo4j.wal.entry.v202611.DetachedCheckpointLogEntrySerializerV2026_11;
 import org.neo4j.wal.entry.v202611.LogEntryDetachedCheckpointV2026_11;
 import org.neo4j.wal.entry.v50.LogEntryDetachedCheckpointV5_0;
 import org.neo4j.wal.entry.v520.LogEntryDetachedCheckpointV5_20;
@@ -279,7 +280,8 @@ class DetachedCheckpointLogEntrySerializerTest {
                     logPosition,
                     1,
                     TEST_STORE_ID,
-                    reason);
+                    reason,
+                    DetachedCheckpointLogEntrySerializerV2026_11.MAX_DESCRIPTION_LENGTH);
         } else if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED)) {
             return new LogEntryDetachedCheckpointV2026_10(
                     kernelVersion,

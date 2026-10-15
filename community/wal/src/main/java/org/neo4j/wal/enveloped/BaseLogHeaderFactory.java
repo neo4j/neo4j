@@ -19,8 +19,6 @@
  */
 package org.neo4j.wal.enveloped;
 
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
-
 import java.time.Clock;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.neo4j.configuration.DatabaseConfig;
@@ -59,14 +57,26 @@ public class BaseLogHeaderFactory implements LogHeaderFactory {
     }
 
     @Override
-    public LogHeader createLogHeader(
-            long newFileVersion, long lastAppendIndex, int lastChecksum, int segmentSize, long preFileTerm) {
-        storeIdentifierFinalized.set(true);
+    public LogFormat logFormat() {
         KernelVersion version = getCurrentDatabaseVersion();
         LogFormat logFormat = LogFormat.fromConfigAndKernelVersion(config, version);
         if (logFormat.getVersionByte() < MIN_VERSION.getVersionByte()) {
             logFormat = MIN_VERSION;
         }
+        return logFormat;
+    }
+
+    @Override
+    public LogHeader createLogHeader(
+            long newFileVersion,
+            long lastAppendIndex,
+            int lastChecksum,
+            int segmentSize,
+            long preFileTerm,
+            long preFileMaxTxId) {
+        storeIdentifierFinalized.set(true);
+        KernelVersion version = getCurrentDatabaseVersion();
+        LogFormat logFormat = logFormat();
         return logFormat.newHeader(
                 newFileVersion,
                 lastAppendIndex,
@@ -76,7 +86,7 @@ public class BaseLogHeaderFactory implements LogHeaderFactory {
                 lastChecksum,
                 version,
                 clock.millis(),
-                UNKNOWN_TX_ID);
+                preFileMaxTxId);
     }
 
     @Override

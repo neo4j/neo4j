@@ -23,29 +23,19 @@ import static java.lang.Math.min;
 import static java.util.Objects.requireNonNull;
 import static org.neo4j.io.fs.ReadableChannel.UNSPECIFIED_CONTENT_TYPE;
 import static org.neo4j.storageengine.api.LogVersionRepository.UNKNOWN_LOG_OFFSET;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.util.Preconditions.checkArgument;
 import static org.neo4j.util.Preconditions.checkState;
 import static org.neo4j.util.Preconditions.requireMultipleOf;
 import static org.neo4j.util.Preconditions.requireNonNegative;
 import static org.neo4j.util.Preconditions.requirePowerOfTwo;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.IGNORE_CONTENT_VERSION;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.MAX_ZERO_PADDING_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_APPEND_INDEX;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_CHECKSUM;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_CONTENT_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_ENVELOPE_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_KERNEL_VERSION;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_PAYLOAD_LENGTH;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_PREVIOUS_CHECKSUM;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_TERM;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.UNSPECIFIED_TERM;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.IGNORE_CONTENT_VERSION;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.UNSPECIFIED_TERM;
 
 import java.io.Flushable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.ClosedChannelException;
-import java.util.zip.Checksum;
 import org.neo4j.io.fs.ChecksumMismatchException;
 import org.neo4j.io.fs.PhysicalLogChannel;
 import org.neo4j.io.fs.StoreChannel;
@@ -53,8 +43,8 @@ import org.neo4j.io.fs.WritableChannel;
 import org.neo4j.io.memory.ScopedBuffer;
 import org.neo4j.util.VisibleForTesting;
 import org.neo4j.wal.LogTracers;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
+import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.rotation.LogRotation;
 import org.neo4j.wal.rotation.NextLogHeader;
 
@@ -115,15 +105,22 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     static final String ERROR_MSG_TEMPLATE_OFFSET_NOT_CONSISTENT =
             "The provided offset is aligned on a segment, but the existing channel is at a different offset";
 
-    private static final byte[] PADDING_ZEROES = new byte[MAX_ZERO_PADDING_SIZE];
+    private byte[] paddingZeros;
 
-    private final Checksum checksum = CHECKSUM_FACTORY.get();
+    /**
+     * Whether this log's format can carry a transaction id in the envelope header (V11 and later).
+     * When false the channel writes exactly the bytes it always did
+     */
+    private boolean txTracking;
+
     private final ScopedBuffer scopedBuffer;
     private final LogRotation logRotation;
     private final LogTracers logTracers;
     private final ByteBuffer buffer;
-    private final ByteBuffer checksumView;
     private final int segmentBlockSize;
+    private LogEnvelopeHeaderSerializer logEnvelopeHeaderSerializer;
+    private int headerSize;
+    private int maxPaddingSize;
 
     private StoreChannel channel;
     private int currentEnvelopeStart;
@@ -133,6 +130,10 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     private long currentIndex;
     private long currentTerm;
     private long nextTerm;
+    // The highest transaction id written to this log so far. Multi-chunk MVCC transactions can name an older id, so
+    // this only ever moves forwards.
+    private long currentMaxTxId;
+    private long nextTxId = UNKNOWN_TX_ID;
 
     private int lastWrittenPosition;
     private boolean begin = true;
@@ -145,10 +146,12 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     public EnvelopeWriteChannel(
             StoreChannel channel,
             ScopedBuffer scopedBuffer,
+            LogFormat logFormat,
             int segmentBlockSize,
             int initialChecksum,
             long currentIndex,
             long initialTerm,
+            long initialMaxTxId,
             LogTracers logTracers,
             LogRotation logRotation)
             throws IOException {
@@ -157,12 +160,13 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         this.previousChecksum = initialChecksum;
         requirePowerOfTwo(segmentBlockSize);
         this.segmentBlockSize = segmentBlockSize;
+        applyLogFormat(logFormat);
         this.logRotation = requireNonNull(logRotation);
         this.logTracers = requireNonNull(logTracers);
         this.buffer = scopedBuffer.getBuffer();
-        this.checksumView = buffer.duplicate().order(buffer.order());
         this.currentIndex = currentIndex;
         this.currentTerm = initialTerm;
+        this.currentMaxTxId = initialMaxTxId;
         this.nextTerm = initialTerm;
         requireMultipleOf("Buffer", buffer.capacity(), "segment block size", segmentBlockSize);
 
@@ -175,6 +179,14 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                 scopedBuffer.close();
             }
         }
+    }
+
+    private void applyLogFormat(LogFormat logFormat) {
+        this.logEnvelopeHeaderSerializer = LogEnvelopeHeader.envelopeHeaderSerializer(logFormat);
+        this.txTracking = logFormat.supportsConsensusEntries();
+        this.headerSize = logEnvelopeHeaderSerializer.envelopeHeaderSize();
+        this.maxPaddingSize = logEnvelopeHeaderSerializer.maxEnvelopePaddingSize();
+        this.paddingZeros = new byte[maxPaddingSize];
     }
 
     private static EnvelopeType completedEnvelopeType(boolean begin, boolean end) {
@@ -232,6 +244,24 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                 segmentBlockSize,
                 channel.position());
         initialPositions(segmentBlockSize);
+    }
+
+    /**
+     * As {@link #setChannel(StoreChannel)}, for a channel whose file may have been written in a different
+     * {@link LogFormat}, e.g. after a rotation triggered by a kernel version upgrade. The envelope header layout can
+     * only change between entries, as an entry cannot span log formats.
+     */
+    public void setChannel(StoreChannel channel, LogFormat logFormat) throws IOException {
+        if (logFormat != logFormat()) {
+            checkState(
+                    begin,
+                    "Cannot switch from log format %s to %s part way through the entry at index %s.",
+                    logFormat(),
+                    logFormat,
+                    currentIndex);
+            applyLogFormat(logFormat);
+        }
+        setChannel(channel);
     }
 
     /**
@@ -410,7 +440,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
             if (offsetIntoSegment == 0) {
                 // writer about to zero pad, so add missing padding, or throw if state doesn't match
                 int currentStartOffsetIntoSegment = currentEnvelopeStart % segmentBlockSize;
-                if (currentStartOffsetIntoSegment >= (segmentBlockSize - HEADER_SIZE)) {
+                if (currentStartOffsetIntoSegment >= (segmentBlockSize - headerSize)) {
                     padSegmentAndGoToNext(false);
                 } else if (currentStartOffsetIntoSegment != 0) {
                     throw new IllegalStateException(ERROR_MSG_TEMPLATE_OFFSET_NOT_CONSISTENT);
@@ -552,17 +582,17 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         while (rawParsedOffset < parseEnd) {
             final int segmentEnd = (rawParsedOffset / segmentBlockSize + 1) * segmentBlockSize;
             final int available = parseEnd - rawParsedOffset;
-            if (segmentEnd - rawParsedOffset <= HEADER_SIZE) {
+            if (segmentEnd - rawParsedOffset <= headerSize) {
                 // too close to the boundary to fit any envelope: must be a padding run
                 rawParsedOffset = skipRawPadding(rawParsedOffset, min(segmentEnd, parseEnd));
                 continue;
             }
-            if (available < OFFSET_ENVELOPE_TYPE + Byte.BYTES) {
+            if (available < headerSize) {
                 return new RawParse(rawParsedOffset, sawEnvelope); // cannot tell an envelope from a padding run yet
             }
-            final byte type = buffer.get(rawParsedOffset + OFFSET_ENVELOPE_TYPE);
+            final byte type = logEnvelopeHeaderSerializer.peekEnvelopeType(buffer, rawParsedOffset);
             if (type == EnvelopeType.ZERO.typeValue) {
-                if (segmentEnd - rawParsedOffset > MAX_ZERO_PADDING_SIZE) {
+                if (segmentEnd - rawParsedOffset > maxPaddingSize) {
                     throw new IllegalStateException(
                             ("Raw append of entry with index %s found a zero envelope type byte at file position %s, "
                                             + "%s bytes before the segment boundary: zero padding is only valid "
@@ -571,7 +601,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                                             currentIndex,
                                             filePosition(rawParsedOffset),
                                             segmentEnd - rawParsedOffset,
-                                            MAX_ZERO_PADDING_SIZE));
+                                            maxPaddingSize));
                 }
                 rawParsedOffset = skipRawPadding(rawParsedOffset, min(segmentEnd, parseEnd));
                 continue;
@@ -582,11 +612,8 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                                         + "type %s: only FULL, BEGIN, MIDDLE and END envelopes can be raw appended.")
                                 .formatted(currentIndex, filePosition(rawParsedOffset), type));
             }
-            if (available < OFFSET_PAYLOAD_LENGTH + Integer.BYTES) {
-                return new RawParse(rawParsedOffset, sawEnvelope); // payload length not appended yet
-            }
-            final int payloadLength = buffer.getInt(rawParsedOffset + OFFSET_PAYLOAD_LENGTH);
-            final int spaceLeftInSegment = segmentEnd - rawParsedOffset - HEADER_SIZE;
+            final int payloadLength = logEnvelopeHeaderSerializer.peekPayloadLength(buffer, rawParsedOffset);
+            final int spaceLeftInSegment = segmentEnd - rawParsedOffset - headerSize;
             if (payloadLength <= 0 || payloadLength > spaceLeftInSegment) {
                 throw new IllegalStateException(
                         ("Raw appended envelope at file position %s (index %s) has payload length %s, "
@@ -597,7 +624,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                                         payloadLength,
                                         spaceLeftInSegment));
             }
-            final int envelopeEnd = rawParsedOffset + HEADER_SIZE + payloadLength;
+            final int envelopeEnd = rawParsedOffset + headerSize + payloadLength;
             if (envelopeEnd > parseEnd) {
                 return new RawParse(rawParsedOffset, sawEnvelope); // incomplete envelope
             }
@@ -609,43 +636,42 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     }
 
     private void parseRawEnvelope(int envelopeStart, int envelopeEnd, byte type) throws IOException {
-        final int computedChecksum = calculateChecksum(envelopeEnd, envelopeStart + OFFSET_ENVELOPE_TYPE);
-        final int envelopeChecksum = buffer.getInt(envelopeStart + OFFSET_CHECKSUM);
-        if (envelopeChecksum != computedChecksum) {
+        final LogEnvelopeHeader.EnvelopeHeader envelopeHeader =
+                logEnvelopeHeaderSerializer.deserializeEnvelopeHeader(buffer, envelopeStart);
+        final int computedChecksum = logEnvelopeHeaderSerializer.calculateChecksum(buffer, envelopeStart, envelopeEnd);
+        if (envelopeHeader.checksum() != computedChecksum) {
             throw new ChecksumMismatchException(
                     "Raw appended envelope at file position " + filePosition(envelopeStart) + " (index " + currentIndex
                             + ", term " + currentTerm + "): the stored checksum '%d' does not match the calculated "
                             + "checksum of '%d'.",
-                    envelopeChecksum,
+                    envelopeHeader.checksum(),
                     computedChecksum);
         }
-        final int envelopePreviousChecksum = buffer.getInt(envelopeStart + OFFSET_PREVIOUS_CHECKSUM);
-        if (envelopePreviousChecksum != previousChecksum) {
+        if (envelopeHeader.previousChecksum() != previousChecksum) {
             throw new ChecksumMismatchException(
                     "Raw appended envelope at file position " + filePosition(envelopeStart) + " (index " + currentIndex
                             + ", term " + currentTerm
                             + "): Envelope checksum chain is broken. Previous checksum field: %d, "
                             + "expected: %d.",
-                    envelopePreviousChecksum,
+                    envelopeHeader.previousChecksum(),
                     previousChecksum);
         }
-        final long envelopeIndex = buffer.getLong(envelopeStart + OFFSET_APPEND_INDEX);
-        if (envelopeIndex != currentIndex) {
+        if (envelopeHeader.appendIndex() != currentIndex) {
             throw new IllegalStateException(
                     "Raw appended envelope at file position %s has index %s but the append was called with index %s"
-                            .formatted(filePosition(envelopeStart), envelopeIndex, currentIndex));
+                            .formatted(filePosition(envelopeStart), envelopeHeader.appendIndex(), currentIndex));
         }
-        final long envelopeTerm = buffer.getLong(envelopeStart + OFFSET_TERM);
-        if (envelopeTerm != currentTerm) {
+        if (envelopeHeader.term() != currentTerm) {
             throw new IllegalStateException(
                     ("Raw appended envelope at file position %s (index %s) has term %s but the append was called "
                                     + "with term %s")
-                            .formatted(filePosition(envelopeStart), currentIndex, envelopeTerm, currentTerm));
+                            .formatted(filePosition(envelopeStart), currentIndex, envelopeHeader.term(), currentTerm));
         }
 
-        previousChecksum = envelopeChecksum;
-        currentVersion = buffer.get(envelopeStart + OFFSET_KERNEL_VERSION);
-        currentContentType = buffer.get(envelopeStart + OFFSET_CONTENT_TYPE);
+        previousChecksum = envelopeHeader.checksum();
+        currentVersion = envelopeHeader.kernelVersion();
+        currentContentType = envelopeHeader.contentType();
+        currentMaxTxId = envelopeHeader.txId();
         begin = type == EnvelopeType.FULL.typeValue || type == EnvelopeType.END.typeValue;
     }
 
@@ -699,9 +725,10 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
             return; // already on a fresh segment boundary
         }
         boolean fits;
-        if (src.remaining() >= HEADER_SIZE && isRawEntryStart(src.get(envelopeStart + OFFSET_ENVELOPE_TYPE))) {
-            final int payloadLength = src.getInt(envelopeStart + OFFSET_PAYLOAD_LENGTH);
-            final int segmentPayloadSpace = segmentBlockSize - HEADER_SIZE;
+        if (src.remaining() >= headerSize
+                && isRawEntryStart(logEnvelopeHeaderSerializer.peekEnvelopeType(src, envelopeStart))) {
+            final int payloadLength = logEnvelopeHeaderSerializer.peekPayloadLength(src, envelopeStart);
+            final int segmentPayloadSpace = segmentBlockSize - headerSize;
             // the parser's per-position bound only sees this length after the copy, by which point a garbage
             // length has already decided the padding below, and padding can rotate
             checkState(
@@ -711,20 +738,20 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                     index,
                     payloadLength,
                     segmentPayloadSpace);
-            final int envelopeLength = HEADER_SIZE + payloadLength;
+            final int envelopeLength = headerSize + payloadLength;
             checkState(
-                    envelopeLength <= tail || tail <= MAX_ZERO_PADDING_SIZE,
+                    envelopeLength <= tail || tail <= maxPaddingSize,
                     "Raw append of entry with index %d would pad a %d-byte tail before a %d-byte envelope, but a "
                             + "tail larger than the max zero-padding size (%d) cannot be padding; the shipped bytes "
                             + "are misaligned to the segment grid.",
                     index,
                     tail,
                     envelopeLength,
-                    MAX_ZERO_PADDING_SIZE);
+                    maxPaddingSize);
             fits = envelopeLength <= tail;
         } else {
             // MIDDLE/END continuation, or a sub-header chunk: only advance the grid when on a boundary.
-            fits = tail > HEADER_SIZE;
+            fits = tail > headerSize;
         }
         if (!fits) {
             padSegmentAndGoToNext();
@@ -749,7 +776,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
 
     @Override
     public void prepareWrite() throws IOException {
-        if ((buffer.position() + LogEnvelopeHeader.HEADER_SIZE) >= nextSegmentOffset) {
+        if ((buffer.position() + headerSize) >= nextSegmentOffset) {
             padSegmentAndGoToNext();
         }
     }
@@ -763,6 +790,60 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                 currentTerm,
                 term);
         this.nextTerm = term;
+        return this;
+    }
+    /**
+     * Declares the transaction id of the entry about to be written, so the log can track the highest id it holds.
+     * Only entries that carry a transaction call this; raft-only content simply does not, and leaves the tracked
+     * maximum where it is. Chunked transactions may pass the same id repeatedly, and a follow-on MVCC chunk may
+     * pass an older one - only the maximum is kept.
+     * <p>
+     * The id may advance by at most one. That is not an implementation limit but the log's model of itself:
+     * transaction ids are gap free. A gap here means an id was assigned that never reached the log, so it is rejected
+     * rather than written out and believed. Deliberate rebases go through {@link #rebaseTxId(long)}.
+     * <p>
+     * Has no effect on log formats before {@link LogFormat#V11}, which have nowhere to put the id.
+     *
+     * @throws IllegalStateException if {@code transactionId} would leave a gap.
+     */
+    @Override
+    public EnvelopeWriteChannel putTxId(long transactionId) {
+        if (txTracking) {
+            checkState(
+                    currentMaxTxId == UNKNOWN_TX_ID || transactionId <= currentMaxTxId + 1,
+                    "Transaction id %d leaves a gap after %d, the highest in the log. Transaction ids are gap free, "
+                            + "so this means an id was assigned that never reached the log. A deliberate rebase - "
+                            + "seeding an empty store, or bootstrapping a raft group onto a restored store - must "
+                            + "call rebaseTxId instead.",
+                    transactionId,
+                    currentMaxTxId);
+            this.nextTxId = transactionId;
+        }
+        return this;
+    }
+
+    /**
+     * Rebases the log's transaction ids onto {@code transactionId}, breaking continuity on purpose.
+     * <p>
+     * There are two callers. An empty store is seeded from a temporary standalone database built elsewhere and
+     * copied in, so the log starts life having to agree with a store that already has transaction ids. A raft group
+     * bootstrapped onto a store restored from a backup has to continue from whatever that backup reached, and its
+     * bootstrap entry can land partway into a log whose earlier entries belong to the previous group. Both are
+     * jumps no {@link #putTxId(long)} may express.
+     * <p>
+     * Call it where {@link #putTxId(long)} would go, before any of the entry's content is written.
+     * It must not be called part way through an entry.
+     */
+    public EnvelopeWriteChannel rebaseTxId(long transactionId) {
+        checkState(
+                begin,
+                "Cannot rebase transaction ids part way through the entry at index %s - the rebase marker belongs "
+                        + "on an entry's first envelope.",
+                currentIndex);
+        if (txTracking) {
+            this.currentMaxTxId = transactionId;
+            this.nextTxId = UNKNOWN_TX_ID;
+        }
         return this;
     }
 
@@ -804,7 +885,8 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         return !closed;
     }
 
-    public void truncateToPosition(long position, int previousChecksum, long previousIndex, long previousTerm)
+    public void truncateToPosition(
+            long position, int previousChecksum, long previousIndex, long previousTerm, long previousMaxTxId)
             throws IOException {
         requireNonNegative(position);
         checkArgument(position <= channel.position(), "Can only truncate written data.");
@@ -820,6 +902,8 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         this.previousChecksum = previousChecksum;
         this.currentIndex = previousIndex;
         this.currentTerm = previousTerm;
+        this.currentMaxTxId = previousMaxTxId;
+        this.nextTxId = UNKNOWN_TX_ID;
         // the reseed state describes a complete entry: any half-appended raw entry is truncated away
         this.begin = true;
         channel.truncate(position);
@@ -832,17 +916,21 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     }
 
     /**
-     * Updates the internal state (checksum, index, term) of the write channel without truncating.
+     * Updates the internal state (checksum, index, term, max transaction id) of the write channel without truncating.
      * This is used for recovery after directPutAll operations.
      *
      * @param previousChecksum the checksum of the last written envelope
      * @param index the index of the last written entry
      * @param term the term of the last written entry
+     * @param maxTxId the highest transaction id in the log up to and including the last written entry
      */
-    public void recoverState(int previousChecksum, long index, long term) {
+    public void recoverState(int previousChecksum, long index, long term, long maxTxId) {
         this.previousChecksum = previousChecksum;
         this.currentIndex = index;
         this.currentTerm = term;
+        this.nextTerm = term;
+        this.currentMaxTxId = maxTxId;
+        this.nextTxId = UNKNOWN_TX_ID;
         // the reseed state describes a complete entry: no entry can be open across a recovery
         this.begin = true;
     }
@@ -901,7 +989,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         final int payLoadLength = currentPayloadLength();
         if (payLoadLength == 0) {
             checkState(
-                    (nextSegmentOffset - currentEnvelopeStart) <= MAX_ZERO_PADDING_SIZE,
+                    (nextSegmentOffset - currentEnvelopeStart) <= maxPaddingSize,
                     "Empty envelopes can only be discarded at the end of the segment.");
             // Nothing to complete. This will be the case when we try to start a new entry at the end of the segment.
             // Reset back position to last start and let the padding zero out the rest.
@@ -921,54 +1009,35 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                 currentTerm = nextTerm;
                 nextTerm = UNSPECIFIED_TERM;
             }
+            if (nextTxId != UNKNOWN_TX_ID) {
+                if (nextTxId > currentMaxTxId) {
+                    currentMaxTxId = nextTxId;
+                }
+                nextTxId = UNKNOWN_TX_ID;
+            }
+        }
+        buffer.position(currentEnvelopeStart);
+        int newChecksum = logEnvelopeHeaderSerializer.serializeEnvelopeHeader(
+                buffer,
+                logEnvelopeHeaderSerializer.newEnvelopeHeader(
+                        0,
+                        type,
+                        payloadLength,
+                        currentIndex,
+                        currentVersion,
+                        previousChecksum,
+                        currentTerm,
+                        currentContentType,
+                        currentMaxTxId),
+                true);
+        // Update chain, except for START_OFFSET envelopes
+        if (type != EnvelopeType.START_OFFSET) {
+            previousChecksum = newChecksum;
         }
 
-        // Fill in the header
-        final int checksumStartOffset = currentEnvelopeStart + OFFSET_ENVELOPE_TYPE;
-        buffer.position(checksumStartOffset);
-
-        if (type == EnvelopeType.START_OFFSET) {
-            buffer.put(type.typeValue)
-                    .putInt(payloadLength)
-                    // START_OFFSET envelopes do not have an index, as they are skipped automatically when reading
-                    .putLong(0)
-                    .put(IGNORE_CONTENT_VERSION)
-                    // START_OFFSET do not participate in checksum chain.
-                    .putInt(0)
-                    .putLong(UNSPECIFIED_TERM)
-                    .put(UNSPECIFIED_CONTENT_TYPE);
-
-            // Calculate the checksum and insert
-            final int thisEnvelopeChecksum = calculateChecksum(payloadEndOffset, checksumStartOffset);
-            buffer.putInt(currentEnvelopeStart, thisEnvelopeChecksum);
-            // START_OFFSET do not set previousChecksum as they do not participate in checksum chain
-        } else {
-            assert currentVersion != IGNORE_CONTENT_VERSION;
-            assert currentContentType != UNSPECIFIED_CONTENT_TYPE;
-            buffer.put(type.typeValue)
-                    .putInt(payloadLength)
-                    .putLong(currentIndex)
-                    .put(currentVersion)
-                    .putInt(previousChecksum)
-                    .putLong(currentTerm)
-                    .put(currentContentType);
-
-            // Calculate the checksum and insert
-            final int thisEnvelopeChecksum = calculateChecksum(payloadEndOffset, checksumStartOffset);
-            buffer.putInt(currentEnvelopeStart, thisEnvelopeChecksum);
-            // Non START_OFFSET envelopes set previous checksum
-            previousChecksum = thisEnvelopeChecksum;
-        }
-
-        // Now we're ready to position the buffer to start writing the next envelope.
+        // Now we're ready to reposition the buffer to start writing the next envelope.
         buffer.position(payloadEndOffset);
         currentEnvelopeStart = payloadEndOffset;
-    }
-
-    private int calculateChecksum(int payloadEndOffset, int checksumStartOffset) {
-        checksum.reset();
-        checksum.update(checksumView.clear().limit(payloadEndOffset).position(checksumStartOffset));
-        return (int) checksum.getValue();
     }
 
     private EnvelopeWriteChannel updateBytesWritten(int count) {
@@ -993,8 +1062,8 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
 
     private void beginNewEnvelope() {
         currentEnvelopeStart = buffer.position();
-        buffer.position(currentEnvelopeStart + LogEnvelopeHeader.HEADER_SIZE);
-        appendedBytes += LogEnvelopeHeader.HEADER_SIZE;
+        buffer.position(currentEnvelopeStart + headerSize);
+        appendedBytes += headerSize;
     }
 
     private void padSegmentAndGoToNext() throws IOException {
@@ -1004,7 +1073,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     private void padSegmentAndGoToNext(boolean allowRotation) throws IOException {
         int position = buffer.position();
         if (position < nextSegmentOffset) {
-            buffer.put(PADDING_ZEROES, 0, nextSegmentOffset - position);
+            buffer.put(paddingZeros, 0, nextSegmentOffset - position);
             appendedBytes += nextSegmentOffset - position;
         }
         assert buffer.position() == nextSegmentOffset;
@@ -1025,7 +1094,8 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         try (var logAppendEvent = logTracers.logAppend()) {
             // use our definition of appendIndex as appendIndexProvider may be pre-incremented
             logRotation.locklessRotateLogFile(
-                    logAppendEvent, NextLogHeader.builder().withTail(currentIndex, previousChecksum, currentTerm));
+                    logAppendEvent,
+                    NextLogHeader.builder().withTail(currentIndex, previousChecksum, currentTerm, currentMaxTxId));
             // and notify the event tracer
             logAppendEvent.setLogRotated(true);
         }
@@ -1056,7 +1126,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     }
 
     private int currentPayloadLength() {
-        return buffer.position() - (currentEnvelopeStart + LogEnvelopeHeader.HEADER_SIZE);
+        return buffer.position() - (currentEnvelopeStart + headerSize);
     }
 
     /**
@@ -1069,16 +1139,13 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
      * sure to close the current envelope with {@link #endCurrentEntry()}/{@link #putChecksum()}
      * before calling this method.
      *
-     * @param size must be at least the length of one envelope header (see {@link LogEnvelopeHeader#HEADER_SIZE})
+     * @param size must be at least the length of one envelope header (see {@link #envelopeHeaderSize()})
      *             and must leave enough space for another envelope to be added after it in the current segment.
      */
     public void insertStartOffset(int size) throws IOException {
-        checkArgument(size > HEADER_SIZE, ERROR_MSG_TEMPLATE_OFFSET_SIZE_TOO_SMALL, size, HEADER_SIZE);
+        checkArgument(size > headerSize, ERROR_MSG_TEMPLATE_OFFSET_SIZE_TOO_SMALL, size, headerSize);
         checkArgument(
-                size < segmentBlockSize - HEADER_SIZE,
-                ERROR_MSG_TEMPLATE_OFFSET_SIZE_TOO_LARGE,
-                size,
-                segmentBlockSize);
+                size < segmentBlockSize - headerSize, ERROR_MSG_TEMPLATE_OFFSET_SIZE_TOO_LARGE, size, segmentBlockSize);
         checkState(
                 (currentEnvelopeStart == 0 || currentEnvelopeStart == segmentBlockSize)
                         && channel.position() == segmentBlockSize,
@@ -1087,8 +1154,8 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                 currentEnvelopeStart == buffer.position(),
                 ERROR_MSG_TEMPLATE_OFFSET_MUST_NOT_BE_INSIDE_ANOTHER_ENVELOPE);
 
-        final int payloadLength = size - HEADER_SIZE;
-        buffer.position(currentEnvelopeStart + HEADER_SIZE);
+        final int payloadLength = size - headerSize;
+        buffer.position(currentEnvelopeStart + headerSize);
         // put will update appendedBytes counter
         put(new byte[payloadLength], payloadLength);
         writeHeader(EnvelopeType.START_OFFSET, payloadLength);
@@ -1110,5 +1177,17 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
 
     public long currentTerm() {
         return currentTerm;
+    }
+
+    public long currentMaxTxId() {
+        return currentMaxTxId;
+    }
+
+    public LogFormat logFormat() {
+        return logEnvelopeHeaderSerializer.logFormat();
+    }
+
+    public int envelopeHeaderSize() {
+        return headerSize;
     }
 }

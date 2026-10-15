@@ -35,13 +35,13 @@ import java.util.function.IntConsumer;
 import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogSegments;
 import org.neo4j.wal.entry.v202608.DetachedCheckpointLogEntrySerializerV2026_08;
 import org.neo4j.wal.entry.v202610.DetachedCheckpointLogEntrySerializerV2026_10;
 import org.neo4j.wal.entry.v202611.DetachedCheckpointLogEntrySerializerV2026_11;
 import org.neo4j.wal.entry.v520.DetachedCheckpointLogEntrySerializerV5_20;
 import org.neo4j.wal.entry.v522.DetachedCheckpointLogEntrySerializerV5_22;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 
 public class CheckpointLogSerializationHelper {
     static final long CONFIG_ROTATION_THRESHOLD = kibiBytes(1);
@@ -57,16 +57,15 @@ public class CheckpointLogSerializationHelper {
     public static int getCheckpointRecordLengthBytes() {
         if (LATEST_KERNEL_VERSION.isAtLeast(VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED)) {
             return DetachedCheckpointLogEntrySerializerV2026_11.checkPointRecordSizeDependingOnVersion(
-                    LATEST_LOG_FORMAT.usesSegments());
+                    LATEST_LOG_FORMAT);
         } else if (LATEST_KERNEL_VERSION.isAtLeast(VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED)) {
             return DetachedCheckpointLogEntrySerializerV2026_10.checkPointRecordSizeDependingOnVersion(
-                    LATEST_LOG_FORMAT.usesSegments());
+                    LATEST_LOG_FORMAT);
         } else if (LATEST_KERNEL_VERSION.isAtLeast(VERSION_CHECKPOINT_POWER_OF_2_IN_ENVELOPES)) {
             return DetachedCheckpointLogEntrySerializerV2026_08.checkPointRecordSizeDependingOnVersion(
-                    LATEST_LOG_FORMAT.usesSegments());
+                    LATEST_LOG_FORMAT);
         } else if (LATEST_KERNEL_VERSION.isAtLeast(VERSION_CHECKPOINT_NOT_COMPLETED_POSITION_INTRODUCED)) {
-            return DetachedCheckpointLogEntrySerializerV5_22.checkPointRecordSizeDependingOnVersion(
-                    LATEST_LOG_FORMAT.usesSegments());
+            return DetachedCheckpointLogEntrySerializerV5_22.checkPointRecordSizeDependingOnVersion(LATEST_LOG_FORMAT);
         }
         return DetachedCheckpointLogEntrySerializerV5_20.RECORD_LENGTH_BYTES;
     }
@@ -94,7 +93,9 @@ public class CheckpointLogSerializationHelper {
         DetachedCheckpointAppender detached = (DetachedCheckpointAppender) appender;
         for (int fileCount = 0; fileCount < files; fileCount++) {
             var fullyFilledFileSize = LATEST_LOG_FORMAT.usesSegments()
-                    ? ACTUAL_ROTATION_THRESHOLD - LogEnvelopeHeader.HEADER_SIZE
+                    ? ACTUAL_ROTATION_THRESHOLD
+                            - LogEnvelopeHeader.envelopeHeaderSerializer(LATEST_LOG_FORMAT)
+                                    .envelopeHeaderSize()
                     : ACTUAL_ROTATION_THRESHOLD;
             do {
                 appender.checkPoint(

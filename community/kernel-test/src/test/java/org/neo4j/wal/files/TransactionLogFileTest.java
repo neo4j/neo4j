@@ -108,9 +108,9 @@ import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.TransactionLogWriter;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.IncompleteLogHeaderException;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 
 @Neo4jLayoutExtension
 @ExtendWith(LifeExtension.class)

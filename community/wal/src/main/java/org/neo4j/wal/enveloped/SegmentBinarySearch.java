@@ -19,14 +19,11 @@
  */
 package org.neo4j.wal.enveloped;
 
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
-
 import java.io.IOException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import org.neo4j.io.fs.ReadPastEndException;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 
 class SegmentBinarySearch implements LogBinarySearch.BinarySearchReader {
     private final EnvelopeReadChannel envelopeReadChannel;
@@ -36,7 +33,8 @@ class SegmentBinarySearch implements LogBinarySearch.BinarySearchReader {
 
     public SegmentBinarySearch(EnvelopeReadChannel envelopeReadChannel, int totalSegments, int segmentBlockSize) {
         this.envelopeReadChannel = envelopeReadChannel;
-        this.headerBuffer = ByteBuffer.allocate(HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+        this.headerBuffer =
+                ByteBuffer.allocate(envelopeReadChannel.envelopeHeaderSize()).order(ByteOrder.LITTLE_ENDIAN);
         this.totalSegments = totalSegments;
         this.segmentBlockSize = segmentBlockSize;
     }
@@ -87,7 +85,10 @@ class SegmentBinarySearch implements LogBinarySearch.BinarySearchReader {
         headerBuffer.clear();
         envelopeReadChannel.channel().read(headerBuffer);
         headerBuffer.flip();
-        var header = LogEnvelopeHeader.readHeader(headerBuffer);
+        if (headerBuffer.remaining() < envelopeReadChannel.envelopeHeaderSize()) {
+            throw new BufferUnderflowException();
+        }
+        var header = envelopeReadChannel.readEnvelopeHeader(headerBuffer);
         return new EnvelopedHeader(header.type(), header.appendIndex());
     }
 

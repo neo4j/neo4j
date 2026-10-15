@@ -79,6 +79,14 @@ public interface ReadableLogPositionAwareChannel extends ReadableChannel, LogPos
     boolean supportsEntrySkipping();
 
     /**
+     * @return the highest transaction id in the log up to and including the entry the channel is positioned in.
+     * @throws IOException if unable to read the channel for data
+     * @throws IllegalStateException if called on a channel that returns false
+     * from {@link ReadableLogPositionAwareChannel#supportsEntrySkipping()}
+     */
+    long getMaxTxId() throws IOException;
+
+    /**
      * Determine if read position is on first full entry payload byte, or equivalently just
      * before the envelope header which will be read as part of checking this
      * @return true if byte is at start of entry data, else false

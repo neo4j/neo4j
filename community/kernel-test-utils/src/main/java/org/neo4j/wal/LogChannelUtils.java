@@ -36,11 +36,11 @@ import org.neo4j.io.fs.ReadableChannel;
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.impl.transaction.tracing.DatabaseTracer;
 import org.neo4j.storageengine.api.StoreIdentifier;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.LogHeaderReader;
 import org.neo4j.wal.entry.LogSegments;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 
 public final class LogChannelUtils {
 
@@ -97,9 +97,10 @@ public final class LogChannelUtils {
     public static int estimateBytesWrittenToLogChannel(
             int dataSize, boolean withChecksumAndVersion, LogHeader logHeader) {
         if (logHeader.getLogFormatVersion().usesSegments()) {
-            int estimatedSegmentsRequired =
-                    ((dataSize - 1) / (logHeader.getSegmentBlockSize() - LogEnvelopeHeader.HEADER_SIZE)) + 1;
-            return estimatedSegmentsRequired * LogEnvelopeHeader.HEADER_SIZE + dataSize;
+            int headerSize = LogEnvelopeHeader.envelopeHeaderSerializer(logHeader.getLogFormatVersion())
+                    .envelopeHeaderSize();
+            int estimatedSegmentsRequired = ((dataSize - 1) / (logHeader.getSegmentBlockSize() - headerSize)) + 1;
+            return estimatedSegmentsRequired * headerSize + dataSize;
         } else {
             if (withChecksumAndVersion) {
                 return Byte.BYTES + dataSize + Integer.BYTES;

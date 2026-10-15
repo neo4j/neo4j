@@ -28,9 +28,8 @@ import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.UNSPECIFIED_TERM;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.UNSPECIFIED_TERM;
 import static org.neo4j.wal.rotation.LogRotation.NO_ROTATION;
 
 import java.io.IOException;
@@ -60,9 +59,8 @@ import org.neo4j.wal.LogTracers;
 import org.neo4j.wal.LogVersionBridge;
 import org.neo4j.wal.LogVersionedStoreChannel;
 import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.rotation.LogRotateEvents;
 import org.neo4j.wal.rotation.LogRotation;
 import org.neo4j.wal.rotation.NextLogHeader;
@@ -71,10 +69,34 @@ abstract class EnvelopeWriteChannelTestSupport {
     static final int SEGMENT_SIZE = 128;
     static final byte KERNEL_VERSION = 7;
     static final long TERM = 72L;
+    static final long INITIAL_TX_ID = 35;
+    // Per format, so a subclass overriding logFormat() runs the same tests against another envelope layout
+    final LogEnvelopeHeaderSerializerV10 ENVELOPE_SERIALIZER =
+            (LogEnvelopeHeaderSerializerV10) LogEnvelopeHeader.envelopeHeaderSerializer(logFormat());
+    final int HEADER_SIZE = ENVELOPE_SERIALIZER.envelopeHeaderSize();
+    final int MAX_ZERO_PADDING_SIZE = ENVELOPE_SERIALIZER.maxEnvelopePaddingSize();
     static final byte CONTENT_TYPE = 1;
     static final long ROTATION_PERIOD = 42L;
     static final byte[] SMALL_BYTES = new byte[] {4, 5, 6, 7};
     static final long FIRST_INDEX = 0;
+
+    LogFormat logFormat() {
+        return LogFormat.V10;
+    }
+
+    /**
+     * The hard-coded checksums in the tests pin the V10 bytes, which are live in production. Other formats check each
+     * envelope's checksum against one recomputed from its bytes instead.
+     */
+    boolean hasGoldenChecksums() {
+        return logFormat() == LogFormat.V10;
+    }
+
+    void assertGoldenChecksum(int actual, int expected) {
+        if (hasGoldenChecksums()) {
+            assertChecksum(actual, expected);
+        }
+    }
 
     // not injected as we need the checksums to be stable across each run of the tests and @Seed is per-method
     final RandomSupport random = random();
@@ -94,7 +116,7 @@ abstract class EnvelopeWriteChannelTestSupport {
         return new PhysicalLogVersionedStoreChannel(
                 fileSystem.write(logPath),
                 version,
-                LatestVersions.LATEST_LOG_FORMAT,
+                logFormat(),
                 logPath,
                 ChannelNativeAccessor.EMPTY_ACCESSOR,
                 LogTracers.NULL);
@@ -108,6 +130,7 @@ abstract class EnvelopeWriteChannelTestSupport {
     // double writes are random, so these are how a test observes what the channel seeded for the rotated file.
     long lastRotatedAppendIndex = -1;
     long lastRotatedTerm = -1;
+    long lastRotatedMaxTxId = -1;
     int lastRotatedPreviousChecksum;
 
     LogRotationForChannel logRotation(
@@ -143,11 +166,12 @@ abstract class EnvelopeWriteChannelTestSupport {
             public void locklessRotateLogFile(LogRotateEvents logRotateEvents, NextLogHeader.Builder headerBuilder)
                     throws IOException {
                 // header is just test bytes, but capture the seeded boundary state so tests can assert on it
-                NextLogHeader nextHeader =
-                        headerBuilder.build(new NextLogHeader(null, null, UNKNOWN_APPEND_INDEX, BASE_CHECKSUM, -1));
+                NextLogHeader nextHeader = headerBuilder.build(
+                        new NextLogHeader(null, null, UNKNOWN_APPEND_INDEX, BASE_CHECKSUM, -1, UNKNOWN_TX_ID));
                 lastRotatedAppendIndex = nextHeader.lastAppendIndex();
                 lastRotatedPreviousChecksum = nextHeader.previousChecksum();
                 lastRotatedTerm = nextHeader.lastTerm();
+                lastRotatedMaxTxId = nextHeader.previousMaxTxId();
                 rotateLogFile(logRotateEvents);
             }
 
@@ -175,17 +199,17 @@ abstract class EnvelopeWriteChannelTestSupport {
         };
     }
 
-    static EnvelopeWriteChannel writeChannel(StoreChannel channel, int segmentSize, ScopedBuffer scopedBuffer)
+    EnvelopeWriteChannel writeChannel(StoreChannel channel, int segmentSize, ScopedBuffer scopedBuffer)
             throws IOException {
         return writeChannel(channel, segmentSize, BASE_CHECKSUM, scopedBuffer);
     }
 
-    static EnvelopeWriteChannel writeChannel(
-            StoreChannel channel, int segmentSize, int checksum, ScopedBuffer scopedBuffer) throws IOException {
+    EnvelopeWriteChannel writeChannel(StoreChannel channel, int segmentSize, int checksum, ScopedBuffer scopedBuffer)
+            throws IOException {
         return writeChannel(channel, segmentSize, checksum, scopedBuffer, NO_ROTATION, LogTracers.NULL);
     }
 
-    static EnvelopeWriteChannel writeChannel(
+    EnvelopeWriteChannel writeChannel(
             StoreChannel channel,
             int segmentSize,
             ScopedBuffer scopedBuffer,
@@ -195,7 +219,7 @@ abstract class EnvelopeWriteChannelTestSupport {
         return writeChannel(channel, segmentSize, BASE_CHECKSUM, scopedBuffer, logRotation, logTracers);
     }
 
-    static EnvelopeWriteChannel writeChannel(
+    EnvelopeWriteChannel writeChannel(
             StoreChannel channel,
             int segmentSize,
             int checksum,
@@ -207,7 +231,7 @@ abstract class EnvelopeWriteChannelTestSupport {
                 channel, segmentSize, checksum, scopedBuffer, logRotation, logTracers, segmentSize, FIRST_INDEX - 1);
     }
 
-    static EnvelopeWriteChannel writeChannel(
+    EnvelopeWriteChannel writeChannel(
             StoreChannel channel,
             int segmentSize,
             int checksum,
@@ -218,10 +242,19 @@ abstract class EnvelopeWriteChannelTestSupport {
             long currentIndex)
             throws IOException {
         return writeChannel(
-                channel, segmentSize, checksum, scopedBuffer, logRotation, logTracers, offset, currentIndex, BASE_TERM);
+                channel,
+                segmentSize,
+                checksum,
+                scopedBuffer,
+                logRotation,
+                logTracers,
+                offset,
+                currentIndex,
+                BASE_TERM,
+                UNKNOWN_TX_ID);
     }
 
-    static EnvelopeWriteChannel writeChannel(
+    EnvelopeWriteChannel writeChannel(
             StoreChannel channel,
             int segmentSize,
             int checksum,
@@ -230,11 +263,21 @@ abstract class EnvelopeWriteChannelTestSupport {
             LogTracers logTracers,
             int offset,
             long currentIndex,
-            long initialTerm)
+            long initialTerm,
+            long initialMaxTxId)
             throws IOException {
         channel.position(offset);
         final var writeChannel = new EnvelopeWriteChannel(
-                channel, scopedBuffer, segmentSize, checksum, currentIndex, initialTerm, logTracers, logRotation);
+                channel,
+                scopedBuffer,
+                logFormat(),
+                segmentSize,
+                checksum,
+                currentIndex,
+                initialTerm,
+                initialMaxTxId,
+                logTracers,
+                logRotation);
         if (logRotation instanceof LogRotationForChannel rotator) {
             rotator.bindWriteChannel(writeChannel);
         }
@@ -283,7 +326,7 @@ abstract class EnvelopeWriteChannelTestSupport {
         return bytes;
     }
 
-    static void skipHeader(ByteBuffer data) {
+    void skipHeader(ByteBuffer data) {
         data.position(data.position() + HEADER_SIZE);
     }
 
@@ -293,28 +336,41 @@ abstract class EnvelopeWriteChannelTestSupport {
         return support;
     }
 
-    static void assertEnvelopeContents(ByteBuffer data, EnvelopeChunk... envelopeChunks) {
-        assertEnvelopeContents(data, BASE_CHECKSUM, envelopeChunks);
+    void assertEnvelopeContents(ByteBuffer data, EnvelopeChunk... envelopeChunks) {
+        assertEnvelopeContents(data, BASE_CHECKSUM, true, envelopeChunks);
     }
 
-    static void assertEnvelopeContents(ByteBuffer data, int initialChecksum, EnvelopeChunk... envelopeChunks) {
-        int previousChecksum = initialChecksum;
+    /**
+     * @param initialChecksum where the chain picks up. Tests pass checksums of earlier V10 envelopes here, so other
+     * formats only check the chain from the first envelope on.
+     */
+    void assertEnvelopeContents(ByteBuffer data, int initialChecksum, EnvelopeChunk... envelopeChunks) {
+        assertEnvelopeContents(data, initialChecksum, hasGoldenChecksums(), envelopeChunks);
+    }
+
+    private void assertEnvelopeContents(
+            ByteBuffer data, int initialChecksum, boolean checkInitialChecksum, EnvelopeChunk... envelopeChunks) {
+        Integer previousChecksum = checkInitialChecksum ? initialChecksum : null;
         for (EnvelopeChunk chunk : envelopeChunks) {
-            assertLogEnvelope(data, previousChecksum, chunk);
+            int checksum = assertLogEnvelope(data, previousChecksum, chunk);
             if (chunk.type != EnvelopeType.ZERO && chunk.type != EnvelopeType.START_OFFSET) {
-                previousChecksum = chunk.checksum;
+                previousChecksum = checksum;
             }
         }
     }
 
-    static void assertLogEnvelope(ByteBuffer buffer, int previousChecksum, EnvelopeChunk chunk) {
+    /**
+     * @return the checksum stored in the envelope
+     */
+    int assertLogEnvelope(ByteBuffer buffer, Integer previousChecksum, EnvelopeChunk chunk) {
         if (chunk.type == EnvelopeType.ZERO) {
             byte[] padding = new byte[chunk.data.length];
             buffer.get(padding);
             assertThat(padding).as("zero padding").isEqualTo(chunk.data);
-            return;
+            return 0;
         }
 
+        int envelopeStart = buffer.position();
         int payloadChecksum = buffer.getInt();
         assertThat(buffer.get()).as("type").isEqualTo(chunk.type.typeValue);
         assertThat(buffer.getInt()).as("payloadLength").isEqualTo(chunk.data.length);
@@ -322,7 +378,9 @@ abstract class EnvelopeWriteChannelTestSupport {
         assertThat(buffer.get()).as("kernelVersion").isEqualTo(chunk.kernelVersion);
         int previousPayloadChecksum = buffer.getInt();
         if (chunk.type != EnvelopeType.START_OFFSET) {
-            assertThat(previousPayloadChecksum).as("previousChecksum").isEqualTo(previousChecksum);
+            if (previousChecksum != null) {
+                assertThat(previousPayloadChecksum).as("previousChecksum").isEqualTo(previousChecksum);
+            }
             assertThat(buffer.getLong()).as("term").isEqualTo(chunk.term);
         } else {
             // START_OFFSET envelopes do not participate in the checksum chain
@@ -330,13 +388,27 @@ abstract class EnvelopeWriteChannelTestSupport {
             assertThat(buffer.getLong()).as("term").isEqualTo(chunk.term);
         }
         assertThat(buffer.get()).as("contentType").isEqualTo(chunk.contentType);
+        if (logFormat() != LogFormat.V10) {
+            long txId = buffer.getLong();
+            if (chunk.type == EnvelopeType.START_OFFSET) {
+                assertThat(txId).as("txId").isEqualTo(UNKNOWN_TX_ID);
+            } else if (chunk.txId != UNCHECKED_TX_ID) {
+                assertThat(txId).as("txId").isEqualTo(chunk.txId);
+            }
+        }
 
         assertBytesArray(buffer, chunk.data);
 
         // We verify the checksum by last, because it is easier to track down bugs/errors when we first detect
         // the mismatched component above. If everything matches the expected, but the checksum doesn't then it
         // is a sign that something strange is happening with the checksum calculation.
-        assertChecksum(payloadChecksum, chunk.checksum);
+        if (hasGoldenChecksums() || chunk.type == EnvelopeType.START_OFFSET) {
+            assertChecksum(payloadChecksum, chunk.checksum);
+        } else {
+            assertChecksum(
+                    payloadChecksum, ENVELOPE_SERIALIZER.calculateChecksum(buffer, envelopeStart, buffer.position()));
+        }
+        return payloadChecksum;
     }
 
     static void assertChecksum(int actual, int expected) {
@@ -344,6 +416,8 @@ abstract class EnvelopeWriteChannelTestSupport {
         // and easier to check against or update the current checksum values used on setting up the tests.
         assertThat(Integer.toHexString(actual)).as("checksum").isEqualTo(Integer.toHexString(expected));
     }
+
+    static final long UNCHECKED_TX_ID = Long.MIN_VALUE;
 
     static final class EnvelopeChunk {
         private final EnvelopeType type;
@@ -353,6 +427,7 @@ abstract class EnvelopeWriteChannelTestSupport {
         private final byte kernelVersion;
         private final long term;
         private final byte contentType;
+        private final long txId;
 
         private EnvelopeChunk(EnvelopeType type, long entryIndex, int checksum, byte[] data) {
             this(type, entryIndex, checksum, data, KERNEL_VERSION, TERM, CONTENT_TYPE);
@@ -366,6 +441,18 @@ abstract class EnvelopeWriteChannelTestSupport {
                 byte kernelVersion,
                 long term,
                 byte contentType) {
+            this(type, entryIndex, checksum, data, kernelVersion, term, contentType, UNCHECKED_TX_ID);
+        }
+
+        private EnvelopeChunk(
+                EnvelopeType type,
+                long entryIndex,
+                int checksum,
+                byte[] data,
+                byte kernelVersion,
+                long term,
+                byte contentType,
+                long txId) {
             this.type = type;
             this.checksum = checksum;
             this.data = data;
@@ -373,6 +460,14 @@ abstract class EnvelopeWriteChannelTestSupport {
             this.entryIndex = entryIndex;
             this.term = term;
             this.contentType = contentType;
+            this.txId = txId;
+        }
+
+        /**
+         * The same envelope, also expecting this max transaction id in its header. Only formats from V11 carry it.
+         */
+        EnvelopeChunk withTxId(long txId) {
+            return new EnvelopeChunk(type, entryIndex, checksum, data, kernelVersion, term, contentType, txId);
         }
 
         @Override
@@ -407,7 +502,7 @@ abstract class EnvelopeWriteChannelTestSupport {
         return new EnvelopeChunk(EnvelopeType.ZERO, FIRST_INDEX, 0, new byte[size]);
     }
 
-    static EnvelopeChunk startOffset(int length) {
+    EnvelopeChunk startOffset(int length) {
         return new EnvelopeChunk(
                 EnvelopeType.START_OFFSET,
                 FIRST_INDEX,
@@ -422,7 +517,7 @@ abstract class EnvelopeWriteChannelTestSupport {
      * Checksums for start envelopes are quite easy to calculate, so we do it manually here to match what we see
      * from the writer channel.
      */
-    static int expectedStartOffsetChecksum(int length) {
+    int expectedStartOffsetChecksum(int length) {
         // Full header minus the 4 bytes for checksum (that we're computing now) plus 0's for length.
         final int checksumFieldsLength = HEADER_SIZE - Integer.BYTES + length;
         final byte[] checksumBuffer = new byte[checksumFieldsLength];
@@ -436,6 +531,9 @@ abstract class EnvelopeWriteChannelTestSupport {
                 .putInt(0) // Previous checksum is 0, as start offset does not participate in checksum chain.
                 .putLong(UNSPECIFIED_TERM)
                 .put(UNSPECIFIED_CONTENT_TYPE);
+        if (logFormat() != LogFormat.V10) {
+            checksumView.putLong(UNKNOWN_TX_ID);
+        }
 
         final var checksum = ChecksumWriter.CHECKSUM_FACTORY.get();
         checksum.reset();
@@ -443,7 +541,7 @@ abstract class EnvelopeWriteChannelTestSupport {
         return (int) checksum.getValue();
     }
 
-    static void assertZeroHeaderBytes(ByteBuffer buffer) {
+    void assertZeroHeaderBytes(ByteBuffer buffer) {
         var pos = 0;
         while (pos++ < HEADER_SIZE) {
             assertThat(buffer.get()).isZero();
@@ -532,12 +630,12 @@ abstract class EnvelopeWriteChannelTestSupport {
             long appendIndex,
             long term) {}
 
-    static Map<Long, EnvelopeInfo> readEnvelopeData(PhysicalLogVersionedStoreChannel storeChannel, int segmentSize)
+    Map<Long, EnvelopeInfo> readEnvelopeData(PhysicalLogVersionedStoreChannel storeChannel, int segmentSize)
             throws IOException {
         return readEnvelopeData(storeChannel, segmentSize, LogVersionBridge.NO_MORE_CHANNELS);
     }
 
-    static Map<Long, EnvelopeInfo> readEnvelopeData(
+    Map<Long, EnvelopeInfo> readEnvelopeData(
             PhysicalLogVersionedStoreChannel storeChannel, int segmentSize, LogVersionBridge bridge)
             throws IOException {
         var info = new HashMap<Long, EnvelopeInfo>();
@@ -617,13 +715,13 @@ abstract class EnvelopeWriteChannelTestSupport {
         abstract void write(EnvelopeWriteChannel writer, long appendIndex) throws IOException;
     }
 
-    static void writeEnvelopeData(PhysicalLogVersionedStoreChannel storeChannel, int segmentSize) throws IOException {
+    void writeEnvelopeData(PhysicalLogVersionedStoreChannel storeChannel, int segmentSize) throws IOException {
         writeEnvelopeData(storeChannel, segmentSize, PayloadShape.BYTE_RUN);
     }
 
-    static void writeEnvelopeData(PhysicalLogVersionedStoreChannel storeChannel, int segmentSize, PayloadShape payload)
+    void writeEnvelopeData(PhysicalLogVersionedStoreChannel storeChannel, int segmentSize, PayloadShape payload)
             throws IOException {
-        writeV10Header(storeChannel, segmentSize, -1L, BASE_TERM, BASE_CHECKSUM);
+        writeLogHeader(storeChannel, segmentSize, -1L, BASE_TERM, BASE_CHECKSUM);
         try (var writer = createWriter(storeChannel, segmentSize, -1L)) {
             for (long appendIndex = 0; appendIndex < ENTRY_COUNT; ++appendIndex) {
                 writer.beginChecksumForWriting();
@@ -638,33 +736,39 @@ abstract class EnvelopeWriteChannelTestSupport {
         }
     }
 
-    static void writeV10Header(
+    void writeLogHeader(
             PhysicalLogVersionedStoreChannel channel,
             int segmentSize,
             long previousAppendIndex,
             long previousTerm,
             int previousChecksum)
             throws IOException {
-        var header = LogFormat.V10.newHeader(
-                0L,
-                previousAppendIndex,
-                previousTerm,
-                StoreIdentifier.UNKNOWN,
-                segmentSize,
-                previousChecksum,
-                LatestVersions.LATEST_KERNEL_VERSION,
-                UNSPECIFIED_CREATION_TIME,
-                UNKNOWN_TX_ID);
+        var header = logFormat()
+                .newHeader(
+                        0L,
+                        previousAppendIndex,
+                        previousTerm,
+                        StoreIdentifier.UNKNOWN,
+                        segmentSize,
+                        previousChecksum,
+                        LatestVersions.LATEST_KERNEL_VERSION,
+                        UNSPECIFIED_CREATION_TIME,
+                        UNKNOWN_TX_ID);
         LogFormat.writeLogHeader(channel, header, EmptyMemoryTracker.INSTANCE);
     }
 
-    static EnvelopeWriteChannel createWriter(PhysicalLogVersionedStoreChannel channel, int segmentSize, long lastIndex)
+    EnvelopeWriteChannel createWriter(PhysicalLogVersionedStoreChannel channel, int segmentSize, long lastIndex)
             throws IOException {
-        return createWriter(channel, segmentSize, lastIndex, BASE_CHECKSUM, BASE_TERM);
+        return createWriter(channel, segmentSize, lastIndex, BASE_CHECKSUM, BASE_TERM, UNKNOWN_TX_ID);
     }
 
-    static EnvelopeWriteChannel createWriter(
-            PhysicalLogVersionedStoreChannel channel, int segmentSize, long lastIndex, int lastChecksum, long lastTerm)
+    EnvelopeWriteChannel createWriter(
+            PhysicalLogVersionedStoreChannel channel,
+            int segmentSize,
+            long lastIndex,
+            int lastChecksum,
+            long lastTerm,
+            long lastMaxTxId)
             throws IOException {
         return writeChannel(
                 channel,
@@ -675,7 +779,8 @@ abstract class EnvelopeWriteChannelTestSupport {
                 LogTracers.NULL,
                 segmentSize,
                 lastIndex,
-                lastTerm);
+                lastTerm,
+                lastMaxTxId);
     }
 
     static void copySegmentZero(
@@ -727,7 +832,7 @@ abstract class EnvelopeWriteChannelTestSupport {
         return new PhysicalLogVersionedStoreChannel(
                 fileSystem.write(logPath),
                 version,
-                LogFormat.V10,
+                logFormat(),
                 logPath,
                 ChannelNativeAccessor.EMPTY_ACCESSOR,
                 LogTracers.NULL);
@@ -757,11 +862,9 @@ abstract class EnvelopeWriteChannelTestSupport {
         return out.flip();
     }
 
-    /** CRC over [OFFSET_ENVELOPE_TYPE, limit) of a zero-based single-envelope buffer, as the writer computes it. */
-    static int envelopeCrc(ByteBuffer envelope) {
-        var checksum = ChecksumWriter.CHECKSUM_FACTORY.get();
-        checksum.update(envelope.duplicate().position(LogEnvelopeHeader.OFFSET_ENVELOPE_TYPE));
-        return (int) checksum.getValue();
+    /** CRC of a zero-based single-envelope buffer up to its limit, as the writer computes it. */
+    int envelopeCrc(ByteBuffer envelope) {
+        return ENVELOPE_SERIALIZER.calculateChecksum(envelope, 0, envelope.limit());
     }
 
     ByteBuffer rawEntry(int segmentSize, byte[] payload, long term) throws IOException {
@@ -776,7 +879,14 @@ abstract class EnvelopeWriteChannelTestSupport {
     }
 
     /** An entry whose envelopes chain from the given seed state, as if written right after that entry on the source. */
-    ByteBuffer rawEntry(int segmentSize, byte[] payload, long term, int seedChecksum, long seedIndex, long seedTerm)
+    ByteBuffer rawEntry(
+            int segmentSize,
+            byte[] payload,
+            long term,
+            int seedChecksum,
+            long seedIndex,
+            long seedTerm,
+            long seedMaxTxId)
             throws IOException {
         var srcFile = storeChannel(0);
         var buf = buffer(segmentSize * 8);
@@ -789,7 +899,8 @@ abstract class EnvelopeWriteChannelTestSupport {
                 LogTracers.NULL,
                 segmentSize,
                 seedIndex,
-                seedTerm)) {
+                seedTerm,
+                seedMaxTxId)) {
             writeEntry(src, payload, term);
             src.prepareForFlush();
             return slice(buf, segmentSize).limit(buf.getBuffer().position());
@@ -830,7 +941,7 @@ abstract class EnvelopeWriteChannelTestSupport {
 
     static final long SOURCE_LOG_VERSION = 7L;
 
-    record EntrySnapshot(int start, int unpaddedEnd, int checksum, long index, long term) {}
+    record EntrySnapshot(int start, int unpaddedEnd, int checksum, long index, long term, long maxTxId) {}
 
     record SourceLog(ByteBuffer data, List<EntrySnapshot> entries) {}
 
@@ -853,7 +964,8 @@ abstract class EnvelopeWriteChannelTestSupport {
                         unpaddedEnd,
                         source.currentChecksum(),
                         source.currentIndex(),
-                        source.currentTerm()));
+                        source.currentTerm(),
+                        source.currentMaxTxId()));
                 previousEnd = unpaddedEnd;
             }
             source.prepareForFlush();
@@ -876,7 +988,12 @@ abstract class EnvelopeWriteChannelTestSupport {
             writeEntry(source, bytes(random, segmentSize - deadZoneTail - HEADER_SIZE), T1);
             int firstEnd = buf.getBuffer().position();
             entries.add(new EntrySnapshot(
-                    segmentSize, firstEnd, source.currentChecksum(), source.currentIndex(), source.currentTerm()));
+                    segmentSize,
+                    firstEnd,
+                    source.currentChecksum(),
+                    source.currentIndex(),
+                    source.currentTerm(),
+                    source.currentMaxTxId()));
 
             source.beginChecksumForWriting();
             source.putVersion(KERNEL_VERSION);
@@ -890,22 +1007,23 @@ abstract class EnvelopeWriteChannelTestSupport {
                     buf.getBuffer().position(),
                     source.currentChecksum(),
                     source.currentIndex(),
-                    source.currentTerm()));
+                    source.currentTerm(),
+                    source.currentMaxTxId()));
             source.prepareForFlush();
             return new SourceLog(slice(buf), entries);
         }
     }
 
     /** A zero type byte after the previous entry's unpadded end means padding, so the entry starts at the boundary. */
-    static int entryStart(ByteBuffer data, int previousUnpaddedEnd, int segmentSize) {
-        if (data.get(previousUnpaddedEnd + LogEnvelopeHeader.OFFSET_ENVELOPE_TYPE) == 0) {
+    int entryStart(ByteBuffer data, int previousUnpaddedEnd, int segmentSize) {
+        if (ENVELOPE_SERIALIZER.peekEnvelopeType(data, previousUnpaddedEnd) == 0) {
             return (previousUnpaddedEnd / segmentSize + 1) * segmentSize;
         }
         return previousUnpaddedEnd;
     }
 
     /** The entry's envelopes without any leading or trailing padding, as the log shipper cuts its chunks. */
-    static ByteBuffer entryChunk(SourceLog source, int entry) {
+    ByteBuffer entryChunk(SourceLog source, int entry) {
         var snapshot = source.entries().get(entry);
         return zeroBased(source.data()
                 .duplicate()

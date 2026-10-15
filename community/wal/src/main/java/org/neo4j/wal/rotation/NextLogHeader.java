@@ -34,9 +34,15 @@ import org.neo4j.wal.entry.LogFormat;
  * @param lastAppendIndex  append index of the last entry in the file being closed.
  * @param previousChecksum checksum of the last entry in the file being closed.
  * @param lastTerm         term of the last entry in the file being closed.
+ * @param previousMaxTxId  highest txId in the file being closed.
  */
 public record NextLogHeader(
-        KernelVersion kernelVersion, LogFormat logFormat, long lastAppendIndex, int previousChecksum, long lastTerm) {
+        KernelVersion kernelVersion,
+        LogFormat logFormat,
+        long lastAppendIndex,
+        int previousChecksum,
+        long lastTerm,
+        long previousMaxTxId) {
 
     public static Builder builder() {
         return new Builder();
@@ -53,11 +59,14 @@ public record NextLogHeader(
     public static final class Builder {
         private KernelVersion kernelVersion;
         private LogFormat logFormat;
+        // Signals the appendIndex and previousChecksum fields that apply in all modern log formats have been reset
         private boolean hasTail;
         private long lastAppendIndex;
         private int previousChecksum;
-        private boolean hasTerm;
+        // Signals that in merged logs and enveloped log files the term and lastMaxTxId values have been reset
+        private boolean hasExtendedTail;
         private long lastTerm;
+        private long lastMaxTxId;
 
         private Builder() {}
 
@@ -71,6 +80,13 @@ public record NextLogHeader(
             return this;
         }
 
+        /**
+         * Force sets the lastAppendIndex and previousChecksum that will be written to the file header during rotation
+         * and used for continuity in further appends
+         * @param lastAppendIndex - appendIndex of last item in previous file
+         * @param previousChecksum - checksum of last entry/envelope in previous File
+         * @return - a builder that can integrate with the automatically provided values from the channel
+         */
         public Builder withTail(long lastAppendIndex, int previousChecksum) {
             this.hasTail = true;
             this.lastAppendIndex = lastAppendIndex;
@@ -78,10 +94,21 @@ public record NextLogHeader(
             return this;
         }
 
-        public Builder withTail(long lastAppendIndex, int previousChecksum, long lastTerm) {
+        /**
+         * Force sets all the fields which can be included in enveloped/merged log file headers that will be written
+         * to the file header during rotation and used for continuity in further appends
+         * @param lastAppendIndex - appendIndex of last item in previous file
+         * @param previousChecksum - checksum of last entry/envelope in previous File
+         * @param lastTerm - term value at end of the previous file
+         * @param previousMaxTxId - the highest txId for an entry in the previous file. Individual MVCC chunks may refer
+         * to older txId and raft entries will not increase this value.
+         * @return - A builder that will integrate with the automatically provided values from the channel
+         */
+        public Builder withTail(long lastAppendIndex, int previousChecksum, long lastTerm, long previousMaxTxId) {
             withTail(lastAppendIndex, previousChecksum);
-            this.hasTerm = true;
+            this.hasExtendedTail = true;
             this.lastTerm = lastTerm;
+            this.lastMaxTxId = previousMaxTxId;
             return this;
         }
 
@@ -93,9 +120,12 @@ public record NextLogHeader(
             return new NextLogHeader(
                     kernelVersion != null ? kernelVersion : live.kernelVersion(),
                     logFormat != null ? logFormat : live.logFormat(),
+                    // handle the fields for all log formats
                     hasTail ? lastAppendIndex : live.lastAppendIndex(),
                     hasTail ? previousChecksum : live.previousChecksum(),
-                    hasTerm ? lastTerm : live.lastTerm());
+                    // handle the extra header fields in merged/enveloped logs
+                    hasExtendedTail ? lastTerm : live.lastTerm(),
+                    hasExtendedTail ? lastMaxTxId : live.previousMaxTxId());
         }
     }
 }

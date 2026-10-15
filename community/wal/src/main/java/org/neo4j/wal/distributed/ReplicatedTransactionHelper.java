@@ -21,8 +21,8 @@ package org.neo4j.wal.distributed;
 
 import static org.neo4j.wal.distributed.BatchType.STORAGE_ENGINE_ID_ONLY_HEADER;
 import static org.neo4j.wal.distributed.BatchType.STORAGE_ENGINE_ID_ONLY_HEADER_CHUNKED;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.REPLICATED_TX_CONTENT_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.VERSION_UPGRADE_CONTENT_TYPE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.REPLICATED_TX_CONTENT_TYPE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.VERSION_UPGRADE_CONTENT_TYPE;
 
 import java.io.IOException;
 import org.neo4j.wal.LogPositionMarker;

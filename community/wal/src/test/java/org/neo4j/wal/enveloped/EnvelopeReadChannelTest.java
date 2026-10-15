@@ -27,18 +27,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.neo4j.io.ByteUnit.KibiByte;
 import static org.neo4j.io.fs.ChecksumWriter.CHECKSUM_FACTORY;
+import static org.neo4j.io.fs.ReadableChannel.BASE_TERM;
 import static org.neo4j.io.fs.ReadableChannel.UNSPECIFIED_CONTENT_TYPE;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.LogVersionBridge.NO_MORE_CHANNELS;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.MAX_ZERO_PADDING_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.REPLICATED_TX_CONTENT_TYPE;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
 import static org.neo4j.wal.enveloped.EnvelopeWriteChannelTest.buffer;
-import static org.neo4j.wal.enveloped.EnvelopeWriteChannelTest.writeChannel;
 import static org.neo4j.wal.enveloped.EnvelopeWriteChannelTestSupport.KERNEL_VERSION;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.REPLICATED_TX_CONTENT_TYPE;
+import static org.neo4j.wal.rotation.LogRotation.NO_ROTATION;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -83,14 +82,17 @@ import org.neo4j.wal.LogTracers;
 import org.neo4j.wal.LogVersionBridge;
 import org.neo4j.wal.LogVersionedStoreChannel;
 import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.VersionAwareLogEntryReader;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 
 @TestDirectoryExtension
 @RandomSupportExtension
 class EnvelopeReadChannelTest {
+    private static final LogEnvelopeHeaderSerializer ENVELOPE_SERIALIZER =
+            LogEnvelopeHeader.envelopeHeaderSerializer(LogFormat.V10);
+    private static final int HEADER_SIZE = ENVELOPE_SERIALIZER.envelopeHeaderSize();
+    private static final int MAX_ZERO_PADDING_SIZE = ENVELOPE_SERIALIZER.maxEnvelopePaddingSize();
     private static final long START_INDEX = 0;
     private static final byte CONTENT_TYPE = KERNEL_CONTENT_TYPE;
     private static final long TERM = 1L;
@@ -133,7 +135,7 @@ class EnvelopeReadChannelTest {
 
     /**
      * Pads out to a segment boundary with a run of zeros wide enough to be read as an envelope header of the ZERO
-     * type, while staying within the {@link org.neo4j.wal.entry.LogEnvelopeHeader#MAX_ZERO_PADDING_SIZE} bound the
+     * type, while staying within the {@link #MAX_ZERO_PADDING_SIZE} bound the
      * writer pads to. Zeros beyond that bound are pre-allocated space rather than padding.
      */
     private static void writeSegmentPadding(ByteBuffer buffer, int segmentBoundary) {
@@ -1304,8 +1306,20 @@ class EnvelopeReadChannelTest {
         // GIVEN an envelope with specific content type
         int segmentSize = 256;
         final var bytes = bytes(random, TEST_DATA_SIZE);
-        final HeapScopedBuffer buffer = buffer(segmentSize);
-        try (var channel = writeChannel(logChannel(), segmentSize, buffer)) {
+        final HeapScopedBuffer buffer = buffer(2 * segmentSize);
+        var storeChannel = logChannel();
+        storeChannel.position(segmentSize);
+        try (var channel = new EnvelopeWriteChannel(
+                storeChannel,
+                buffer,
+                LogFormat.V10,
+                segmentSize,
+                BASE_CHECKSUM,
+                START_INDEX - 1,
+                BASE_TERM,
+                UNKNOWN_TX_ID,
+                LogTracers.NULL,
+                NO_ROTATION)) {
             channel.resetAppendedBytesCounter();
             channel.beginChecksumForWriting();
             channel.putVersion(LatestVersions.LATEST_KERNEL_VERSION.version());
@@ -2310,7 +2324,7 @@ class EnvelopeReadChannelTest {
         try (var channel = fileSystem.write(file(0))) {
             int randomPayloadPosition = random.nextInt(bytes.length);
             int modificationOffset = segmentSize // skip file header
-                    + LogEnvelopeHeader.HEADER_SIZE // skip envelope header
+                    + HEADER_SIZE // skip envelope header
                     + randomPayloadPosition;
             var buffer = ByteBuffer.allocate(1);
             // xor a modified value
@@ -2361,8 +2375,7 @@ class EnvelopeReadChannelTest {
         // Then corrupt data
         try (var channel = fileSystem.write(file(0))) {
             int randomPayloadPosition = random.nextInt(bytes.length);
-            int modificationOffset =
-                    envelopeStartPosition.intValue() + LogEnvelopeHeader.HEADER_SIZE + randomPayloadPosition;
+            int modificationOffset = envelopeStartPosition.intValue() + HEADER_SIZE + randomPayloadPosition;
             var buffer = ByteBuffer.allocate(1);
             // xor a modified value
             byte corrupted = (byte) (random.nextInt(1, 256) ^ bytes[randomPayloadPosition]);
@@ -2418,8 +2431,7 @@ class EnvelopeReadChannelTest {
         // Then corrupt data
         try (var channel = fileSystem.write(file(0))) {
             int randomPayloadPosition = random.nextInt(bytes.length);
-            int modificationOffset =
-                    envelopeStartPosition.intValue() + LogEnvelopeHeader.HEADER_SIZE + randomPayloadPosition;
+            int modificationOffset = envelopeStartPosition.intValue() + HEADER_SIZE + randomPayloadPosition;
             var buffer = ByteBuffer.allocate(1);
             // xor a modified value
             byte corrupted = (byte) (random.nextInt(1, 256) ^ bytes[randomPayloadPosition]);
@@ -3242,7 +3254,7 @@ class EnvelopeReadChannelTest {
         return new PhysicalLogVersionedStoreChannel(
                 fileSystem.write(file),
                 fileVersion,
-                LatestVersions.LATEST_LOG_FORMAT,
+                LogFormat.V10,
                 file,
                 ChannelNativeAccessor.EMPTY_ACCESSOR,
                 LogTracers.NULL);

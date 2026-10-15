@@ -20,8 +20,6 @@
 package org.neo4j.wal.enveloped;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
 
 import java.io.IOException;
@@ -40,7 +38,6 @@ import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
 import org.neo4j.wal.StoreChannelNativeAccessor;
 import org.neo4j.wal.WALService;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.pruning.LogPruneThreshold;
 import org.neo4j.wal.pruning.ThresholdFactory;
@@ -48,6 +45,9 @@ import org.neo4j.wal.pruning.ThresholdFactory;
 @TestDirectoryExtension
 @RandomSupportExtension
 class LogFileBinarySearchTest {
+    private static final LogFormat LOG_FORMAT = LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE);
+    private static final int HEADER_SIZE =
+            LogEnvelopeHeader.envelopeHeaderSerializer(LOG_FORMAT).envelopeHeaderSize();
 
     private static final String EIGHT_BYTES_MESSAGE = "message!";
     public static final int writeBufferedBlocks = 2;
@@ -93,9 +93,8 @@ class LogFileBinarySearchTest {
         var baseFolder = testDirectory.directory("logsFolder");
         walService = new EnvelopedWALService(
                 new LogsRepository(fs, new SequentialFileNameHelper(baseFolder, baseFileName)),
-                (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm) -> LogFormat.fromKernelVersion(
-                                KernelVersion.GLORIOUS_FUTURE)
-                        .newHeader(
+                (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm, preFileMaxTxId) ->
+                        LOG_FORMAT.newHeader(
                                 fileVersion,
                                 preFileIndex,
                                 lastTerm,
@@ -104,7 +103,7 @@ class LogFileBinarySearchTest {
                                 preFileChecksum,
                                 KernelVersion.GLORIOUS_FUTURE,
                                 UNSPECIFIED_CREATION_TIME,
-                                UNKNOWN_TX_ID),
+                                preFileMaxTxId),
                 segmentBlockSize,
                 writeBufferedBlocks,
                 totalSegments,

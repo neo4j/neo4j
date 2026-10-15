@@ -21,17 +21,28 @@ package org.neo4j.wal.enveloped;
 
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.storageengine.api.StoreIdentifier;
+import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 
 public interface LogHeaderFactory {
 
     // intended for cases when only reading the log
-    LogHeaderFactory THROWING_FACTORY = (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm) -> {
-        throw new IllegalStateException("Cannot create log header");
-    };
+    LogHeaderFactory THROWING_FACTORY =
+            (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm, preFileMaxTxId) -> {
+                throw new IllegalStateException("Cannot create log header");
+            };
 
     LogHeader createLogHeader(
-            long fileVersion, long preFileIndex, int preFileChecksum, int segmentSize, long preFileTerm);
+            long fileVersion,
+            long preFileIndex,
+            int preFileChecksum,
+            int segmentSize,
+            long preFileTerm,
+            long preFileMaxTxId);
+
+    default LogFormat logFormat() {
+        return LogFormat.V11;
+    }
 
     // When starting, if we have logs we will replace the store identifier if one exists.
     default void setStoreIdentifier(StoreIdentifier storeIdentifier) {}

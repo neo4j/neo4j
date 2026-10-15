@@ -25,16 +25,17 @@ import static java.util.Arrays.copyOfRange;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Named.named;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
 import static org.neo4j.wal.rotation.LogRotation.NO_ROTATION;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.function.IntUnaryOperator;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,8 +55,7 @@ import org.neo4j.wal.LogForceEvent;
 import org.neo4j.wal.LogForceWaitEvent;
 import org.neo4j.wal.LogTracers;
 import org.neo4j.wal.LogVersionBridge;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.rotation.CountingLogRotateEvent;
 import org.neo4j.wal.rotation.LogRotateEvent;
 
@@ -85,6 +85,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(version);
             channel.putTerm(term);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(contentType);
             channel.put(bValue);
             channel.putInt(iValue);
@@ -94,7 +95,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
 
             final var payloadLength =
                     Byte.BYTES + Integer.BYTES + Long.BYTES + SMALL_BYTES.length + smallByteBuffer.capacity();
-            assertThat(channel.getAppendedBytes()).isEqualTo(LogEnvelopeHeader.HEADER_SIZE + payloadLength);
+            assertThat(channel.getAppendedBytes()).isEqualTo(HEADER_SIZE + payloadLength);
 
             // data should still be buffer and the header in an undetermined state
             assertThat(fileChannel.position())
@@ -138,6 +139,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -147,6 +149,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
 
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -177,14 +180,16 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[0]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[0]);
 
             channel.beginChecksumForWriting();
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[1]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[1]);
             channel.prepareForFlush();
 
             assertThat(fileChannel.position())
@@ -210,6 +215,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -248,6 +254,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -286,6 +293,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -321,6 +329,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.putChecksum();
@@ -356,6 +365,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -391,6 +401,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.putChecksum();
@@ -422,6 +433,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.putAll(ByteBuffer.wrap(byteData));
             channel.putChecksum();
@@ -456,11 +468,13 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(SMALL_BYTES, SMALL_BYTES.length);
             channel.endCurrentEntry();
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -498,11 +512,13 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(SMALL_BYTES, SMALL_BYTES.length);
             channel.endCurrentEntry();
@@ -537,11 +553,13 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.putChecksum();
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(SMALL_BYTES, SMALL_BYTES.length);
             channel.putChecksum();
@@ -571,11 +589,13 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.putChecksum();
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.putLong(value);
             channel.putChecksum();
@@ -604,6 +624,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put((byte) 1);
             channel.endCurrentEntry();
@@ -639,6 +660,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
 
@@ -695,6 +717,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -757,6 +780,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.putChecksum();
@@ -820,6 +844,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -894,6 +919,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -908,6 +934,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(secondByteData, secondByteData.length);
             channel.endCurrentEntry();
@@ -967,6 +994,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -983,6 +1011,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -1042,6 +1071,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -1070,6 +1100,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(secondByteData, secondByteData.length);
             channel.endCurrentEntry();
@@ -1122,6 +1153,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
         final var initialLogVersion = 0L;
 
         final int[] checksums = new int[] {0xecdd40b9, 0xc47ef95e, 0x2eb6537a, 0x37fb27e9, 0x5022958a};
+        int firstEntryChecksum;
 
         var fileChannel = storeChannel(initialLogVersion);
 
@@ -1138,10 +1170,13 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
             channel.prepareForFlush();
+            firstEntryChecksum = channel.currentChecksum();
+            assertGoldenChecksum(firstEntryChecksum, checksums[2]);
 
             assertThat(fileChannel.position()).isEqualTo(segmentSize + totalSizeFirstTx);
             assertThat(fileSystem.fileExists(rotatedPath1))
@@ -1155,7 +1190,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
         try (var channel = writeChannel(
                 fileChannel,
                 segmentSize,
-                checksums[2],
+                firstEntryChecksum,
                 buffer,
                 logRotation(fileChannel, header(segmentSize), lowerMaxLogFileSize),
                 LogTracers.NULL,
@@ -1166,6 +1201,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(secondByteData, secondByteData.length);
             channel.endCurrentEntry();
@@ -1216,6 +1252,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -1241,6 +1278,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.putLong(100);
             channel.endCurrentEntry();
@@ -1249,6 +1287,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             for (int i = 0; i < numberOfTruncatedLongs; i++) {
                 channel.beginChecksumForWriting();
                 channel.putVersion(KERNEL_VERSION);
+                channel.putTxId(INITIAL_TX_ID + 1 + i);
                 channel.putContentType(CONTENT_TYPE);
                 channel.putLong(i);
                 channel.endCurrentEntry();
@@ -1256,11 +1295,12 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.prepareForFlush();
 
             // Truncate to first entry
-            channel.truncateToPosition(truncatePosition, 0xCF1AE743, FIRST_INDEX, TERM);
+            channel.truncateToPosition(truncatePosition, 0xCF1AE743, FIRST_INDEX, TERM, INITIAL_TX_ID);
 
             // Channel should be usable after truncate
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.putLong(101);
             channel.endCurrentEntry();
@@ -1301,6 +1341,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.putLong(100);
             channel.endCurrentEntry();
@@ -1312,13 +1353,15 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
 
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.putLong(101);
             channel.endCurrentEntry();
 
             // Deliberately unflushed: the rotation inside truncateToPosition would otherwise write this envelope
             // back into the file being shortened, at a byte range binary log shipping may already be streaming.
-            assertThatThrownBy(() -> channel.truncateToPosition(truncatePosition, 0xCF1AE743, FIRST_INDEX, TERM))
+            assertThatThrownBy(() ->
+                            channel.truncateToPosition(truncatePosition, 0xCF1AE743, FIRST_INDEX, TERM, INITIAL_TX_ID))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("Buffered envelopes must be flushed before truncating");
 
@@ -1339,6 +1382,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
                     .isEqualTo(segmentSize);
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION); // Version is for the channel, not for a specific envelope.
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
 
             // Lets try to complete an empty envelope at the beginning of the segment:
@@ -1460,24 +1504,36 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
     }
 
     private static Stream<Arguments> provideStartOffsetParameters() {
+        // segmentSize, offsetFullLength (header + length) as a function of the header size, bufferSize
+        IntUnaryOperator headerPlusTwo = headerSize -> headerSize + 2;
+        IntUnaryOperator headerPlusOne = headerSize -> headerSize + 1;
         return Stream.of(
-                // segmentSize, offsetFullLength (header + length)
-                Arguments.of(128, 33, 128),
-                Arguments.of(256, 33, 256),
+                Arguments.of(128, named("header + 2", headerPlusTwo), 128),
+                Arguments.of(256, named("header + 2", headerPlusTwo), 256),
                 // Test with bufferSize other than segmentLength
-                Arguments.of(256, 32, 512),
+                Arguments.of(256, named("header + 1", headerPlusOne), 512),
                 // Minimum START_OFFSET + 1, containing just the size of the header + 1.
-                Arguments.of(128, HEADER_SIZE + 1, 128),
-                Arguments.of(256, HEADER_SIZE + 1, 256),
+                Arguments.of(128, named("header + 1", headerPlusOne), 128),
+                Arguments.of(256, named("header + 1", headerPlusOne), 256),
                 // Maximum START_OFFSET, spawning the whole segment but enough space for a small (header + 4 bytes)
                 // envelope after.
-                Arguments.of(128, 128 - HEADER_SIZE - Integer.BYTES, 128),
-                Arguments.of(256, 256 - HEADER_SIZE - Integer.BYTES, 256));
+                Arguments.of(
+                        128,
+                        named("segment - header - 4", (IntUnaryOperator)
+                                headerSize -> 128 - headerSize - Integer.BYTES),
+                        128),
+                Arguments.of(
+                        256,
+                        named("segment - header - 4", (IntUnaryOperator)
+                                headerSize -> 256 - headerSize - Integer.BYTES),
+                        256));
     }
 
     @ParameterizedTest
     @MethodSource("provideStartOffsetParameters")
-    void writeStartOffsetIntoTheFirstSegment(int segmentSize, int offsetFullLength, int bufferSize) throws IOException {
+    void writeStartOffsetIntoTheFirstSegment(int segmentSize, IntUnaryOperator offsetFullLengthOf, int bufferSize)
+            throws IOException {
+        final int offsetFullLength = offsetFullLengthOf.applyAsInt(HEADER_SIZE);
         final int mainPayloadValue = random.nextInt();
         final int mainPayloadLength = Integer.BYTES;
 
@@ -1500,13 +1556,14 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             // envelopes
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.putTerm(TERM);
 
             // And we can keep adding envelopes as expected:
             channel.putInt(mainPayloadValue);
             assertThat(channel.getAppendedBytes())
-                    .isEqualTo(LogEnvelopeHeader.HEADER_SIZE + mainPayloadLength + startOffsetPayloadLength);
+                    .isEqualTo(HEADER_SIZE + mainPayloadLength + startOffsetPayloadLength);
             final int mainPayloadEnvelopeChecksum = channel.putChecksum();
             channel.prepareForFlush();
             assertThat(channel.position())
@@ -1551,7 +1608,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
                     .isEqualTo(segmentSize);
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION); // Version is for the channel, not for a specific envelope.
-
+            channel.putTxId(INITIAL_TX_ID);
             // Add a regular envelope first:
             channel.putContentType(CONTENT_TYPE);
             channel.put((byte) random.nextInt());
@@ -1580,7 +1637,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
                     .isEqualTo(segmentSize);
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION); // Version is for the channel, not for a specific envelope.
-
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(fullPayloadValue, fullPayloadLength);
             channel.put(fullPayloadValue, fullPayloadLength);
@@ -1687,15 +1744,17 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[0]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[0]);
 
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[1]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[1]);
             inData = slice(buffer1);
             inData.limit(buffer1.getBuffer().position());
         }
@@ -1737,15 +1796,17 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[0]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[0]);
 
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[1]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[1]);
             inData = slice(buffer1);
             inData.limit(buffer1.getBuffer().position());
         }
@@ -1787,14 +1848,16 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[0]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[0]);
 
             channel.beginChecksumForWriting();
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[1]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[1]);
             inData = slice(buffer1);
             inData.limit(buffer1.getBuffer().position() - HEADER_SIZE);
         }
@@ -1837,14 +1900,16 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[0]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[0]);
 
             channel.beginChecksumForWriting();
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[1]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[1]);
             inData = slice(buffer1);
             inData.limit(buffer1.getBuffer().position() - HEADER_SIZE);
         }
@@ -1886,15 +1951,17 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[0]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[0]);
 
             // This one will split on segment boundary
             channel.beginChecksumForWriting();
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[2]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[2]);
             inData = slice(buffer1).position(segmentSize);
             inData.limit(buffer1.getBuffer().position());
         }
@@ -1942,14 +2009,16 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[0]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[0]);
 
             channel.beginChecksumForWriting();
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[1]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[1]);
             inData = slice(buffer1).position(segmentSize);
             inData.limit(buffer1.getBuffer().position());
             inDataCopy = slice(buffer1).position(segmentSize);
@@ -2001,14 +2070,16 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[0]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[0]);
 
             channel.beginChecksumForWriting();
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[1]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[1]);
             inData = slice(buffer1).position(segmentSize);
             inData.limit(buffer1.getBuffer().position());
         }
@@ -2065,15 +2136,17 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[0]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[0]);
 
             // This one will split on segment boundary
             channel.beginChecksumForWriting();
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
-            assertChecksum(channel.putChecksum(), checksums[2]);
+            assertGoldenChecksum(channel.putChecksum(), checksums[2]);
             inData = slice(buffer1).position(segmentSize);
             inData.limit(buffer1.getBuffer().position());
         }
@@ -2129,6 +2202,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.putVersion(KERNEL_VERSION);
             channel.putContentType(CONTENT_TYPE);
             channel.putTerm(10);
+            channel.putTxId(INITIAL_TX_ID);
             channel.put(data);
             channel.endCurrentEntry();
 
@@ -2171,6 +2245,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KernelVersion.V5_25.version());
             channel.putTerm(term);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(KERNEL_CONTENT_TYPE);
             channel.put(payload1, payload1.length);
             assertThat(channel.putChecksum()).isZero();
@@ -2179,6 +2254,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KernelVersion.V5_25.version());
             channel.putTerm(term);
+            channel.putTxId(INITIAL_TX_ID + 1);
             channel.putContentType(KERNEL_CONTENT_TYPE);
             channel.put(payload2, payload2.length);
             assertThat(channel.putChecksum()).isZero();
@@ -2187,6 +2263,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KernelVersion.V5_25.version());
             channel.putTerm(term);
+            channel.putTxId(INITIAL_TX_ID + 2);
             channel.putContentType(KERNEL_CONTENT_TYPE);
             channel.put(payload3, payload3.length);
             assertThat(channel.putChecksum()).isZero();
@@ -2446,6 +2523,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();
@@ -2463,6 +2541,7 @@ class EnvelopeWriteChannelTest extends EnvelopeWriteChannelTestSupport {
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(TERM);
+            channel.putTxId(INITIAL_TX_ID);
             channel.putContentType(CONTENT_TYPE);
             channel.put(byteData, byteData.length);
             channel.endCurrentEntry();

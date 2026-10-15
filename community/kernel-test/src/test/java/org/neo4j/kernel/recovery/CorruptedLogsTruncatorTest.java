@@ -78,7 +78,7 @@ import org.neo4j.wal.TransactionLogWriter;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.checkpoint.CheckpointFile;
 import org.neo4j.wal.checkpoint.LogCheckPointEvent;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 import org.neo4j.wal.files.LogFilesBuilder;
 import org.neo4j.wal.files.LogRangeInfo;
 import org.neo4j.wal.files.TransactionLogFilesHelper;

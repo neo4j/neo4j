@@ -22,11 +22,11 @@ package org.neo4j.wal.entry;
 import static org.neo4j.io.fs.ReadableChannel.UNSPECIFIED_CONTENT_TYPE;
 import static org.neo4j.wal.distributed.ReplicatedTransactionHelper.skipDistributedHeader;
 import static org.neo4j.wal.entry.LogEntryTypeCodes.EMPTY_TX;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.REPLICATED_TX_CONTENT_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.VERSION_UPGRADE_CONTENT_TYPE;
 import static org.neo4j.wal.entry.TailUtils.checkSmallChunkOfTail;
 import static org.neo4j.wal.entry.TailUtils.checkTail;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.REPLICATED_TX_CONTENT_TYPE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.VERSION_UPGRADE_CONTENT_TYPE;
 
 import java.io.IOException;
 import org.neo4j.io.fs.ChecksumMismatchException;

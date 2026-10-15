@@ -70,8 +70,8 @@ import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.PhysicalFlushableLogPositionAwareChannel;
 import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
 import org.neo4j.wal.StoreChannelNativeAccessor;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 
 @TestDirectoryExtension
 class PhysicalFlushableChannelTest {

@@ -22,6 +22,7 @@ package org.neo4j.wal.enveloped;
 import java.io.IOException;
 import java.util.List;
 import org.neo4j.io.fs.StoreChannel;
+import org.neo4j.wal.entry.LogFormat;
 
 /**
  * Contains a list of {@link StoreChannel} for transfer reflecting the range of bytes for the given index range in the
@@ -31,6 +32,8 @@ import org.neo4j.io.fs.StoreChannel;
  *                         follow-on channels sit at their first entry byte (any leading START_OFFSET filler skipped),
  *                         with {@link #segmentOffset(int)} as their intra-segment grid offset. A consumer that wants
  *                         the physical layout instead rewinds with {@link #rewindFollowOnChannelsToSegmentStart()}.
+ * @param logFormats       the {@link LogFormat} of each file in {@code storeChannels}, index for index. Files either
+ *                         side of an upgrade rotation can differ, so envelope bytes must be parsed per channel.
  * @param toPosition       reflects the end position of {@code toIndex}. This is always for the last channel in the
  *                         list.
  * @param fromIndex        first index in the range
@@ -40,6 +43,7 @@ import org.neo4j.io.fs.StoreChannel;
  */
 public record StoreChannelsForTransfer(
         List<StoreChannel> storeChannels,
+        List<LogFormat> logFormats,
         long toPosition,
         long fromIndex,
         long toIndex,
@@ -47,12 +51,17 @@ public record StoreChannelsForTransfer(
         EntryEnd end) {
 
     public StoreChannelsForTransfer(
-            List<StoreChannel> storeChannels, long toPosition, long fromIndex, long toIndex, int segmentBlockSize) {
-        this(storeChannels, toPosition, fromIndex, toIndex, segmentBlockSize, null);
+            List<StoreChannel> storeChannels,
+            List<LogFormat> logFormats,
+            long toPosition,
+            long fromIndex,
+            long toIndex,
+            int segmentBlockSize) {
+        this(storeChannels, logFormats, toPosition, fromIndex, toIndex, segmentBlockSize, null);
     }
 
     public static StoreChannelsForTransfer nothingToTransfer(long fromIndex, long toIndex) {
-        return new StoreChannelsForTransfer(List.of(), -1, fromIndex, toIndex, 0);
+        return new StoreChannelsForTransfer(List.of(), List.of(), -1, fromIndex, toIndex, 0);
     }
 
     /**

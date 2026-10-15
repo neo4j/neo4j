@@ -20,7 +20,6 @@
 
 package org.neo4j.wal.enveloped;
 
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
 
 import java.io.IOException;
@@ -54,7 +53,6 @@ import org.neo4j.wal.LogVersionedStoreChannel;
 import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
 import org.neo4j.wal.StoreChannelNativeAccessor;
 import org.neo4j.wal.WALService;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeaderReader;
 import org.neo4j.wal.pruning.ThresholdFactory;
@@ -218,19 +216,19 @@ class EnvelopeLogRangeFuzzerIT {
         var baseFolder = testDirectory.directory("logsFolder");
         return new EnvelopedWALService(
                 new LogsRepository(fs, new SequentialFileNameHelper(baseFolder, baseFileName)),
-                (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm) -> LogFormat.fromKernelVersion(
-                                KernelVersion.GLORIOUS_FUTURE)
-                        .newHeader(
-                                fileVersion,
-                                preFileIndex,
-                                lastTerm,
-                                StoreIdentifier.newStoreIdentifier(
-                                        ThreadLocalRandom.current().nextLong()),
-                                segmentSize,
-                                preFileChecksum,
-                                KernelVersion.GLORIOUS_FUTURE,
-                                UNSPECIFIED_CREATION_TIME,
-                                UNKNOWN_TX_ID),
+                (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm, previousMaxTxId) ->
+                        LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE)
+                                .newHeader(
+                                        fileVersion,
+                                        preFileIndex,
+                                        lastTerm,
+                                        StoreIdentifier.newStoreIdentifier(
+                                                ThreadLocalRandom.current().nextLong()),
+                                        segmentSize,
+                                        preFileChecksum,
+                                        KernelVersion.GLORIOUS_FUTURE,
+                                        UNSPECIFIED_CREATION_TIME,
+                                        previousMaxTxId),
                 SEGMENT_BLOCK_SIZE,
                 4,
                 8,

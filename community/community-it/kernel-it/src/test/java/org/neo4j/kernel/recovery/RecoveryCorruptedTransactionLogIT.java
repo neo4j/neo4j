@@ -196,7 +196,7 @@ class RecoveryCorruptedTransactionLogIT {
     }
 
     protected int checkpointRecordSize() {
-        return DetachedCheckpointLogEntrySerializerV2026_08.checkPointRecordSizeDependingOnVersion(false);
+        return DetachedCheckpointLogEntrySerializerV2026_08.checkPointRecordSizeDependingOnVersion(LogFormat.V9);
     }
 
     protected KernelVersion kernelVersion() {

@@ -23,9 +23,10 @@ import static java.lang.Math.max;
 import static org.neo4j.internal.helpers.Numbers.safeCastLongToInt;
 import static org.neo4j.io.ByteUnit.kibiBytes;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.UNSPECIFIED_INDEX;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.UNSPECIFIED_TERM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.entry.TailUtils.checkTail;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.UNSPECIFIED_INDEX;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.UNSPECIFIED_TERM;
 
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
@@ -38,7 +39,6 @@ import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.StoreIdentifier;
 import org.neo4j.wal.LogPosition;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.LogHeaderReader;
@@ -71,9 +71,11 @@ public class EnvelopedLogTailChecker {
     public record EnvelopedLogTailInfo(
             StoreIdentifier storeIdentifier,
             KernelVersion kernelVersion,
+            LogFormat logFormat,
             LogPosition lastValidatedPosition,
             long lastValidAppendIndex,
             long lastValidTerm,
+            long lastValidMaxTxId,
             int lastValidChecksum,
             int segmentOffset,
             boolean createInitial,
@@ -83,9 +85,11 @@ public class EnvelopedLogTailChecker {
             return new EnvelopedLogTailInfo(
                     identifier,
                     null,
+                    null,
                     new LogPosition(0L, 0L),
                     UNSPECIFIED_INDEX,
                     UNSPECIFIED_TERM,
+                    UNKNOWN_TX_ID,
                     BASE_CHECKSUM,
                     0,
                     true,
@@ -117,21 +121,26 @@ public class EnvelopedLogTailChecker {
                 LogHeader logHeader = readChannel.logHeader();
                 long lastValidAppendIndex = logHeader.getLastAppendIndex();
                 long lastValidTerm = logHeader.getLastTerm();
+                long lastValidMaxTxId = logHeader.getPreviousFileMaxTxId();
                 int lastValidChecksum = logHeader.getPreviousLogFileChecksum();
+                LogFormat lastValidLogFormat = logHeader.getLogFormatVersion();
                 LogPosition lastGoodPosition = null;
                 boolean brokenLastEntry = false;
                 try {
                     while (true) {
                         lastGoodPosition = readChannel.goToEndOfEntry();
+                        // the entry may end in a later file than the one this scan started in
+                        lastValidLogFormat = readChannel.logHeader().getLogFormatVersion();
                         lastValidAppendIndex = readChannel.entryIndex();
                         lastValidTerm = readChannel.getTerm();
+                        lastValidMaxTxId = readChannel.getMaxTxId();
                         lastValidChecksum = readChannel.getChecksum();
                     }
                 } catch (ReadPastEndException e) {
                     // zeros part way through an entry, e.g. the preallocated tail of a file created by a rotation
                     // that crashed before the rest of the entry was written, leave the entry incomplete
-                    brokenLastEntry = readChannel.payloadType == EnvelopeType.BEGIN
-                            || readChannel.payloadType == EnvelopeType.MIDDLE;
+                    brokenLastEntry = readChannel.payloadType == LogEnvelopeHeader.EnvelopeType.BEGIN
+                            || readChannel.payloadType == LogEnvelopeHeader.EnvelopeType.MIDDLE;
                 } catch (UnsupportedLogVersionException | IllegalStateException | InvalidLogEnvelopeReadException e) {
                     throw e;
                 } catch (IncompleteEnvelopeReadException e) {
@@ -153,10 +162,12 @@ public class EnvelopedLogTailChecker {
                     return new EnvelopedLogTailInfo(
                             storeIdentifier,
                             logHeader.getKernelVersion(),
+                            logHeader.getLogFormatVersion(),
                             new LogPosition(
                                     version, logHeader.getStartPosition().getByteOffset()),
                             logHeader.getLastAppendIndex(),
                             logHeader.getLastTerm(),
+                            logHeader.getPreviousFileMaxTxId(),
                             logHeader.getPreviousLogFileChecksum(),
                             0,
                             true,
@@ -166,9 +177,11 @@ public class EnvelopedLogTailChecker {
                 return new EnvelopedLogTailInfo(
                         storeIdentifier,
                         logHeader.getKernelVersion(),
+                        lastValidLogFormat,
                         lastGoodPosition,
                         lastValidAppendIndex,
                         lastValidTerm,
+                        lastValidMaxTxId,
                         lastValidChecksum,
                         readChannel.getPadAdjustedSegmentOffset(lastGoodPosition.getByteOffset()),
                         false,
@@ -181,6 +194,7 @@ public class EnvelopedLogTailChecker {
     private StoreIdentifier checkEnvelopedLogVersionSequence(LongRange versionRange) throws IOException {
         long expectedLogVersion = versionRange.from();
         long lastHeaderTerm = -1L;
+        long lastHeaderMaxTxId = UNKNOWN_TX_ID;
         long lastHeaderAppendIndex = -1L;
         StoreIdentifier storeIdentifier = null;
         LogFormat lastLogFormat = LogFormat.V10;
@@ -266,6 +280,14 @@ public class EnvelopedLogTailChecker {
                             + " than previous file with header previousTerm: " + lastHeaderTerm);
                 }
                 lastHeaderTerm = logHeader.getLastTerm();
+
+                // txId must be increasing
+                if (logHeader.getPreviousFileMaxTxId() < lastHeaderMaxTxId) {
+                    throw new InconsistentLogFilesException("Log File: " + logsRepository.pathFor(version)
+                            + " has lower previousTxId: " + logHeader.getPreviousFileMaxTxId()
+                            + " than previous file with header previousMaxTxId: " + lastHeaderMaxTxId);
+                }
+                lastHeaderMaxTxId = logHeader.getPreviousFileMaxTxId();
 
                 if (logHeader.getStoreIdentifier() == null
                         || (storeIdentifier != null && !storeIdentifier.equals(logHeader.getStoreIdentifier()))) {

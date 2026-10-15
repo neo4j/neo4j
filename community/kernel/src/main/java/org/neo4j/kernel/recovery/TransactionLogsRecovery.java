@@ -30,6 +30,7 @@ import static org.neo4j.storageengine.api.TransactionApplicationMode.RECOVERY;
 import static org.neo4j.storageengine.api.TransactionApplicationMode.REVERSE_RECOVERY;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.wal.LogTermProvider.UNKNOWN_TERM_PROVIDER;
 
@@ -552,14 +553,16 @@ public class TransactionLogsRecovery extends LifecycleAdapter {
                     logFormatVersionProvider.getCurrentLogFormat(),
                     UNKNOWN_APPEND_INDEX,
                     writer.currentChecksum().orElse(BASE_CHECKSUM),
-                    UNKNOWN_TERM_PROVIDER.getCurrentTerm()));
+                    UNKNOWN_TERM_PROVIDER.getCurrentTerm(),
+                    writer.currentMaxTxId().orElse(UNKNOWN_TX_ID)));
             PhysicalLogVersionedStoreChannel newLog = logFile.createLogChannelForVersion(
                     newLogVersion,
                     nextHeader::lastAppendIndex,
                     nextHeader::kernelVersion,
                     nextHeader.previousChecksum(),
                     nextHeader::logFormat,
-                    nextHeader::lastTerm);
+                    nextHeader::lastTerm,
+                    nextHeader.previousMaxTxId());
             channel.close();
             channel = newLog;
             writer.setChannel(channel, logFile.extractHeader(channel.getLogVersion()));

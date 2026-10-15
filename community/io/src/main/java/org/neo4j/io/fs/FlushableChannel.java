@@ -74,4 +74,9 @@ public interface FlushableChannel extends WritableChannel {
     default FlushableChannel putTerm(long term) {
         return this;
     }
+
+    @Override
+    default FlushableChannel putTxId(long transactionId) {
+        return this;
+    }
 }

@@ -24,10 +24,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType.FULL;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_CHECKSUM;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_PREVIOUS_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType.FULL;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_CHECKSUM;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_PREVIOUS_CHECKSUM;
 import static org.neo4j.wal.rotation.LogRotation.NO_ROTATION;
 
 import java.io.IOException;
@@ -96,7 +96,8 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
                 LogTracers.NULL,
                 segmentSize,
                 firstEntry.index(),
-                firstEntry.term())) {
+                firstEntry.term(),
+                firstEntry.maxTxId())) {
             channel.appendRaw(chunks(entryChunk(source, 1)), secondEntry.index(), secondEntry.term());
 
             assertChecksum(channel.currentChecksum(), secondEntry.checksum());
@@ -212,7 +213,8 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
                 LogTracers.NULL,
                 entry1.unpaddedEnd(),
                 entry1.index(),
-                entry1.term())) {
+                entry1.term(),
+                entry1.maxTxId())) {
             // the next shipped range starts at entry 2's envelope: the reopened channel must pad the tail itself
             reopened.appendRaw(chunks(entryChunk(source, 1)), entry2.index(), entry2.term());
 
@@ -235,7 +237,8 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
                 segmentSize, 5, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_CHECKSUM));
         try (var copyWriter = writeChannel(storeChannel(2L), segmentSize, buffer(segmentSize * 4))) {
             directCopyLogData(segmentSize, BASE_TX_ID, copyWriter);
-            copyWriter.recoverState(part1State.lastChecksum(), part1State.lastAppendIndex(), TERM);
+            copyWriter.recoverState(
+                    part1State.lastChecksum(), part1State.lastAppendIndex(), TERM, copyWriter.currentMaxTxId());
 
             var finalState = writeLogFileEntries(segmentSize, 1, dataSize, part1State);
             var chunk = ByteBuffer.wrap(fileBytes(1L), part1State.offset(), finalState.offset() - part1State.offset());
@@ -269,7 +272,7 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
             // catchup repair: the entry's missing END envelope arrives as a copied chunk and the channel is
             // recalibrated; a stale open-entry flag would reject the next local append
             channel.directPutAll(endEnvelope, 2 * segmentSize);
-            channel.recoverState(entry1.checksum(), entry1.index(), entry1.term());
+            channel.recoverState(entry1.checksum(), entry1.index(), entry1.term(), channel.currentMaxTxId());
 
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
@@ -305,7 +308,7 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
             channel.prepareForFlush();
 
             // raft truncate: cut back to the end of entry A and rotate onto a fresh file seeded with A's state
-            channel.truncateToPosition(segmentSize + entryA.limit(), checksumA, FIRST_INDEX, T1);
+            channel.truncateToPosition(segmentSize + entryA.limit(), checksumA, FIRST_INDEX, T1, UNKNOWN_TX_ID);
             channel.appendRaw(chunks(entryB.duplicate()), FIRST_INDEX + 1, T2);
 
             assertChecksum(channel.currentChecksum(), checksumB);
@@ -339,7 +342,7 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
             channel.appendRaw(chunks(entryB), FIRST_INDEX + 1, T2);
             channel.prepareForFlush();
 
-            channel.truncateToPosition(segmentSize + entryA.limit(), wrongSeed, FIRST_INDEX, T1);
+            channel.truncateToPosition(segmentSize + entryA.limit(), wrongSeed, FIRST_INDEX, T1, UNKNOWN_TX_ID);
             assertThatThrownBy(() -> channel.appendRaw(chunks(entryB.duplicate()), FIRST_INDEX + 1, T2))
                     .isInstanceOf(ChecksumMismatchException.class)
                     .hasMessageContaining("checksum chain")
@@ -361,7 +364,8 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
         int checksumA = entryA.getInt(OFFSET_CHECKSUM);
         ByteBuffer tornBegin = zeroBased(entries[1]).limit(2 * segmentSize - (segmentSize + entryA.limit()));
         byte[] payloadC = bytes(random, 24);
-        ByteBuffer reference = zeroBased(rawEntry(segmentSize, payloadC, T3, checksumA, FIRST_INDEX, T1));
+        ByteBuffer reference =
+                zeroBased(rawEntry(segmentSize, payloadC, T3, checksumA, FIRST_INDEX, T1, UNKNOWN_TX_ID));
 
         var fileChannel = storeChannel(0);
         try (var channel = writeChannel(
@@ -378,7 +382,7 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
 
             // raft conflict handling truncates the torn entry away: the channel must be fully reopened,
             // a stale open-entry flag would reject the next local append
-            channel.truncateToPosition(segmentSize + entryA.limit(), checksumA, FIRST_INDEX, T1);
+            channel.truncateToPosition(segmentSize + entryA.limit(), checksumA, FIRST_INDEX, T1, UNKNOWN_TX_ID);
             channel.beginChecksumForWriting();
             channel.putVersion(KERNEL_VERSION);
             channel.putTerm(T3);
@@ -524,8 +528,8 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
         // what the entry looks like written locally on a fresh chain: the expected result after completion
         int referenceChecksum =
                 zeroBased(rawEntry(segmentSize, localPayload, T1)).getInt(OFFSET_CHECKSUM);
-        ByteBuffer envelope =
-                zeroBased(rawEntry(segmentSize, bytes(random, 24), T2, referenceChecksum, FIRST_INDEX, T1));
+        ByteBuffer envelope = zeroBased(
+                rawEntry(segmentSize, bytes(random, 24), T2, referenceChecksum, FIRST_INDEX, T1, UNKNOWN_TX_ID));
         int envelopeChecksum = envelope.getInt(OFFSET_CHECKSUM);
 
         try (var channel = writeChannel(storeChannel(0), segmentSize, buffer(segmentSize * 8))) {

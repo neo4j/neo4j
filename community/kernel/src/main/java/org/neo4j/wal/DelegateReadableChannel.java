@@ -170,6 +170,14 @@ public class DelegateReadableChannel implements ReadableLogPositionAwareChannel 
     }
 
     @Override
+    public long getMaxTxId() throws IOException {
+        if (delegate instanceof ReadableLogPositionAwareChannel positionAwareChannel) {
+            return positionAwareChannel.getMaxTxId();
+        }
+        throw new IllegalStateException("Max transaction id not supported");
+    }
+
+    @Override
     public void reloadChannelStateBeforeCurrentPosition() throws IOException {
         if (delegate instanceof ReadableLogPositionAwareChannel positionAwareChannel) {
             positionAwareChannel.reloadChannelStateBeforeCurrentPosition();

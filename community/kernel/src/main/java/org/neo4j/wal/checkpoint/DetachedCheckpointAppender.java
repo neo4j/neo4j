@@ -26,6 +26,7 @@ import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_CONSENSUS_INDEX_
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_NOT_COMPLETED_POSITION_INTRODUCED;
 import static org.neo4j.kernel.KernelVersion.VERSION_CHECKPOINT_POWER_OF_2_IN_ENVELOPES;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.LogTermProvider.UNKNOWN_TERM_PROVIDER;
 import static org.neo4j.wal.entry.LogEntrySerializationSets.serializationSet;
 
@@ -56,9 +57,11 @@ import org.neo4j.wal.RotatableFile;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.AbstractVersionAwareLogEntry;
 import org.neo4j.wal.entry.LogEntryTypeCodes;
+import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.v202608.LogEntryDetachedCheckpointV2026_08;
 import org.neo4j.wal.entry.v202610.LogEntryDetachedCheckpointV2026_10;
+import org.neo4j.wal.entry.v202611.DetachedCheckpointLogEntrySerializerV2026_11;
 import org.neo4j.wal.entry.v202611.LogEntryDetachedCheckpointV2026_11;
 import org.neo4j.wal.entry.v50.LogEntryDetachedCheckpointV5_0;
 import org.neo4j.wal.entry.v520.LogEntryDetachedCheckpointV5_20;
@@ -123,7 +126,8 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
                 BASE_CHECKSUM,
                 kernelVersionProvider,
                 logFormatVersionProvider,
-                UNKNOWN_TERM_PROVIDER);
+                UNKNOWN_TERM_PROVIDER,
+                UNKNOWN_TX_ID);
 
         LogHeader logHeader = logHeader(currentLogVersion);
         context.monitors()
@@ -222,7 +226,8 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
                                         oldestNotCompletedPosition,
                                         checkpointTime,
                                         reason,
-                                        storeId));
+                                        storeId,
+                                        channel.getLogFormatVersion()));
 
                 logCheckPointEvent.appendedBytes(writer.getAppendedBytes());
                 forceAfterAppend(logCheckPointEvent);
@@ -293,7 +298,8 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
                 nextHeader.previousChecksum(),
                 nextHeader::kernelVersion,
                 nextHeader::logFormat,
-                UNKNOWN_TERM_PROVIDER);
+                UNKNOWN_TERM_PROVIDER,
+                UNKNOWN_TX_ID);
         channel.close();
         channel = newChannel;
 
@@ -308,7 +314,8 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
                 logFormatVersionProvider.getCurrentLogFormat(),
                 AppendIndexProvider.UNKNOWN_APPEND_INDEX,
                 writer.currentChecksum().orElse(BASE_CHECKSUM),
-                UNKNOWN_TERM_PROVIDER.getCurrentTerm());
+                UNKNOWN_TERM_PROVIDER.getCurrentTerm(),
+                UNKNOWN_TX_ID);
     }
 
     private static AbstractVersionAwareLogEntry createCheckpointEntry(
@@ -318,7 +325,8 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
             LogPosition oldestNotCompletedPosition,
             Instant checkpointTime,
             String reason,
-            StoreId storeId) {
+            StoreId storeId,
+            LogFormat logFormat) {
         if (kernelVersion.isAtLeast(VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED)) {
             return new LogEntryDetachedCheckpointV2026_11(
                     kernelVersion,
@@ -327,7 +335,8 @@ public class DetachedCheckpointAppender extends LifecycleAdapter implements Chec
                     oldestNotCompletedPosition,
                     checkpointTime.toEpochMilli(),
                     storeId,
-                    reason);
+                    reason,
+                    DetachedCheckpointLogEntrySerializerV2026_11.descriptionLength(logFormat));
         }
         // Older checkpoint versions have the checksum and consensus index in the transaction id, where they were the
         // ones of the last batch when the checkpoint was written

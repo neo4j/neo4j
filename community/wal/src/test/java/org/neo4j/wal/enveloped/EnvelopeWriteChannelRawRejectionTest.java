@@ -23,20 +23,21 @@ import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType.START_OFFSET;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.MAX_ZERO_PADDING_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_CHECKSUM;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_ENVELOPE_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_KERNEL_VERSION;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_PAYLOAD_LENGTH;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_PREVIOUS_CHECKSUM;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType.START_OFFSET;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.HEADER_SIZE_V10;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_CHECKSUM;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_ENVELOPE_TYPE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_KERNEL_VERSION;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_PAYLOAD_LENGTH;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_PREVIOUS_CHECKSUM;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.neo4j.io.fs.ChecksumMismatchException;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 
@@ -354,13 +355,17 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
      * that cannot fit. Every other field is chain-valid and the CRC is recomputed over the forged extent
      * (clamped to the header-only chunk), so only the bound can reject.
      */
+    static IntStream outOfBoundsPayloadLengths() {
+        return IntStream.of(0, -5, 128 - HEADER_SIZE_V10 + 1);
+    }
+
     @ParameterizedTest(name = "payloadLength={0}")
-    @ValueSource(ints = {0, -5, 128 - HEADER_SIZE + 1})
+    @MethodSource("outOfBoundsPayloadLengths")
     void rejectsOutOfBoundsPayloadLength(int payloadLength) throws IOException {
         int segmentSize = 128;
         ByteBuffer envelope =
                 zeroBased(rawEntry(segmentSize, bytes(random, 20), T1)).limit(HEADER_SIZE);
-        envelope.putInt(OFFSET_PAYLOAD_LENGTH, payloadLength);
+        ENVELOPE_SERIALIZER.modifyEnvelopePayloadLength(envelope, payloadLength);
         int crcExtent = Math.min(HEADER_SIZE + payloadLength, envelope.limit());
         envelope.putInt(OFFSET_CHECKSUM, envelopeCrc(envelope.duplicate().limit(crcExtent)));
 
@@ -379,15 +384,20 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
      * header decides whether the tail is due padding, so a forged length must be rejected on the field alone —
      * before the peek pads, and possibly rotates, on garbage.
      */
+    static IntStream outOfBoundsPayloadLengthsAtPeek() {
+        return IntStream.of(0, -5, 128 - HEADER_SIZE_V10 + 1, 5000);
+    }
+
     @ParameterizedTest(name = "payloadLength={0}")
-    @ValueSource(ints = {0, -5, 128 - HEADER_SIZE + 1, 5000})
+    @MethodSource("outOfBoundsPayloadLengthsAtPeek")
     void rejectsOutOfBoundsPayloadLengthAtPeek(int payloadLength) throws IOException {
         int segmentSize = 128;
         // envelope A leaves a tail short enough to be padding, so the peek consults envelope B's header
         ByteBuffer envelopeA = zeroBased(rawEntry(segmentSize, bytes(random, 77), T1));
         int checksumA = envelopeA.getInt(OFFSET_CHECKSUM);
-        ByteBuffer envelopeB = zeroBased(rawEntry(2 * segmentSize, bytes(random, 60), T2, checksumA, FIRST_INDEX, T1));
-        envelopeB.putInt(OFFSET_PAYLOAD_LENGTH, payloadLength);
+        ByteBuffer envelopeB =
+                zeroBased(rawEntry(2 * segmentSize, bytes(random, 60), T2, checksumA, FIRST_INDEX, T1, UNKNOWN_TX_ID));
+        ENVELOPE_SERIALIZER.modifyEnvelopePayloadLength(envelopeB, payloadLength);
 
         try (var channel = writeChannel(storeChannel(0), segmentSize, buffer(segmentSize * 8))) {
             channel.appendRaw(chunks(envelopeA), FIRST_INDEX, T1);
@@ -479,7 +489,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
         // the production decoder never ships START_OFFSET envelopes, so one in a raw stream is forged input;
         // every other field is chain-valid and the CRC recomputed, leaving the envelope-type check as sole rejector
         ByteBuffer envelope = zeroBased(rawEntry(segmentSize, bytes(random, 20), T1));
-        envelope.put(OFFSET_ENVELOPE_TYPE, START_OFFSET.typeValue);
+        ENVELOPE_SERIALIZER.modifyEnvelopeType(envelope, START_OFFSET.typeValue);
         envelope.putInt(OFFSET_CHECKSUM, envelopeCrc(envelope));
 
         try (var channel = writeChannel(storeChannel(0), segmentSize, buffer(segmentSize * 8))) {
@@ -500,7 +510,8 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
         // envelope's bytes delivered — instead of waiting for an envelope that cannot fit
         ByteBuffer envelopeA = zeroBased(rawEntry(segmentSize, bytes(random, 41), T1));
         int checksumA = envelopeA.getInt(OFFSET_CHECKSUM);
-        ByteBuffer envelopeB = zeroBased(rawEntry(2 * segmentSize, bytes(random, 60), T2, checksumA, FIRST_INDEX, T1));
+        ByteBuffer envelopeB =
+                zeroBased(rawEntry(2 * segmentSize, bytes(random, 60), T2, checksumA, FIRST_INDEX, T1, UNKNOWN_TX_ID));
         int spaceLeftInSegment = segmentSize - envelopeA.remaining() - HEADER_SIZE;
         ByteBuffer chunk = ByteBuffer.allocate(envelopeA.remaining() + 59).order(LITTLE_ENDIAN);
         chunk.put(envelopeA.duplicate()).put(envelopeB.duplicate().limit(59)).flip();
@@ -524,7 +535,8 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
         ByteBuffer envelopeA = zeroBased(rawEntry(segmentSize, bytes(random, 20), T1));
         int checksumA = envelopeA.getInt(OFFSET_CHECKSUM);
         int tail = segmentSize - envelopeA.limit();
-        ByteBuffer envelopeB = zeroBased(rawEntry(2 * segmentSize, bytes(random, 60), T2, checksumA, FIRST_INDEX, T1));
+        ByteBuffer envelopeB =
+                zeroBased(rawEntry(2 * segmentSize, bytes(random, 60), T2, checksumA, FIRST_INDEX, T1, UNKNOWN_TX_ID));
 
         try (var channel = writeChannel(storeChannel(0), segmentSize, buffer(segmentSize * 8))) {
             channel.appendRaw(chunks(envelopeA), FIRST_INDEX, T1);

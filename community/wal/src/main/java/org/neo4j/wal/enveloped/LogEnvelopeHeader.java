@@ -17,10 +17,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package org.neo4j.wal.entry;
+package org.neo4j.wal.enveloped;
 
-import java.nio.ByteBuffer;
-import org.neo4j.wal.enveloped.InvalidLogEnvelopeReadException;
+import org.neo4j.wal.entry.LogFormat;
 
 /**
  * A header that describes a subsection of a transaction that will fit within some logical segment of a log file.
@@ -39,6 +38,7 @@ public class LogEnvelopeHeader {
      * All fields of a single {@link LogEnvelopeHeader} in the order they appear on disk/wire.
      */
     public record EnvelopeHeader(
+            LogFormat logFormat,
             int checksum,
             EnvelopeType type,
             int payloadLength,
@@ -46,46 +46,16 @@ public class LogEnvelopeHeader {
             byte kernelVersion,
             int previousChecksum,
             long term,
-            byte contentType) {}
+            byte contentType,
+            long txId) {}
 
-    /**
-     * Parses a complete envelope header from the buffer, consuming {@link #HEADER_SIZE} bytes from the current
-     * position. The buffer must be in {@link java.nio.ByteOrder#LITTLE_ENDIAN} order and have at least
-     * {@link #HEADER_SIZE} remaining.
-     */
-    public static EnvelopeHeader readHeader(ByteBuffer buffer) throws InvalidLogEnvelopeReadException {
-        return new EnvelopeHeader(
-                buffer.getInt(),
-                EnvelopeType.of(buffer.get()),
-                buffer.getInt(),
-                buffer.getLong(),
-                buffer.get(),
-                buffer.getInt(),
-                buffer.getLong(),
-                buffer.get());
+    public static LogEnvelopeHeaderSerializer envelopeHeaderSerializer(LogFormat format) {
+        return switch (format) {
+            case LogFormat.V10 -> new LogEnvelopeHeaderSerializerV10();
+            case LogFormat.V11 -> new LogEnvelopeHeaderSerializerV11();
+            default -> throw new IllegalArgumentException("LogFormat not segmented");
+        };
     }
-
-    public static final int HEADER_SIZE = Integer.BYTES // payload checksum
-            + Byte.BYTES // envelope type
-            + Integer.BYTES // payload length
-            + Long.BYTES // entry index
-            + Byte.BYTES // kernel version
-            + Integer.BYTES // previous checksum
-            + Long.BYTES // term
-            + Byte.BYTES; // content type
-
-    public static final int CHECKSUM_SIZE = Integer.BYTES;
-
-    public static final int OFFSET_CHECKSUM = 0;
-    public static final int OFFSET_ENVELOPE_TYPE = OFFSET_CHECKSUM + CHECKSUM_SIZE;
-    public static final int OFFSET_PAYLOAD_LENGTH = OFFSET_ENVELOPE_TYPE + Byte.BYTES;
-    public static final int OFFSET_APPEND_INDEX = OFFSET_PAYLOAD_LENGTH + Integer.BYTES;
-    public static final int OFFSET_KERNEL_VERSION = OFFSET_APPEND_INDEX + Long.BYTES;
-    public static final int OFFSET_PREVIOUS_CHECKSUM = OFFSET_KERNEL_VERSION + Byte.BYTES;
-    public static final int OFFSET_TERM = OFFSET_PREVIOUS_CHECKSUM + CHECKSUM_SIZE;
-    public static final int OFFSET_CONTENT_TYPE = OFFSET_TERM + Long.BYTES;
-
-    public static final int MAX_ZERO_PADDING_SIZE = Long.BYTES + LogEnvelopeHeader.HEADER_SIZE;
 
     public static final byte IGNORE_CONTENT_VERSION = -1;
     public static final byte UNSPECIFIED_INDEX = -1;

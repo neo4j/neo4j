@@ -35,7 +35,6 @@ import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
 import static org.neo4j.wal.LogIndexEncoding.encodeLogIndex;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -74,6 +73,7 @@ import org.neo4j.wal.TransactionLogWriter;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.UnsupportedLogVersionException;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 import org.neo4j.wal.files.LogFilesBuilder;
 import org.neo4j.wal.files.LogRangeInfo;
 
@@ -391,7 +391,12 @@ class DetachedLogTailAppendIndexProviderTest {
 
     private static Stream<Arguments> paddedEndOfFileCases() {
         return Stream.of(LogFormat.V10, LogFormat.V11)
-                .flatMap(format -> Stream.of(0, 1, HEADER_SIZE).map(bytesLeft -> Arguments.of(format, bytesLeft)));
+                .flatMap(format -> Stream.of(
+                                0,
+                                1,
+                                LogEnvelopeHeader.envelopeHeaderSerializer(format)
+                                        .envelopeHeaderSize())
+                        .map(bytesLeft -> Arguments.of(format, bytesLeft)));
     }
 
     private static Stream<Arguments> paddedEndOfFileWithHeaderIndexCases() {
@@ -479,7 +484,7 @@ class DetachedLogTailAppendIndexProviderTest {
 
     /**
      * Writes transactions so that the last one ends in the final segment of the first file with exactly
-     * {@code bytesLeftInFile} bytes after it. Anything up to {@link org.neo4j.wal.entry.LogEnvelopeHeader#HEADER_SIZE}
+     * {@code bytesLeftInFile} bytes after it. Anything up to the envelope header size
      * is too small for another envelope, so the next write pads the segment and rotates.
      */
     private Entry writeTxEndingAtBytesLeftInFile(int bytesLeftInFile) throws IOException {
@@ -487,7 +492,8 @@ class DetachedLogTailAppendIndexProviderTest {
         long txSizeWithDefaultCommand = writeTx().positionAfter().getByteOffset() - before;
         long bytesLeft;
         while ((bytesLeft = ROTATION_THRESHOLD - logWriter.getCurrentPosition().getByteOffset())
-                > 2 * txSizeWithDefaultCommand + HEADER_SIZE) {
+                > 2 * txSizeWithDefaultCommand
+                        + LogEnvelopeHeader.envelopeHeaderSerializer(logFormat).envelopeHeaderSize()) {
             writeTx();
         }
         long targetTxSize = bytesLeft - bytesLeftInFile;

@@ -50,7 +50,6 @@ import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.StoreIdentifier;
 import org.neo4j.time.FakeClock;
 import org.neo4j.wal.LogTracers;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.pruning.ThresholdFactory;
 
 /**

@@ -88,7 +88,8 @@ public interface LogFile extends VersionedFile, RotatableFile {
             KernelVersionProvider kernelVersionProvider,
             int previousLogFileChecksum,
             LogFormatVersionProvider logFormatVersionProvider,
-            LogTermProvider logTermProvider)
+            LogTermProvider logTermProvider,
+            long previousFileMaxTxId)
             throws IOException;
 
     PhysicalLogVersionedStoreChannel createLogChannelForExistingVersion(long version) throws IOException;

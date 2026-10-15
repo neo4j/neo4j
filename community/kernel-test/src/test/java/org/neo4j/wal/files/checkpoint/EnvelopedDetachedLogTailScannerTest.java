@@ -58,8 +58,8 @@ import org.neo4j.wal.TransactionLogWriter;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.checkpoint.LogCheckPointEvent;
 import org.neo4j.wal.entry.LogEntryWriter;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 import org.neo4j.wal.files.LogFilesBuilder;
 import org.neo4j.wal.files.LogTailInformation;
 
@@ -67,6 +67,9 @@ import org.neo4j.wal.files.LogTailInformation;
 public class EnvelopedDetachedLogTailScannerTest {
     private static final KernelVersion kernelVersion = KernelVersion.VERSION_ENVELOPED_TRANSACTION_LOGS_GUARANTEED;
     private static final int SEGMENT_BLOCK_SIZE_BYTES = 1024;
+    private static final int ENVELOPE_HEADER_SIZE = LogEnvelopeHeader.envelopeHeaderSerializer(
+                    LogFormat.fromKernelVersion(kernelVersion))
+            .envelopeHeaderSize();
 
     @Inject
     protected FileSystemAbstraction fs;
@@ -172,7 +175,7 @@ public class EnvelopedDetachedLogTailScannerTest {
                 previousChecksum = writeTxEntries(entryWriter, txId, appendIndex, previousChecksum, (int) (txId % 97));
                 var position = logWriter.getCurrentPosition();
                 long spaceLeftInSegment = segmentSize - position.getByteOffset() % segmentSize;
-                if (spaceLeftInSegment <= LogEnvelopeHeader.HEADER_SIZE) {
+                if (spaceLeftInSegment <= ENVELOPE_HEADER_SIZE) {
                     boundary = new LogPosition(position.getLogVersion(), position.getByteOffset() + spaceLeftInSegment);
                     checkpointedTx = new TransactionId(txId, appendIndex, 0);
                 }

@@ -19,8 +19,9 @@
  */
 package org.neo4j.wal;
 
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_SEQUENCE_NUMBER;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.UNSPECIFIED_TERM;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.UNSPECIFIED_TERM;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -211,10 +212,11 @@ public class TransactionLogWriter implements LogWriter {
                     .map(LogFormat::fromByteVersion) // This one throws if non-recognized version
                     .orElse(LogFormat.fromKernelVersion(kernelVersion));
             long term = logTermProvider.getCurrentTerm();
+            // This path is only used on LogFormat.V10/raw tx pulling, so safe to use UNKNOWN_TX_ID
             NextLogHeader.Builder headerBuilder = NextLogHeader.builder()
                     .withKernelVersion(kernelVersion)
                     .withLogFormat(logFormat)
-                    .withTail(appendIndex.getAsLong() - 1, checksum, term);
+                    .withTail(appendIndex.getAsLong() - 1, checksum, term, UNKNOWN_TX_ID);
             // In append we know we are the only ones using the logfile, don't need to lock on rotation here
             if (kernelVersion != previousKernelVersion) {
                 logRotation.locklessRotateLogFile(logAppendEvent, headerBuilder);

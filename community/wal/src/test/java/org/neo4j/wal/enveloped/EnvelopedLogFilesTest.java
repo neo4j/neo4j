@@ -24,7 +24,6 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.setMaxStackTraceElementsDisplayed;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
 import static org.neo4j.wal.enveloped.LogsRepository.BASE_VERSION;
 
@@ -81,10 +80,9 @@ import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.LogPositionMarker;
 import org.neo4j.wal.LogTracers;
 import org.neo4j.wal.StoreChannelNativeAccessor;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.pruning.ThresholdFactory;
 import org.neo4j.wal.rotation.LogRotateEvent;
 import org.neo4j.wal.rotation.LogRotation;
@@ -536,7 +534,9 @@ class EnvelopedLogFilesTest {
     void shouldRotateWithCorrectHeaderState() throws IOException {
         envelopedLogFiles.initialise();
 
-        int dataSize = segmentBlockSize - HEADER_SIZE - 4;
+        int dataSize = segmentBlockSize
+                - envelopedLogFiles.getLogFile().currentWriteChannel().envelopeHeaderSize()
+                - 4;
         var data = new byte[dataSize];
         writeData(envelopedLogFiles.getLogFile().currentWriteChannel(), data, 0); // file 1
         writeData(envelopedLogFiles.getLogFile().currentWriteChannel(), data, 1); // file 1
@@ -1449,7 +1449,7 @@ class EnvelopedLogFilesTest {
             assertThat(storeChannels.fromIndex()).isZero();
             assertThat(storeChannels.toIndex()).isEqualTo(4);
             assertThat(storeChannels.toPosition()).isEqualTo(writeChannel.position());
-            assertThat(storeChannels.storeChannels()).hasSize(10);
+            assertThat(storeChannels.storeChannels()).hasSize(11);
             for (var storeChannel : storeChannels.storeChannels()) {
                 assertThat(storeChannel.position()).isEqualTo(segmentBlockSize);
             }
@@ -1532,8 +1532,8 @@ class EnvelopedLogFilesTest {
             assertThat(storeChannels.fromIndex()).isEqualTo(2);
             assertThat(storeChannels.toIndex()).isEqualTo(4);
             assertThat(storeChannels.toPosition()).isEqualTo(writeChannel.position());
-            assertThat(storeChannels.storeChannels()).hasSize(7);
-            assertThat(storeChannels.storeChannels().get(0).position()).isEqualTo(384);
+            assertThat(storeChannels.storeChannels()).hasSize(8);
+            assertThat(storeChannels.storeChannels().get(0).position()).isEqualTo(448);
             for (var i = 1; i < storeChannels.storeChannels().size(); i++) {
                 assertThat(storeChannels.storeChannels().get(i).position()).isEqualTo(segmentBlockSize);
             }
@@ -1560,7 +1560,7 @@ class EnvelopedLogFilesTest {
         writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(writeChannel, smallData, 1); // index 2, rewritten in the truncation-created file
         writeChannel.prepareForFlush().flush();
-        cutOffset -= smallData.length + LogEnvelopeHeader.HEADER_SIZE; // entry 2 was cut too
+        cutOffset -= smallData.length + writeChannel.envelopeHeaderSize(); // entry 2 was cut too
 
         var entryStream = envelopedLogFiles.entryStreamChannels(0, 2);
         try {
@@ -1625,7 +1625,7 @@ class EnvelopedLogFilesTest {
 
             assertThat(storeChannels.fromIndex()).isZero();
             assertThat(storeChannels.toIndex()).isEqualTo(2);
-            assertThat(storeChannels.toPosition()).isEqualTo(473);
+            assertThat(storeChannels.toPosition()).isEqualTo(632);
             assertThat(storeChannels.storeChannels()).hasSize(7);
             for (var storeChannel : storeChannels.storeChannels()) {
                 assertThat(storeChannel.position()).isEqualTo(segmentBlockSize);
@@ -1656,9 +1656,9 @@ class EnvelopedLogFilesTest {
 
             assertThat(storeChannels.fromIndex()).isEqualTo(3);
             assertThat(storeChannels.toIndex()).isEqualTo(3);
-            assertThat(storeChannels.toPosition()).isEqualTo(512);
+            assertThat(storeChannels.toPosition()).isEqualTo(679);
             assertThat(storeChannels.storeChannels()).hasSize(1);
-            assertThat(storeChannels.storeChannels().get(0).position()).isEqualTo(473);
+            assertThat(storeChannels.storeChannels().get(0).position()).isEqualTo(632);
         } finally {
             IOUtils.closeAllSilently(storeChannels.storeChannels());
         }
@@ -1671,6 +1671,7 @@ class EnvelopedLogFilesTest {
         recreateEnvelopedLogFiles(LatestVersions.LATEST_KERNEL_VERSION, LogTracers.NULL, 64);
         envelopedLogFiles.initialise();
         var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        int headerSize = writeChannel.envelopeHeaderSize();
         int[] sizes = {3, 13, 307, 1111};
         int entryCount = 120;
         for (int i = 0; i < entryCount; i++) {
@@ -1705,8 +1706,8 @@ class EnvelopedLogFilesTest {
                     if (first.position() != expectedFrom.getByteOffset()
                             || transfer.toPosition() != expectedTo.getByteOffset()
                             || !Arrays.equals(
-                                    bytesAt(first, first.position(), HEADER_SIZE),
-                                    fileBytesAt(expectedFrom, 0, HEADER_SIZE))
+                                    bytesAt(first, first.position(), headerSize),
+                                    fileBytesAt(expectedFrom, 0, headerSize))
                             || !Arrays.equals(
                                     bytesAt(last, transfer.toPosition() - 1, 1), fileBytesAt(expectedTo, -1, 1))) {
                         mismatches.add("[%d..%d] from %d, expected %s; to %d, expected %s"
@@ -1725,11 +1726,12 @@ class EnvelopedLogFilesTest {
     void nextEntryShouldStartWhereAnIndependentSeekPutsItWhereverThePreviousEnded() throws IOException {
         envelopedLogFiles.initialise();
         var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        int headerSize = writeChannel.envelopeHeaderSize();
         // Fillers of every size move the probe's start across a segment. The probe opens with a long, which cannot
         // be split, so at a tail too short for it the first envelope is discarded and the entry starts a segment on.
         // Files hold two data segments, so entries also start in the file after the one the previous ended in.
         long entryCount = 0;
-        for (int fillerSize = 1; fillerSize <= segmentBlockSize - HEADER_SIZE; fillerSize++) {
+        for (int fillerSize = 1; fillerSize <= segmentBlockSize - headerSize; fillerSize++) {
             writeData(writeChannel, new byte[fillerSize]);
             writeEntryOpeningWithLong(writeChannel, entryCount + 1);
             entryCount += 2;
@@ -1743,14 +1745,15 @@ class EnvelopedLogFilesTest {
         for (long index = 1; index < entryCount; index++) {
             var previousEnd = seekEndOfEntry(index - 1);
             var expectedStart = seekStartOfEntry(index);
-            var start = envelopedLogFiles.startOfEntryAfter(new EntryEnd(index - 1, previousEnd));
+            var start =
+                    envelopedLogFiles.startOfEntryAfter(new EntryEnd(index - 1, previousEnd, writeChannel.logFormat()));
             if (!expectedStart.equals(start)) {
                 mismatches.add(
                         "%d: after %s started at %s, expected %s".formatted(index, previousEnd, start, expectedStart));
             }
             long tail = segmentBlockSize - previousEnd.getByteOffset() % segmentBlockSize;
             sawEndOnSegmentBoundary |= tail == segmentBlockSize;
-            sawDiscardedFirstEnvelope |= index % 2 == 1 && tail > HEADER_SIZE && tail < HEADER_SIZE + Long.BYTES;
+            sawDiscardedFirstEnvelope |= index % 2 == 1 && tail > headerSize && tail < headerSize + Long.BYTES;
             sawStartInNextFile |= expectedStart.getLogVersion() > previousEnd.getLogVersion();
         }
         assertThat(mismatches).isEmpty();
@@ -1885,7 +1888,7 @@ class EnvelopedLogFilesTest {
         writeChannel.prepareForFlush().flush();
 
         // Claims to be where entry 4 ends but is where entry 6 ends: a range that trusted it would start at entry 7
-        var misplacedEnd = new EntryEnd(4, seekEndOfEntry(6));
+        var misplacedEnd = new EntryEnd(4, seekEndOfEntry(6), writeChannel.logFormat());
         var transfer = envelopedLogFiles.entryStreamChannels(5, 9, misplacedEnd, null);
         try {
             assertThat(transfer.storeChannels().getFirst().position())
@@ -1926,7 +1929,7 @@ class EnvelopedLogFilesTest {
                 startOfOne.getLogVersion(), (startOfOne.getByteOffset() / segmentBlockSize + 1) * segmentBlockSize);
         assertThat(boundaryInsideOne).isGreaterThan(startOfOne).isLessThan(seekEndOfEntry(1));
 
-        assertThat(envelopedLogFiles.startOfEntryAfter(new EntryEnd(0, boundaryInsideOne)))
+        assertThat(envelopedLogFiles.startOfEntryAfter(new EntryEnd(0, boundaryInsideOne, writeChannel.logFormat())))
                 .isNull();
     }
 
@@ -1939,7 +1942,7 @@ class EnvelopedLogFilesTest {
         }
         writeChannel.prepareForFlush().flush();
 
-        var endBeforeStart = new EntryEnd(9, seekEndOfEntry(3));
+        var endBeforeStart = new EntryEnd(9, seekEndOfEntry(3), writeChannel.logFormat());
         assertThatThrownBy(() -> envelopedLogFiles.entryStreamChannels(5, 9, null, endBeforeStart))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -1954,7 +1957,7 @@ class EnvelopedLogFilesTest {
         writeChannel.prepareForFlush().flush();
 
         // Claims to be where entry 9 ends but is where entry 7 ends: only a range that trusts it stops there
-        var misplacedEnd = new EntryEnd(9, seekEndOfEntry(7));
+        var misplacedEnd = new EntryEnd(9, seekEndOfEntry(7), writeChannel.logFormat());
         var transfer = envelopedLogFiles.entryStreamChannels(5, 9, null, misplacedEnd);
         try {
             assertThat(transfer.toPosition()).isEqualTo(seekEndOfEntry(7).getByteOffset());
@@ -1972,7 +1975,8 @@ class EnvelopedLogFilesTest {
         }
         writeChannel.prepareForFlush().flush();
 
-        var transfer = envelopedLogFiles.entryStreamChannels(5, 8, null, new EntryEnd(9, seekEndOfEntry(9)));
+        var transfer = envelopedLogFiles.entryStreamChannels(
+                5, 8, null, new EntryEnd(9, seekEndOfEntry(9), writeChannel.logFormat()));
         try {
             assertThat(transfer.toPosition()).isEqualTo(seekEndOfEntry(8).getByteOffset());
         } finally {
@@ -2004,12 +2008,15 @@ class EnvelopedLogFilesTest {
             StoreChannelsForTransfer transfer, long from, long to, List<String> mismatches) throws IOException {
         var expectedFrom = seekStartOfEntry(from);
         var expectedTo = seekEndOfEntry(to);
+        var headerSize = LogEnvelopeHeader.envelopeHeaderSerializer(
+                        transfer.logFormats().getFirst())
+                .envelopeHeaderSize();
         var first = transfer.storeChannels().getFirst();
         var last = transfer.storeChannels().getLast();
         if (first.position() != expectedFrom.getByteOffset()
                 || transfer.toPosition() != expectedTo.getByteOffset()
                 || !Arrays.equals(
-                        bytesAt(first, first.position(), HEADER_SIZE), fileBytesAt(expectedFrom, 0, HEADER_SIZE))
+                        bytesAt(first, first.position(), headerSize), fileBytesAt(expectedFrom, 0, headerSize))
                 || !Arrays.equals(bytesAt(last, transfer.toPosition() - 1, 1), fileBytesAt(expectedTo, -1, 1))) {
             mismatches.add("[%d..%d] from %d, expected %s; to %d, expected %s"
                     .formatted(from, to, first.position(), expectedFrom, transfer.toPosition(), expectedTo));
@@ -2048,7 +2055,7 @@ class EnvelopedLogFilesTest {
     }
 
     private EntryEnd endOf(long index) throws IOException {
-        return new EntryEnd(index, seekEndOfEntry(index));
+        return new EntryEnd(index, seekEndOfEntry(index), LogFormat.V11);
     }
 
     private LogPosition seekEndOfEntry(long index) throws IOException {
@@ -2265,7 +2272,7 @@ class EnvelopedLogFilesTest {
                             headerOfLastFile.getPreviousLogFileChecksum(),
                             headerOfLastFile.getKernelVersion(),
                             UNSPECIFIED_CREATION_TIME,
-                            headerOfLastFile.getLastTxId());
+                            headerOfLastFile.getPreviousFileMaxTxId());
             channel.position(0);
             LogFormat.writeLogHeader(channel, newHeader, EmptyMemoryTracker.INSTANCE);
         }
@@ -2310,7 +2317,7 @@ class EnvelopedLogFilesTest {
                             headerOfLastFile.getPreviousLogFileChecksum(),
                             headerOfLastFile.getKernelVersion(),
                             UNSPECIFIED_CREATION_TIME,
-                            headerOfLastFile.getLastTxId());
+                            headerOfLastFile.getPreviousFileMaxTxId());
             channel.position(0);
             LogFormat.writeLogHeader(channel, newHeader, EmptyMemoryTracker.INSTANCE);
         }
@@ -2384,7 +2391,7 @@ class EnvelopedLogFilesTest {
                     headerOfLastFile.getPreviousLogFileChecksum(),
                     headerOfLastFile.getKernelVersion(),
                     UNSPECIFIED_CREATION_TIME,
-                    headerOfLastFile.getLastTxId());
+                    headerOfLastFile.getPreviousFileMaxTxId());
             channel.position(0);
             LogFormat.writeLogHeader(channel, newHeader, EmptyMemoryTracker.INSTANCE);
         }
@@ -3009,10 +3016,12 @@ class EnvelopedLogFilesTest {
                                             .currentWriteChannel()
                                             .position()),
                             scopedBuffer,
+                            LogFormat.V11,
                             segmentBlockSize,
                             reader.getChecksum(),
                             firstIndex,
                             reader.getTerm(),
+                            reader.getMaxTxId(),
                             LogTracers.NULL,
                             LogRotation.NO_ROTATION)) {
                 for (var i = 0; i < randomSupport.nextInt(1, 5); i++) {
@@ -3079,10 +3088,12 @@ class EnvelopedLogFilesTest {
                                             .currentWriteChannel()
                                             .position()),
                             scopedBuffer,
+                            LogFormat.V11,
                             segmentBlockSize,
                             reader.getChecksum(),
                             firstIndex,
                             reader.getTerm(),
+                            reader.getMaxTxId(),
                             LogTracers.NULL,
                             LogRotation.NO_ROTATION)) {
                 writeData(otherWriteChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
@@ -3133,11 +3144,30 @@ class EnvelopedLogFilesTest {
         channel.recoverState(
                 channel.currentChecksum() + (field.equals("checksum") ? 1 : 0),
                 channel.currentIndex() + (field.equals("index") ? 1 : 0),
-                channel.currentTerm() + (field.equals("term") ? 1 : 0));
+                channel.currentTerm() + (field.equals("term") ? 1 : 0),
+                channel.currentMaxTxId());
 
         assertThatThrownBy(() -> envelopedLogFiles.getLogFile().verifyWriteChannelCalibration())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("diverged from the on-disk tail");
+    }
+
+    @Test
+    void truncateShouldDiscardTxIdPendingFromAnUnwrittenEntry() throws IOException {
+        envelopedLogFiles.initialise();
+        var channel = envelopedLogFiles.getLogFile().currentWriteChannel();
+
+        channel.putTxId(1);
+        writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        assertThat(channel.currentMaxTxId()).isEqualTo(1);
+
+        // the entry this id belonged to never gets written
+        channel.putTxId(2);
+        envelopedLogFiles.forceRotate();
+
+        channel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        assertThat(channel.currentMaxTxId()).isEqualTo(1);
     }
 
     @Test
@@ -3190,13 +3220,14 @@ class EnvelopedLogFilesTest {
         writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
         // a second entry sized to consume the rest of the segment exactly, landing the position on the boundary
         int untilBoundary = (int) (segmentBlockSize - (channel.position() % segmentBlockSize));
-        writeData(channel, randomSupport.nextBytes(untilBoundary - HEADER_SIZE));
+        writeData(channel, randomSupport.nextBytes(untilBoundary - channel.envelopeHeaderSize()));
         channel.prepareForFlush().flush();
         assertThat(channel.position() % segmentBlockSize).isEqualTo(0);
 
         envelopedLogFiles.getLogFile().verifyWriteChannelCalibration();
 
-        channel.recoverState(channel.currentChecksum(), channel.currentIndex() + 1, channel.currentTerm());
+        channel.recoverState(
+                channel.currentChecksum(), channel.currentIndex() + 1, channel.currentTerm(), channel.currentMaxTxId());
         assertThatThrownBy(() -> envelopedLogFiles.getLogFile().verifyWriteChannelCalibration())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("diverged from the on-disk tail");
@@ -3373,7 +3404,7 @@ class EnvelopedLogFilesTest {
         envelopedLogFiles.close();
         // clip end to make incomplete entry in file
         try (var truncator = mirroringRepository.createWriteChannel(1L)) {
-            truncator.channel().truncate(segmentBlockSize + HEADER_SIZE);
+            truncator.channel().truncate(segmentBlockSize + writeChannel.envelopeHeaderSize());
         }
         // restart to truncate and roll due to broken last entry
         recreateEnvelopedLogFiles(LatestVersions.LATEST_KERNEL_VERSION);

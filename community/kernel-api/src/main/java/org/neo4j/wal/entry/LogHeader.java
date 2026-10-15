@@ -44,7 +44,7 @@ public class LogHeader {
     private final int previousLogFileChecksum;
     private final KernelVersion kernelVersion;
     private final long creationTime;
-    private final long lastTxId;
+    private final long previousFileMaxTxId;
 
     LogHeader(
             byte logFormatVersion,
@@ -57,7 +57,7 @@ public class LogHeader {
             int previousLogFileChecksum,
             KernelVersion kernelVersion,
             long creationTime,
-            long lastTxId) {
+            long previousFileMaxTxId) {
         this.logFormatVersion = LogFormat.fromByteVersion(logFormatVersion);
         this.logVersion = logVersion;
         this.lastAppendIndex = lastAppendIndex;
@@ -73,7 +73,7 @@ public class LogHeader {
         this.previousLogFileChecksum = previousLogFileChecksum;
         this.kernelVersion = kernelVersion;
         this.creationTime = creationTime;
-        this.lastTxId = lastTxId;
+        this.previousFileMaxTxId = previousFileMaxTxId;
     }
 
     public LogHeader(LogHeader logHeader, long version) {
@@ -87,7 +87,7 @@ public class LogHeader {
         kernelVersion = logHeader.kernelVersion;
         lastTerm = logHeader.lastTerm;
         creationTime = logHeader.creationTime;
-        lastTxId = logHeader.lastTxId;
+        previousFileMaxTxId = logHeader.previousFileMaxTxId;
     }
 
     public LogHeader(LogHeader logHeader, long version, long newLastAppendIndex, int checksum, long newLastTxId) {
@@ -101,7 +101,7 @@ public class LogHeader {
         kernelVersion = logHeader.kernelVersion;
         lastTerm = logHeader.lastTerm;
         creationTime = logHeader.creationTime;
-        lastTxId = newLastTxId;
+        previousFileMaxTxId = newLastTxId;
     }
 
     public LogPosition getStartPosition() {
@@ -144,8 +144,8 @@ public class LogHeader {
         return creationTime;
     }
 
-    public long getLastTxId() {
-        return lastTxId;
+    public long getPreviousFileMaxTxId() {
+        return previousFileMaxTxId;
     }
 
     @Override
@@ -166,7 +166,7 @@ public class LogHeader {
                 && previousLogFileChecksum == logHeader.previousLogFileChecksum
                 && kernelVersion == logHeader.kernelVersion
                 && lastTerm == logHeader.lastTerm
-                && lastTxId == logHeader.lastTxId;
+                && previousFileMaxTxId == logHeader.previousFileMaxTxId;
         // The creationTime is not involved in equality checking for fears around flaky behaviour
     }
 
@@ -182,7 +182,7 @@ public class LogHeader {
                 previousLogFileChecksum,
                 kernelVersion,
                 lastTerm,
-                lastTxId);
+                previousFileMaxTxId);
         // The creationTime is not involved in equality checking for fears around flaky behaviour
     }
 
@@ -193,6 +193,7 @@ public class LogHeader {
                 + lastTerm + ", storeIdentifier=" + storeIdentifier + ", startPosition=" + startPosition
                 + ", segmentBlockSize="
                 + segmentBlockSize + ", previousLogFileChecksum=" + previousLogFileChecksum + ", kernelVersion="
-                + kernelVersion + ", creationTime=" + creationTime + ", lastTxId=" + lastTxId + '}';
+                + kernelVersion + ", creationTime=" + creationTime + ", previousFileMaxTxId=" + previousFileMaxTxId
+                + '}';
     }
 }

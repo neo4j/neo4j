@@ -22,27 +22,21 @@ package org.neo4j.wal.enveloped;
 import static java.lang.Math.min;
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static java.util.Objects.requireNonNull;
-import static org.neo4j.io.fs.ChecksumWriter.CHECKSUM_FACTORY;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.util.Preconditions.checkState;
 import static org.neo4j.util.Preconditions.requireNonNegative;
 import static org.neo4j.util.Preconditions.requirePowerOfTwo;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.CHECKSUM_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.IGNORE_CONTENT_VERSION;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.MAX_ZERO_PADDING_SIZE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_ENVELOPE_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.OFFSET_PAYLOAD_LENGTH;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.REPLICATED_TX_CONTENT_TYPE;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.UNSPECIFIED_INDEX;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.UNSPECIFIED_TERM;
 import static org.neo4j.wal.entry.TailUtils.checkTail;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.IGNORE_CONTENT_VERSION;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.REPLICATED_TX_CONTENT_TYPE;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.UNSPECIFIED_INDEX;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.UNSPECIFIED_TERM;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.ClosedChannelException;
 import java.util.Arrays;
-import java.util.zip.Checksum;
 import org.neo4j.io.fs.ChecksumMismatchException;
 import org.neo4j.io.fs.ReadPastEndException;
 import org.neo4j.io.memory.NativeScopedBuffer;
@@ -53,11 +47,10 @@ import org.neo4j.wal.LogPositionMarker;
 import org.neo4j.wal.LogVersionBridge;
 import org.neo4j.wal.LogVersionedStoreChannel;
 import org.neo4j.wal.ReadableLogChannel;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeHeader;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeHeader;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 
 /**
  * A channel for reading segmented data from a file. All reads are buffer, one segment at a time.
@@ -96,20 +89,20 @@ import org.neo4j.wal.entry.LogHeader;
  */
 public class EnvelopeReadChannel implements ReadableLogChannel {
     private static final long UNSPECIFIED_SEGMENT = -1;
-    private static final int CHECKSUM_AND_TYPE_SIZE = CHECKSUM_SIZE + Byte.BYTES;
-    private static final int CHECKSUMMED_HEADER_BYTES = HEADER_SIZE - CHECKSUM_SIZE;
 
-    private final Checksum checksum = CHECKSUM_FACTORY.get();
     private final LogVersionBridge bridge;
     private final ScopedBuffer scopedBuffer;
     private final boolean raw;
     protected final ByteBuffer buffer;
     private final int segmentBlockSize;
-    private final ByteBuffer checksumView;
     private final int segmentShift;
     private LogVersionedStoreChannel channel;
     // The log file header of the current file.
     private LogHeader logHeader;
+    private LogEnvelopeHeaderSerializer logEnvelopeHeaderSerializer =
+            LogEnvelopeHeader.envelopeHeaderSerializer(LogFormat.V10);
+    private int headerSize = logEnvelopeHeaderSerializer.envelopeHeaderSize();
+    private int maxPaddingSize = logEnvelopeHeaderSerializer.maxEnvelopePaddingSize();
     // In some situations we're not able to enforce the checksum chain, like when we reposition
     // the channel position as we don't know the checksum of the envelope before it.
     private boolean enforceChecksumChain;
@@ -119,6 +112,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     protected EnvelopeType payloadType;
     protected long currentIndex = UNSPECIFIED_INDEX;
     protected long currentTerm = UNSPECIFIED_TERM;
+    protected long currentMaxTxId = UNKNOWN_TX_ID;
     protected byte currentContentType = UNSPECIFIED_CONTENT_TYPE;
     protected byte payloadVersion;
     protected int payloadStartOffset;
@@ -143,7 +137,6 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
         this.scopedBuffer = new NativeScopedBuffer(segmentBlockSize, LITTLE_ENDIAN, memoryTracker);
         try {
             this.buffer = scopedBuffer.getBuffer();
-            this.checksumView = buffer.duplicate().order(buffer.order());
 
             long startPosition = channel.position();
             readAndValidateFileHeader();
@@ -180,7 +173,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
             if (payloadType != EnvelopeType.FULL && payloadType != EnvelopeType.BEGIN) {
                 goToNextEntry();
             }
-            return position() - HEADER_SIZE;
+            return position() - headerSize;
         } catch (ReadPastEndException e) {
             buffer.position(payloadEndOffset);
             return position();
@@ -306,7 +299,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
                 // disable checking as we don't want to load previous segment
                 payloadType = null;
                 enforceChecksumChain = false;
-                if (buffer.remaining() > HEADER_SIZE) {
+                if (buffer.remaining() > headerSize) {
                     try {
                         // peek at envelope header
                         readEnvelopeHeader();
@@ -331,6 +324,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
                     payloadStartOffset = 0;
                     payloadEndOffset = 0;
                     currentTerm = UNSPECIFIED_TERM;
+                    currentMaxTxId = UNKNOWN_TX_ID;
                     currentContentType = UNSPECIFIED_CONTENT_TYPE;
                 }
             }
@@ -430,7 +424,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
         while (currentIndex < entryIndex) {
             goToNextEntry();
         }
-        return position() - HEADER_SIZE;
+        return position() - headerSize;
     }
 
     @Override
@@ -458,7 +452,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
         // Mark position to start of envelope
         long position = position();
         if (buffer.position() == payloadStartOffset) {
-            position -= HEADER_SIZE;
+            position -= headerSize;
         }
         marker.mark(channel.getLogVersion(), position);
 
@@ -558,7 +552,18 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     public long getAppendIndex() throws IOException {
         return entryIndex();
     }
-
+    /**
+     * The highest transaction id in the log up to and including the envelope the channel is positioned in.
+     * <p>
+     * Returns {@link org.neo4j.storageengine.api.TransactionIdStore#UNKNOWN_TX_ID} for log formats before
+     * {@link LogFormat#V11}, for logs that carry no transactions, and - like {@link #getTerm()} - immediately after
+     * positioning exactly on a segment boundary, where the channel deliberately avoids loading the preceding
+     * segment and reports nothing until the first envelope is read.
+     */
+    @Override
+    public long getMaxTxId() {
+        return currentMaxTxId;
+    }
     /**
      * Move the channel to the start of the next transaction entry (either kernel or replicated from Raft), skipping
      * over any non-tx entries along the way.
@@ -575,7 +580,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
         } while (contentType != KERNEL_CONTENT_TYPE
                 && contentType != UNSPECIFIED_CONTENT_TYPE
                 && contentType != REPLICATED_TX_CONTENT_TYPE);
-        return position() - HEADER_SIZE;
+        return position() - headerSize;
     }
 
     @Override
@@ -595,7 +600,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
         do {
             goToNextEnvelope();
         } while (payloadType != EnvelopeType.FULL && payloadType != EnvelopeType.BEGIN);
-        return position() - HEADER_SIZE;
+        return position() - headerSize;
     }
 
     /**
@@ -609,7 +614,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     public long goToNextEnvelope() throws IOException {
         skipToNextEnvelope();
         readEnvelopeHeader();
-        return position() - HEADER_SIZE;
+        return position() - headerSize;
     }
 
     public boolean isStartEnvelope() {
@@ -674,13 +679,14 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     @Override
     public void reloadChannelStateBeforeCurrentPosition() throws IOException {
         int initialPosition = buffer.position();
-        if (initialPosition < HEADER_SIZE) {
+        if (initialPosition < headerSize) {
             // if at start of initial segment just read the header
             if (currentSegment <= 1) {
                 previousChecksum = logHeader.getPreviousLogFileChecksum();
                 currentChecksum = previousChecksum;
                 currentIndex = logHeader.getLastAppendIndex();
                 currentTerm = logHeader.getLastTerm();
+                currentMaxTxId = logHeader.getPreviousFileMaxTxId();
                 enforceChecksumChain = true;
                 return;
             }
@@ -729,11 +735,11 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
         int offset = 0;
         final int limit = buffer.limit();
         while (!isEndOfContent(offset)) {
-            int payloadLength = buffer.getInt(offset + OFFSET_PAYLOAD_LENGTH);
+            int payloadLength = logEnvelopeHeaderSerializer.peekPayloadLength(buffer, offset);
             if (payloadLength <= 0) {
                 break;
             }
-            offset += HEADER_SIZE + payloadLength;
+            offset += headerSize + payloadLength;
         }
         int endOfContent = min(offset, limit);
         enforceZerosFrom(endOfContent, limit);
@@ -744,8 +750,8 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     // another envelope header, or the byte where the next envelope's type would sit reads as ZERO. Uses absolute
     // gets so the buffer's position is left untouched.
     private boolean isEndOfContent(int offset) {
-        return buffer.limit() - offset <= HEADER_SIZE
-                || buffer.get(offset + OFFSET_ENVELOPE_TYPE) == EnvelopeType.ZERO.typeValue;
+        return buffer.limit() - offset <= headerSize
+                || logEnvelopeHeaderSerializer.peekEnvelopeType(buffer, offset) == EnvelopeType.ZERO.typeValue;
     }
 
     // Same zero check readEnvelopeHeader()/enforceZeros() would have made had we walked this region
@@ -817,7 +823,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
                 // This could be preallocated file content, or zero padding
                 // We don't want to walk further than the available data, so end the loop here.
                 enforceZerosFrom(payloadEndOffset, buffer.limit());
-                if (buffer.limit() - payloadEndOffset > MAX_ZERO_PADDING_SIZE) {
+                if (buffer.limit() - payloadEndOffset > maxPaddingSize) {
                     // Wider than the writer ever pads, so these zeros are not padding but the pre-allocated
                     // space after the last content in the file. Report the file end.
                     throw ReadPastEndException.INSTANCE;
@@ -839,9 +845,9 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
         if (type == EnvelopeType.START_OFFSET) {
             int offsetLength = buffer.getInt();
             assert offsetLength > 0 : "START_OFFSET payload length should be bigger than 0";
-            buffer.position(HEADER_SIZE); // Skip the whole header.
+            buffer.position(headerSize); // Skip the whole header.
             enforceZeros(offsetLength);
-            assert buffer.position() == HEADER_SIZE + offsetLength
+            assert buffer.position() == headerSize + offsetLength
                     : "buffer should have been positioned after START_OFFSET envelope";
             payloadStartOffset = buffer.position();
             payloadEndOffset = buffer.position();
@@ -949,17 +955,17 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     }
 
     protected void readEnvelopeHeader() throws IOException {
-
+        EnvelopeHeader header;
         // Loop until we find the next header, or throws read past end exception
         while (true) {
 
             // Out of loaded bytes: either a short segment load the writer has since grown, or padding
-            if (buffer.remaining() <= HEADER_SIZE) {
+            if (buffer.remaining() <= headerSize) {
                 if (rereadGrownSegmentTail()) {
                     continue;
                 }
                 // Or could be broken last entry if we technically had room for the header
-                if (buffer.capacity() - buffer.position() > HEADER_SIZE) {
+                if (buffer.capacity() - buffer.position() > headerSize) {
                     checkIfIncompleteEnvelopeHeader();
                 } else {
                     enforceTerminalZeros();
@@ -969,36 +975,35 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
 
             // Peek at the header start without consuming, since ZERO-type "headers" are really
             // padding and must not be parsed as a whole envelope header.
-            int nextEnvelopeChecksum = buffer.getInt(buffer.position() + LogEnvelopeHeader.OFFSET_CHECKSUM);
-            EnvelopeType nextEnvelopeType =
-                    EnvelopeType.of(buffer.get(buffer.position() + LogEnvelopeHeader.OFFSET_ENVELOPE_TYPE));
+            header = logEnvelopeHeaderSerializer.deserializeEnvelopeHeader(buffer, buffer.position());
 
-            if (nextEnvelopeType == EnvelopeType.START_OFFSET) {
+            if (header.type() == EnvelopeType.START_OFFSET) {
                 consumeStartOffsetEnvelopeIfValid();
                 continue;
             }
-            if (nextEnvelopeType != EnvelopeType.ZERO) {
+            if (header.type() != EnvelopeType.ZERO) {
                 break;
             }
 
-            if (nextEnvelopeChecksum != 0) {
-                // checkTail scans from the buffer position, so step past the bytes the peek looked at
-                buffer.position(buffer.position() + CHECKSUM_AND_TYPE_SIZE);
+            if (header.checksum() != 0) {
+                // checkTail scans from the buffer position, so step past only the checksum and the ZERO type byte:
+                // the rest of the would-be header must be scanned for non-zero data too
+                final int checkedBytes = LogEnvelopeHeaderSerializerV10.OFFSET_ENVELOPE_TYPE + Byte.BYTES;
+                buffer.position(buffer.position() + checkedBytes);
                 LogPosition currentLogPosition = getCurrentLogPosition();
                 checkTail(this, currentLogPosition, null);
                 // If tail was fine it is still an incomplete envelope to be handled
                 throw new IncompleteEnvelopeReadException("Unexpected data found at "
                         + new LogPosition(
-                                currentLogPosition.getLogVersion(),
-                                currentLogPosition.getByteOffset() - Integer.BYTES - Byte.BYTES)
-                        + " Found: " + nextEnvelopeChecksum);
+                                currentLogPosition.getLogVersion(), currentLogPosition.getByteOffset() - checkedBytes)
+                        + " Found: " + header.checksum());
             }
 
             // Found zeroes, figure out if we are in padding or end of pre-allocated file
             final int zeroTail = buffer.remaining();
             enforceTerminalZeros();
             // The writer's padding bound is inclusive, so a tail of exactly MAX_ZERO_PADDING_SIZE is still padding.
-            if (zeroTail > MAX_ZERO_PADDING_SIZE) {
+            if (zeroTail > maxPaddingSize) {
                 // Must be the end of actual content in a longer pre-allocated file
                 // So we throw, to avoid the loop to keep going and just read a lot of zeroes
                 // until the end of the file.
@@ -1009,13 +1014,15 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
             }
         }
 
-        EnvelopeHeader header = LogEnvelopeHeader.readHeader(buffer);
+        // now safe to advance over header to payload start
+        buffer.position(buffer.position() + headerSize);
         int nextPayloadLength = header.payloadLength();
 
         payloadType = header.type();
         payloadVersion = header.kernelVersion();
         currentIndex = header.appendIndex();
         currentTerm = header.term();
+        currentMaxTxId = header.txId();
         currentContentType = header.contentType();
         payloadStartOffset = buffer.position();
         payloadEndOffset = payloadStartOffset + nextPayloadLength;
@@ -1055,14 +1062,24 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
 
         currentChecksum = header.checksum();
         previousChecksum = header.previousChecksum();
-
-        checksumView.limit(payloadEndOffset).position(payloadStartOffset - CHECKSUMMED_HEADER_BYTES);
-        checksum.reset();
-        checksum.update(checksumView);
-        int readChecksum = (int) checksum.getValue();
+        int readChecksum = logEnvelopeHeaderSerializer.calculateChecksum(
+                buffer, payloadStartOffset - headerSize, payloadEndOffset);
         if (readChecksum != header.checksum()) {
             throwOnMismatchingChecksum(header.checksum(), readChecksum);
         }
+    }
+
+    public int envelopeHeaderSize() {
+        return headerSize;
+    }
+
+    public int maxPaddingSize() {
+        return maxPaddingSize;
+    }
+
+    public LogEnvelopeHeader.EnvelopeHeader readEnvelopeHeader(ByteBuffer buffer)
+            throws InvalidLogEnvelopeReadException {
+        return logEnvelopeHeaderSerializer.deserializeEnvelopeHeader(buffer);
     }
 
     private void consumeStartOffsetEnvelopeIfValid() throws IOException {
@@ -1094,7 +1111,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     }
 
     private void checkIfIncompleteEnvelopeHeader() throws IOException {
-        assert buffer.remaining() <= HEADER_SIZE;
+        assert buffer.remaining() <= headerSize;
         try {
             enforceTerminalZeros();
         } catch (InvalidLogEnvelopeReadException e) {
@@ -1128,7 +1145,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
             }
         }
 
-        if (read < HEADER_SIZE) {
+        if (read < headerSize) {
             if (read < 1) {
                 throw ReadPastEndException.INSTANCE;
             }
@@ -1204,6 +1221,9 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
         }
 
         enforceZeros(segmentBlockSize - buffer.position());
+        logEnvelopeHeaderSerializer = LogEnvelopeHeader.envelopeHeaderSerializer(logHeader.getLogFormatVersion());
+        headerSize = logEnvelopeHeaderSerializer.envelopeHeaderSize();
+        maxPaddingSize = logEnvelopeHeaderSerializer.maxEnvelopePaddingSize();
     }
 
     private int loadSegmentIntoBuffer(long newSegment) throws IOException {
@@ -1309,7 +1329,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     public int getPadAdjustedSegmentOffset(long position) {
         var actualOffset = getSegmentOffset(position);
         var remainingBytesInSegment = segmentBlockSize - actualOffset;
-        if (remainingBytesInSegment <= HEADER_SIZE) {
+        if (remainingBytesInSegment <= headerSize) {
             // entry will be written to the next segment
             return 0;
         }
@@ -1327,8 +1347,7 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     @Override
     public String toString() {
         return "EnvelopeReadChannel{" + ", previousChecksum="
-                + previousChecksum + ", checksumView="
-                + checksumView + ", currentSegment="
+                + previousChecksum + ", currentSegment="
                 + currentSegment + ", payloadType="
                 + payloadType + ", currentIndex="
                 + currentIndex + ", currentTerm="

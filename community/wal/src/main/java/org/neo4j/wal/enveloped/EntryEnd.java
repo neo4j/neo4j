@@ -21,6 +21,7 @@ package org.neo4j.wal.enveloped;
 
 import java.util.Objects;
 import org.neo4j.wal.LogPosition;
+import org.neo4j.wal.entry.LogFormat;
 
 /**
  * Where an entry ends in the log: right after its last envelope, before any padding. A reader hands it back so that a
@@ -29,24 +30,29 @@ import org.neo4j.wal.LogPosition;
 public final class EntryEnd {
     final long index;
     final LogPosition position;
+    final LogFormat logFormat;
 
-    public EntryEnd(long index, LogPosition position) {
+    public EntryEnd(long index, LogPosition position, LogFormat logFormat) {
         this.index = index;
         this.position = position;
+        this.logFormat = logFormat;
     }
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof EntryEnd other && index == other.index && position.equals(other.position);
+        return o instanceof EntryEnd other
+                && index == other.index
+                && position.equals(other.position)
+                && logFormat.equals(other.logFormat);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(index, position);
+        return Objects.hash(index, position, logFormat);
     }
 
     @Override
     public String toString() {
-        return "EntryEnd{index=" + index + ", position=" + position + '}';
+        return "EntryEnd{index=" + index + ", position=" + position + ", logFormat=" + logFormat + '}';
     }
 }

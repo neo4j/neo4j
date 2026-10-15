@@ -20,7 +20,7 @@
 package org.neo4j.wal.enveloped;
 
 import java.io.IOException;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 
 /**
  * Used to signal an invalid log envelope read, e.g. expecting to read data in a zero-padded region.

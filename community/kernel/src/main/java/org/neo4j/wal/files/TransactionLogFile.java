@@ -173,7 +173,8 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                 transactionLogFilesProviders.getKernelVersionProvider(),
                 transactionLogFilesProviders.getLastCommittedChecksumProvider().getLastCommittedChecksum(),
                 transactionLogFilesProviders.getLogFormatVersionProvider(),
-                transactionLogFilesProviders.getLogTermProvider());
+                transactionLogFilesProviders.getLogTermProvider(),
+                UNKNOWN_TX_ID); // in standalone mode safest to start on unknown. Writes will update this if on V11.
 
         LogHeader logHeader = extractHeader(currentLogVersion);
         KernelVersion currentKernelVersion =
@@ -265,7 +266,8 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                 transactionLogFilesProviders.getKernelVersionProvider(),
                 transactionLogFilesProviders.getLastCommittedChecksumProvider().getLastCommittedChecksum(),
                 transactionLogFilesProviders.getLogFormatVersionProvider(),
-                transactionLogFilesProviders.getLogTermProvider());
+                transactionLogFilesProviders.getLogTermProvider(),
+                UNKNOWN_TX_ID);
         channel.close();
         channel = newLog;
 
@@ -316,7 +318,8 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
             KernelVersionProvider kernelVersionProvider,
             int previousLogFileChecksum,
             LogFormatVersionProvider logFormatVersionProvider,
-            LogTermProvider logTermProvider)
+            LogTermProvider logTermProvider,
+            long previousFileMaxTxId)
             throws IOException {
         return channelAllocator.createLogChannel(
                 version,
@@ -324,7 +327,8 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                 previousLogFileChecksum,
                 kernelVersionProvider,
                 logFormatVersionProvider,
-                logTermProvider);
+                logTermProvider,
+                previousFileMaxTxId);
     }
 
     /**
@@ -351,7 +355,8 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                 transactionLogFilesProviders.getLastCommittedChecksumProvider().getLastCommittedChecksum(),
                 transactionLogFilesProviders.getKernelVersionProvider(),
                 transactionLogFilesProviders.getLogFormatVersionProvider(),
-                transactionLogFilesProviders.getLogTermProvider());
+                transactionLogFilesProviders.getLogTermProvider(),
+                UNKNOWN_TX_ID);
     }
 
     @Override
@@ -775,10 +780,12 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                 try (EnvelopeWriteChannel dest = new EnvelopeWriteChannel(
                         physicalChannel,
                         createScopedBuffer(),
+                        newLogHeader.getLogFormatVersion(),
                         newLogHeader.getSegmentBlockSize(),
                         newLogHeader.getPreviousLogFileChecksum(),
                         newLogHeader.getLastAppendIndex(),
                         newLogHeader.getLastTerm(),
+                        newLogHeader.getPreviousFileMaxTxId(),
                         LogTracers.NULL,
                         LogRotation.NO_ROTATION)) {
                     if (segmentOffset > 0) {
@@ -1067,7 +1074,8 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                 nextHeader::kernelVersion,
                 nextHeader.previousChecksum(),
                 nextHeader::logFormat,
-                nextHeader::lastTerm);
+                nextHeader::lastTerm,
+                nextHeader.previousMaxTxId());
         currentLog.close();
 
         try {
@@ -1089,7 +1097,8 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                 transactionLogFilesProviders.getLogFormatVersionProvider().getCurrentLogFormat(),
                 transactionLogFilesProviders.appendIndex(),
                 writer.currentChecksum().orElse(BASE_CHECKSUM),
-                transactionLogFilesProviders.getLogTermProvider().getCurrentTerm());
+                transactionLogFilesProviders.getLogTermProvider().getCurrentTerm(),
+                writer.currentMaxTxId().orElse(UNKNOWN_TX_ID));
     }
 
     private static boolean isCoveredByCommittedTransaction(

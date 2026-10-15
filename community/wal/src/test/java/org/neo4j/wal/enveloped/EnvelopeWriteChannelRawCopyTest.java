@@ -21,7 +21,7 @@ package org.neo4j.wal.enveloped;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.HEADER_SIZE;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.enveloped.LatestVersions.LATEST_KERNEL_VERSION;
 
 import java.io.IOException;
@@ -204,8 +204,8 @@ class EnvelopeWriteChannelRawCopyTest extends EnvelopeWriteChannelTestSupport {
         try (var srcStoreChannel = srcStoreChannel();
                 var destStoreChannel = destStoreChannel()) {
             copySegmentZero(srcStoreChannel, destStoreChannel, segmentSize);
-            try (var writer =
-                    createWriter(destStoreChannel, segmentSize, seed.appendIndex(), seed.checksum(), seed.term())) {
+            try (var writer = createWriter(
+                    destStoreChannel, segmentSize, seed.appendIndex(), seed.checksum(), seed.term(), UNKNOWN_TX_ID)) {
                 int offsetIntoSegment = (int) (startOffsetSrc % segmentSize);
                 if (offsetIntoSegment != 0) {
                     writer.insertStartOffset(offsetIntoSegment);
@@ -372,7 +372,7 @@ class EnvelopeWriteChannelRawCopyTest extends EnvelopeWriteChannelTestSupport {
             LongFunction<Path> pathProvider, int segmentSize, long maxFileSize, long firstAppendIndex)
             throws IOException {
         var initialChannel = storeChannel(0L, pathProvider.apply(0L));
-        writeV10Header(initialChannel, segmentSize, firstAppendIndex - 1, 1L, BASE_CHECKSUM);
+        writeLogHeader(initialChannel, segmentSize, firstAppendIndex - 1, 1L, BASE_CHECKSUM);
         var rotation = new EnvelopedLogRotation(maxFileSize, segmentSize, pathProvider, initialChannel);
         return writeChannel(
                 initialChannel,
@@ -383,7 +383,8 @@ class EnvelopeWriteChannelRawCopyTest extends EnvelopeWriteChannelTestSupport {
                 LogTracers.NULL,
                 segmentSize,
                 firstAppendIndex - 1,
-                1L);
+                1L,
+                UNKNOWN_TX_ID);
     }
 
     private long fileCount(LongFunction<Path> pathProvider) {
@@ -426,8 +427,13 @@ class EnvelopeWriteChannelRawCopyTest extends EnvelopeWriteChannelTestSupport {
                 var newChannel = storeChannel(nextVersion, pathProvider.apply(nextVersion));
                 currentChannel.truncate(currentChannel.position());
                 NextLogHeader nextHeader = headerBuilder.build(new NextLogHeader(
-                        null, null, writer.currentIndex(), writer.currentChecksum(), writer.currentTerm()));
-                writeV10Header(
+                        null,
+                        null,
+                        writer.currentIndex(),
+                        writer.currentChecksum(),
+                        writer.currentTerm(),
+                        writer.currentMaxTxId()));
+                writeLogHeader(
                         newChannel,
                         segmentSize,
                         nextHeader.lastAppendIndex(),

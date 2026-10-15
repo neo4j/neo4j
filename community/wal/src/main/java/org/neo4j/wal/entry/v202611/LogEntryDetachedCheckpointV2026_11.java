@@ -27,16 +27,20 @@ import org.neo4j.string.Mask;
 import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.entry.AbstractDetachedCheckpointLogEntry;
+import org.neo4j.wal.entry.LogFormat;
 
 public class LogEntryDetachedCheckpointV2026_11 extends AbstractDetachedCheckpointLogEntry {
     private final TransactionId transactionId;
     private final AppendBatchInfo lastBatch;
     private final LogPosition oldestNotCompletedPosition;
+    private final int descriptionLength;
 
     /**
      * @param lastBatch the last closed batch at the time of the checkpoint, which may be a rollback or a
      * not-yet-committed chunk of a bigger transaction rather than the one that committed {@code transactionId}.
      * The position after the batch is what is checkpointed.
+     * @param descriptionLength bytes reserved on disk for the reason, see
+     * {@link DetachedCheckpointLogEntrySerializerV2026_11#descriptionLength(LogFormat)}.
      */
     public LogEntryDetachedCheckpointV2026_11(
             KernelVersion kernelVersion,
@@ -45,11 +49,13 @@ public class LogEntryDetachedCheckpointV2026_11 extends AbstractDetachedCheckpoi
             LogPosition oldestNotCompletedPosition,
             long checkpointMillis,
             StoreId storeId,
-            String reason) {
+            String reason,
+            int descriptionLength) {
         super(kernelVersion, lastBatch.logPositionAfter(), checkpointMillis, storeId, reason);
         this.transactionId = transactionId;
         this.lastBatch = lastBatch;
         this.oldestNotCompletedPosition = oldestNotCompletedPosition;
+        this.descriptionLength = descriptionLength;
     }
 
     @Override
@@ -62,6 +68,7 @@ public class LogEntryDetachedCheckpointV2026_11 extends AbstractDetachedCheckpoi
         }
         LogEntryDetachedCheckpointV2026_11 that = (LogEntryDetachedCheckpointV2026_11) o;
         return checkpointTime == that.checkpointTime
+                && descriptionLength == that.descriptionLength
                 && Objects.equals(transactionId, that.transactionId)
                 && Objects.equals(lastBatch, that.lastBatch)
                 && Objects.equals(oldestNotCompletedPosition, that.oldestNotCompletedPosition)
@@ -71,7 +78,14 @@ public class LogEntryDetachedCheckpointV2026_11 extends AbstractDetachedCheckpoi
 
     @Override
     public int hashCode() {
-        return Objects.hash(transactionId, lastBatch, oldestNotCompletedPosition, checkpointTime, storeId, reason);
+        return Objects.hash(
+                transactionId,
+                lastBatch,
+                oldestNotCompletedPosition,
+                checkpointTime,
+                storeId,
+                reason,
+                descriptionLength);
     }
 
     public LogPosition getOldestNotCompletedPosition() {
@@ -84,6 +98,10 @@ public class LogEntryDetachedCheckpointV2026_11 extends AbstractDetachedCheckpoi
 
     public AppendBatchInfo getLastBatch() {
         return lastBatch;
+    }
+
+    public int getDescriptionLength() {
+        return descriptionLength;
     }
 
     @Override

@@ -84,7 +84,7 @@ public enum LogFormat {
                 int previousLogFileChecksum,
                 KernelVersion kernelVersion,
                 long creationTime,
-                long lastTxId) {
+                long previousFileMaxTxId) {
             throw new UnsupportedOperationException("Cannot write log format V6");
         }
     },
@@ -140,7 +140,7 @@ public enum LogFormat {
                 int previousLogFileChecksum,
                 KernelVersion kernelVersion,
                 long creationTime,
-                long lastTxId) {
+                long previousFileMaxTxId) {
             throw new UnsupportedOperationException("Cannot write log format V7");
         }
     },
@@ -210,7 +210,7 @@ public enum LogFormat {
                 int previousLogFileChecksum,
                 KernelVersion kernelVersion,
                 long creationTime,
-                long lastTxId) {
+                long previousFileMaxTxId) {
             return new LogHeader(
                     getVersionByte(),
                     logVersion,
@@ -286,7 +286,7 @@ public enum LogFormat {
                 int previousLogFileChecksum,
                 KernelVersion kernelVersion,
                 long creationTime,
-                long lastTxId) {
+                long previousFileMaxTxId) {
             return new LogHeader(
                     getVersionByte(),
                     logVersion,
@@ -386,7 +386,7 @@ public enum LogFormat {
                 int previousLogFileChecksum,
                 KernelVersion kernelVersion,
                 long creationTime,
-                long lastTxId) {
+                long previousFileMaxTxId) {
             return new LogHeader(
                     getVersionByte(),
                     logVersion,
@@ -467,7 +467,7 @@ public enum LogFormat {
                 buffer.putLong(logHeader.getLastTerm());
                 buffer.put(logHeader.getKernelVersion().version());
                 buffer.putLong(logHeader.getCreationTime());
-                buffer.putLong(logHeader.getLastTxId());
+                buffer.putLong(logHeader.getPreviousFileMaxTxId());
 
                 // Pad rest with zeroes
                 while (buffer.hasRemaining()
@@ -489,7 +489,7 @@ public enum LogFormat {
                 int previousLogFileChecksum,
                 KernelVersion kernelVersion,
                 long creationTime,
-                long lastTxId) {
+                long previousFileMaxTxId) {
             return new LogHeader(
                     getVersionByte(),
                     logVersion,
@@ -501,7 +501,7 @@ public enum LogFormat {
                     previousLogFileChecksum,
                     kernelVersion,
                     creationTime,
-                    lastTxId);
+                    previousFileMaxTxId);
         }
     };
 
@@ -563,7 +563,7 @@ public enum LogFormat {
             int previousLogFileChecksum,
             KernelVersion kernelVersion,
             long creationTime,
-            long lastTxId);
+            long previousFileMaxTxId);
 
     public byte getVersionByte() {
         return versionByte;

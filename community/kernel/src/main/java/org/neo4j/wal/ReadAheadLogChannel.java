@@ -137,6 +137,11 @@ public class ReadAheadLogChannel extends ReadAheadChannel<LogVersionedStoreChann
     }
 
     @Override
+    public long getMaxTxId() {
+        throw new IllegalStateException("Max transaction id not supported");
+    }
+
+    @Override
     public void reloadChannelStateBeforeCurrentPosition() {
         // no-op
     }

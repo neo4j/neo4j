@@ -50,12 +50,12 @@ import org.neo4j.wal.entry.LogEntryCommit;
 import org.neo4j.wal.entry.LogEntryEmpty;
 import org.neo4j.wal.entry.LogEntryReader;
 import org.neo4j.wal.entry.LogEntryStart;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.LogHeaderReader;
 import org.neo4j.wal.entry.VersionAwareLogEntryReader;
 import org.neo4j.wal.entry.v202611.LogEntryDetachedCheckpointV2026_11;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 
 public class TxLogValidationUtils {
     private TxLogValidationUtils() {}

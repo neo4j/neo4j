@@ -30,6 +30,8 @@ import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.dbms.database.DbmsRuntimeVersion;
@@ -50,13 +52,13 @@ import org.neo4j.wal.AppendBatchInfo;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.checkpoint.CheckpointFile;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogSegments;
 import org.neo4j.wal.entry.v202608.DetachedCheckpointLogEntrySerializerV2026_08;
 import org.neo4j.wal.entry.v202610.DetachedCheckpointLogEntrySerializerV2026_10;
 import org.neo4j.wal.entry.v202611.DetachedCheckpointLogEntrySerializerV2026_11;
 import org.neo4j.wal.entry.v522.DetachedCheckpointLogEntrySerializerV5_22;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 import org.neo4j.wal.files.LogFilesBuilder;
 
 @Neo4jLayoutExtension
@@ -65,6 +67,8 @@ class EnvelopedCheckpointLogFileTest {
     // Hardcoding things in the test to the version before KernelVersion.VERSION_CHECKPOINT_POWER_OF_2_IN_ENVELOPES to
     // be able to come up with a segment size checkpoints will be split on
     private static final int FORCE_SPLIT_CHECKPOINT_SEGMENT_SIZE = 1024;
+    private static final int V10_HEADER_SIZE =
+            LogEnvelopeHeader.envelopeHeaderSerializer(LogFormat.V10).envelopeHeaderSize();
 
     @Inject
     private DatabaseLayout databaseLayout;
@@ -124,7 +128,7 @@ class EnvelopedCheckpointLogFileTest {
     @Test
     void envelopedCheckpointsShouldNotCrossFileBoundariesWithDefaultSegmentSize() {
         int checkpointRecordSize =
-                DetachedCheckpointLogEntrySerializerV5_22.checkPointRecordSizeDependingOnVersion(true);
+                DetachedCheckpointLogEntrySerializerV5_22.checkPointRecordSizeDependingOnVersion(LogFormat.V10);
         assertThat(checkpointRecordSize)
                 .withFailMessage(
                         "Enveloped Checkpoints of size %d bytes cannot be larger than the %d segment size",
@@ -135,15 +139,14 @@ class EnvelopedCheckpointLogFileTest {
                 .withFailMessage(
                         "Enveloped Checkpoints of size %d bytes written to segments of size %d might split across files and cause issues",
                         checkpointRecordSize, LogSegments.DEFAULT_LOG_SEGMENT_SIZE)
-                .isLessThanOrEqualTo(LogEnvelopeHeader.HEADER_SIZE);
-        assertThat(FORCE_SPLIT_CHECKPOINT_SEGMENT_SIZE % checkpointRecordSize)
-                .isGreaterThanOrEqualTo(LogEnvelopeHeader.HEADER_SIZE);
+                .isLessThanOrEqualTo(V10_HEADER_SIZE);
+        assertThat(FORCE_SPLIT_CHECKPOINT_SEGMENT_SIZE % checkpointRecordSize).isGreaterThanOrEqualTo(V10_HEADER_SIZE);
     }
 
     @Test
     void envelopedCheckpointsShouldFitPerfectlyInSegmentFrom2026_08() {
         int checkpointRecordSize =
-                DetachedCheckpointLogEntrySerializerV2026_08.checkPointRecordSizeDependingOnVersion(true);
+                DetachedCheckpointLogEntrySerializerV2026_08.checkPointRecordSizeDependingOnVersion(LogFormat.V10);
         assertThat(checkpointRecordSize)
                 .withFailMessage(
                         "Enveloped Checkpoints of size %d bytes cannot be larger than the %d segment size",
@@ -160,7 +163,7 @@ class EnvelopedCheckpointLogFileTest {
     @Test
     void envelopedCheckpointsShouldFitPerfectlyInSegmentFrom2026_10() {
         int checkpointRecordSize =
-                DetachedCheckpointLogEntrySerializerV2026_10.checkPointRecordSizeDependingOnVersion(true);
+                DetachedCheckpointLogEntrySerializerV2026_10.checkPointRecordSizeDependingOnVersion(LogFormat.V10);
         assertThat(checkpointRecordSize)
                 .withFailMessage(
                         "Enveloped Checkpoints of size %d bytes cannot be larger than the %d segment size",
@@ -174,10 +177,13 @@ class EnvelopedCheckpointLogFileTest {
                 .isZero();
     }
 
-    @Test
-    void envelopedCheckpointsShouldFitPerfectlyInSegmentFrom2026_11() {
+    @ParameterizedTest
+    @EnumSource(
+            value = LogFormat.class,
+            names = {"V10", "V11"})
+    void envelopedCheckpointsShouldFitPerfectlyInSegmentFrom2026_11(LogFormat logFormat) {
         int checkpointRecordSize =
-                DetachedCheckpointLogEntrySerializerV2026_11.checkPointRecordSizeDependingOnVersion(true);
+                DetachedCheckpointLogEntrySerializerV2026_11.checkPointRecordSizeDependingOnVersion(logFormat);
         assertThat(checkpointRecordSize)
                 .withFailMessage(
                         "Enveloped Checkpoints of size %d bytes cannot be larger than the %d segment size",

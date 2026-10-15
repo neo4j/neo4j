@@ -167,7 +167,8 @@ class TransactionLogChannelAllocatorIT {
                 BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
-                UNKNOWN_TERM_PROVIDER)) {
+                UNKNOWN_TERM_PROVIDER,
+                UNKNOWN_TX_ID)) {
             assertEquals(ROTATION_THRESHOLD, logChannel.size());
         }
     }
@@ -184,7 +185,8 @@ class TransactionLogChannelAllocatorIT {
                 BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
-                UNKNOWN_TERM_PROVIDER))) {}
+                UNKNOWN_TERM_PROVIDER,
+                UNKNOWN_TX_ID))) {}
 
         assertThat(logProvider.serialize())
                 .containsSequence(
@@ -206,7 +208,8 @@ class TransactionLogChannelAllocatorIT {
                 BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
-                UNKNOWN_TERM_PROVIDER)) {
+                UNKNOWN_TERM_PROVIDER,
+                UNKNOWN_TX_ID)) {
             assertEquals(EMPTY_LOG_FILE_SIZE, channel.size());
             assertThat(logProvider.serialize())
                     .containsSequence(
@@ -226,7 +229,8 @@ class TransactionLogChannelAllocatorIT {
                 BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
-                UNKNOWN_TERM_PROVIDER)) {
+                UNKNOWN_TERM_PROVIDER,
+                UNKNOWN_TX_ID)) {
             assertEquals(EMPTY_LOG_FILE_SIZE, logChannel.size());
         }
     }
@@ -243,7 +247,8 @@ class TransactionLogChannelAllocatorIT {
                 BASE_CHECKSUM,
                 LATEST_KERNEL_VERSION_PROVIDER,
                 LATEST_LOG_FORMAT_PROVIDER,
-                UNKNOWN_TERM_PROVIDER)) {
+                UNKNOWN_TERM_PROVIDER,
+                UNKNOWN_TX_ID)) {
             assertEquals(EMPTY_LOG_FILE_SIZE, channel.size());
         }
     }

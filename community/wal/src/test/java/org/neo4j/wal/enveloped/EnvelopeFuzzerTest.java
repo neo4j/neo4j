@@ -29,9 +29,9 @@ import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
 import static org.neo4j.storageengine.api.LogVersionRepository.INITIAL_LOG_VERSION;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
-import static org.neo4j.wal.entry.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
 import static org.neo4j.wal.entry.LogFormat.writeLogHeader;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -124,10 +124,12 @@ class EnvelopeFuzzerTest {
         try (EnvelopeWriteChannel envelopeWriteChannel = new EnvelopeWriteChannel(
                 storeChannel,
                 buffer(bufferSize),
+                logHeader.getLogFormatVersion(),
                 segmentSize,
                 initialChecksum,
                 PREV_INDEX,
                 BASE_TERM,
+                UNKNOWN_TX_ID,
                 LogTracers.NULL,
                 logRotation)) {
             logRotation.bindWriteChannel(envelopeWriteChannel);
@@ -253,7 +255,12 @@ class EnvelopeFuzzerTest {
             public void locklessRotateLogFile(LogRotateEvents logRotateEvents, NextLogHeader.Builder headerBuilder)
                     throws IOException {
                 NextLogHeader nextHeader = headerBuilder.build(new NextLogHeader(
-                        null, null, BASE_APPEND_INDEX, writeChannel.currentChecksum(), writeChannel.currentTerm()));
+                        null,
+                        null,
+                        BASE_APPEND_INDEX,
+                        writeChannel.currentChecksum(),
+                        writeChannel.currentTerm(),
+                        writeChannel.currentMaxTxId()));
                 try (var event = logRotateEvents.beginLogRotate()) {
                     final var logChannel = storeChannel(currentVersion.incrementAndGet(), preAllocate, maxFileSize);
                     LogHeader logHeader = LogFormat.V10.newHeader(

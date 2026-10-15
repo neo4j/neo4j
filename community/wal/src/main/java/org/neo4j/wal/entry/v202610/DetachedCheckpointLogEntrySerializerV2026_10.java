@@ -38,7 +38,8 @@ import org.neo4j.storageengine.api.StoreIdSerialization;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.LogPositionMarker;
 import org.neo4j.wal.entry.LogEntrySerializer;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
+import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader;
 
 public class DetachedCheckpointLogEntrySerializerV2026_10
         extends LogEntrySerializer<LogEntryDetachedCheckpointV2026_10> {
@@ -49,12 +50,17 @@ public class DetachedCheckpointLogEntrySerializerV2026_10
     // EnvelopedCheckpointLogFileTest.envelopedCheckpointsShouldNotCrossFileBoundariesWithDefaultSegmentSize
     // in particular is ensuring that we don't create checkpoints of a size that can be split across checkpoint files
     // when enveloped which could potentially cause issues with recovery under corruption.
-    public static int checkPointRecordSizeDependingOnVersion(boolean usesEnvelopes) {
-        if (!usesEnvelopes) {
+    public static int checkPointRecordSizeDependingOnVersion(LogFormat logFormat) {
+        if (!logFormat.usesSegments()) {
             return RECORD_LENGTH_BYTES;
         }
         // The checksum and kernel version are only in the envelope header
-        return RECORD_LENGTH_BYTES - Integer.BYTES - Byte.BYTES + LogEnvelopeHeader.HEADER_SIZE;
+        // Unfortunately the goal of this was to make checkpoint for merge logs that never needed padding
+        // The additional 8-bytes for txId on V11 breaks this, but we can't change the binary format now.
+        return RECORD_LENGTH_BYTES
+                - Integer.BYTES
+                - Byte.BYTES
+                + LogEnvelopeHeader.envelopeHeaderSerializer(logFormat).envelopeHeaderSize();
     }
 
     public DetachedCheckpointLogEntrySerializerV2026_10() {

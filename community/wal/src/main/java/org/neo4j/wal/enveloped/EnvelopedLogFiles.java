@@ -19,6 +19,7 @@
  */
 package org.neo4j.wal.enveloped;
 
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.util.Preconditions.checkArgument;
 
 import java.io.IOException;
@@ -57,11 +58,10 @@ import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
 import org.neo4j.wal.ReadableLogChannel;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.IncompleteLogHeaderException;
-import org.neo4j.wal.entry.LogEnvelopeHeader;
-import org.neo4j.wal.entry.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.LogHeaderReader;
+import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.files.LogRangeInfo;
 import org.neo4j.wal.files.LogVersionVisitor;
 import org.neo4j.wal.pruning.LogPruneThreshold;
@@ -220,19 +220,21 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             if (populateCache) {
                 populateCache();
             }
-            var logChannelCtx = createNewStoreChannel(
+            var logHeader = logHeaderFactory.createLogHeader(
                     startVersion,
-                    logHeaderFactory.createLogHeader(
-                            startVersion,
-                            tailInfo.lastValidAppendIndex(),
-                            tailInfo.lastValidChecksum(),
-                            segmentBlockSize,
-                            tailInfo.lastValidTerm()));
+                    tailInfo.lastValidAppendIndex(),
+                    tailInfo.lastValidChecksum(),
+                    segmentBlockSize,
+                    tailInfo.lastValidTerm(),
+                    tailInfo.lastValidMaxTxId());
+            var logChannelCtx = createNewStoreChannel(startVersion, logHeader);
             updateState(
                     logChannelCtx,
+                    logHeader.getLogFormatVersion(),
                     tailInfo.lastValidChecksum(),
                     tailInfo.lastValidAppendIndex(),
-                    tailInfo.lastValidTerm());
+                    tailInfo.lastValidTerm(),
+                    tailInfo.lastValidMaxTxId());
         } else if (tailInfo.brokenLastEntry()) {
             log.warn("Last raft log entry incomplete. Truncating log file to end of last complete entry. " + tailInfo);
 
@@ -243,9 +245,11 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                     lastValidVersion, tailInfo.lastValidatedPosition().getByteOffset());
             updateState(
                     logChannelCtx,
+                    tailInfo.logFormat(),
                     tailInfo.lastValidChecksum(),
                     tailInfo.lastValidAppendIndex(),
-                    tailInfo.lastValidTerm());
+                    tailInfo.lastValidTerm(),
+                    tailInfo.lastValidMaxTxId());
             deleteLogFilesFrom(lastValidVersion + 1L);
             // truncateToPosition may create a new file, so populate the cache first
             if (populateCache) {
@@ -255,14 +259,14 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                     tailInfo.lastValidatedPosition().getByteOffset(),
                     tailInfo.lastValidChecksum(),
                     tailInfo.lastValidAppendIndex(),
-                    tailInfo.lastValidTerm());
+                    tailInfo.lastValidTerm(),
+                    tailInfo.lastValidMaxTxId());
             if (tailInfo.segmentOffset() > 0) {
                 appendingChannel.insertStartOffset(tailInfo.segmentOffset());
             }
             appendingChannel.prepareForFlush().flush();
         } else {
             log.info("Reopen previous enveloped raft log file. " + tailInfo);
-
             logHeaderFactory.setStoreIdentifier(tailInfo.storeIdentifier());
 
             // stop updateState throwing if for some reason we call initialise twice
@@ -280,9 +284,11 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                     lastValidVersion, tailInfo.lastValidatedPosition().getByteOffset());
             updateState(
                     logChannelCtx,
+                    tailInfo.logFormat(),
                     tailInfo.lastValidChecksum(),
                     tailInfo.lastValidAppendIndex(),
-                    tailInfo.lastValidTerm());
+                    tailInfo.lastValidTerm(),
+                    tailInfo.lastValidMaxTxId());
         }
         return tailInfo.lastValidAppendIndex();
     }
@@ -323,13 +329,17 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         long version;
         int prevChecksum;
         long prevTerm;
+        long prevMaxTxId;
+        LogFormat logFormat;
         int offset;
         try (var readChannel = openReadChannel(fromIndex)) {
             if (readChannel == null) {
                 throw new IllegalArgumentException(fromIndex + " has been pruned");
             }
             version = readChannel.getLogVersion();
+            logFormat = readChannel.logHeader().getLogFormatVersion();
             prevTerm = readChannel.logHeader().getLastTerm();
+            prevMaxTxId = readChannel.logHeader().getPreviousFileMaxTxId();
             position = readChannel.position();
             prevChecksum = readChannel.logHeader().getPreviousLogFileChecksum();
             boolean envelopesRead = true;
@@ -339,7 +349,9 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 if (!envelopesRead) {
                     prevChecksum = readChannel.getChecksum();
                     prevTerm = readChannel.getTerm();
+                    prevMaxTxId = readChannel.getMaxTxId();
                     version = readChannel.getLogVersion();
+                    logFormat = readChannel.logHeader().getLogFormatVersion();
                 }
                 position = readChannel.goToNextEnvelope();
                 envelopesRead = false;
@@ -350,13 +362,14 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             closeCurrentWriteChannel();
             deleteLogFilesFrom(version + 1);
             currentWriteChannel = openWriteChannel(version, position);
-            appendingChannel = envelopedWriteChannel(currentWriteChannel, -1, Integer.MAX_VALUE, prevTerm);
+            appendingChannel =
+                    envelopedWriteChannel(currentWriteChannel, logFormat, -1, Integer.MAX_VALUE, prevTerm, prevMaxTxId);
         } else {
             // delete any (empty) trailing files before trimming
             // so that we don't create a broken checksum chain due to the stale headers
             deleteLogFilesFrom(version + 1);
         }
-        appendingChannel.truncateToPosition(position, prevChecksum, fromIndex - 1, prevTerm);
+        appendingChannel.truncateToPosition(position, prevChecksum, fromIndex - 1, prevTerm, prevMaxTxId);
         if (offset > 0) {
             appendingChannel.insertStartOffset(offset);
         }
@@ -404,7 +417,8 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                     null,
                     appendingChannel.currentIndex(),
                     appendingChannel.currentChecksum(),
-                    appendingChannel.currentTerm()));
+                    appendingChannel.currentTerm(),
+                    appendingChannel.currentMaxTxId()));
             checkArgument(
                     nextHeader.kernelVersion() == null && nextHeader.logFormat() == null,
                     "Kernel version and log format of merged log files are decided by the LogHeaderFactory, but got: %s",
@@ -412,15 +426,16 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             long lastAppendIndex = nextHeader.lastAppendIndex();
             int checksum = nextHeader.previousChecksum();
             long lastTerm = nextHeader.lastTerm();
+            long lastMaxTxId = nextHeader.previousMaxTxId();
             // create new channel after truncate, because when rotate is called within
             // EnvelopedWriteChannel.truncateToPosition
             // it may be that the envelopes being trimmed contradict the checksum put into the new header
             // leading to false checksum chain violations if the process dies here
-            var newStoreChannel = createNewStoreChannel(
-                    nextVersion,
-                    logHeaderFactory.createLogHeader(
-                            nextVersion, lastAppendIndex, checksum, segmentBlockSize, lastTerm));
-            updateState(newStoreChannel, checksum, lastAppendIndex, lastTerm);
+            var logHeader = logHeaderFactory.createLogHeader(
+                    nextVersion, lastAppendIndex, checksum, segmentBlockSize, lastTerm, lastMaxTxId);
+            var newStoreChannel = createNewStoreChannel(nextVersion, logHeader);
+            updateState(
+                    newStoreChannel, logHeader.getLogFormatVersion(), checksum, lastAppendIndex, lastTerm, lastMaxTxId);
         }
     }
 
@@ -457,10 +472,10 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         log.info(
                 "Recalibrating write-channel checksum-chain mirrors from on-disk tail: %s (fileVersion=%d, position=%d)",
                 tail, currentWriteChannel.version(), appendingChannel.position());
-        appendingChannel.recoverState(tail.checksum(), tail.index(), tail.term());
+        appendingChannel.recoverState(tail.checksum(), tail.index(), tail.term(), tail.maxTxId());
     }
 
-    private record TailState(long index, int checksum, long term) {}
+    private record TailState(long index, int checksum, long term, long maxTxId) {}
 
     /**
      * Reads the last complete entry's state from the flushed on-disk tail, scanning from the last segment
@@ -512,7 +527,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 // its sentinels would fail a channel that legitimately tracks (fromIndex - 1, prevTerm).
                 return null;
             }
-            return new TailState(tailIndex, readChannel.getChecksum(), readChannel.getTerm());
+            return new TailState(tailIndex, readChannel.getChecksum(), readChannel.getTerm(), readChannel.getMaxTxId());
         }
     }
 
@@ -522,19 +537,26 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
     }
 
     private void updateState(
-            LogChannelContext<StoreChannel> logChannelCtx, int checksumAtPosition, long prevIndex, long prevTerm)
+            LogChannelContext<StoreChannel> logChannelCtx,
+            LogFormat logFormat,
+            int checksumAtPosition,
+            long prevIndex,
+            long prevTerm,
+            long prevMaxTxId)
             throws IOException {
         if (appendingChannel == null) {
-            appendingChannel = envelopedWriteChannel(logChannelCtx, checksumAtPosition, prevIndex, prevTerm);
+            appendingChannel = envelopedWriteChannel(
+                    logChannelCtx, logFormat, checksumAtPosition, prevIndex, prevTerm, prevMaxTxId);
         } else {
             appendingChannel.prepareForFlush().flush();
             currentWriteChannel.channel().flush();
             if (prevIndex != appendingChannel.currentIndex()) {
                 var replaced = appendingChannel;
-                appendingChannel = envelopedWriteChannel(logChannelCtx, checksumAtPosition, prevIndex, prevTerm);
+                appendingChannel = envelopedWriteChannel(
+                        logChannelCtx, logFormat, checksumAtPosition, prevIndex, prevTerm, prevMaxTxId);
                 replaced.close();
             } else {
-                appendingChannel.setChannel(logChannelCtx.channel());
+                appendingChannel.setChannel(logChannelCtx.channel(), logFormat);
             }
             currentWriteChannel.channel().close();
         }
@@ -564,15 +586,22 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
     }
 
     private EnvelopeWriteChannel envelopedWriteChannel(
-            LogChannelContext<StoreChannel> logChannelCtx, int checksumAtPosition, long prevIndex, long prevTerm)
+            LogChannelContext<StoreChannel> logChannelCtx,
+            LogFormat logFormat,
+            int checksumAtPosition,
+            long prevIndex,
+            long prevTerm,
+            long prevMaxTxId)
             throws IOException {
         return new EnvelopeWriteChannel(
                 logChannelCtx.channel(),
                 scoopedBuffer(),
+                logFormat,
                 segmentBlockSize,
                 checksumAtPosition,
                 prevIndex,
                 prevTerm,
+                prevMaxTxId,
                 logTracers,
                 logRotation);
     }
@@ -657,7 +686,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             throw new IllegalArgumentException(
                     String.format("From index %d is higher than to index %d", fromIndex, toIndex));
         }
-        var end = knownEnd != null && knownEnd.index == toIndex ? knownEnd.position : seekEndOfEntry(toIndex);
+        var end = knownEnd != null && knownEnd.index == toIndex ? knownEnd : seekEndOfEntry(toIndex);
 
         LogPosition start = null;
         if (previousEnd != null && previousEnd.index == fromIndex - 1) {
@@ -666,10 +695,10 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         if (start == null) {
             start = seekStartOfEntry(fromIndex);
         }
-        return channelsBetween(start, end, fromIndex, toIndex, new EntryEnd(toIndex, end));
+        return channelsBetween(start, end.position, fromIndex, toIndex, end);
     }
 
-    private LogPosition seekEndOfEntry(long index) throws IOException {
+    private EntryEnd seekEndOfEntry(long index) throws IOException {
         long version = getFileVersion(index);
         if (version == -1) {
             throw new NoSuchFileException(
@@ -677,7 +706,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         }
         try (var channel = envelopedReadChannel(logsRepository.openReadChannel(version))) {
             channel.goToEntry(index);
-            return channel.goToEndOfEntry();
+            return new EntryEnd(index, channel.goToEndOfEntry(), channel.getLogFormatVersion());
         }
     }
 
@@ -703,15 +732,27 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
     LogPosition startOfEntryAfter(EntryEnd previousEnd) throws IOException {
         long version = previousEnd.position.getLogVersion();
         long offset = previousEnd.position.getByteOffset();
-        var header = ByteBuffer.allocate(LogEnvelopeHeader.HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+        LogFormat logFormat = previousEnd.logFormat;
         var logVersions = cachedLogVersionsRange();
         while (logVersions.isWithinRange(version)) {
             try (var context = logsRepository.openReadChannel(version)) {
                 var channel = context.channel();
+                if (version != previousEnd.position.getLogVersion()) {
+                    // A rotation may have changed the format, and with it the envelope header size
+                    LogHeader logHeader = LogHeaderReader.readLogHeader(channel, false, context.path(), memoryTracker);
+                    if (logHeader == null) {
+                        return null;
+                    }
+                    logFormat = logHeader.getLogFormatVersion();
+                }
+                LogEnvelopeHeaderSerializer logEnvelopeHeaderSerializer =
+                        LogEnvelopeHeader.envelopeHeaderSerializer(logFormat);
+                int headerSize = logEnvelopeHeaderSerializer.envelopeHeaderSize();
+                var header = ByteBuffer.allocate(headerSize).order(ByteOrder.LITTLE_ENDIAN);
                 long size = channel.size();
                 while (offset < size) {
                     int segmentTail = segmentBlockSize - (int) (offset % segmentBlockSize);
-                    if (segmentTail <= LogEnvelopeHeader.HEADER_SIZE) {
+                    if (segmentTail <= headerSize) {
                         // The writer pads a tail that cannot hold a header
                         offset += segmentTail;
                         continue;
@@ -723,7 +764,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                     if (header.hasRemaining()) {
                         return null;
                     }
-                    byte type = header.get(LogEnvelopeHeader.OFFSET_ENVELOPE_TYPE);
+                    byte type = logEnvelopeHeaderSerializer.peekEnvelopeType(header, 0);
                     if (type == EnvelopeType.ZERO.typeValue) {
                         if (segmentTail == segmentBlockSize) {
                             // Padding only ever ends a segment; zeros at its start are bytes not written yet
@@ -731,12 +772,11 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                         }
                         offset += segmentTail;
                     } else if (type == EnvelopeType.START_OFFSET.typeValue) {
-                        offset +=
-                                LogEnvelopeHeader.HEADER_SIZE + header.getInt(LogEnvelopeHeader.OFFSET_PAYLOAD_LENGTH);
+                        offset += headerSize + logEnvelopeHeaderSerializer.peekPayloadLength(header, 0);
                     } else {
                         boolean startsNextEntry = (type == EnvelopeType.FULL.typeValue
                                         || type == EnvelopeType.BEGIN.typeValue)
-                                && header.getLong(LogEnvelopeHeader.OFFSET_APPEND_INDEX) == previousEnd.index + 1;
+                                && logEnvelopeHeaderSerializer.peekAppendIndex(header, 0) == previousEnd.index + 1;
                         return startsNextEntry ? new LogPosition(version, offset) : null;
                     }
                 }
@@ -761,14 +801,19 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 toIndex,
                 end);
         var storeChannels = new ArrayList<StoreChannel>();
+        var logFormats = new ArrayList<LogFormat>();
         try {
-            var firstChannel =
-                    logsRepository.openReadChannel(start.getLogVersion()).channel();
+            var firstChannelContext = logsRepository.openReadChannel(start.getLogVersion());
+            var firstChannel = firstChannelContext.channel();
             storeChannels.add(firstChannel);
+            var logHeader = readLogHeader(firstChannelContext);
+            var logFormat = logHeader.getLogFormatVersion();
             firstChannel.position(start.getByteOffset());
+            logFormats.add(logFormat);
 
             for (var v = start.getLogVersion() + 1; v <= end.getLogVersion(); v++) {
-                var followOnChannel = logsRepository.openReadChannel(v).channel();
+                var followOnChannelContext = logsRepository.openReadChannel(v);
+                var followOnChannel = followOnChannelContext.channel();
                 storeChannels.add(followOnChannel);
                 if (followOnChannel.size() <= segmentBlockSize) {
                     // less than should not be possible. In any case. Files may be empty due to truncation events.
@@ -776,12 +821,15 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                     storeChannels.removeLast().close();
                     continue;
                 }
+                logHeader = readLogHeader(followOnChannelContext);
+                logFormat = logHeader.getLogFormatVersion();
+                logFormats.add(logFormat);
                 followOnChannel.position(segmentBlockSize);
-                skipLeadingStartOffset(followOnChannel);
+                skipLeadingStartOffset(followOnChannel, logFormat);
             }
 
             return new StoreChannelsForTransfer(
-                    storeChannels, end.getByteOffset(), fromIndex, toIndex, segmentBlockSize, entryEnd);
+                    storeChannels, logFormats, end.getByteOffset(), fromIndex, toIndex, segmentBlockSize, entryEnd);
         } catch (Exception e) {
             IOUtils.closeAllSilently(storeChannels);
             throw e;
@@ -794,19 +842,20 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
      * stream must start past it; its size then reappears as the channel's intra-segment offset (the filler is
      * always smaller than a segment, so the skip never crosses a segment boundary).
      */
-    private static void skipLeadingStartOffset(StoreChannel channel) throws IOException {
+    private static void skipLeadingStartOffset(StoreChannel channel, LogFormat logFormat) throws IOException {
         long position = channel.position();
-        var header = ByteBuffer.allocate(LogEnvelopeHeader.HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+        LogEnvelopeHeaderSerializer logEnvelopeHeaderSerializer = LogEnvelopeHeader.envelopeHeaderSerializer(logFormat);
+        int headerSize = logEnvelopeHeaderSerializer.envelopeHeaderSize();
+        var header = ByteBuffer.allocate(headerSize).order(ByteOrder.LITTLE_ENDIAN);
         while (header.hasRemaining() && channel.read(header) >= 0) {
             // EOF before a full header just means no filler — a file this short cannot start with one
         }
         if (header.hasRemaining()
-                || header.get(LogEnvelopeHeader.OFFSET_ENVELOPE_TYPE) != EnvelopeType.START_OFFSET.typeValue) {
+                || logEnvelopeHeaderSerializer.peekEnvelopeType(header, 0) != EnvelopeType.START_OFFSET.typeValue) {
             channel.position(position);
             return;
         }
-        channel.position(
-                position + LogEnvelopeHeader.HEADER_SIZE + header.getInt(LogEnvelopeHeader.OFFSET_PAYLOAD_LENGTH));
+        channel.position(position + headerSize + logEnvelopeHeaderSerializer.peekPayloadLength(header, 0));
     }
 
     public LogHeaderFactory headerFactory() {
@@ -872,6 +921,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 long recoveredIndex = readChannel.entryIndex();
                 int recoveredChecksum = readChannel.getChecksum();
                 long recoveredTerm = readChannel.getTerm();
+                long recoveredMaxTxId = readChannel.getMaxTxId();
 
                 // Check if there's incomplete data after the last valid position
                 if (lastValidPosition < currentPosition) {
@@ -881,7 +931,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                                     + ", current write position: " + currentPosition);
                 }
                 // Update the write channel's state with the recovered values
-                appendingChannel.recoverState(recoveredChecksum, recoveredIndex, recoveredTerm);
+                appendingChannel.recoverState(recoveredChecksum, recoveredIndex, recoveredTerm, recoveredMaxTxId);
             }
         }
 
@@ -892,7 +942,8 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                     appendingChannel.position(),
                     appendingChannel.currentChecksum(),
                     appendingChannel.currentIndex(),
-                    appendingChannel.currentTerm());
+                    appendingChannel.currentTerm(),
+                    appendingChannel.currentMaxTxId());
         }
 
         @Override
@@ -901,10 +952,10 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 var prunedVersion = logsRepository.logVersionsRange().to();
                 deleteLogFilesTo(prunedVersion);
                 long nextVersion = prunedVersion + 1;
-                var newStoreChannel = createNewStoreChannel(
-                        nextVersion,
-                        logHeaderFactory.createLogHeader(nextVersion, index, checksum, segmentBlockSize, term));
-                updateState(newStoreChannel, checksum, index, term);
+                var logHeader = logHeaderFactory.createLogHeader(
+                        nextVersion, index, checksum, segmentBlockSize, term, UNKNOWN_TX_ID);
+                var newStoreChannel = createNewStoreChannel(nextVersion, logHeader);
+                updateState(newStoreChannel, logHeader.getLogFormatVersion(), checksum, index, term, UNKNOWN_TX_ID);
                 if (offset > 0) {
                     logFile.currentWriteChannel().insertStartOffset(offset);
                     logFile.currentWriteChannel().prepareForFlush().flush();
@@ -915,17 +966,22 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         @Override
         public void updateWriteChannel(long index, int checksum, long prevIndex, long prevTerm) throws IOException {
             LogPosition position;
+            LogFormat logFormat;
+            long maxTxId;
             try (var reader = openReadChannel(index)) {
                 while (reader.entryIndex() != index) {
                     reader.goToNextEntry();
                 }
 
                 position = reader.goToEndOfEntry();
+                logFormat = reader.logHeader().getLogFormatVersion();
+                maxTxId = reader.getMaxTxId();
             }
 
             closeCurrentWriteChannel();
             currentWriteChannel = openWriteChannel(position.getLogVersion(), position.getByteOffset());
-            appendingChannel = envelopedWriteChannel(currentWriteChannel, checksum, prevIndex, prevTerm);
+            appendingChannel =
+                    envelopedWriteChannel(currentWriteChannel, logFormat, checksum, prevIndex, prevTerm, maxTxId);
         }
 
         @Override
@@ -966,11 +1022,13 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
             }
             if (tail.checksum() != appendingChannel.currentChecksum()
                     || tail.index() != appendingChannel.currentIndex()
-                    || tail.term() != appendingChannel.currentTerm()) {
+                    || tail.term() != appendingChannel.currentTerm()
+                    || tail.maxTxId() != appendingChannel.currentMaxTxId()) {
                 var tracked = new TailState(
                         appendingChannel.currentIndex(),
                         appendingChannel.currentChecksum(),
-                        appendingChannel.currentTerm());
+                        appendingChannel.currentTerm(),
+                        appendingChannel.currentMaxTxId());
                 throw new IllegalStateException(
                         ("The write channel's tracked state has diverged from the on-disk tail (fileVersion=%d, "
                                         + "position=%d): %s vs tracked %s")
@@ -1020,7 +1078,8 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 KernelVersionProvider kernelVersionProvider,
                 int previousLogFileChecksum,
                 LogFormatVersionProvider logFormatVersionProvider,
-                LogTermProvider logTermProvider)
+                LogTermProvider logTermProvider,
+                long previousFileMaxTxId)
                 throws IOException {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
