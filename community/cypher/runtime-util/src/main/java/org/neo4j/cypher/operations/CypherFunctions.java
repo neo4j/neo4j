@@ -3451,23 +3451,21 @@ public final class CypherFunctions {
     }
 
     private static AnyValue listAccess(SequenceValue container, AnyValue index) {
-        NumberValue number = asNumberValue(
-                index,
-                () -> "Cannot access a list '" + container.toString() + "' using a non-number index, got "
-                        + index.toString());
-        if (!(number instanceof IntegralValue)) {
-            throw CypherTypeException.nonIntegerListIndex(
-                    String.valueOf(number), number.prettyPrint(), CypherTypeValueMapper.valueType(number));
-        }
-        long idx = number.longValue();
+        if (index instanceof IntegralValue number) {
+            long idx = number.longValue();
 
-        if (idx < 0) {
-            idx = container.actualSize() + idx;
+            if (idx < 0) {
+                idx = container.actualSize() + idx;
+            }
+            if (idx >= container.actualSize() || idx < 0) {
+                return NO_VALUE;
+            }
+            return container.value(idx);
+
+        } else {
+            throw CypherTypeException.nonIntegerListIndex(
+                    String.valueOf(index), index.prettyPrint(), CypherTypeValueMapper.valueType(index));
         }
-        if (idx >= container.actualSize() || idx < 0) {
-            return NO_VALUE;
-        }
-        return container.value(idx);
     }
 
     private static int propertyKeyId(DbAccess dbAccess, AnyValue index) {
@@ -3522,20 +3520,6 @@ public final class CypherFunctions {
 
     private static String asString(AnyValue value, Supplier<String> contextForErrorMessage) {
         return asTextValue(value, contextForErrorMessage).stringValue();
-    }
-
-    private static NumberValue asNumberValue(AnyValue value, Supplier<String> contextForErrorMessage) {
-        if (!(value instanceof NumberValue)) {
-            var msg = String.format(
-                    "%s: Expected %s to be a %s, but it was a %s",
-                    contextForErrorMessage.get(),
-                    value,
-                    NumberValue.class.getName(),
-                    value.getClass().getName());
-
-            throw CypherTypeException.expectedNumber(msg, value.prettyPrint(), CypherTypeValueMapper.valueType(value));
-        }
-        return (NumberValue) value;
     }
 
     private static Value calculateDistance(PointValue p1, PointValue p2) {

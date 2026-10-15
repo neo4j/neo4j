@@ -86,6 +86,65 @@ class IntegralRangeListValueTest {
     }
 
     @Test
+    void shouldHandleNegativeStepLargerThanDistanceWithPositiveRange() {
+        assertSame(range(0L, 1L, -2L), EMPTY_LIST);
+        assertSame(range(0L, 5L, -10L), EMPTY_LIST);
+        assertSame(range(-5L, -4L, -3L), EMPTY_LIST);
+    }
+
+    @Test
+    void shouldHandlePositiveStepLargerThanDistanceWithNegativeRange() {
+        assertSame(range(1L, 0L, 2L), EMPTY_LIST);
+        assertSame(range(5L, 0L, 10L), EMPTY_LIST);
+        assertSame(range(-4L, -5L, 3L), EMPTY_LIST);
+    }
+
+    @Test
+    void shouldHandleStepLargerThanDistanceWithConsistentDirection() {
+        assertSame(range(0L, 1L, 2L), list(longValue(0L)));
+        assertSame(range(1L, 0L, -2L), list(longValue(1L)));
+        assertSame(range(1L, 1L, -5L), list(longValue(1L)));
+    }
+
+    @Test
+    void shouldHandleInconsistentDirectionForLongRanges() {
+        assertSame(range(Long.MAX_VALUE - 1, Long.MAX_VALUE, -2L), EMPTY_LIST);
+        assertSame(range(Long.MIN_VALUE + 1, Long.MIN_VALUE, 2L), EMPTY_LIST);
+        assertSame(range(Long.MAX_VALUE - 1, Long.MAX_VALUE, 2L), list(longValue(Long.MAX_VALUE - 1)));
+    }
+
+    @Test
+    void shouldHandleRangesSpanningMoreThanIntegerRange() {
+        ListValue range = range(Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE);
+
+        ListValue expected = list(longValue(Integer.MIN_VALUE), longValue(-1L), longValue(Integer.MAX_VALUE - 1L));
+
+        assertEquals(3L, range.actualSize());
+        assertIterableEquals(expected, range);
+    }
+
+    @Test
+    void reverseShouldRespectStep() {
+        assertSame(range(0L, 10L, 3L).reverse(), list(longValue(9L), longValue(6L), longValue(3L), longValue(0L)));
+        assertSame(range(10L, 0L, -3L).reverse(), list(longValue(1L), longValue(4L), longValue(7L), longValue(10L)));
+        assertSame(range(0L, 1L, 2L).reverse(), list(longValue(0L)));
+    }
+
+    @Test
+    void reverseShouldRespectStepForLongRanges() {
+        long start = Long.MAX_VALUE - 10L;
+        assertSame(
+                range(start, Long.MAX_VALUE, 4L).reverse(),
+                list(longValue(start + 8L), longValue(start + 4L), longValue(start)));
+    }
+
+    @Test
+    void reverseOfEmptyRangeShouldBeEmpty() {
+        assertSame(range(0L, 1L, -2L).reverse(), EMPTY_LIST);
+        assertSame(range(5L, 0L, 1L).reverse(), EMPTY_LIST);
+    }
+
+    @Test
     void rangeListsAreStorable() {
         ListValue range = range(5L, 11L, 2L);
 

@@ -43,11 +43,16 @@ public abstract class IntegralRangeListValue extends ListValue {
     }
 
     public static IntegralRangeListValue rangeList(long start, long end, long step) {
-        if (isInt(start) && isInt(end) && isInt(step)) {
+        if (isInt(start) && isInt(end) && isInt(step) && Math.abs(end - start) < Integer.MAX_VALUE) {
             return new IntRangeListValue((int) start, (int) end, (int) step);
         } else {
             return new IntRangeListValue.LongRangeListValue(start, end, step);
         }
+    }
+
+    // A range is empty when the step points away from the end, e.g. range(0, 5, -1) or range(1, 0, 2)
+    private static boolean stepPointsAwayFromEnd(long start, long end, long step) {
+        return step > 0L ? start > end : start < end;
     }
 
     private static boolean isInt(long value) {
@@ -74,7 +79,11 @@ public abstract class IntegralRangeListValue extends ListValue {
 
         @Override
         public ListValue reverse() {
-            return new IntRangeListValue(end, start, -step);
+            int size = intSize();
+            if (size == 0) {
+                return this;
+            }
+            return new IntRangeListValue(start + (size - 1) * step, start, -step);
         }
 
         @Override
@@ -85,8 +94,7 @@ public abstract class IntegralRangeListValue extends ListValue {
         @Override
         public int intSize() {
             if (length == -1) {
-                int l = (end - start) / step + 1;
-                length = Math.max(l, 0);
+                length = stepPointsAwayFromEnd(start, end, step) ? 0 : (end - start) / step + 1;
             }
             return length;
         }
@@ -177,17 +185,19 @@ public abstract class IntegralRangeListValue extends ListValue {
 
             @Override
             public ListValue reverse() {
-                return new LongRangeListValue(end, start, -step);
+                long size = actualSize();
+                if (size == 0L) {
+                    return this;
+                }
+                return new LongRangeListValue(start + (size - 1) * step, start, -step);
             }
 
             @Override
             public long actualSize() {
-                long diff = divideExact(subtractExact(end, start), step);
-                if (diff < 0L) {
+                if (stepPointsAwayFromEnd(start, end, step)) {
                     return 0L;
-                } else {
-                    return addExact(diff, 1L);
                 }
+                return addExact(divideExact(subtractExact(end, start), step), 1L);
             }
 
             @Override
