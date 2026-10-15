@@ -53,8 +53,6 @@ import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseSettings;
 import org.neo4j.configuration.SettingImpl;
 import org.neo4j.dbms.api.DatabaseManagementService;
-import org.neo4j.dbms.database.DatabaseContext;
-import org.neo4j.dbms.database.DatabaseContextProvider;
 import org.neo4j.dbms.database.SystemGraphComponent;
 import org.neo4j.dbms.database.SystemGraphComponent.Status;
 import org.neo4j.dbms.database.SystemGraphComponents;
@@ -415,10 +413,6 @@ public class BuiltInDbmsProcedures {
 
     private static StoreIdProvider getSystemDatabaseStoreIdProvider(GraphDatabaseAPI databaseAPI) {
         return databaseAPI.getDependencyResolver().resolveDependency(StoreIdProvider.class);
-    }
-
-    private DatabaseContextProvider<DatabaseContext> getDatabaseManager() {
-        return (DatabaseContextProvider<DatabaseContext>) resolver.resolveDependency(DatabaseContextProvider.class);
     }
 
     private ZoneId getConfiguredTimeZone() {

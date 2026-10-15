@@ -193,7 +193,7 @@ public class DatabaseManagementServiceFactory {
         globalDependencies.satisfyDependencies(securityProvider.authManager());
 
         var dbmsRuntimeVersionProvider = edition.createAndRegisterDbmsRuntimeRepository(
-                globalModule, databaseContextProvider, globalDependencies, dbmsRuntimeSystemGraphComponent);
+                globalModule, systemDatabaseProvider, globalDependencies, dbmsRuntimeSystemGraphComponent);
         globalDependencies.satisfyDependency(dbmsRuntimeVersionProvider);
 
         BoltGraphDatabaseManagementServiceSPI boltGraphDatabaseManagementServiceSPI =

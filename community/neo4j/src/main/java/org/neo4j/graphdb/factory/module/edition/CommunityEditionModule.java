@@ -170,6 +170,7 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
                 DatabaseIdRepository.class,
                 globalModule.getExternalDependencyResolver(),
                 () -> new ModelBasedDatabaseIdRepository(modelProvider)));
+        globalModule.getGlobalDependencies().satisfyDependency(databaseIdRepo);
         databaseReferenceRepo = globalModule
                 .getGlobalDependencies()
                 .satisfyDependency(new MapCachingDatabaseReferenceRepository(AbstractEditionModule.tryResolveOrCreate(
@@ -322,16 +323,18 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
 
     @Override
     public void createSecurityModule(GlobalModule globalModule, SystemDatabaseProvider systemDatabaseProvider) {
-        setSecurityProvider(makeSecurityModule(globalModule));
+        setSecurityProvider(makeSecurityModule(globalModule, systemDatabaseProvider));
     }
 
-    private SecurityProvider makeSecurityModule(GlobalModule globalModule) {
+    private SecurityProvider makeSecurityModule(
+            GlobalModule globalModule, SystemDatabaseProvider systemDatabaseProvider) {
         if (globalModule.getGlobalConfig().get(GraphDatabaseSettings.auth_enabled)) {
             SecurityModule securityModule = new CommunitySecurityModule(
                     globalModule.getLogService(),
                     globalModule.getGlobalConfig(),
                     globalModule.getGlobalDependencies(),
-                    securityLog);
+                    securityLog,
+                    systemDatabaseProvider::database);
             securityModule.setup();
             return securityModule;
         }

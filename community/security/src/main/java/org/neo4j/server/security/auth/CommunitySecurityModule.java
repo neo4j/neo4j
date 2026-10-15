@@ -19,16 +19,14 @@
  */
 package org.neo4j.server.security.auth;
 
-import static org.neo4j.configuration.GraphDatabaseSettings.SYSTEM_DATABASE_NAME;
 import static org.neo4j.function.Suppliers.lazySingleton;
-import static org.neo4j.kernel.database.NamedDatabaseId.NAMED_SYSTEM_DATABASE_ID;
 
 import java.nio.file.Path;
+import java.util.function.Supplier;
 import org.neo4j.collection.Dependencies;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.configuration.connectors.BoltConnector;
-import org.neo4j.dbms.database.DatabaseContextProvider;
 import org.neo4j.function.Suppliers;
 import org.neo4j.graphdb.GraphDatabaseService;
 import org.neo4j.internal.kernel.api.security.AbstractSecurityLog;
@@ -50,28 +48,26 @@ public class CommunitySecurityModule extends SecurityModule {
     private final Config config;
     private final Dependencies globalDependencies;
     private final AbstractSecurityLog securityLog;
+    private final Supplier<GraphDatabaseService> systemDatabase;
     private BasicSystemGraphRealm authManager;
     private AuthManager domainSocketAuthManager;
 
     public CommunitySecurityModule(
-            LogService logService, Config config, Dependencies globalDependencies, AbstractSecurityLog securityLog) {
+            LogService logService,
+            Config config,
+            Dependencies globalDependencies,
+            AbstractSecurityLog securityLog,
+            Supplier<GraphDatabaseService> systemDatabase) {
         this.debugLogProvider = logService.getInternalLogProvider();
         this.config = config;
         this.globalDependencies = globalDependencies;
         this.securityLog = securityLog;
+        this.systemDatabase = systemDatabase;
     }
 
     @Override
     public void setup() {
-        Suppliers.Lazy<GraphDatabaseService> systemSupplier = lazySingleton(() -> {
-            DatabaseContextProvider<?> databaseContextProvider =
-                    globalDependencies.resolveDependency(DatabaseContextProvider.class);
-            return databaseContextProvider
-                    .getDatabaseContext(NAMED_SYSTEM_DATABASE_ID)
-                    .orElseThrow(
-                            () -> new RuntimeException("No database called `" + SYSTEM_DATABASE_NAME + "` was found."))
-                    .databaseFacade();
-        });
+        Suppliers.Lazy<GraphDatabaseService> systemSupplier = lazySingleton(systemDatabase);
 
         authManager = new BasicSystemGraphRealm(
                 new SecurityGraphHelper(systemSupplier, new SecureHasher(), securityLog),

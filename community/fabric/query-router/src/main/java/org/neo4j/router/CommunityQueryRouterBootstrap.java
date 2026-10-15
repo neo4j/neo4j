@@ -98,7 +98,7 @@ public class CommunityQueryRouterBootstrap extends CommonQueryRouterBootstrap {
             DatabaseContextProvider<? extends DatabaseContext> databaseProvider,
             DatabaseReferenceRepository databaseReferenceRepo,
             AbstractSecurityLog securityLog) {
-        super(lifeSupport, dependencies, databaseProvider);
+        super(lifeSupport, dependencies);
         this.logService = logService;
         this.databaseProvider = databaseProvider;
         this.databaseReferenceRepo = databaseReferenceRepo;

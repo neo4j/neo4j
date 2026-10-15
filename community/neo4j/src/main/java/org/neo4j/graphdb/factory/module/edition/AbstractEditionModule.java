@@ -237,11 +237,11 @@ public abstract class AbstractEditionModule {
 
     public DbmsRuntimeVersionProvider createAndRegisterDbmsRuntimeRepository(
             GlobalModule globalModule,
-            DatabaseContextProvider<?> databaseContextProvider,
+            SystemDatabaseProvider systemDatabaseProvider,
             Dependencies dependencies,
             DbmsRuntimeSystemGraphComponent dbmsRuntimeSystemGraphComponent) {
-        var dbmsRuntimeRepository =
-                new StandaloneDbmsRuntimeVersionProvider(databaseContextProvider, dbmsRuntimeSystemGraphComponent);
+        var dbmsRuntimeRepository = new StandaloneDbmsRuntimeVersionProvider(
+                systemDatabaseProvider::database, dbmsRuntimeSystemGraphComponent);
         globalModule
                 .getTransactionEventListeners()
                 .registerTransactionEventListener(SYSTEM_DATABASE_NAME, dbmsRuntimeRepository);

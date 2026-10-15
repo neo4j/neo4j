@@ -20,11 +20,11 @@
 package org.neo4j.dbms.database;
 
 import static org.neo4j.dbms.database.SystemGraphComponent.VERSION_LABEL;
-import static org.neo4j.kernel.database.NamedDatabaseId.NAMED_SYSTEM_DATABASE_ID;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.neo4j.dbms.DbmsRuntimeVersionProvider;
 import org.neo4j.graphdb.GraphDatabaseService;
 import org.neo4j.graphdb.Transaction;
@@ -40,12 +40,12 @@ public class StandaloneDbmsRuntimeVersionProvider
         implements TransactionEventListener<Object>, DbmsRuntimeVersionProvider {
 
     protected final DbmsRuntimeSystemGraphComponent component;
-    private final DatabaseContextProvider<?> databaseContextProvider;
+    private final Supplier<GraphDatabaseService> systemDatabase;
     private volatile DbmsRuntimeVersion currentVersion;
 
     public StandaloneDbmsRuntimeVersionProvider(
-            DatabaseContextProvider<?> databaseContextProvider, DbmsRuntimeSystemGraphComponent component) {
-        this.databaseContextProvider = databaseContextProvider;
+            Supplier<GraphDatabaseService> systemDatabase, DbmsRuntimeSystemGraphComponent component) {
+        this.systemDatabase = systemDatabase;
         this.component = component;
     }
 
@@ -67,8 +67,7 @@ public class StandaloneDbmsRuntimeVersionProvider
                 .map(nodePropertyEntry -> nodePropertyEntry.entity().getId())
                 .toList();
 
-        var systemDatabase = getSystemDb();
-        try (var tx = systemDatabase.beginTx()) {
+        try (var tx = systemDatabase.get().beginTx()) {
             nodesWithChangedProperties.stream()
                     .map(tx::getNodeById)
                     .filter(node -> node.hasLabel(VERSION_LABEL)
@@ -91,15 +90,7 @@ public class StandaloneDbmsRuntimeVersionProvider
     }
 
     private void fetchStateFromSystemDatabase() {
-        var systemDatabase = getSystemDb();
-        currentVersion = component.fetchStateFromSystemDatabase(systemDatabase);
-    }
-
-    private GraphDatabaseService getSystemDb() {
-        return databaseContextProvider
-                .getDatabaseContext(NAMED_SYSTEM_DATABASE_ID)
-                .orElseThrow(() -> new RuntimeException("Failed to get System Database"))
-                .databaseFacade();
+        currentVersion = component.fetchStateFromSystemDatabase(systemDatabase.get());
     }
 
     @Override

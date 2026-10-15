@@ -23,9 +23,8 @@ import org.neo4j.bolt.txtracking.TransactionIdTracker;
 import org.neo4j.collection.Dependencies;
 import org.neo4j.configuration.Config;
 import org.neo4j.dbms.api.DatabaseManagementService;
-import org.neo4j.dbms.database.DatabaseContext;
-import org.neo4j.dbms.database.DatabaseContextProvider;
 import org.neo4j.fabric.bookmark.LocalGraphTransactionIdTracker;
+import org.neo4j.kernel.database.DatabaseIdRepository;
 import org.neo4j.kernel.lifecycle.LifeSupport;
 import org.neo4j.kernel.lifecycle.Lifecycle;
 import org.neo4j.kernel.lifecycle.LifecycleAdapter;
@@ -37,15 +36,10 @@ public class CommonQueryRouterBootstrap {
 
     private final ServiceBootstrapper serviceBootstrapper;
     protected final Dependencies dependencies;
-    private final DatabaseContextProvider<? extends DatabaseContext> databaseProvider;
 
-    public CommonQueryRouterBootstrap(
-            LifeSupport lifeSupport,
-            Dependencies dependencies,
-            DatabaseContextProvider<? extends DatabaseContext> databaseProvider) {
+    public CommonQueryRouterBootstrap(LifeSupport lifeSupport, Dependencies dependencies) {
         this.dependencies = dependencies;
         this.serviceBootstrapper = new ServiceBootstrapper(lifeSupport, dependencies);
-        this.databaseProvider = databaseProvider;
     }
 
     protected void bootstrapCommonServices(DatabaseManagementService databaseManagementService, LogService logService) {
@@ -56,7 +50,7 @@ public class CommonQueryRouterBootstrap {
             var logProvider = logService.getInternalLogProvider();
             var transactionIdTracker =
                     new TransactionIdTracker(databaseManagementService, monitors, systemNanoClock, logProvider);
-            var databaseIdRepository = databaseProvider.databaseIdRepository();
+            var databaseIdRepository = resolve(DatabaseIdRepository.class);
             register(
                     new LocalGraphTransactionIdTracker(transactionIdTracker, databaseIdRepository, serverConfig),
                     LocalGraphTransactionIdTracker.class);

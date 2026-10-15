@@ -33,6 +33,8 @@ import org.neo4j.dbms.api.DatabaseManagementService;
 import org.neo4j.dbms.database.DatabaseContext;
 import org.neo4j.dbms.database.DatabaseContextProvider;
 import org.neo4j.dbms.systemgraph.DefaultQueryLanguageLookup;
+import org.neo4j.dbms.systemgraph.SystemDatabaseProvider;
+import org.neo4j.exceptions.UnsatisfiedDependencyException;
 import org.neo4j.fabric.FabricDatabaseManager;
 import org.neo4j.fabric.bolt.BoltFabricDatabaseManagementService;
 import org.neo4j.fabric.bookmark.LocalGraphTransactionIdTracker;
@@ -83,7 +85,7 @@ public abstract class FabricServicesBootstrap extends CommonQueryRouterBootstrap
             AbstractSecurityLog securityLog,
             DatabaseContextProvider<? extends DatabaseContext> databaseProvider,
             DatabaseReferenceRepository databaseReferenceRepo) {
-        super(lifeSupport, dependencies, databaseProvider);
+        super(lifeSupport, dependencies);
 
         this.logService = logService;
         this.securityLog = securityLog;
@@ -181,6 +183,12 @@ public abstract class FabricServicesBootstrap extends CommonQueryRouterBootstrap
         return new DatabaseLookup.Default(fabricDatabaseManager);
     }
 
+    protected TransactionIdStore getSystemDbTransactionIdStore() {
+        return resolve(SystemDatabaseProvider.class)
+                .dependency(TransactionIdStore.class)
+                .orElseThrow(() -> new UnsatisfiedDependencyException(TransactionIdStore.class));
+    }
+
     private BoltGraphDatabaseManagementServiceSPI createBoltDatabaseManagementServiceProvider() {
         FabricExecutor fabricExecutor = resolve(FabricExecutor.class);
         TransactionManager transactionManager = resolve(TransactionManager.class);
@@ -227,13 +235,6 @@ public abstract class FabricServicesBootstrap extends CommonQueryRouterBootstrap
         protected CatalogManager createCatalogManager(FabricDatabaseManager fabricDatabaseManager) {
             return new CommunityCatalogManager(
                     createDatabaseLookup(fabricDatabaseManager), this::getSystemDbTransactionIdStore);
-        }
-
-        private TransactionIdStore getSystemDbTransactionIdStore() {
-            return databaseProvider
-                    .getSystemDatabaseContext()
-                    .dependencies()
-                    .resolveDependency(TransactionIdStore.class);
         }
 
         @Override

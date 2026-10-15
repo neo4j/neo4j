@@ -109,6 +109,7 @@ public class SystemDatabaseRunner implements Resource {
             var databaseContextProvider = edition.createDatabaseContextProvider(globalModule);
             var systemDatabaseProvider = new ContextBasedSystemDatabaseProvider(
                     databaseContextProvider, globalModule.getDatabaseEventListeners());
+            globalDependencies.satisfyDependency(systemDatabaseProvider);
             edition.createGlobalReadOnlyChecker(
                     systemDatabaseProvider, databaseContextProvider.databaseIdRepository(), globalModule);
             edition.bootstrapQueryRouterServices(null);
@@ -122,7 +123,7 @@ public class SystemDatabaseRunner implements Resource {
             globalDependencies.satisfyDependencies(securityProvider.authManager());
 
             var dbmsVersionProvider = edition.createAndRegisterDbmsRuntimeRepository(
-                    globalModule, databaseContextProvider, globalDependencies, dbmsRuntimeSystemGraphComponent);
+                    globalModule, systemDatabaseProvider, globalDependencies, dbmsRuntimeSystemGraphComponent);
             globalDependencies.satisfyDependency(dbmsVersionProvider);
 
             globalLife.start();
