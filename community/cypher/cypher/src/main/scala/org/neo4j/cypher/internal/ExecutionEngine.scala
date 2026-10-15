@@ -29,6 +29,7 @@ import org.neo4j.cypher.internal.notification.InternalNotification
 import org.neo4j.cypher.internal.notification.InternalNotificationLogger
 import org.neo4j.cypher.internal.notification.RecordingNotificationLogger
 import org.neo4j.cypher.internal.options.CypherReplanOption
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.planning.CompilationException
 import org.neo4j.cypher.internal.preparser.FullyParsedQuery
 import org.neo4j.cypher.internal.preparser.InputQuery
@@ -321,6 +322,7 @@ abstract class ExecutionEngine(
     notificationLogger: InternalNotificationLogger,
     sessionDatabase: DatabaseReference,
     cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot],
     isOutermostQuery: Boolean
   ): CompilerWithExpressionCodeGenOption[ExecutableQuery] = {
     val compiledExpressionCompiler =
@@ -333,6 +335,7 @@ abstract class ExecutionEngine(
           notificationLogger,
           sessionDatabase,
           cacheStrategy,
+          maybeTraverseAccessSnapshot,
           isOutermostQuery
         )
     val interpretedExpressionCompiler =
@@ -345,6 +348,7 @@ abstract class ExecutionEngine(
           notificationLogger,
           sessionDatabase,
           cacheStrategy,
+          maybeTraverseAccessSnapshot,
           isOutermostQuery
         )
 
@@ -393,11 +397,17 @@ abstract class ExecutionEngine(
     var forceReplan = false
     var inputQuery = initialInputQuery
 
+    val maybeTraverseAccessSnapshot =
+      Option.when(config.securityAwarePlannerAstPredicateInserterEnabled)(
+        TraverseAccessSnapshot(context.securityContext().mode())
+      )
+
     val cacheKey = if (cacheStrategy.executableQueryShouldBeCached) CacheKey(
       inputQuery.cacheKey,
       QueryCache.extractParameterTypeMap(params, config.useParameterSizeHint),
       tc.kernelTransaction().dataRead().transactionStateHasChanges(),
-      inputQuery.resolvedLanguage
+      inputQuery.resolvedLanguage,
+      maybeTraverseAccessSnapshot
     )
     else null
 
@@ -464,6 +474,7 @@ abstract class ExecutionEngine(
             override def isShard: Boolean = false
           },
           cacheStrategy,
+          maybeTraverseAccessSnapshot,
           isOutermostQuery
         )
 

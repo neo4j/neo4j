@@ -238,7 +238,8 @@ class InferSchemaPartsUsageMetricsTest extends CommunityCypherTestSuite with Cyp
         CommunityInterpretedRuntime,
         devNullLogger,
         null,
-        cacheStrategy = CacheStrategy.defaultDefault
+        cacheStrategy = CacheStrategy.defaultDefault,
+        maybeTraverseAccessSnapshot = None
       )
 
     logicalPlanResult.plannerContext.internalUsageStats

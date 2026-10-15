@@ -773,7 +773,13 @@ object QueryCacheTest extends MockitoSugar {
     }
 
   def newKey(string: String): Key =
-    CacheKey(string, ParameterTypeMap.empty, txStateHasChanges = false, CypherVersion.Cypher25)
+    CacheKey(
+      string,
+      ParameterTypeMap.empty,
+      txStateHasChanges = false,
+      CypherVersion.Cypher25,
+      None
+    )
 
   def newCache(
     tracer: Tracer = newTracer(),

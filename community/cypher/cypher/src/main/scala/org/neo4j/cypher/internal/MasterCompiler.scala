@@ -24,6 +24,7 @@ import org.neo4j.cypher.internal.frontend.phases.BaseState
 import org.neo4j.cypher.internal.frontend.phases.CompilationPhaseTracer
 import org.neo4j.cypher.internal.notification.InternalNotification
 import org.neo4j.cypher.internal.notification.InternalNotificationLogger
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.preparser.InputQuery
 import org.neo4j.cypher.internal.preparser.PreParsedQuery
 import org.neo4j.kernel.database.DatabaseReference
@@ -70,6 +71,7 @@ trait MasterCompiler {
     notificationLogger: InternalNotificationLogger,
     sessionDatabase: DatabaseReference,
     cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot],
     isOutermostQuery: Boolean
   ): ExecutableQuery
 
@@ -109,6 +111,7 @@ class SingleMasterCompiler(compiler: Compiler) extends MasterCompiler {
     notificationLogger: InternalNotificationLogger,
     sessionDatabase: DatabaseReference,
     cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot],
     isOutermostQuery: Boolean
   ): ExecutableQuery =
     compiler.compile(
@@ -119,6 +122,7 @@ class SingleMasterCompiler(compiler: Compiler) extends MasterCompiler {
       notificationLogger,
       sessionDatabase,
       cacheStrategy,
+      maybeTraverseAccessSnapshot,
       isOutermostQuery
     )
 
@@ -155,6 +159,7 @@ class LibraryMasterCompiler(compilerLibrary: CompilerLibrary) extends MasterComp
     notificationLogger: InternalNotificationLogger,
     sessionDatabase: DatabaseReference,
     cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot],
     isOutermostQuery: Boolean
   ): ExecutableQuery = {
 
@@ -173,6 +178,7 @@ class LibraryMasterCompiler(compilerLibrary: CompilerLibrary) extends MasterComp
       notificationLogger,
       sessionDatabase,
       cacheStrategy,
+      maybeTraverseAccessSnapshot,
       isOutermostQuery
     )
   }

@@ -168,6 +168,7 @@ class LogicalPlanCacheAcceptanceTest extends CypherITTestSuite with GraphDatabas
         devNullLogger,
         null,
         cacheStrategy = CacheStrategy.defaultDefault,
+        maybeTraverseAccessSnapshot = None,
         isOutermostQuery = true
       )
       val id = context.executingQuery().id()

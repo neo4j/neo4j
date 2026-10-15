@@ -143,7 +143,8 @@ class CypherQueryObfuscatorFactory {
       shadowedFunctions = Set.empty,
       transactionBatchStrategy = CypherTransactionBatchStrategyOption.default,
       expressionEvaluator = null,
-      graphTargetVerifier = null
+      graphTargetVerifier = null,
+      maybeTraverseAccessSnapshot = None
     )
 
   private class PlanContextWithProceduresRegistry(version: CypherVersion) extends PlanContext {

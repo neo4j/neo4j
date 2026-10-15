@@ -34,6 +34,10 @@
       <artifactId>sourcecode_${scala.binary.version}</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.eclipse.collections</groupId>
+      <artifactId>eclipse-collections-api</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.neo4j</groupId>
       <artifactId>neo4j-common</artifactId>
       <version>${project.version}</version>

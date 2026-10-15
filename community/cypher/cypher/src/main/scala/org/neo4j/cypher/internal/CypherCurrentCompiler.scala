@@ -48,6 +48,7 @@ import org.neo4j.cypher.internal.options.CypherExecutionMode
 import org.neo4j.cypher.internal.options.CypherPlannerVersionOption
 import org.neo4j.cypher.internal.plandescription.PlanDescriptionBuilder
 import org.neo4j.cypher.internal.planner.spi.ImmutablePlanningAttributes
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.planning.CypherPlanner
 import org.neo4j.cypher.internal.planning.ExceptionTranslatingQueryContext
 import org.neo4j.cypher.internal.planning.LogicalPlanResult
@@ -159,13 +160,23 @@ case class CypherCurrentCompiler[CONTEXT <: RuntimeContext](
     notificationLogger: InternalNotificationLogger,
     sessionDatabase: DatabaseReference,
     cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot],
     isOutermostQuery: Boolean
   ): ExecutableQuery = {
 
     // we only pass in the runtime to be able to support checking against the correct CommandManagementRuntime
     val logicalPlanResult = query match {
       case fullyParsedQuery: FullyParsedQuery =>
-        planner.plan(fullyParsedQuery, tracer, transactionalContext, params, runtime, notificationLogger, cacheStrategy)
+        planner.plan(
+          fullyParsedQuery,
+          tracer,
+          transactionalContext,
+          params,
+          runtime,
+          notificationLogger,
+          cacheStrategy,
+          maybeTraverseAccessSnapshot
+        )
       case preParsedQuery: PreParsedQuery =>
         planner.parseAndPlan(
           preParsedQuery,
@@ -175,7 +186,8 @@ case class CypherCurrentCompiler[CONTEXT <: RuntimeContext](
           runtime,
           notificationLogger,
           sessionDatabase,
-          cacheStrategy
+          cacheStrategy,
+          maybeTraverseAccessSnapshot
         )
     }
 

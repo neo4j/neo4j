@@ -116,6 +116,7 @@ import org.neo4j.cypher.internal.planner.spi.GraphStatistics
 import org.neo4j.cypher.internal.planner.spi.IDPPlannerName
 import org.neo4j.cypher.internal.planner.spi.IndexComparatorFactory
 import org.neo4j.cypher.internal.planner.spi.PlanContext
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.planning.TransformingPlanner.DefaultTransformers
 import org.neo4j.cypher.internal.planning.TransformingPlanner.preventCaching
 import org.neo4j.cypher.internal.preparser.FullyParsedQuery
@@ -177,7 +178,8 @@ sealed trait CypherPlanner {
     params: MapValue,
     runtime: CypherRuntime[_],
     notificationLogger: InternalNotificationLogger,
-    cacheStrategy: CacheStrategy
+    cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
   ): LogicalPlanResult
 
   /**
@@ -197,7 +199,8 @@ sealed trait CypherPlanner {
     runtime: CypherRuntime[_],
     notificationLogger: InternalNotificationLogger,
     sessionDatabase: DatabaseReference,
-    cacheStrategy: CacheStrategy
+    cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
   ): LogicalPlanResult
 
   /**
@@ -540,7 +543,8 @@ final class TransformingPlanner private[planning] (
     runtime: CypherRuntime[_],
     notificationLogger: InternalNotificationLogger,
     sessionDatabase: DatabaseReference,
-    cacheStrategy: CacheStrategy
+    cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
   ): LogicalPlanResult = {
     val transactionalContextWrapper = if (transactionalContext.databaseMode() == SHARDED)
       TransactionalContextWrapper.cachedSchemaWrapper(transactionalContext)
@@ -580,7 +584,8 @@ final class TransformingPlanner private[planning] (
       runtime,
       notificationLogger,
       preParsedQuery.rawStatement,
-      cacheStrategyAfterParsing
+      cacheStrategyAfterParsing,
+      maybeTraverseAccessSnapshot
     )
   }
 
@@ -592,7 +597,8 @@ final class TransformingPlanner private[planning] (
     params: MapValue,
     runtime: CypherRuntime[_],
     notificationLogger: InternalNotificationLogger,
-    cacheStrategy: CacheStrategy
+    cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
   ): LogicalPlanResult = {
     val transactionalContextWrapper = TransactionalContextWrapper(transactionalContext)
     val cacheStrategyAfterParsing = cacheStrategy.updateFromAst(fullyParsedQuery.state.statement())
@@ -605,7 +611,8 @@ final class TransformingPlanner private[planning] (
       runtime,
       notificationLogger,
       fullyParsedQuery.state.queryText,
-      cacheStrategyAfterParsing
+      cacheStrategyAfterParsing,
+      maybeTraverseAccessSnapshot
     )
   }
 
@@ -618,7 +625,8 @@ final class TransformingPlanner private[planning] (
     runtime: CypherRuntime[_],
     notificationLogger: InternalNotificationLogger,
     rawQueryText: String,
-    cacheStrategy: CacheStrategy
+    cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
   ): LogicalPlanResult = {
     val planningStartNanos = System.nanoTime()
     def getBatchSize: CypherPipelinedBatchSize = {
@@ -726,7 +734,8 @@ final class TransformingPlanner private[planning] (
         QueryLanguage.toKernelScope(options.resolvedLanguage)
       ).asScala.toSet,
       transactionBatchStrategy = options.queryOptions.transactionBatchStrategy,
-      graphTargetVerifier = CypherGraphTargetVerifier(databaseReferenceRepository)
+      graphTargetVerifier = CypherGraphTargetVerifier(databaseReferenceRepository),
+      maybeTraverseAccessSnapshot = maybeTraverseAccessSnapshot
     )
 
     // Prepare query for caching
@@ -787,7 +796,8 @@ final class TransformingPlanner private[planning] (
           options,
           filteredParams,
           parsingConfig.useParameterSizeHint,
-          transactionalContextWrapper.kernelTransaction.dataRead().transactionStateHasChanges()
+          transactionalContextWrapper.kernelTransaction.dataRead().transactionStateHasChanges(),
+          maybeTraverseAccessSnapshot
         )
 
         caches.logicalPlanCache.computeIfAbsentOrStale(

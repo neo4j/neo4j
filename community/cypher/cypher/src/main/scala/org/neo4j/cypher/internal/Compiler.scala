@@ -22,6 +22,7 @@ package org.neo4j.cypher.internal
 import org.neo4j.cypher.internal.cache.CypherQueryCaches.CacheStrategy
 import org.neo4j.cypher.internal.frontend.phases.CompilationPhaseTracer
 import org.neo4j.cypher.internal.notification.InternalNotificationLogger
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.preparser.InputQuery
 import org.neo4j.exceptions.Neo4jException
 import org.neo4j.kernel.database.DatabaseReference
@@ -53,6 +54,7 @@ trait Compiler {
     notificationLogger: InternalNotificationLogger,
     sessionDatabase: DatabaseReference,
     cacheStrategy: CacheStrategy,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot],
     isOutermostQuery: Boolean
   ): ExecutableQuery
 }

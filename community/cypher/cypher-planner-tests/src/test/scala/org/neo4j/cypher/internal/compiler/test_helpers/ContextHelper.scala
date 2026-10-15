@@ -52,6 +52,7 @@ import org.neo4j.cypher.internal.options.CypherStatefulShortestPlanningModeOptio
 import org.neo4j.cypher.internal.options.CypherTransactionBatchStrategyOption
 import org.neo4j.cypher.internal.planner.spi.NotImplementedPlanContext
 import org.neo4j.cypher.internal.planner.spi.PlanContext
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.util.CancellationChecker
 import org.neo4j.cypher.internal.util.CypherExceptionFactory
 import org.neo4j.cypher.internal.util.Neo4jCypherExceptionFactory
@@ -101,7 +102,8 @@ object ContextHelper extends MockitoSugar {
     sessionDatabase: DatabaseReference = null,
     semanticFeatures: Seq[SemanticFeature] = Seq.empty,
     transactionBatchStrategy: CypherTransactionBatchStrategyOption = CypherTransactionBatchStrategyOption.default,
-    expressionEvaluator: ExpressionEvaluator = TestExpressionEvaluator.noEval
+    expressionEvaluator: ExpressionEvaluator = TestExpressionEvaluator.noEval,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot] = None
   ): PlannerContext = {
     new PlannerContextImpl(
       version,
@@ -136,7 +138,8 @@ object ContextHelper extends MockitoSugar {
       shadowedFunctions = Set.empty,
       transactionBatchStrategy = transactionBatchStrategy,
       expressionEvaluator = expressionEvaluator,
-      graphTargetVerifier = TestGraphTargetVerifier
+      graphTargetVerifier = TestGraphTargetVerifier,
+      maybeTraverseAccessSnapshot = maybeTraverseAccessSnapshot
     )
   }
 

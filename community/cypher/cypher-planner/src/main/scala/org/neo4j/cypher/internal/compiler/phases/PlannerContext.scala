@@ -46,6 +46,7 @@ import org.neo4j.cypher.internal.options.CypherPlanVarExpandInto
 import org.neo4j.cypher.internal.options.CypherStatefulShortestPlanningModeOption
 import org.neo4j.cypher.internal.options.CypherTransactionBatchStrategyOption
 import org.neo4j.cypher.internal.planner.spi.PlanContext
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.util.CancellationChecker
 import org.neo4j.cypher.internal.util.CypherExceptionFactory
 import org.neo4j.cypher.internal.util.ErrorMessageProvider
@@ -84,6 +85,7 @@ trait PlannerContext extends BaseContext {
   def labelInferenceStrategy: LabelInferenceStrategy
   def expressionEvaluator: ExpressionEvaluator
   def graphTargetVerifier: GraphTargetVerifier
+  def maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
 
   /** Resolved batch strategy for `CALL ... IN CONCURRENT TRANSACTIONS` (setting + preparser-option override). */
   def transactionBatchStrategy: CypherTransactionBatchStrategyOption
@@ -123,7 +125,8 @@ final class PlannerContextImpl(
   override val shadowedFunctions: Set[String],
   override val transactionBatchStrategy: CypherTransactionBatchStrategyOption,
   override val expressionEvaluator: ExpressionEvaluator,
-  override val graphTargetVerifier: GraphTargetVerifier
+  override val graphTargetVerifier: GraphTargetVerifier,
+  override val maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
 ) extends PlannerContext {
 
   override val errorHandler: Seq[SemanticErrorDef] => Unit =
@@ -164,7 +167,8 @@ final class PlannerContextImpl(
     shadowedFunctions = shadowedFunctions,
     transactionBatchStrategy = transactionBatchStrategy,
     expressionEvaluator = expressionEvaluator,
-    graphTargetVerifier = graphTargetVerifier
+    graphTargetVerifier = graphTargetVerifier,
+    maybeTraverseAccessSnapshot = maybeTraverseAccessSnapshot
   )
 
   override def isScopeQuery: Boolean = false
@@ -207,7 +211,8 @@ object PlannerContext {
     semanticFeatures: Seq[SemanticFeature],
     shadowedFunctions: Set[String],
     transactionBatchStrategy: CypherTransactionBatchStrategyOption,
-    graphTargetVerifier: GraphTargetVerifier
+    graphTargetVerifier: GraphTargetVerifier,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
   ): PlannerContextImpl = {
     val exceptionFactory = Neo4jCypherExceptionFactory(queryText, offset)
     val labelInferenceStrategy = LabelInferenceStrategy.fromConfig(planContext, labelInference, optimisations)
@@ -253,7 +258,8 @@ object PlannerContext {
       shadowedFunctions = shadowedFunctions,
       transactionBatchStrategy = transactionBatchStrategy,
       expressionEvaluator = evaluator,
-      graphTargetVerifier = graphTargetVerifier
+      graphTargetVerifier = graphTargetVerifier,
+      maybeTraverseAccessSnapshot = maybeTraverseAccessSnapshot
     )
   }
 }

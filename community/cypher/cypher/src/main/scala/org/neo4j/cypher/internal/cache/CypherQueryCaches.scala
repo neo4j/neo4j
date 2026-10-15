@@ -67,6 +67,7 @@ import org.neo4j.cypher.internal.options.CypherCacheOption
 import org.neo4j.cypher.internal.options.CypherQueryOptions
 import org.neo4j.cypher.internal.planner.spi.ImmutablePlanningAttributes
 import org.neo4j.cypher.internal.planner.spi.PlanningAttributesCacheKey
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.preparser.InputQuery
 import org.neo4j.cypher.internal.preparser.PreParsedQuery
 import org.neo4j.cypher.internal.preparser.QueryOptions
@@ -260,13 +261,15 @@ object CypherQueryCaches {
       queryOptions: QueryOptions,
       params: MapValue,
       useParameterSizeHint: Boolean,
-      txStateHasChanges: Boolean
+      txStateHasChanges: Boolean,
+      maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
     ): LogicalPlanCache.Key =
       CacheKey(
         KeyParams(statement, queryOptions.logicalPlanCacheKey),
         QueryCache.extractParameterTypeMap(params, useParameterSizeHint),
         txStateHasChanges,
-        queryOptions.resolvedLanguage
+        queryOptions.resolvedLanguage,
+        maybeTraverseAccessSnapshot
       )
 
     type Key = CacheKey[LogicalPlanCache.KeyParams]

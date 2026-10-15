@@ -60,6 +60,7 @@ import org.neo4j.cypher.internal.planner.spi.MutableGraphStatisticsSnapshot
 import org.neo4j.cypher.internal.planner.spi.NodesAllCardinality
 import org.neo4j.cypher.internal.planner.spi.NotImplementedPlanContext
 import org.neo4j.cypher.internal.planner.spi.TokenIndexDescriptor
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.preparser.PreParsedQuery
 import org.neo4j.cypher.internal.preparser.QueryOptions
 import org.neo4j.cypher.internal.util.Cardinality
@@ -68,6 +69,7 @@ import org.neo4j.cypher.internal.util.RelTypeId
 import org.neo4j.cypher.internal.util.Selectivity
 import org.neo4j.cypher.internal.util.helpers.NameDeduplicator
 import org.neo4j.internal.kernel.api.security.CommunitySecurityLog
+import org.neo4j.internal.kernel.api.security.StaticAccessMode
 import org.neo4j.kernel.impl.query.TransactionalContext
 import org.neo4j.logging.NullLog
 import org.neo4j.logging.NullLogProvider
@@ -233,13 +235,7 @@ class CypherPlannerTest extends CommunityCypherTestSuite {
     }
   }
 
-  test(
-    "CompilationPhases.parsing anonymous names should not clash with CompilationPhases.planPipeLine anonymous names"
-  ) {
-    // AddUniquenessPredicates is part of CompilationPhases.parsing and isolateAggregation is part of CompilationPhases.planPipeLine
-    // These two phases both make use of the AnonymousVariableNameGenerator. This test is to show that they use the same AnonymousVariableNameGenerator
-    // and no clashing names are generated.
-
+  private def parseAndPlan(maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]): LogicalPlanResult = {
     val stats = new GraphStatistics {
       override def nodesAllCardinality(): Cardinality = Cardinality.EMPTY
       override def nodesWithLabelCardinality(labelId: Option[LabelId]): Cardinality = Cardinality.EMPTY
@@ -315,19 +311,29 @@ class CypherPlannerTest extends CommunityCypherTestSuite {
 
     val tc = mock[TransactionalContext](org.mockito.Mockito.RETURNS_DEEP_STUBS)
 
-    val statement = planner
-      .parseAndPlan(
-        preParserQuery,
-        NO_TRACING,
-        tc,
-        MapValue.EMPTY,
-        CommunityInterpretedRuntime,
-        devNullLogger,
-        null,
-        cacheStrategy = CacheStrategy.defaultDefault
-      )
-      .logicalPlanState
-      .statement
+    try planner
+        .parseAndPlan(
+          preParserQuery,
+          NO_TRACING,
+          tc,
+          MapValue.EMPTY,
+          CommunityInterpretedRuntime,
+          devNullLogger,
+          null,
+          cacheStrategy = CacheStrategy.defaultDefault,
+          maybeTraverseAccessSnapshot = maybeTraverseAccessSnapshot
+        )
+    finally TransformingPlanner.customPlanContextCreator = None
+  }
+
+  test(
+    "CompilationPhases.parsing anonymous names should not clash with CompilationPhases.planPipeLine anonymous names"
+  ) {
+    // AddUniquenessPredicates is part of CompilationPhases.parsing and isolateAggregation is part of CompilationPhases.planPipeLine
+    // These two phases both make use of the AnonymousVariableNameGenerator. This test is to show that they use the same AnonymousVariableNameGenerator
+    // and no clashing names are generated.
+
+    val statement = parseAndPlan(None).logicalPlanState.statement
 
     val withAnons = statement
       .folder.treeFindByClass[With].get
@@ -345,6 +351,24 @@ class CypherPlannerTest extends CommunityCypherTestSuite {
     // To protect from future changes, lets make sure we find anonymous variables in both cases
     withAnons should not be empty
     whereAnons should not be empty
+  }
+
+  test("PlannerContext should carry the given empty traverseAccessSnapshot") {
+    val maybeTraverseAccessSnapshot = None
+
+    val result = parseAndPlan(maybeTraverseAccessSnapshot)
+
+    result.plannerContext.maybeTraverseAccessSnapshot shouldBe empty
+  }
+
+  test("PlannerContext should carry the given TraverseAccessSnapshot") {
+    val traverseAccessSnapshot = Some(TraverseAccessSnapshot(StaticAccessMode.FULL))
+
+    val result = parseAndPlan(traverseAccessSnapshot)
+
+    result.plannerContext.maybeTraverseAccessSnapshot should not be empty
+    result.plannerContext.maybeTraverseAccessSnapshot.get shouldBe a[TraverseAccessSnapshot]
+    result.plannerContext.maybeTraverseAccessSnapshot should be theSameInstanceAs traverseAccessSnapshot
   }
 
   test("should be able to disable exists subquery caching") {
@@ -448,7 +472,8 @@ class CypherPlannerTest extends CommunityCypherTestSuite {
           runtime,
           devNullLogger,
           null,
-          cacheStrategy = CacheStrategy.defaultDefault
+          cacheStrategy = CacheStrategy.defaultDefault,
+          maybeTraverseAccessSnapshot = None
         )
         .plannerContext
         .executionModel

@@ -35,6 +35,7 @@ import org.neo4j.cypher.internal.notification.MissingLabelNotification
 import org.neo4j.cypher.internal.notification.MissingPropertyNameNotification
 import org.neo4j.cypher.internal.notification.MissingRelTypeNotification
 import org.neo4j.cypher.internal.options.CypherReplanOption
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.util.symbols.ParameterTypeInfo
 import org.neo4j.kernel.api.AssertOpen
 import org.neo4j.kernel.api.query.ExecutingQuery
@@ -774,7 +775,8 @@ object QueryCache {
     queryRep: QUERY_REP,
     parameterTypeMap: ParameterTypeMap,
     txStateHasChanges: Boolean,
-    resolvedLanguage: CypherVersion
+    resolvedLanguage: CypherVersion,
+    maybeTraverseAccessSnapshot: Option[TraverseAccessSnapshot]
   )
 
   val NOT_PRESENT: ExecutableQuery = null
