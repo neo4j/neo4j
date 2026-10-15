@@ -23,8 +23,10 @@ import static org.neo4j.io.IOUtils.closeAll;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
+import org.neo4j.collection.LoserTree;
+import org.neo4j.function.ThrowingSupplier;
 import org.neo4j.index.internal.gbptree.Layout;
 import org.neo4j.util.Preconditions;
 
@@ -39,16 +41,9 @@ public class MergingBlockEntryReader<KEY, VALUE> implements BlockEntryMerger<KEY
     private final Layout<KEY, VALUE> layout;
     private final List<BlockEntryCursor<KEY, VALUE>> sources = new ArrayList<>();
 
-    // Tournament tree state, built on the first call to next(). Leaf i is source i. Internal node t (1 <= t < k) holds
-    // the index of the
-    // source that lost the match played at that node, tree[0] holds the overall winner. A source index of k is the
-    // initial sentinel, which
-    // compares lower than everything so that the tree can be built by simply playing every leaf up towards the root.
-    private BlockEntryCursor<KEY, VALUE>[] cursors;
-    private KEY[] heads; // current head key of each source, or null if that source is exhausted
-    private int[] tree;
-    private int winner;
+    private LoserTree<KEY, IOException> merger;
     private boolean initialized;
+    private KEY winner;
 
     MergingBlockEntryReader(Layout<KEY, VALUE> layout) {
         this.layout = layout;
@@ -64,26 +59,20 @@ public class MergingBlockEntryReader<KEY, VALUE> implements BlockEntryMerger<KEY
     public boolean next() throws IOException {
         if (!initialized) {
             initialize();
-        } else {
-            if (heads[winner] == null) {
-                // All sources exhausted, this was already reported on the previous call
-                return false;
-            }
-            advance(winner);
-            replay(winner);
         }
-        winner = tree[0];
-        return heads[winner] != null;
+
+        winner = merger.get();
+        return winner != null;
     }
 
     @Override
     public KEY key() {
-        return cursors[winner].key();
+        return winner;
     }
 
     @Override
     public VALUE value() {
-        return cursors[winner].value();
+        return sources.get(merger.winnerIndex()).value();
     }
 
     @Override
@@ -91,65 +80,13 @@ public class MergingBlockEntryReader<KEY, VALUE> implements BlockEntryMerger<KEY
         closeAll(sources);
     }
 
-    @SuppressWarnings("unchecked")
     private void initialize() throws IOException {
         Preconditions.checkState(!sources.isEmpty(), "Cannot merge without any sources");
         initialized = true;
-        int k = sources.size();
-        cursors = sources.toArray(new BlockEntryCursor[k]);
-        heads = (KEY[]) new Object[k];
-        tree = new int[k];
-        for (int i = 0; i < k; i++) {
-            advance(i);
-        }
-        Arrays.fill(tree, k);
-        for (int i = k - 1; i >= 0; i--) {
-            replay(i);
-        }
-    }
-
-    private void advance(int source) throws IOException {
-        BlockEntryCursor<KEY, VALUE> cursor = cursors[source];
-        heads[source] = cursor.next() ? cursor.key() : null;
-    }
-
-    /**
-     * Plays source {@code s} up the tree from its leaf: at every internal node the loser stays and the winner continues upwards,
-     * ending with the overall winner at the root.
-     */
-    private void replay(int s) {
-        int k = cursors.length;
-        for (int t = (s + k) >>> 1; t > 0; t >>>= 1) {
-            int other = tree[t];
-            if (wins(other, s)) {
-                tree[t] = s;
-                s = other;
-            }
-        }
-        tree[0] = s;
-    }
-
-    /**
-     * @return whether source {@code a} is selected before source {@code b}. The sentinel (index k) beats everything so that it gets
-     * pushed up and out of the tree during initialization, an exhausted source (null head) loses against everything.
-     */
-    private boolean wins(int a, int b) {
-        int k = cursors.length;
-        if (a == k) {
-            return true;
-        }
-        if (b == k) {
-            return false;
-        }
-        KEY headA = heads[a];
-        KEY headB = heads[b];
-        if (headA == null) {
-            return false;
-        }
-        if (headB == null) {
-            return true;
-        }
-        int comparison = layout.compare(headA, headB);
-        return comparison < 0 || (comparison == 0 && a < b);
+        merger = new LoserTree<>(
+                layout,
+                sources.stream()
+                        .map(s -> (ThrowingSupplier<KEY, IOException>) () -> s.next() ? s.key() : null)
+                        .collect(Collectors.toList()));
     }
 }

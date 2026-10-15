@@ -35,8 +35,10 @@ import java.util.List;
 import java.util.function.LongPredicate;
 import org.eclipse.collections.api.block.function.primitive.LongToLongFunction;
 import org.eclipse.collections.api.set.ImmutableSet;
+import org.neo4j.collection.LoserTree;
 import org.neo4j.common.Subject;
 import org.neo4j.common.TokenNameLookup;
+import org.neo4j.function.ThrowingSupplier;
 import org.neo4j.index.internal.gbptree.DataTree;
 import org.neo4j.index.internal.gbptree.RecoveryCleanupWorkCollector;
 import org.neo4j.index.internal.gbptree.Seeker;
@@ -272,13 +274,12 @@ public abstract class NativeIndexAccessor<KEY extends NativeIndexKey<KEY>> exten
                         Group.INDEX_POPULATION_WORK,
                         new JobMonitoringParams(Subject.AUTH_DISABLED, databaseName, "validateShard"),
                         () -> {
-                            IndexValueIterator[] readers = new IndexValueIterator[allShards.size()];
-                            for (int i = 0; i < allShards.size(); i++) {
-                                NativeIndexAccessor<KEY> accessor = allShards.get(i);
+                            List<NativeIndexEntriesReader> readers = new ArrayList<>();
+                            for (NativeIndexAccessor<KEY> accessor : allShards) {
                                 Seeker<KEY, NullValue> seeker = accessor.tree.seek(from, to, NULL_CONTEXT);
-                                readers[i] = new IndexValueIterator(accessor, new NativeIndexEntriesReader(seeker));
+                                readers.add(new NativeIndexEntriesReader(seeker));
                             }
-                            validateShardData(conflictHandler, readers);
+                            validateShardData(conflictHandler, readers, allShards);
                             return null;
                         }));
             }
@@ -288,51 +289,41 @@ public abstract class NativeIndexAccessor<KEY extends NativeIndexKey<KEY>> exten
         }
     }
 
-    private static void validateShardData(
-            ShardedIndexEntryConflictHandler conflictHandler, IndexValueIterator[] readers) {
+    private void validateShardData(
+            ShardedIndexEntryConflictHandler conflictHandler,
+            List<NativeIndexEntriesReader> readers,
+            List<NativeIndexAccessor<KEY>> allShards) {
+        LoserTree<KEY, RuntimeException> merger = new LoserTree<>(
+                layout::compareValue, readers.stream().map(this::asSource).toList());
         try {
-            while (true) {
-                int lowestShardIndex = -1;
-                for (int shardIndex = 0; shardIndex < readers.length; shardIndex++) {
-                    IndexValueIterator reader = readers[shardIndex];
-                    if (reader.isExhausted()) {
-                        continue;
-                    }
-
-                    if (lowestShardIndex == -1) {
-                        lowestShardIndex = shardIndex;
-                    } else {
-                        int comparison = reader.reader.compareCurrentValues(readers[lowestShardIndex].reader);
-                        if (comparison < 0) {
-                            lowestShardIndex = shardIndex;
-                        }
-                    }
+            KEY prev = layout.newKey();
+            int prevIndex = -1;
+            KEY next;
+            while ((next = merger.get()) != null) {
+                if (prev != null && layout.compareValue(prev, next) == 0) {
+                    conflictHandler.indexEntryConflict(
+                            prev.getEntityId(),
+                            allShards.get(prevIndex),
+                            next.getEntityId(),
+                            allShards.get(merger.winnerIndex()),
+                            readers.get(merger.winnerIndex()).values());
                 }
-                if (lowestShardIndex == -1) {
-                    break;
-                }
-
-                for (int shardIndex = 0; shardIndex < readers.length; shardIndex++) {
-                    IndexValueIterator reader = readers[shardIndex];
-                    if (reader.isExhausted() || shardIndex == lowestShardIndex) {
-                        continue;
-                    }
-                    IndexValueIterator lowest = readers[lowestShardIndex];
-                    if (reader.reader.compareCurrentValues(lowest.reader) == 0) {
-                        conflictHandler.indexEntryConflict(
-                                lowest.currentEntityId,
-                                lowest.accessor,
-                                reader.currentEntityId,
-                                reader.accessor,
-                                reader.reader.values());
-                        reader.next();
-                    }
-                }
-                readers[lowestShardIndex].next();
+                layout.copyKey(next, prev);
+                prevIndex = merger.winnerIndex();
             }
         } finally {
             IOUtils.closeAllUnchecked(readers);
         }
+    }
+
+    private ThrowingSupplier<KEY, RuntimeException> asSource(NativeIndexEntriesReader reader) {
+        return () -> {
+            if (!reader.hasNext()) {
+                return null;
+            }
+            reader.next();
+            return reader.key();
+        };
     }
 
     /**
@@ -482,16 +473,13 @@ public abstract class NativeIndexAccessor<KEY extends NativeIndexKey<KEY>> exten
             }
         }
 
-        @Override
-        public Value[] values() {
-            return seeker.key().asValues();
+        KEY key() {
+            return seeker.key();
         }
 
         @Override
-        public int compareCurrentValues(IndexEntriesReader other) {
-            //noinspection unchecked
-            NativeIndexEntriesReader otherReader = (NativeIndexEntriesReader) other;
-            return layout.compareValue(seeker.key(), otherReader.seeker.key());
+        public Value[] values() {
+            return seeker.key().asValues();
         }
 
         @Override
@@ -501,41 +489,6 @@ public abstract class NativeIndexAccessor<KEY extends NativeIndexKey<KEY>> exten
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
-        }
-    }
-
-    private static class IndexValueIterator implements AutoCloseable {
-        private final IndexAccessor accessor;
-        private final IndexEntriesReader reader;
-
-        private boolean isExhausted;
-        private long currentEntityId;
-
-        IndexValueIterator(IndexAccessor accessor, IndexEntriesReader reader) {
-            this.accessor = accessor;
-            this.reader = reader;
-            next();
-        }
-
-        boolean isExhausted() {
-            return isExhausted;
-        }
-
-        void next() {
-            if (isExhausted) {
-                return;
-            }
-
-            if (reader.hasNext()) {
-                currentEntityId = reader.next();
-            } else {
-                isExhausted = true;
-            }
-        }
-
-        @Override
-        public void close() {
-            reader.close();
         }
     }
 }
