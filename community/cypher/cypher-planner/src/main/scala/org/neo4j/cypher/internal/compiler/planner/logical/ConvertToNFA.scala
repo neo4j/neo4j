@@ -19,6 +19,7 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical
 
+import org.neo4j.cypher.internal.compiler.planner.logical.idp.extractShortestPathPredicates
 import org.neo4j.cypher.internal.expressions.AllReducePredicate
 import org.neo4j.cypher.internal.expressions.AllReduceSingletonPredicate
 import org.neo4j.cypher.internal.expressions.AndedPropertyInequalities
@@ -248,13 +249,14 @@ object ConvertToNFA {
           dir: SemanticDirection,
           types: Seq[RelTypeName],
           sourceState: State,
-          targetState: State
+          targetState: State,
+          extraRelationshipPredicates: ListSet[Expression]
         ): ListSet[Expression] = {
           val directionToPlan = if (fromLeft) dir else dir.reversed
 
           val target = targetState.variable
 
-          val relPredicates = getTopLevelPredicates(Set(relationshipVariable))
+          val relPredicates = getTopLevelPredicates(Set(relationshipVariable)) ++ extraRelationshipPredicates
           val nodePredicates = getTopLevelPredicates(Set(target))
 
           val extraRelPredicates = getExtraRelationshipPredicates(
@@ -288,7 +290,8 @@ object ConvertToNFA {
           relationship: LogicalVariable,
           target: LogicalVariable,
           dir: SemanticDirection,
-          types: Seq[RelTypeName]
+          types: Seq[RelTypeName],
+          inlinedRelationshipPredicates: ListSet[Expression] = ListSet.empty
         ): Selections = {
           val nodePredicates = getTopLevelPredicates(Set(target))
           val nodeVariablePredicates = toVariablePredicates(target, nodePredicates)
@@ -299,7 +302,8 @@ object ConvertToNFA {
             dir,
             types,
             sourceState,
-            targetState
+            targetState,
+            inlinedRelationshipPredicates
           ))
         }
 
@@ -338,6 +342,19 @@ object ConvertToNFA {
              * (kudos to https://github.com/ggerganov/dot-to-ascii)
              */
             val singletonRelationship = syntheticVarLengthSingleton(relationship)
+            // Prevent inlining predicates that have dependencies on parts of the query that have not been traversed yet
+            val predicatesOnlyOverAvailableSymbols = getTopLevelPredicates(Set(relationship))
+            val (_, extraRelVariablePredicates, solvedAllNonePredicates) =
+              extractShortestPathPredicates(
+                predicatesOnlyOverAvailableSymbols,
+                path = None,
+                rels = Some(relationship)
+              )
+            val inlinableRelPredicatesOnSingleton: ListSet[Expression] =
+              extraRelVariablePredicates.map(vp =>
+                vp.predicate.replaceAllOccurrencesBy(vp.variable, singletonRelationship)
+              )
+
             val sourceState = builder.getLastState
 
             val innerState = builder.addAndGetState(varFor(anonymousVariableNameGenerator.nextName), None)
@@ -347,7 +364,13 @@ object ConvertToNFA {
             )
 
             for (_ <- 1 to lowerBound) {
-              addRelationship(singletonRelationship, varFor(anonymousVariableNameGenerator.nextName), dir, types)
+              addRelationship(
+                singletonRelationship,
+                varFor(anonymousVariableNameGenerator.nextName),
+                dir,
+                types,
+                inlinableRelPredicatesOnSingleton
+              )
             }
 
             val exitableState = builder.getLastState
@@ -358,7 +381,8 @@ object ConvertToNFA {
                     singletonRelationship,
                     varFor(anonymousVariableNameGenerator.nextName),
                     dir,
-                    types
+                    types,
+                    inlinableRelPredicatesOnSingleton
                   )
                   builder.getLastState
                 }
@@ -369,7 +393,8 @@ object ConvertToNFA {
                   dir,
                   types,
                   exitableState,
-                  targetState
+                  targetState,
+                  inlinableRelPredicatesOnSingleton
                 )
                 Seq.empty
             }
@@ -392,7 +417,7 @@ object ConvertToNFA {
                 true
               case _ => false
             }
-            Selections.from(predicatesOnTargetNode ++ varLengthPredicates)
+            Selections.from(predicatesOnTargetNode ++ varLengthPredicates ++ solvedAllNonePredicates)
 
           case QuantifiedPathPattern(
               leftBinding,

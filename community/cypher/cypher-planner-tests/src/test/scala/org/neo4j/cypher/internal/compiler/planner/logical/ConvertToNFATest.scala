@@ -885,9 +885,9 @@ class ConvertToNFATest extends CypherPlannerTestSuite with AstConstructionTestSu
 
     val expectedNfa = new TestNFABuilder(0, "start")
       .addTransition(0, 1, "(start) (`  UNNAMED1`)")
-      .addTransition(1, 2, "(`  UNNAMED1`)-[`  r@0`:R|T]->(`  UNNAMED2`)")
-      .addTransition(2, 3, "(`  UNNAMED2`)-[`  r@0`:R|T]->(`  UNNAMED3`)")
-      .addTransition(3, 4, "(`  UNNAMED3`)-[`  r@0`:R|T]->(`  UNNAMED4`)")
+      .addTransition(1, 2, "(`  UNNAMED1`)-[`  r@0`:R|T WHERE `  r@0`.prop IN [2]]->(`  UNNAMED2`)")
+      .addTransition(2, 3, "(`  UNNAMED2`)-[`  r@0`:R|T WHERE `  r@0`.prop IN [2]]->(`  UNNAMED3`)")
+      .addTransition(3, 4, "(`  UNNAMED3`)-[`  r@0`:R|T WHERE `  r@0`.prop IN [2]]->(`  UNNAMED4`)")
       .addTransition(1, 5, "(`  UNNAMED1`) (end WHERE end.prop IN [42])")
       .addTransition(2, 5, "(`  UNNAMED2`) (end WHERE end.prop IN [42])")
       .addTransition(3, 5, "(`  UNNAMED3`) (end WHERE end.prop IN [42])")
@@ -903,7 +903,7 @@ class ConvertToNFATest extends CypherPlannerTestSuite with AstConstructionTestSu
       new AnonymousVariableNameGenerator
     ) should equal((
       expectedNfa,
-      Selections.from(Seq(startNodePredicate, relationshipPredicate)),
+      Selections.from(Seq(startNodePredicate)),
       Map(v"r" -> v"  r@0")
     ))
   }

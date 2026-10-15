@@ -378,16 +378,16 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
 
     val nfa =
       new TestNFABuilder(0, "u")
-        .addTransition(0, 1, "(u) (anon_1)")
-        .addTransition(1, 2, "(anon_1)-[r:R]->(anon_2)")
-        .addTransition(2, 2, "(anon_2)-[r:R]->(anon_2)")
-        .addTransition(2, 3, "(anon_2) (v WHERE v.prop = 3)")
+        .addTransition(0, 1, "(u) (anon_0)")
+        .addTransition(1, 2, "(anon_0)-[r:R WHERE r.prop = 42]->(anon_1)")
+        .addTransition(2, 2, "(anon_1)-[r:R WHERE r.prop = 42]->(anon_1)")
+        .addTransition(2, 3, "(anon_1) (v WHERE v.prop = 3)")
         .addTransition(3, 4, "(v)-[s]->(w WHERE w.prop = 4)")
-        .addTransition(4, 5, "(w) (anon_3)")
-        .addTransition(5, 6, "(anon_3)-[t:R|T]->(anon_4)")
-        .addTransition(6, 7, "(anon_4)-[t:R|T]->(anon_5)")
-        .addTransition(6, 8, "(anon_4) (x)")
-        .addTransition(7, 8, "(anon_5) (x)")
+        .addTransition(4, 5, "(w) (anon_2)")
+        .addTransition(5, 6, "(anon_2)-[t:R|T]->(anon_3)")
+        .addTransition(6, 7, "(anon_3)-[t:R|T]->(anon_4)")
+        .addTransition(6, 8, "(anon_3) (x)")
+        .addTransition(7, 8, "(anon_4) (x)")
         .setFinalState(8)
         .build()
 
@@ -398,7 +398,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
           "u",
           "x",
           "SHORTEST 1 (u)-[r*]->(v)-[s]->(w)-[t*1..2]->(x)",
-          Some("all(anon_0 IN r WHERE anon_0.prop = 42)"),
+          None,
           groupNodes = Set(),
           groupRelationships = Set(("r", "r"), ("t", "t")),
           singletonNodeVariables = Set("v" -> "v", "w" -> "w", "x" -> "x"),
@@ -5648,5 +5648,301 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
       )
       .allNodeScan("y")
       .build()
+  }
+
+  test("should not inline ALL() in statefulShortestPath(*) when its dependencies are not met") {
+    val query = "MATCH ANY SHORTEST ((u:User)-[r:R*]->(v) WHERE all(e in r WHERE e.prop > v.prop)) RETURN *"
+
+    val nfa = new TestNFABuilder(0, "u")
+      .addTransition(0, 1, "(u) (anon_0)")
+      // should not inline e.prop > v.prop
+      .addTransition(1, 2, "(anon_0)-[r:R]->(anon_1)")
+      .addTransition(2, 2, "(anon_1)-[r:R]->(anon_1)")
+      .addTransition(2, 3, "(anon_1) (v)")
+      .setFinalState(3)
+      .build()
+
+    val plan = shortest_without_legacy.plan(query).stripProduceResults
+    plan should equal(
+      shortest_without_legacy.subPlanBuilder()
+        .statefulShortestPath(
+          "u",
+          "v",
+          "SHORTEST 1 (u)-[r*]->(v)",
+          Some("all(e IN r WHERE e.prop > v.prop)"),
+          groupNodes = Set(),
+          groupRelationships = Set(("r", "r")),
+          singletonNodeVariables = Set(("v", "v")),
+          singletonRelationshipVariables = Set.empty,
+          StatefulShortestPath.Selector.Shortest(CountInteger(1)),
+          nfa,
+          ExpandAll,
+          false,
+          1,
+          None
+        )
+        .nodeByLabelScan("u", "User")
+        .build()
+    )
+  }
+
+  test(
+    "should not inline ALL() in statefulShortestPath(*) when its dependencies are not met - start processing from the RHS"
+  ) {
+    val query = "MATCH ANY SHORTEST ((u)-[r:R*]->(v:User) WHERE all(e in r WHERE e.prop > u.prop)) RETURN *"
+
+    val nfa = new TestNFABuilder(0, "v")
+      .addTransition(0, 1, "(v) (anon_0)")
+      // should not inline e.prop > u.prop
+      .addTransition(1, 2, "(anon_0)<-[r:R]-(anon_1)")
+      .addTransition(2, 2, "(anon_1)<-[r:R]-(anon_1)")
+      .addTransition(2, 3, "(anon_1) (u)")
+      .setFinalState(3)
+      .build()
+
+    val plan = shortest_without_legacy.plan(query).stripProduceResults
+    plan should equal(
+      shortest_without_legacy.subPlanBuilder()
+        .statefulShortestPath(
+          "v",
+          "u",
+          "SHORTEST 1 (u)-[r*]->(v)",
+          Some("all(e IN r WHERE e.prop > u.prop)"),
+          groupNodes = Set(),
+          groupRelationships = Set(("r", "r")),
+          singletonNodeVariables = Set(("u", "u")),
+          singletonRelationshipVariables = Set.empty,
+          StatefulShortestPath.Selector.Shortest(CountInteger(1)),
+          nfa,
+          ExpandAll,
+          true,
+          1,
+          None
+        )
+        .nodeByLabelScan("v", "User")
+        .build()
+    )
+  }
+
+  test("should inline ALL() in statefulShortestPath(*) when all its dependencies are met") {
+    val query = "MATCH ANY SHORTEST ((u)-[r:R*]->(v:User) WHERE all(e in r WHERE e.prop > v.prop)) RETURN *"
+
+    val nfa = new TestNFABuilder(0, "v")
+      .addTransition(0, 1, "(v) (anon_0)")
+      // inlined version of e.prop > v.prop
+      .addTransition(1, 2, "(anon_0)<-[r:R WHERE r.prop > cacheNFromStore[v.prop]]-(anon_1)")
+      .addTransition(2, 2, "(anon_1)<-[r:R WHERE r.prop > cacheNFromStore[v.prop]]-(anon_1)")
+      .addTransition(2, 3, "(anon_1) (u)")
+      .setFinalState(3)
+      .build()
+
+    val plan = shortest_without_legacy.plan(query).stripProduceResults
+    plan should equal(
+      shortest_without_legacy.subPlanBuilder()
+        .statefulShortestPath(
+          "v",
+          "u",
+          "SHORTEST 1 (u)-[r*]->(v)",
+          None,
+          groupNodes = Set(),
+          groupRelationships = Set(("r", "r")),
+          singletonNodeVariables = Set(("u", "u")),
+          singletonRelationshipVariables = Set.empty,
+          StatefulShortestPath.Selector.Shortest(CountInteger(1)),
+          nfa,
+          ExpandAll,
+          true,
+          1,
+          None
+        )
+        .nodeByLabelScan("v", "User")
+        .build()
+    )
+  }
+
+  test("should inline ALL() in statefulShortestPath(*) when it is wrapped in parenthesis with the pattern") {
+    val query = "MATCH ANY SHORTEST ((u:User)-[r:R*]->(v) WHERE all(e in r WHERE e.prop > 5)) RETURN *"
+
+    val nfa = new TestNFABuilder(0, "u")
+      .addTransition(0, 1, "(u) (anon_0)")
+      // inlined version of all(e in r WHERE e.prop > 5)
+      .addTransition(1, 2, "(anon_0)-[r:R  WHERE r.prop > 5]->(anon_1)")
+      .addTransition(2, 2, "(anon_1)-[r:R  WHERE r.prop > 5]->(anon_1)")
+      .addTransition(2, 3, "(anon_1) (v)")
+      .setFinalState(3)
+      .build()
+
+    val plan = shortest_without_legacy.plan(query).stripProduceResults
+    plan should equal(
+      shortest_without_legacy.subPlanBuilder()
+        .statefulShortestPath(
+          "u",
+          "v",
+          "SHORTEST 1 (u)-[r*]->(v)",
+          None,
+          groupNodes = Set(),
+          groupRelationships = Set(("r", "r")),
+          singletonNodeVariables = Set(("v", "v")),
+          singletonRelationshipVariables = Set.empty,
+          StatefulShortestPath.Selector.Shortest(CountInteger(1)),
+          nfa,
+          ExpandAll,
+          false,
+          1,
+          None
+        )
+        .nodeByLabelScan("u", "User")
+        .build()
+    )
+  }
+
+  test("should inline NONE() in statefulShortestPath(*) when it is wrapped in parenthesis with the pattern") {
+    val query = "MATCH ANY SHORTEST ((u:User)-[r:R*]->(v) WHERE none(e in r WHERE e.prop > 5)) RETURN *"
+
+    val nfa = new TestNFABuilder(0, "u")
+      .addTransition(0, 1, "(u) (anon_0)")
+      // inlined version of all(e in r WHERE e.prop > 5)
+      .addTransition(1, 2, "(anon_0)-[r:R  WHERE NOT r.prop > 5]->(anon_1)")
+      .addTransition(2, 2, "(anon_1)-[r:R  WHERE NOT r.prop > 5]->(anon_1)")
+      .addTransition(2, 3, "(anon_1) (v)")
+      .setFinalState(3)
+      .build()
+
+    val plan = shortest_without_legacy.plan(query).stripProduceResults
+    plan should equal(
+      shortest_without_legacy.subPlanBuilder()
+        .statefulShortestPath(
+          "u",
+          "v",
+          "SHORTEST 1 (u)-[r*]->(v)",
+          None,
+          groupNodes = Set(),
+          groupRelationships = Set(("r", "r")),
+          singletonNodeVariables = Set(("v", "v")),
+          singletonRelationshipVariables = Set.empty,
+          StatefulShortestPath.Selector.Shortest(CountInteger(1)),
+          nfa,
+          ExpandAll,
+          false,
+          1,
+          None
+        )
+        .nodeByLabelScan("u", "User")
+        .build()
+    )
+  }
+
+  test("should inline ALL() in statefulShortestPath({0,2}) when it is wrapped in parenthesis with the pattern") {
+    val query = "MATCH ANY SHORTEST ((u)-[r:R]->{0,2}(v:User) WHERE all(e in r WHERE e.prop > 5)) RETURN *"
+
+    val nfa = new TestNFABuilder(0, "v")
+      .addTransition(0, 1, "(v) (anon_1)")
+      .addTransition(0, 5, "(v) (u)")
+      .addTransition(1, 2, "(anon_1)<-[r:R WHERE cacheRFromStore[r.prop] > 5]-(anon_0)")
+      .addTransition(2, 3, "(anon_0) (anon_1)")
+      .addTransition(2, 5, "(anon_0) (u)")
+      .addTransition(3, 4, "(anon_1)<-[r:R WHERE cacheRFromStore[r.prop] > 5]-(anon_0)")
+      .addTransition(4, 5, "(anon_0) (u)")
+      .setFinalState(5)
+      .build()
+
+    val plan = shortest_without_legacy.plan(query).stripProduceResults
+    plan should equal(
+      shortest_without_legacy.subPlanBuilder()
+        .statefulShortestPath(
+          "v",
+          "u",
+          "SHORTEST 1 (u) ((`anon_0`)-[`r`]->(`anon_1`)){0, 2} (v)",
+          None,
+          groupNodes = Set(),
+          groupRelationships = Set(("r", "r")),
+          singletonNodeVariables = Set(("u", "u")),
+          singletonRelationshipVariables = Set.empty,
+          StatefulShortestPath.Selector.Shortest(CountInteger(1)),
+          nfa,
+          ExpandAll,
+          true,
+          0,
+          Some(2)
+        )
+        .nodeByLabelScan("v", "User")
+        .build()
+    )
+  }
+
+  test(
+    "should inline ALL() in statefulShortestPath(fixed-length pattern) when it is wrapped in parenthesis with the pattern"
+  ) {
+    val query = "MATCH ANY SHORTEST ((u)-[r:R*2..2]->(v:User)<-[s:R]-(w) WHERE all(e in r WHERE e.prop > 5)) RETURN *"
+
+    val nfa = new TestNFABuilder(0, "u")
+      .addTransition(0, 1, "(u) (anon_0)")
+      .addTransition(1, 2, "(anon_0)-[r:R WHERE r.prop > 5]->(anon_1)")
+      .addTransition(2, 3, "(anon_1)-[r:R WHERE r.prop > 5]->(anon_2)")
+      .addTransition(3, 4, "(anon_2) (v WHERE v:User)")
+      .addTransition(4, 5, "(v)<-[s:R]-(w)")
+      .setFinalState(5)
+      .build()
+
+    val plan = shortest_without_legacy.plan(query).stripProduceResults
+    plan should equal(
+      shortest_without_legacy.subPlanBuilder()
+        .statefulShortestPath(
+          "u",
+          "w",
+          "SHORTEST 1 (u)-[r*2..2]->(v)<-[s]-(w)",
+          None,
+          groupNodes = Set(),
+          groupRelationships = Set(("r", "r")),
+          singletonNodeVariables = Set(("v", "v"), ("w", "w")),
+          singletonRelationshipVariables = Set(("s", "s")),
+          StatefulShortestPath.Selector.Shortest(CountInteger(1)),
+          nfa,
+          ExpandAll,
+          false,
+          3,
+          Some(3)
+        )
+        .allNodeScan("u")
+        .build()
+    )
+  }
+
+  test(
+    "should keep ALL() as post-filter after statefulShortestPath when it is not wrapped in parenthesis with the pattern"
+  ) {
+    val query = "MATCH ANY SHORTEST (u:User)-[r:R*]->(v) WHERE all(e in r WHERE e.prop > 5) RETURN *"
+
+    val nfa = new TestNFABuilder(0, "u")
+      .addTransition(0, 1, "(u) (anon_0)")
+      .addTransition(1, 2, "(anon_0)-[r:R]->(anon_1)") // TODO: WHERE r.prop > 5
+      .addTransition(2, 2, "(anon_1)-[r:R]->(anon_1)") // TODO: WHERE r.prop > 5
+      .addTransition(2, 3, "(anon_1) (v)")
+      .setFinalState(3)
+      .build()
+
+    val plan = shortest_without_legacy.plan(query).stripProduceResults
+    plan should equal(
+      shortest_without_legacy.subPlanBuilder()
+        .filter("all(e IN r WHERE e.prop > 5)")
+        .statefulShortestPath(
+          "u",
+          "v",
+          "SHORTEST 1 (u)-[r*]->(v)",
+          None,
+          groupNodes = Set(),
+          groupRelationships = Set(("r", "r")),
+          singletonNodeVariables = Set(("v", "v")),
+          singletonRelationshipVariables = Set.empty,
+          StatefulShortestPath.Selector.Shortest(CountInteger(1)),
+          nfa,
+          ExpandAll,
+          false,
+          1,
+          None
+        )
+        .nodeByLabelScan("u", "User")
+        .build()
+    )
   }
 }

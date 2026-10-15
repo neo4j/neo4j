@@ -1562,7 +1562,7 @@ class StatefulShortestToFindShortestIntegrationTest extends CypherPlannerTestSui
         "a",
         "b",
         "SHORTEST 1 (a)-[r*]->(b)",
-        Some("all(x IN r WHERE x.prop > 5)"),
+        None,
         Set(),
         Set(("r", "r")),
         Set(),
@@ -1570,8 +1570,8 @@ class StatefulShortestToFindShortestIntegrationTest extends CypherPlannerTestSui
         StatefulShortestPath.Selector.Shortest(CountInteger(1)),
         new TestNFABuilder(0, "a")
           .addTransition(0, 1, "(a) (anon_0)")
-          .addTransition(1, 2, "(anon_0)-[r]->(anon_1)")
-          .addTransition(2, 2, "(anon_1)-[r]->(anon_1)")
+          .addTransition(1, 2, "(anon_0)-[r WHERE r.prop > 5]->(anon_1)")
+          .addTransition(2, 2, "(anon_1)-[r WHERE r.prop > 5]->(anon_1)")
           .addTransition(2, 3, "(anon_1) (b)")
           .setFinalState(3)
           .build(),
