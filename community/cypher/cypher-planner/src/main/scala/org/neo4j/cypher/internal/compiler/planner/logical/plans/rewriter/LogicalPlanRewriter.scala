@@ -88,6 +88,15 @@ case object PlanRewriter extends LogicalPlanRewriter with StepSequencer.Step wit
       pruningRewriter = pruningVarExpanderRewriter
     )
 
+    val allAttributes =
+      otherAttributes.withAlso(
+        cardinalities,
+        effectiveCardinalities,
+        labelAndRelTypeInfos,
+        providedOrders,
+        solveds
+      )
+
     // not fusing these allows UnnestApply to do more work
     val dontFuseRewriters: Seq[Rewriter] = Seq(
       Some(ForAllRepetitionsPredicateRewriter(
@@ -103,6 +112,7 @@ case object PlanRewriter extends LogicalPlanRewriter with StepSequencer.Step wit
         StatefulShortestToFindShortestRewriter(
           solveds,
           anonymousVariableNameGenerator,
+          allAttributes,
           isShardedDatabase
         )
       ),
@@ -126,13 +136,7 @@ case object PlanRewriter extends LogicalPlanRewriter with StepSequencer.Step wit
         cardinalities,
         otherAttributes.withAlso(effectiveCardinalities, labelAndRelTypeInfos, providedOrders)
       )),
-      Some(removeIdenticalPlans(otherAttributes.withAlso(
-        cardinalities,
-        effectiveCardinalities,
-        labelAndRelTypeInfos,
-        solveds,
-        providedOrders
-      ))),
+      Some(removeIdenticalPlans(allAttributes)),
       Some(inSequence(
         pruningVarExpanderRewriter,
         trailWithTwoFiltersToPruningVarExpandRewriter

@@ -1724,4 +1724,71 @@ class StatefulShortestToFindShortestIntegrationTest extends CypherPlannerTestSui
       .nodeByLabelScan("a", "User")
       .build()
   }
+
+  test("should project used group node variable after a rewritten simple QPP") {
+    val query =
+      s"""
+         |MATCH ANY SHORTEST (start:User) ((a)-[r]->(b))* (end)
+         |RETURN a
+         |""".stripMargin
+    val plan = planner.plan(query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection("nodes(anon_0)[..-1] AS a")
+      .shortestPath("(start)-[r*0..]->(end)", pathName = Some("anon_0"), sameNodeMode = AllowSameNode)
+      .cartesianProduct()
+      .|.allNodeScan("end")
+      .nodeByLabelScan("start", "User")
+      .build()
+  }
+
+  test("should project multiple used group node variables after a rewritten simple QPP") {
+    val query =
+      s"""
+         |MATCH ANY SHORTEST (start:User) ((a)-[r]->(b))* (end)
+         |RETURN a, b
+         |""".stripMargin
+    val plan = planner.plan(query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection("nodes(anon_0)[..-1] AS a", "nodes(anon_0)[1..] AS b")
+      .shortestPath("(start)-[r*0..]->(end)", pathName = Some("anon_0"), sameNodeMode = AllowSameNode)
+      .cartesianProduct()
+      .|.allNodeScan("end")
+      .nodeByLabelScan("start", "User")
+      .build()
+  }
+
+  test(
+    "should project multiple used group node variables after a rewritten simple QPP with undirected relationship pattern"
+  ) {
+    val query =
+      s"""
+         |MATCH ANY SHORTEST (start:User) ((a)-[r]-(b))* (end)
+         |RETURN a, b
+         |""".stripMargin
+    val plan = planner.plan(query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection("nodes(anon_0)[..-1] AS a", "nodes(anon_0)[1..] AS b")
+      .shortestPath("(start)-[r*0..]-(end)", pathName = Some("anon_0"), sameNodeMode = AllowSameNode)
+      .cartesianProduct()
+      .|.allNodeScan("end")
+      .nodeByLabelScan("start", "User")
+      .build()
+  }
+
+  test("should project used group node variable after a rewritten simple QPP with named path") {
+    val query =
+      s"""
+         |MATCH p = ANY SHORTEST (start:User) ((a)-[r]-(b))* (end)
+         |RETURN p, b
+         |""".stripMargin
+    val plan = planner.plan(query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection(Map("p" -> varLengthPathExpression(v"start", v"r", v"end")))
+      .projection("nodes(anon_0)[1..] AS b")
+      .shortestPath("(start)-[r*0..]-(end)", pathName = Some("anon_0"), sameNodeMode = AllowSameNode)
+      .cartesianProduct()
+      .|.allNodeScan("end")
+      .nodeByLabelScan("start", "User")
+      .build()
+  }
 }

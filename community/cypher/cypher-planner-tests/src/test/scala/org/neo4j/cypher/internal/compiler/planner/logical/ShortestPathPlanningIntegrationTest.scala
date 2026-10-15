@@ -31,6 +31,7 @@ import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.ExecutionModel.Volcano
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningAttributesTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
+import org.neo4j.cypher.internal.compiler.planner.StatisticsBackedLogicalPlanningConfigurationBuilder
 import org.neo4j.cypher.internal.expressions.DesugaredMapProjection
 import org.neo4j.cypher.internal.expressions.LiteralEntry
 import org.neo4j.cypher.internal.expressions.LogicalVariable
@@ -122,18 +123,28 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
 
   private val planner = plannerBase.build()
 
-  private val all_if_possible_planner = plannerBase
+  private val all_if_possible_planner_base = plannerBase
     .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, ALL_IF_POSSIBLE)
-    .build()
 
-  private val shortest_without_legacy = plannerBase
-    .withSetting(GraphDatabaseInternalSettings.gpm_shortest_to_legacy_shortest_enabled, FALSE)
-    .build()
+  private val all_if_possible_planner = all_if_possible_planner_base.build()
+
+  private val shortest_without_legacy_base =
+    plannerBase.disableGpmShortestToLegacyShortestRewriter
+
+  private val shortest_without_legacy =
+    shortest_without_legacy_base.build()
 
   private val nonDeduplicatingPlanner =
     plannerBase
       .enableDeduplicateNames(false)
       .build()
+
+  extension (plannerBuilder: StatisticsBackedLogicalPlanningConfigurationBuilder) {
+
+    def disableGpmShortestToLegacyShortestRewriter: StatisticsBackedLogicalPlanningConfigurationBuilder =
+      plannerBuilder
+        .withSetting(GraphDatabaseInternalSettings.gpm_shortest_to_legacy_shortest_enabled, FALSE)
+  }
 
   test("should plan SHORTEST with 1 QPP, + quantifier, no predicates, left-to-right") {
     val query = "MATCH ANY SHORTEST (u:User)((n)-[r]->(m))+(v) RETURN *"
@@ -471,6 +482,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setFinalState(3)
         .build()
 
+    val planner = shortest_without_legacy
     val plan = planner.plan(query).stripProduceResults
     plan should equal(
       planner.subPlanBuilder()
@@ -1234,6 +1246,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setFinalState(3)
         .build()
 
+    val planner = shortest_without_legacy
     val plan = planner.plan(query).stripProduceResults
     plan should equal(
       planner.subPlanBuilder()
@@ -1840,6 +1853,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
          |RETURN *
          |""".stripMargin
 
+    val planner = shortest_without_legacy
     val plan = planner.plan(query).stripProduceResults
     val nfa = new TestNFABuilder(0, "n")
       .addTransition(0, 1, "(n) (n_inner)")
@@ -3227,7 +3241,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
   test(
     "With statefulShortestPlanningMode=into_only should produce an Into plan even if boundary nodes are not previously bound"
   ) {
-    val planner = plannerBase
+    val planner = shortest_without_legacy_base
       .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, INTO_ONLY)
       .build()
 
@@ -3268,7 +3282,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
   }
 
   test("With statefulShortestPlanningMode=into_only should plan Into if both start and end are already bound") {
-    val planner = plannerBase
+    val planner = shortest_without_legacy_base
       .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, INTO_ONLY)
       .build()
 
@@ -3361,7 +3375,8 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
          |RETURN *
          |""".stripMargin
 
-    val plan = all_if_possible_planner.plan(query).stripProduceResults
+    val planner = all_if_possible_planner_base.disableGpmShortestToLegacyShortestRewriter.build()
+    val plan = planner.plan(query).stripProduceResults
     val nfa = new TestNFABuilder(0, "n")
       .addTransition(0, 1, "(n) (n_inner)")
       .addTransition(1, 2, "(n_inner)-[r_inner]->(m_inner)")
@@ -3371,7 +3386,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
       .build()
 
     plan should equal(
-      all_if_possible_planner.subPlanBuilder()
+      planner.subPlanBuilder()
         .statefulShortestPath(
           "n",
           "m",
@@ -3708,6 +3723,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setRelationshipCardinality("(:A)-[]->(:B)", 500)
         .setRelationshipCardinality("()-[]->(:B)", 500)
         .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, CARDINALITY_HEURISTIC)
+        .disableGpmShortestToLegacyShortestRewriter
         .build()
 
       planner.plan(query).stripProduceResults should equal(planner.subPlanBuilder()
@@ -3748,6 +3764,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setRelationshipCardinality("(:A)-[]->(:B)", 500)
         .setRelationshipCardinality("()-[]->(:B)", 500)
         .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, CARDINALITY_HEURISTIC)
+        .disableGpmShortestToLegacyShortestRewriter
         .build()
 
       planner.plan(query).stripProduceResults should equal(planner.subPlanBuilder()
@@ -3788,6 +3805,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setRelationshipCardinality("(:A)-[]->(:B)", 40)
         .setRelationshipCardinality("()-[]->(:B)", 40)
         .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, CARDINALITY_HEURISTIC)
+        .disableGpmShortestToLegacyShortestRewriter
         .build()
 
       planner.plan(query).stripProduceResults should equal(planner.subPlanBuilder()
@@ -3838,6 +3856,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setRelationshipCardinality("(:A)-[]->(:B)", 500)
         .setRelationshipCardinality("()-[]->(:B)", 500)
         .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, CARDINALITY_HEURISTIC)
+        .disableGpmShortestToLegacyShortestRewriter
         .build()
 
       planner.plan(query).stripProduceResults should equal(planner.subPlanBuilder()
@@ -3880,6 +3899,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setRelationshipCardinality("(:A)-[]->(:B)", 40)
         .setRelationshipCardinality("()-[]->(:B)", 40)
         .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, CARDINALITY_HEURISTIC)
+        .disableGpmShortestToLegacyShortestRewriter
         .build()
 
       planner.plan(query).stripProduceResults should equal(planner.subPlanBuilder()
@@ -4071,6 +4091,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setRelationshipCardinality("(:A)-[]->(:B)", 500)
         .setRelationshipCardinality("()-[]->(:B)", 500)
         .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, CARDINALITY_HEURISTIC)
+        .disableGpmShortestToLegacyShortestRewriter
         .build()
 
       planner.plan(query).stripProduceResults should equal(planner.subPlanBuilder()
@@ -4115,6 +4136,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setRelationshipCardinality("(:A)-[]->(:B)", 40)
         .setRelationshipCardinality("()-[]->(:B)", 40)
         .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, CARDINALITY_HEURISTIC)
+        .disableGpmShortestToLegacyShortestRewriter
         .build()
 
       planner.plan(query).stripProduceResults should equal(planner.subPlanBuilder()
@@ -4181,6 +4203,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setRelationshipCardinality("(:AA)-[]->()", 10)
         .setRelationshipCardinality("(:AA)-[]->(:A)", 10)
         .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, CARDINALITY_HEURISTIC)
+        .disableGpmShortestToLegacyShortestRewriter
         .build()
 
       planner.plan(query).stripProduceResults should equal(planner.subPlanBuilder()
@@ -4235,6 +4258,7 @@ class ShortestPathPlanningIntegrationTest extends CypherPlannerTestSuite with Lo
         .setRelationshipCardinality("(:AA)-[]->()", 10)
         .setRelationshipCardinality("(:AA)-[]->(:A)", 10)
         .withSetting(GraphDatabaseInternalSettings.stateful_shortest_planning_mode, CARDINALITY_HEURISTIC)
+        .disableGpmShortestToLegacyShortestRewriter
         .build()
 
       planner.plan(query).stripProduceResults should equal(planner.subPlanBuilder()

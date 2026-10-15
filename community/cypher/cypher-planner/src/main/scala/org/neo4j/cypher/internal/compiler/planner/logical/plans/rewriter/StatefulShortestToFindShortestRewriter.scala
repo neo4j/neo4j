@@ -24,6 +24,7 @@ import org.neo4j.cypher.internal.compiler.planner.logical.idp.extractPredicates
 import org.neo4j.cypher.internal.compiler.planner.logical.idp.extractQppPredicates
 import org.neo4j.cypher.internal.compiler.planner.logical.idp.extractShortestPathPredicates
 import org.neo4j.cypher.internal.expressions.Expression
+import org.neo4j.cypher.internal.expressions.ListSlice
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.NodePattern
 import org.neo4j.cypher.internal.expressions.NodeUniquenessPredicate
@@ -36,8 +37,10 @@ import org.neo4j.cypher.internal.expressions.RelationshipPattern
 import org.neo4j.cypher.internal.expressions.RelationshipUniquenessPredicate
 import org.neo4j.cypher.internal.expressions.SemanticDirection
 import org.neo4j.cypher.internal.expressions.ShortestPathsPatternPart
+import org.neo4j.cypher.internal.expressions.SignedDecimalIntegerLiteral
 import org.neo4j.cypher.internal.expressions.UnPositionedVariable.varFor
 import org.neo4j.cypher.internal.expressions.VarLengthBound
+import org.neo4j.cypher.internal.expressions.functions.Nodes
 import org.neo4j.cypher.internal.ir.PatternRelationship
 import org.neo4j.cypher.internal.ir.QuantifiedPathPattern
 import org.neo4j.cypher.internal.ir.SelectivePathPattern
@@ -50,12 +53,14 @@ import org.neo4j.cypher.internal.label_expressions.LabelExpression.disjoinRelTyp
 import org.neo4j.cypher.internal.logical.plans.FindShortestPaths
 import org.neo4j.cypher.internal.logical.plans.FindShortestPaths.AllowSameNode
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan
+import org.neo4j.cypher.internal.logical.plans.Projection
 import org.neo4j.cypher.internal.logical.plans.StatefulShortestPath
 import org.neo4j.cypher.internal.planner.spi.PlanningAttributes.Solveds
 import org.neo4j.cypher.internal.util.AnonymousVariableNameGenerator
 import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.Rewriter
 import org.neo4j.cypher.internal.util.Rewriter.TopDownMergeableRewriter
+import org.neo4j.cypher.internal.util.attribution.Attributes
 import org.neo4j.cypher.internal.util.attribution.SameId
 import org.neo4j.cypher.internal.util.topDown
 
@@ -79,12 +84,13 @@ import org.neo4j.cypher.internal.util.topDown
  *
  * Rule 7: Exactly one var-length relationship or one QPP
  *
- * Rule 8: No node group variables
+ * Rule 8: No node group variables when rewriting from var-length pattern
  */
 case class StatefulShortestToFindShortestRewriter(
   solveds: Solveds,
   anonymousVariableNameGenerator: AnonymousVariableNameGenerator,
-  isShardedDatabase: Boolean = false
+  attributes: Attributes[LogicalPlan],
+  isShardedDatabase: Boolean
 ) extends Rewriter with TopDownMergeableRewriter {
 
   override val innerRewriter: Rewriter = Rewriter.lift {
@@ -93,7 +99,7 @@ case class StatefulShortestToFindShortestRewriter(
 
   private object RewritableSpp {
 
-    def unapply(plan: AnyRef): Option[FindShortestPaths] = plan match {
+    def unapply(plan: StatefulShortestPath): Option[LogicalPlan] = plan match {
       case ssp: StatefulShortestPath if isRewriteCandidate(ssp) =>
         for {
           spp <- singleSelectivePathPatternWithOneRelationship(ssp)
@@ -115,8 +121,7 @@ case class StatefulShortestToFindShortestRewriter(
 
   private def isRewriteCandidate(ssp: StatefulShortestPath): Boolean =
     hasBoundTargetEndpoint(ssp) &&
-      asksForShortestPathOrAllShortestPaths(ssp) &&
-      hasNoNodeGroupVariables(ssp)
+      asksForShortestPathOrAllShortestPaths(ssp)
 
   // Rule 2: Target node of the pattern is bound
   private def hasBoundTargetEndpoint(ssp: StatefulShortestPath): Boolean =
@@ -126,15 +131,13 @@ case class StatefulShortestToFindShortestRewriter(
   private def asksForShortestPathOrAllShortestPaths(ssp: StatefulShortestPath): Boolean =
     ssp.selector.k == CountInteger(1)
 
-  // Rule 8: No node group variables
-  private def hasNoNodeGroupVariables(ssp: StatefulShortestPath): Boolean =
-    ssp.nodeVariableGroupings.isEmpty
-
   private def rewriteVarLengthSpp(
     spp: SelectivePathPattern,
     ssp: StatefulShortestPath
   ): Option[FindShortestPaths] =
     singleVarLengthRelationshipMinLengthOneOrZero(spp.asQueryGraph.patternRelationships.toSeq)
+      // Rule 8: No node group variables when rewriting from var-length pattern
+      .filter(_ => ssp.nodeVariableGroupings.isEmpty)
       .flatMap(patternRelationship => sspVarLengthToFindShortest(ssp, spp, patternRelationship))
 
   // Rule 5: Exactly one relationship pattern
@@ -219,7 +222,7 @@ case class StatefulShortestToFindShortestRewriter(
   private def rewriteQppSpp(
     spp: SelectivePathPattern,
     ssp: StatefulShortestPath
-  ): Option[FindShortestPaths] = {
+  ): Option[LogicalPlan] = {
     // Rule 6: Minimum length 0 or 1
     // Rule 7: Exactly one var-length relationship or one QPP
     spp.pathPattern.allQuantifiedPathPatterns.toSeq match {
@@ -235,7 +238,7 @@ case class StatefulShortestToFindShortestRewriter(
     ssp: StatefulShortestPath,
     spp: SelectivePathPattern,
     qpp: QuantifiedPathPattern
-  ): Option[FindShortestPaths] = {
+  ): Option[LogicalPlan] = {
     val qppPredicates = extractedPredicatesFromQpp(ssp, spp, qpp)
     val inlineablePredicates = qppPredicates.allPredicates
 
@@ -262,9 +265,11 @@ case class StatefulShortestToFindShortestRewriter(
         anonymousVariableNameGenerator = anonymousVariableNameGenerator
       )
         .map(inlinedPredicates =>
-          FindShortestPaths(
+          val pathVar = varFor(anonymousVariableNameGenerator.nextName)
+          val pattern = shortestRelationshipPattern(ssp, qpp, pathVar)
+          val fsp = FindShortestPaths(
             ssp.source,
-            shortestRelationshipPattern(ssp, qpp),
+            pattern,
             inlinedPredicates.nodePredicates ++ qppPredicates.nodePredicates,
             inlinedPredicates.relationshipPredicates ++ qppPredicates.relationshipPredicates,
             Seq.empty,
@@ -272,6 +277,8 @@ case class StatefulShortestToFindShortestRewriter(
             AllowSameNode,
             ssp.pathMode
           )(SameId(ssp.id))
+
+          projectNodeGroupVariables(fsp, ssp, qpp, pathVar)
         )
     } else {
       None
@@ -367,7 +374,8 @@ case class StatefulShortestToFindShortestRewriter(
   // so filters can reference it.
   private def shortestRelationshipPattern(
     ssp: StatefulShortestPath,
-    qpp: QuantifiedPathPattern
+    qpp: QuantifiedPathPattern,
+    pathVar: LogicalVariable
   ): ShortestRelationshipPattern = {
     val (outerFrom, outerTo) = (qpp.leftBinding.outer, qpp.rightBinding.outer)
     val qppPatternRelationship = qpp.patternRelationships.head
@@ -390,7 +398,7 @@ case class StatefulShortestToFindShortestRewriter(
 
     ShortestRelationshipPattern(
       // Non-Interpreted runtimes require path variables to be named up front
-      Some(varFor(anonymousVariableNameGenerator.nextName)),
+      Some(pathVar),
       updatedQppPatternRelationship,
       !ssp.selector.isGroup
     )(shortestPathsPatternPart)
@@ -433,6 +441,38 @@ case class StatefulShortestToFindShortestRewriter(
       )(pos),
       single = single
     )(pos)
+  }
+
+  // Project used node group variables on top of FindShortestPaths:
+  // WITH *,
+  //   nodes(pathVar)[..-1] AS startNodes, // all but last for start node group
+  //   nodes(pathVar)[1..] AS endNodes     // all but first for end node group
+  private def projectNodeGroupVariables(
+    findShortestPaths: FindShortestPaths,
+    ssp: StatefulShortestPath,
+    qpp: QuantifiedPathPattern,
+    pathVar: LogicalVariable
+  ): LogicalPlan = {
+    val pos = InputPosition.NONE
+    val projections = ssp.nodeVariableGroupings.map { grouping =>
+      val groupVar = grouping.group
+      val isStart = qpp.getGroupVariable(qpp.leftBinding.inner).contains(groupVar)
+
+      val slice = ListSlice(
+        list = Nodes(pathVar)(pos),
+        // drop the first node when projecting end node
+        from = Option.when(!isStart)(SignedDecimalIntegerLiteral("1")(pos)),
+        // otherwise drop the last node
+        to = Option.when(isStart)(SignedDecimalIntegerLiteral("-1")(pos))
+      )(pos)
+
+      groupVar -> slice
+    }.toMap
+
+    if (projections.isEmpty)
+      findShortestPaths
+    else
+      Projection(findShortestPaths, projections)(attributes.copy(findShortestPaths.id))
   }
 
   private val instance: Rewriter = topDown(innerRewriter)
