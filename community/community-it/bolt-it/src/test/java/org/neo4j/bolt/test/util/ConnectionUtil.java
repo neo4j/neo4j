@@ -20,6 +20,7 @@
 package org.neo4j.bolt.test.util;
 
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.extension.ParameterResolutionException;
 import org.neo4j.bolt.test.provider.ConnectionProvider;
 import org.neo4j.bolt.testing.client.BoltTestConnection;
 import org.neo4j.test.assertion.Assert;
@@ -40,7 +41,7 @@ public class ConnectionUtil {
     public static void assertEventuallyNewConnectionProcessWork(
             ConnectionProvider connectionProvider, ThrowableConsumer<BoltTestConnection> work) {
         Assert.awaitUntilAsserted(() -> {
-            try (var connection = connectionProvider.create()) {
+            try (var connection = createConnection(connectionProvider)) {
                 work.accept(connection);
             }
         });
@@ -62,7 +63,7 @@ public class ConnectionUtil {
             ConnectionProvider connectionProvider, ThrowableConsumer<BoltTestConnection> work) {
         AtomicReference<BoltTestConnection> connectionRef = new AtomicReference<>();
         Assert.awaitUntilAsserted(() -> {
-            var connection = connectionProvider.create();
+            var connection = createConnection(connectionProvider);
             try {
                 work.accept(connection);
             } catch (Exception e) {
@@ -73,6 +74,15 @@ public class ConnectionUtil {
         });
 
         return connectionRef.get();
+    }
+
+    private static BoltTestConnection createConnection(ConnectionProvider connectionProvider) {
+        try {
+            return connectionProvider.create();
+        } catch (ParameterResolutionException ex) {
+            // awaitUntilAsserted only retries on AssertionError
+            throw new AssertionError("Failed to initialize connection", ex);
+        }
     }
 
     public interface ThrowableConsumer<T> {
