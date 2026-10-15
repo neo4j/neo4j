@@ -312,7 +312,7 @@ public class CheckPointerImpl extends LifecycleAdapter implements CheckPointer {
                 forceOperation.flushAndForce(flushEvent, asyncBlockAccessor, cursorContext);
                 flushEvent.ioControllerLimit(ioController.configuredLimit());
             }
-            segmentMetadataService.storeMetadata(ongoingCheckpoint.appendIndex());
+            segmentMetadataService.storeMetadata(ongoingCheckpoint.appendIndex(), metadataProvider);
 
             /*
              * Check kernel health before going to write the next check point.  In case of a panic this check point

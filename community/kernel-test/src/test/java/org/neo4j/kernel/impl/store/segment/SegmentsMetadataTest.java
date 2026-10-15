@@ -30,8 +30,10 @@ import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.io.pagecache.segment.FileSegmentMetadata;
 
 class SegmentsMetadataTest {
-    private static final long FIRST_APPEND_INDEX = 5;
-    private static final long SECOND_APPEND_INDEX = 9;
+    private static final long CHECKPOINT_FIRST_APPEND_INDEX = 5;
+    private static final long CHECKPOINT_SECOND_APPEND_INDEX = 9;
+    private static final long SEGMENT_FIRST_APPEND_INDEX = 7;
+    private static final long SEGMENT_SECOND_APPEND_INDEX = 12;
     private static final DatabaseLayout DB_LAYOUT = DatabaseLayout.ofFlat(Path.of("/data/databases/neo4j"));
     private static final Path DB_DIR = DB_LAYOUT.databaseDirectory();
     private static final long CLIENT_CHECKPOINT = 100;
@@ -39,103 +41,135 @@ class SegmentsMetadataTest {
 
     @Test
     void emptyProfileMarksAllSegmentsOfChangedFile() {
-        var combined = EMPTY_SEGMENTS_METADATA.combine(FIRST_APPEND_INDEX, List.of(changes("file", 3, 1)));
+        var combined = EMPTY_SEGMENTS_METADATA.combine(
+                CHECKPOINT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, List.of(changes("file", 3, 1)));
 
-        assertThat(combined.lastCheckpointAppendIndex()).isEqualTo(FIRST_APPEND_INDEX);
+        assertThat(combined.lastCheckpointAppendIndex()).isEqualTo(CHECKPOINT_FIRST_APPEND_INDEX);
         assertThat(marksOf(combined, "file"))
-                .containsExactly(FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, FIRST_APPEND_INDEX);
+                .containsExactly(SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX);
     }
 
     @Test
     void emptyProfileMarksAllSegmentsOfUnchangedFile() {
-        var combined = EMPTY_SEGMENTS_METADATA.combine(FIRST_APPEND_INDEX, List.of(changes("file", 3)));
+        var combined = EMPTY_SEGMENTS_METADATA.combine(
+                CHECKPOINT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, List.of(changes("file", 3)));
 
         assertThat(marksOf(combined, "file"))
-                .containsExactly(FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, FIRST_APPEND_INDEX);
+                .containsExactly(SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX);
     }
 
     @Test
     void emptyProfileCoversChangedSegmentsBeyondSegmentCount() {
-        var combined = EMPTY_SEGMENTS_METADATA.combine(FIRST_APPEND_INDEX, List.of(changes("file", 2, 3)));
+        var combined = EMPTY_SEGMENTS_METADATA.combine(
+                CHECKPOINT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, List.of(changes("file", 2, 3)));
 
         assertThat(marksOf(combined, "file"))
-                .containsExactly(FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, FIRST_APPEND_INDEX);
+                .containsExactly(
+                        SEGMENT_FIRST_APPEND_INDEX,
+                        SEGMENT_FIRST_APPEND_INDEX,
+                        SEGMENT_FIRST_APPEND_INDEX,
+                        SEGMENT_FIRST_APPEND_INDEX);
     }
 
     @Test
     void existingProfileMarksOnlyChangedSegment() {
-        var previous = profile(file("file", FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, FIRST_APPEND_INDEX));
+        var previous = profile(
+                file("file", SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX));
 
-        var combined = previous.combine(SECOND_APPEND_INDEX, List.of(changes("file", 3, 2)));
+        var combined = previous.combine(
+                CHECKPOINT_SECOND_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX, List.of(changes("file", 3, 2)));
 
-        assertThat(combined.lastCheckpointAppendIndex()).isEqualTo(SECOND_APPEND_INDEX);
+        assertThat(combined.lastCheckpointAppendIndex()).isEqualTo(CHECKPOINT_SECOND_APPEND_INDEX);
         assertThat(marksOf(combined, "file"))
-                .containsExactly(FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, SECOND_APPEND_INDEX);
+                .containsExactly(SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX);
     }
 
     @Test
     void existingProfileMarksScatteredChangedSegments() {
-        var previous =
-                profile(file("file", FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, FIRST_APPEND_INDEX));
+        var previous = profile(file(
+                "file",
+                SEGMENT_FIRST_APPEND_INDEX,
+                SEGMENT_FIRST_APPEND_INDEX,
+                SEGMENT_FIRST_APPEND_INDEX,
+                SEGMENT_FIRST_APPEND_INDEX));
 
-        var combined = previous.combine(SECOND_APPEND_INDEX, List.of(changes("file", 4, 0, 2)));
+        var combined = previous.combine(
+                CHECKPOINT_SECOND_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX, List.of(changes("file", 4, 0, 2)));
 
         assertThat(marksOf(combined, "file"))
-                .containsExactly(SECOND_APPEND_INDEX, FIRST_APPEND_INDEX, SECOND_APPEND_INDEX, FIRST_APPEND_INDEX);
+                .containsExactly(
+                        SEGMENT_SECOND_APPEND_INDEX,
+                        SEGMENT_FIRST_APPEND_INDEX,
+                        SEGMENT_SECOND_APPEND_INDEX,
+                        SEGMENT_FIRST_APPEND_INDEX);
     }
 
     @Test
     void existingProfileKeptForUnchangedFile() {
-        var previous = profile(file("file", FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, FIRST_APPEND_INDEX));
+        var previous = profile(
+                file("file", SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX));
 
-        var combined = previous.combine(SECOND_APPEND_INDEX, List.of(changes("file", 3)));
+        var combined = previous.combine(
+                CHECKPOINT_SECOND_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX, List.of(changes("file", 3)));
 
-        assertThat(combined.lastCheckpointAppendIndex()).isEqualTo(SECOND_APPEND_INDEX);
+        assertThat(combined.lastCheckpointAppendIndex()).isEqualTo(CHECKPOINT_SECOND_APPEND_INDEX);
         assertThat(marksOf(combined, "file"))
-                .containsExactly(FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, FIRST_APPEND_INDEX);
+                .containsExactly(SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX);
     }
 
     @Test
     void removeDeletedFileAbsentFromChanges() {
-        var previous = profile(file("file", FIRST_APPEND_INDEX, FIRST_APPEND_INDEX));
+        var previous = profile(file("file", SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX));
 
-        var combined = previous.combine(SECOND_APPEND_INDEX, List.of());
+        var combined = previous.combine(CHECKPOINT_SECOND_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX, List.of());
 
-        assertThat(combined.lastCheckpointAppendIndex()).isEqualTo(SECOND_APPEND_INDEX);
+        assertThat(combined.lastCheckpointAppendIndex()).isEqualTo(CHECKPOINT_SECOND_APPEND_INDEX);
         assertThat(combined.filesMetadata()).isEmpty();
     }
 
     @Test
     void existingProfileGrowsForNewSegments() {
-        var previous = profile(file("file", FIRST_APPEND_INDEX, FIRST_APPEND_INDEX));
+        var previous = profile(file("file", SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX));
 
-        var combined = previous.combine(SECOND_APPEND_INDEX, List.of(changes("file", 4, 3)));
+        var combined = previous.combine(
+                CHECKPOINT_SECOND_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX, List.of(changes("file", 4, 3)));
 
         // segment 2 is observed for the first time and marked together with the changed segment 3
         assertThat(marksOf(combined, "file"))
-                .containsExactly(FIRST_APPEND_INDEX, FIRST_APPEND_INDEX, SECOND_APPEND_INDEX, SECOND_APPEND_INDEX);
+                .containsExactly(
+                        SEGMENT_FIRST_APPEND_INDEX,
+                        SEGMENT_FIRST_APPEND_INDEX,
+                        SEGMENT_SECOND_APPEND_INDEX,
+                        SEGMENT_SECOND_APPEND_INDEX);
     }
 
     @Test
     void combineFilesWithAndWithoutHistory() {
         var previous = profile(
-                file("changed", FIRST_APPEND_INDEX, FIRST_APPEND_INDEX),
-                file("deleted", FIRST_APPEND_INDEX, FIRST_APPEND_INDEX));
+                file("changed", SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX),
+                file("deleted", SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX));
 
-        var combined = previous.combine(SECOND_APPEND_INDEX, List.of(changes("changed", 2, 1), changes("added", 2, 0)));
+        var combined = previous.combine(
+                CHECKPOINT_SECOND_APPEND_INDEX,
+                SEGMENT_SECOND_APPEND_INDEX,
+                List.of(changes("changed", 2, 1), changes("added", 2, 0)));
 
-        assertThat(marksOf(combined, "changed")).containsExactly(FIRST_APPEND_INDEX, SECOND_APPEND_INDEX);
-        assertThat(marksOf(combined, "added")).containsExactly(SECOND_APPEND_INDEX, SECOND_APPEND_INDEX);
+        assertThat(marksOf(combined, "changed"))
+                .containsExactly(SEGMENT_FIRST_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX);
+        assertThat(marksOf(combined, "added"))
+                .containsExactly(SEGMENT_SECOND_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX);
         assertThat(combined.filesMetadata()).noneMatch(file -> file.name().equals("deleted"));
     }
 
     @Test
     void combineSequenceOfProfiles() {
-        var first = EMPTY_SEGMENTS_METADATA.combine(FIRST_APPEND_INDEX, List.of(changes("file", 3, 0)));
-        var second = first.combine(SECOND_APPEND_INDEX, List.of(changes("file", 3, 1)));
+        var first = EMPTY_SEGMENTS_METADATA.combine(
+                SEGMENT_FIRST_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX, List.of(changes("file", 3, 0)));
+        var second = first.combine(
+                CHECKPOINT_SECOND_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX, List.of(changes("file", 3, 1)));
 
         assertThat(marksOf(second, "file"))
-                .containsExactly(FIRST_APPEND_INDEX, SECOND_APPEND_INDEX, FIRST_APPEND_INDEX);
+                .containsExactly(SEGMENT_FIRST_APPEND_INDEX, SEGMENT_SECOND_APPEND_INDEX, SEGMENT_FIRST_APPEND_INDEX);
     }
 
     @Test
@@ -263,7 +297,7 @@ class SegmentsMetadataTest {
     }
 
     private static SegmentsMetadata profile(FileSegmentsMetadata... files) {
-        return new SegmentsMetadata(FIRST_APPEND_INDEX, List.of(files));
+        return new SegmentsMetadata(CHECKPOINT_FIRST_APPEND_INDEX, List.of(files));
     }
 
     private static FileSegmentsMetadata file(String name, long... segmentAppendIndexes) {

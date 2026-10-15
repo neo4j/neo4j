@@ -19,9 +19,11 @@
  */
 package org.neo4j.kernel.impl.store.segment;
 
+import org.neo4j.storageengine.AppendIndexProvider;
+
 public record FixedSegmentMetadataService(SegmentsMetadata segmentsMetadata) implements SegmentMetadataService {
     @Override
-    public void storeMetadata(long checkpointAppendIndex) {}
+    public void storeMetadata(long checkpointAppendIndex, AppendIndexProvider appendIndexProvider) {}
 
     @Override
     public boolean trackedSegmentedStore() {

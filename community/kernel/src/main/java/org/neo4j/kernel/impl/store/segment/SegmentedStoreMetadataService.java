@@ -33,6 +33,7 @@ import org.neo4j.io.pagecache.segment.DatabaseSegmentTracker;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.monitoring.DatabaseHealth;
+import org.neo4j.storageengine.AppendIndexProvider;
 import org.neo4j.storageengine.api.StoreId;
 
 public class SegmentedStoreMetadataService implements SegmentMetadataService {
@@ -66,15 +67,19 @@ public class SegmentedStoreMetadataService implements SegmentMetadataService {
     }
 
     @Override
-    public void storeMetadata(long checkpointAppendIndex) {
+    public void storeMetadata(long checkpointAppendIndex, AppendIndexProvider appendIndexProvider) {
         try {
-            persist(load().combine(checkpointAppendIndex, segmentTracker.segmentMetadata()));
+            var changedSegments = segmentTracker.segmentMetadata();
+            // Changed segments are collected, read the appendIndex. This must be done after the collection to establish
+            // the happens-before.
+            long lastAppendIndex = appendIndexProvider.getLastAppendIndex();
+            persist(load().combine(checkpointAppendIndex, lastAppendIndex, changedSegments));
         } catch (Exception e) {
             log.warn("Error on store metadata update. ", e);
             try {
                 deleteMetadataFile();
             } catch (IOException ex) {
-                log.warn("Fail to cleanup legacy segment file. ", e);
+                log.warn("Fail to cleanup legacy segment file. ", ex);
                 databaseHealth.panic(e);
             }
         }

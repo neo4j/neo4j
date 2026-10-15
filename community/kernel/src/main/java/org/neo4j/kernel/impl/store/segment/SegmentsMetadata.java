@@ -38,8 +38,10 @@ public record SegmentsMetadata(long lastCheckpointAppendIndex, Collection<FileSe
     public static final SegmentsMetadata EMPTY_SEGMENTS_METADATA =
             new SegmentsMetadata(UNKNOWN_APPEND_INDEX, emptyList());
 
-    public SegmentsMetadata combine(long checkpointAppendIndex, Collection<FileSegmentMetadata> changedSegments) {
+    public SegmentsMetadata combine(
+            long checkpointAppendIndex, long segmentAppendIndex, Collection<FileSegmentMetadata> changedSegments) {
         assert checkpointAppendIndex >= lastCheckpointAppendIndex;
+        assert segmentAppendIndex >= checkpointAppendIndex;
         Map<String, long[]> previousFileMarks = new HashMap<>();
         for (var fileMetadata : filesMetadata) {
             previousFileMarks.put(fileMetadata.name(), fileMetadata.segmentAppendIndexes());
@@ -52,14 +54,12 @@ public record SegmentsMetadata(long lastCheckpointAppendIndex, Collection<FileSe
             long[] marks;
             if (previousMarks == null) {
                 marks = new long[Math.max(changes.segmentCount(), requiredLength(segments))];
-                Arrays.fill(marks, checkpointAppendIndex);
+                Arrays.fill(marks, segmentAppendIndex);
             } else {
                 marks = grow(
-                        previousMarks,
-                        Math.max(changes.segmentCount(), requiredLength(segments)),
-                        checkpointAppendIndex);
+                        previousMarks, Math.max(changes.segmentCount(), requiredLength(segments)), segmentAppendIndex);
                 for (int segment : segments) {
-                    marks[segment] = checkpointAppendIndex;
+                    marks[segment] = segmentAppendIndex;
                 }
             }
             combined.add(new FileSegmentsMetadata(changes.name(), marks));
@@ -128,12 +128,12 @@ public record SegmentsMetadata(long lastCheckpointAppendIndex, Collection<FileSe
         return length;
     }
 
-    private static long[] grow(long[] marks, int requiredLength, long checkpointAppendIndex) {
+    private static long[] grow(long[] marks, int requiredLength, long segmentAppendIndex) {
         if (requiredLength <= marks.length) {
             return Arrays.copyOf(marks, requiredLength);
         }
         long[] grown = Arrays.copyOf(marks, requiredLength);
-        Arrays.fill(grown, marks.length, requiredLength, checkpointAppendIndex);
+        Arrays.fill(grown, marks.length, requiredLength, segmentAppendIndex);
         return grown;
     }
 }

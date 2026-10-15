@@ -19,6 +19,8 @@
  */
 package org.neo4j.kernel.impl.store.segment;
 
+import org.neo4j.storageengine.AppendIndexProvider;
+
 /**
  * Service to tracks which segments of store files have been modified at which checkpoint
  * append indexes, enabling efficient incremental backups and segment-level recovery operations.
@@ -29,7 +31,7 @@ public interface SegmentMetadataService {
 
     SegmentMetadataService EMPTY_METADATA_SERVICE = new SegmentMetadataService() {
         @Override
-        public void storeMetadata(long checkpointAppendIndex) {}
+        public void storeMetadata(long checkpointAppendIndex, AppendIndexProvider appendIndexProvider) {}
 
         @Override
         public SegmentsMetadata segmentsMetadata() {
@@ -42,7 +44,7 @@ public interface SegmentMetadataService {
         }
     };
 
-    void storeMetadata(long checkpointAppendIndex);
+    void storeMetadata(long checkpointAppendIndex, AppendIndexProvider appendIndexProvider);
 
     SegmentsMetadata segmentsMetadata();
 

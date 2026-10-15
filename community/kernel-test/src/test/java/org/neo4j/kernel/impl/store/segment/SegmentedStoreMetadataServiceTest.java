@@ -40,10 +40,12 @@ import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.io.pagecache.segment.DatabaseSegmentTracker;
 import org.neo4j.io.pagecache.segment.FileSegmentMetadata;
 import org.neo4j.io.pagecache.segment.FileSegmentTracker;
+import org.neo4j.kernel.impl.transaction.SimpleAppendIndexProvider;
 import org.neo4j.logging.NullLog;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.monitoring.DatabaseHealth;
 import org.neo4j.monitoring.HealthEventGenerator;
+import org.neo4j.storageengine.AppendIndexProvider;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
@@ -68,12 +70,12 @@ class SegmentedStoreMetadataServiceTest {
         segmentTracker.set(
                 new FileSegmentMetadata("block.x1.db", 1, new int[] {0}),
                 new FileSegmentMetadata("block.big_values.db", 1, new int[] {0}));
-        service.storeMetadata(1);
+        service.storeMetadata(1, appendIndex(1));
 
         segmentTracker.set(
                 new FileSegmentMetadata("block.x1.db", 3, new int[] {1, 2}),
                 new FileSegmentMetadata("block.big_values.db", 1, new int[] {}));
-        service.storeMetadata(7);
+        service.storeMetadata(7, appendIndex(7));
 
         var read = service.segmentsMetadata();
 
@@ -92,7 +94,7 @@ class SegmentedStoreMetadataServiceTest {
     @Test
     void returnEmptyMetadataOnStoreIdMismatch() {
         segmentTracker.set(new FileSegmentMetadata("block.x1.db", 1, new int[] {0}));
-        metadataService(storeId).storeMetadata(42);
+        metadataService(storeId).storeMetadata(42, appendIndex(42));
 
         var otherStoreId = new StoreId(5, 6, "engine-1", "format-1", 3, 4);
 
@@ -103,11 +105,17 @@ class SegmentedStoreMetadataServiceTest {
     void returnEmptyMetadataOnCorruptedFile() throws IOException {
         segmentTracker.set(new FileSegmentMetadata("block.x1.db", 1, new int[] {0}));
         var service = metadataService(storeId);
-        service.storeMetadata(42);
+        service.storeMetadata(42, appendIndex(42));
 
         flipByte(metadataFile());
 
         assertThat(service.segmentsMetadata()).isEqualTo(EMPTY_SEGMENTS_METADATA);
+    }
+
+    private static AppendIndexProvider appendIndex(long appendIndex) {
+        var provider = new SimpleAppendIndexProvider();
+        provider.setAppendIndex(appendIndex);
+        return provider;
     }
 
     private SegmentedStoreMetadataService metadataService(StoreId storeId) {
