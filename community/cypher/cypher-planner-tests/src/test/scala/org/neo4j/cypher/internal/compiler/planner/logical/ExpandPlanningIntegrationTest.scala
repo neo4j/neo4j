@@ -1031,4 +1031,51 @@ class ExpandPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalP
           .build()
       )
   }
+
+  test("should inline iterable path predicate regardless of chosen var-expand direction") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(1000)
+      .addNodeIndex("A", Seq("id"), existsSelectivity = 1.0, uniqueSelectivity = 0.01)
+      .setLabelCardinality("A", 100)
+      .setRelationshipCardinality("(:A)-[:REL]->()", 500)
+      .setRelationshipCardinality("()-[:REL]->(:A)", 500)
+      .setRelationshipCardinality("()-[:REL]->()", 100)
+      .build()
+
+    for {
+      startNode <- Seq("a", "b")
+      predicate <- Seq("all", "none")
+      function <- Seq("nodes", "relationships")
+    } withClue(s"startNode: $startNode, predicate: $predicate, function: $function\n\n") {
+      val endNode = if (startNode == "a") "b" else "a"
+      val query =
+        s"""
+           |MATCH
+           |  (a:A {id: 123}), (b),
+           |  p = ($startNode)-[:REL*1..3]-($endNode)
+           |WHERE
+           |  $predicate(x IN $function(p) WHERE x.prop = true)
+           |RETURN
+           |  a, b
+           |""".stripMargin
+
+      val expectedPredicate =
+        if (predicate == "all")
+          Predicate("x", "x.prop = true")
+        else
+          Predicate("x", "NOT x.prop = true")
+
+      val plan = planner.plan(query).stripProduceResults
+      plan shouldEqual planner.subPlanBuilder()
+        .expand(
+          "(a)-[:REL*1..3]-(b)",
+          expandMode = ExpandAll,
+          projectedDir = if (startNode == "a") OUTGOING else INCOMING,
+          nodePredicates = if (function == "nodes") Seq(expectedPredicate) else Seq(),
+          relationshipPredicates = if (function == "relationships") Seq(expectedPredicate) else Seq()
+        )
+        .nodeIndexOperator("a:A(id = 123)", getValue = _ => GetValue)
+        .build()
+    }
+  }
 }

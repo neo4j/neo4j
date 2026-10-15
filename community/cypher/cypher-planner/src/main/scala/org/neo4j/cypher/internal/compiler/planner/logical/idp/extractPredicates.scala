@@ -63,7 +63,7 @@ object extractPredicates {
   def apply(
     availablePredicates: collection.Seq[Expression],
     originalRelationship: LogicalVariable,
-    originalNode: LogicalVariable,
+    originalLeftNode: LogicalVariable,
     targetNode: LogicalVariable,
     targetNodeIsBound: Boolean,
     varLength: VarPatternLength
@@ -105,7 +105,7 @@ object extractPredicates {
       // MATCH p = (a)-[x*]->(b) WHERE ALL(r in relationships(p) WHERE r.prop > 5)
       case (
           (n, e, s),
-          p @ AllRelationshipsInPath(`originalNode`, `originalRelationship`, variable, innerPredicate)
+          p @ AllRelationshipsInPath(`originalLeftNode`, `originalRelationship`, variable, innerPredicate)
         ) if !pathDependent(innerPredicate) =>
         val predicate = VariablePredicate(variable, innerPredicate)
         (n, e + predicate, s + p)
@@ -113,19 +113,19 @@ object extractPredicates {
       // MATCH p = ()-[*]->() WHERE NONE(r in relationships(p) WHERE <innerPredicate>)
       case (
           (n, e, s),
-          p @ NoRelationshipInPath(`originalNode`, `originalRelationship`, variable, innerPredicate)
+          p @ NoRelationshipInPath(`originalLeftNode`, `originalRelationship`, variable, innerPredicate)
         ) if !pathDependent(innerPredicate) =>
         val predicate = VariablePredicate(variable, Not(innerPredicate)(innerPredicate.position))
         (n, e + predicate, s + p)
 
       // MATCH p = ()-[*]->() WHERE ALL(r in nodes(p) WHERE <innerPredicate>)
-      case ((n, e, s), p @ AllNodesInPath(`originalNode`, `originalRelationship`, variable, innerPredicate))
+      case ((n, e, s), p @ AllNodesInPath(`originalLeftNode`, `originalRelationship`, variable, innerPredicate))
         if !pathDependent(innerPredicate) =>
         val predicate = VariablePredicate(variable, innerPredicate)
         (n + predicate, e, s + p)
 
       // MATCH p = ()-[*]->() WHERE NONE(r in nodes(p) WHERE <innerPredicate>)
-      case ((n, e, s), p @ NoNodeInPath(`originalNode`, `originalRelationship`, variable, innerPredicate))
+      case ((n, e, s), p @ NoNodeInPath(originalNode, `originalRelationship`, variable, innerPredicate))
         if !pathDependent(innerPredicate) =>
         val predicate = VariablePredicate(variable, Not(innerPredicate)(innerPredicate.position))
         (n + predicate, e, s + p)

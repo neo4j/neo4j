@@ -281,7 +281,7 @@ object expandSolverStep {
           extractPredicates(
             availablePredicates,
             originalRelationship = pattern,
-            originalNode = node,
+            originalLeftNode = patternRelationship.left,
             targetNode = otherSide,
             targetNodeIsBound = expansionMode.equals(ExpandInto),
             varLength = varLength
