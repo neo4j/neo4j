@@ -26,9 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.neo4j.logging.FormattedLogFormat.PLAIN;
 import static org.neo4j.logging.log4j.LogConfig.QUERY_LOG_JSON_TEMPLATE;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.Map;
@@ -38,6 +35,8 @@ import java.util.regex.Pattern;
 import org.assertj.core.api.Assertions;
 import org.neo4j.logging.log4j.Log4jLogProvider;
 import org.neo4j.logging.log4j.LogConfig;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 public class SecurityLogHelper {
     private final ByteArrayOutputStream outContent = new ByteArrayOutputStream();
@@ -90,41 +89,33 @@ public class SecurityLogHelper {
 
         @Override
         public void containsOnly(LogLineContent... logLines) {
-            try {
-                assertThat(contentLines.length).isEqualTo(logLines.length);
-                for (int i = 0; i < logLines.length; i++) {
-                    LogLineContent expected = logLines[i];
-                    ObjectMapper mapper = new ObjectMapper();
-                    Map<String, Object> map = mapper.readValue(contentLines[i], new TypeReference<>() {});
-                    assertLine(expected, map);
-                }
-            } catch (JsonProcessingException e) {
-                throw new RuntimeException(e);
+            assertThat(contentLines.length).isEqualTo(logLines.length);
+            var mapper = JsonMapper.shared();
+            for (int i = 0; i < logLines.length; i++) {
+                LogLineContent expected = logLines[i];
+                Map<String, Object> map = mapper.readValue(contentLines[i], new TypeReference<>() {});
+                assertLine(expected, map);
             }
         }
 
         @Override
         public void containsOrdered(LogLineContent... logLines) {
-            try {
-                assertThat(contentLines.length).isGreaterThanOrEqualTo(logLines.length);
+            assertThat(contentLines.length).isGreaterThanOrEqualTo(logLines.length);
 
-                int j = 0;
-                for (LogLineContent expected : logLines) {
-                    boolean found = false;
-                    for (; j < contentLines.length; j++) {
-                        ObjectMapper mapper = new ObjectMapper();
-                        Map<String, Object> map = mapper.readValue(contentLines[j], new TypeReference<>() {});
-                        if (equalLine(expected, map)) {
-                            found = true;
-                            break;
-                        }
+            int j = 0;
+            var mapper = new JsonMapper();
+            for (LogLineContent expected : logLines) {
+                boolean found = false;
+                for (; j < contentLines.length; j++) {
+                    Map<String, Object> map = mapper.readValue(contentLines[j], new TypeReference<>() {});
+                    if (equalLine(expected, map)) {
+                        found = true;
+                        break;
                     }
-                    assertTrue(
-                            found,
-                            String.format("Did not find line:  %s %nin %n%s", expected, Arrays.toString(contentLines)));
                 }
-            } catch (JsonProcessingException e) {
-                throw new RuntimeException(e);
+                assertTrue(
+                        found,
+                        String.format("Did not find line:  %s %nin %n%s", expected, Arrays.toString(contentLines)));
             }
         }
 

@@ -29,9 +29,6 @@ import static org.neo4j.logging.log4j.LogConfig.DEBUG_LOG;
 import static org.neo4j.logging.log4j.LogConfig.SERVER_LOGS_XML;
 import static org.neo4j.test.assertion.Assert.assertEventually;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
@@ -66,6 +63,9 @@ import org.neo4j.test.extension.SuppressOutput;
 import org.neo4j.test.extension.SuppressOutputExtension;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @TestDirectoryExtension
 @ResourceLock(Resources.SYSTEM_OUT)
@@ -318,16 +318,12 @@ class GraphDatabaseInternalLogIT {
     }
 
     private static long countOccurrencesJson(Path file, String key, String substring) throws IOException {
-        ObjectMapper mapper = new ObjectMapper();
+        ObjectMapper mapper = JsonMapper.shared();
         try (Stream<String> lines = Files.lines(file)) {
             return lines.filter(line -> {
-                        try {
-                            JsonNode logLine = mapper.readTree(line);
-                            String value = logLine.get(key).asText();
-                            return value.contains(substring);
-                        } catch (JsonProcessingException e) {
-                            throw new RuntimeException(e);
-                        }
+                        JsonNode logLine = mapper.readTree(line);
+                        String value = logLine.get(key).asString();
+                        return value.contains(substring);
                     })
                     .count();
         }

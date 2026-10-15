@@ -21,15 +21,14 @@ package org.neo4j.kernel.diagnostics;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.ObjectWriter;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.neo4j.kernel.internal.Version;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.json.JsonMapper;
 
 public class DiagnosticsReportManifest {
     /**
@@ -75,7 +74,10 @@ public class DiagnosticsReportManifest {
         }
     }
 
-    private static final ObjectWriter JSON = new ObjectMapper().writerWithDefaultPrettyPrinter();
+    private static final ObjectWriter JSON = JsonMapper.builder()
+            .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+            .build()
+            .writerWithDefaultPrettyPrinter();
 
     public final String schemaVersion;
     public final String neo4jVersion;
@@ -95,10 +97,6 @@ public class DiagnosticsReportManifest {
     }
 
     public String toJson() {
-        try {
-            return JSON.writeValueAsString(this);
-        } catch (IOException e) { // JsonProcessingException, thrown by writeValueAsString, is an IOException
-            throw new UncheckedIOException("Failed to serialize diagnostics report manifest", e);
-        }
+        return JSON.writeValueAsString(this);
     }
 }

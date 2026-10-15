@@ -33,8 +33,6 @@ import static org.mockito.Mockito.when;
 import static org.neo4j.configuration.GraphDatabaseSettings.logs_directory;
 import static org.neo4j.configuration.GraphDatabaseSettings.neo4j_home;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
@@ -104,6 +102,9 @@ import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
 import picocli.CommandLine;
 import picocli.CommandLine.ParameterException;
+import tools.jackson.core.StreamWriteFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @TestDirectoryExtension
 class ImportContextTest {
@@ -1060,7 +1061,7 @@ class ImportContextTest {
                                     .hasSize(1)
                                     .singleElement()
                                     .satisfies(report -> {
-                                        ObjectMapper objectMapper = new ObjectMapper();
+                                        ObjectMapper objectMapper = JsonMapper.shared();
                                         var json = objectMapper.readTree(report.toFile());
                                         assertThat(json.get("estimatedTotalNumberOfNodes"))
                                                 .isNotNull();
@@ -1124,7 +1125,7 @@ class ImportContextTest {
                                     .hasSize(1)
                                     .singleElement()
                                     .satisfies(report -> {
-                                        ObjectMapper objectMapper = new ObjectMapper();
+                                        ObjectMapper objectMapper = JsonMapper.shared();
                                         var json = objectMapper.readTree(report.toFile());
                                         assertThat(json.get("estimatedTotalNumberOfNodes"))
                                                 .isNotNull();
@@ -1194,12 +1195,13 @@ class ImportContextTest {
                                 .satisfies(reportPath -> {
                                     try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                                             Files.newInputStream(reportPath), StandardCharsets.UTF_8))) {
-                                        ObjectMapper objectMapper =
-                                                new ObjectMapper().disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
+                                        ObjectMapper objectMapper = JsonMapper.builder()
+                                                .disable(StreamWriteFeature.AUTO_CLOSE_TARGET)
+                                                .build();
                                         var json1 = objectMapper.readTree(reader.readLine());
                                         assertThat(json1.get("nodeStats")
                                                         .get("created")
-                                                        .asText())
+                                                        .asString())
                                                 .isEqualTo("1");
                                         assertThat(json1.get("nodePerLabelStats")
                                                         .get("Label[3]"))
@@ -1207,12 +1209,12 @@ class ImportContextTest {
                                         var json2 = objectMapper.readTree(reader.readLine());
                                         assertThat(json2.get("nodeStats")
                                                         .get("created")
-                                                        .asText())
+                                                        .asString())
                                                 .isEqualTo("3");
                                         assertThat(json2.get("nodePerLabelStats")
                                                         .get("Label[3]")
                                                         .get("created")
-                                                        .asText())
+                                                        .asString())
                                                 .isEqualTo("1");
                                     }
                                 })));
@@ -1288,17 +1290,18 @@ class ImportContextTest {
                                 .satisfies(logPath -> {
                                     try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                                             Files.newInputStream(logPath), StandardCharsets.UTF_8))) {
-                                        ObjectMapper objectMapper =
-                                                new ObjectMapper().disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
+                                        ObjectMapper objectMapper = JsonMapper.builder()
+                                                .disable(StreamWriteFeature.AUTO_CLOSE_TARGET)
+                                                .build();
                                         var json1 = objectMapper.readTree(reader.readLine());
-                                        assertThat(json1.get("problem").asText())
+                                        assertThat(json1.get("problem").asString())
                                                 .isEqualTo("DuplicateNode");
-                                        assertThat(json1.get("node").get("id").asText())
+                                        assertThat(json1.get("node").get("id").asString())
                                                 .isEqualTo("0");
                                         var json2 = objectMapper.readTree(reader.readLine());
-                                        assertThat(json2.get("problem").asText())
+                                        assertThat(json2.get("problem").asString())
                                                 .isEqualTo("DuplicateNode");
-                                        assertThat(json2.get("node").get("id").asText())
+                                        assertThat(json2.get("node").get("id").asString())
                                                 .isEqualTo("1");
                                     }
                                 })));

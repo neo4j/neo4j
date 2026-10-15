@@ -26,8 +26,6 @@ import static org.neo4j.kernel.diagnostics.DiagnosticsReportSources.newDiagnosti
 import static org.neo4j.kernel.diagnostics.DiagnosticsReportSources.newDiagnosticsString;
 import static org.neo4j.kernel.diagnostics.DiagnosticsReportSources.newFailedDiagnosticsSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -53,10 +51,13 @@ import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @TestDirectoryExtension
 class DiagnosticsReporterTest {
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.shared();
 
     @Inject
     private TestDirectory testDirectory;
@@ -174,21 +175,21 @@ class DiagnosticsReporterTest {
             assertThat(manifest).exists();
             JsonNode root = MAPPER.readTree(Files.readString(manifest));
 
-            assertThat(root.get("schemaVersion").asText()).isEqualTo("1.0");
-            assertThat(root.get("neo4jVersion").isTextual()).isTrue();
+            assertThat(root.get("schemaVersion").asString()).isEqualTo("1.0");
+            assertThat(root.get("neo4jVersion").isString()).isTrue();
             // host and time passed in, matching what the file name would be built from
-            assertThat(root.get("hostname").asText()).isEqualTo("my-host");
-            assertThat(root.get("timestamp").asText()).isEqualTo("2026-07-23T14:15:30Z");
+            assertThat(root.get("hostname").asString()).isEqualTo("my-host");
+            assertThat(root.get("timestamp").asString()).isEqualTo("2026-07-23T14:15:30Z");
 
             JsonNode classifierNodes = root.get("classifiers");
             // the failing classifier only had a failing source
             JsonNode fail = classifier(classifierNodes, "fail");
-            assertThat(fail.get("status").asText()).isEqualTo("FAILED");
-            assertThat(fail.get("sources").get(0).get("path").asText()).isEqualTo("fail.txt");
+            assertThat(fail.get("status").asString()).isEqualTo("FAILED");
+            assertThat(fail.get("sources").get(0).get("path").asString()).isEqualTo("fail.txt");
             // the logs classifier had a single source that was written successfully
             JsonNode logs = classifier(classifierNodes, "logs");
-            assertThat(logs.get("status").asText()).isEqualTo("SUCCESS");
-            assertThat(logs.get("sources").get(0).get("path").asText()).isEqualTo("logs/a.txt");
+            assertThat(logs.get("status").asString()).isEqualTo("SUCCESS");
+            assertThat(logs.get("sources").get(0).get("path").asString()).isEqualTo("logs/a.txt");
         }
     }
 
@@ -215,18 +216,19 @@ class DiagnosticsReporterTest {
                     .get("classifiers");
 
             // Each classifier's aggregate status reflects the outcomes of its sources.
-            assertThat(classifier(classifiers, "ok").get("status").asText()).isEqualTo("SUCCESS");
-            assertThat(classifier(classifiers, "partial").get("status").asText())
+            assertThat(classifier(classifiers, "ok").get("status").asString()).isEqualTo("SUCCESS");
+            assertThat(classifier(classifiers, "partial").get("status").asString())
                     .isEqualTo("PARTIAL");
-            assertThat(classifier(classifiers, "broken").get("status").asText()).isEqualTo("FAILED");
+            assertThat(classifier(classifiers, "broken").get("status").asString())
+                    .isEqualTo("FAILED");
 
             // Per-source outcomes, including the captured error message for a failure.
             JsonNode partialSources = classifier(classifiers, "partial").get("sources");
-            assertThat(partialSources.get(0).get("path").asText()).isEqualTo("partial/good.txt");
-            assertThat(partialSources.get(0).get("status").asText()).isEqualTo("SUCCESS");
-            assertThat(partialSources.get(1).get("path").asText()).isEqualTo("partial/bad.txt");
-            assertThat(partialSources.get(1).get("status").asText()).isEqualTo("FAILED");
-            assertThat(partialSources.get(1).get("error").asText()).isEqualTo("boom");
+            assertThat(partialSources.get(0).get("path").asString()).isEqualTo("partial/good.txt");
+            assertThat(partialSources.get(0).get("status").asString()).isEqualTo("SUCCESS");
+            assertThat(partialSources.get(1).get("path").asString()).isEqualTo("partial/bad.txt");
+            assertThat(partialSources.get(1).get("status").asString()).isEqualTo("FAILED");
+            assertThat(partialSources.get(1).get("error").asString()).isEqualTo("boom");
         }
     }
 
@@ -250,14 +252,14 @@ class DiagnosticsReporterTest {
 
             // The failure is attributed to the classifier and carries the message captured at collection time.
             JsonNode eager = classifier(classifiers, "eager");
-            assertThat(eager.get("status").asText()).isEqualTo("FAILED");
-            assertThat(eager.get("sources").get(0).get("path").asText()).isEqualTo("eager/only.json");
-            assertThat(eager.get("sources").get(0).get("status").asText()).isEqualTo("FAILED");
-            assertThat(eager.get("sources").get(0).get("error").asText()).isEqualTo(error);
+            assertThat(eager.get("status").asString()).isEqualTo("FAILED");
+            assertThat(eager.get("sources").get(0).get("path").asString()).isEqualTo("eager/only.json");
+            assertThat(eager.get("sources").get(0).get("status").asString()).isEqualTo("FAILED");
+            assertThat(eager.get("sources").get(0).get("error").asString()).isEqualTo(error);
 
             // A classifier that collected some of its sources is only partially failed.
             JsonNode mixed = classifier(classifiers, "mixed");
-            assertThat(mixed.get("status").asText()).isEqualTo("PARTIAL");
+            assertThat(mixed.get("status").asString()).isEqualTo("PARTIAL");
 
             // Nothing is written for a failed source, so no empty entry is left behind in the archive.
             assertThat(Files.exists(fs.getPath("eager/only.json"))).isFalse();
@@ -307,7 +309,7 @@ class DiagnosticsReporterTest {
 
     private static JsonNode classifier(JsonNode classifiers, String name) {
         for (JsonNode classifier : classifiers) {
-            if (name.equals(classifier.get("name").asText())) {
+            if (name.equals(classifier.get("name").asString())) {
                 return classifier;
             }
         }

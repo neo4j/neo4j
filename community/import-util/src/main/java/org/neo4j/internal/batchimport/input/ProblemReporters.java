@@ -36,11 +36,6 @@ import static org.neo4j.internal.batchimport.input.BadCollector.OTHER_RELATIONSH
 import static org.neo4j.internal.batchimport.input.BadCollector.REL_SCHEMA_VIOLATIONS;
 import static org.neo4j.internal.batchimport.input.BadCollector.VIOLATING_NODES;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
@@ -57,6 +52,12 @@ import org.neo4j.internal.batchimport.input.BadCollector.ProblemReporter;
 import org.neo4j.internal.batchimport.input.csv.Type;
 import org.neo4j.io.fs.FileUtils;
 import org.neo4j.io.fs.StoreChannel;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.StreamWriteFeature;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 public class ProblemReporters {
 
@@ -123,10 +124,11 @@ public class ProblemReporters {
      * @return the handler for a {@link Collector} to use when receiving any errors
      */
     public static ProblemHandler jsonOutputProblemHandler(StoreChannel channel) {
-        var mapper = new ObjectMapper()
-                .disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET)
-                .disable(JsonGenerator.Feature.FLUSH_PASSED_TO_STREAM)
-                .registerModule(ProblemReporters.SERIALIZERS);
+        var mapper = JsonMapper.builder()
+                .disable(StreamWriteFeature.AUTO_CLOSE_TARGET)
+                .disable(StreamWriteFeature.FLUSH_PASSED_TO_STREAM)
+                .addModule(ProblemReporters.SERIALIZERS)
+                .build();
         OutputStream output = FileUtils.toBufferedStream(channel);
         return new ProblemHandler() {
             @Override
@@ -259,8 +261,7 @@ public class ProblemReporters {
                     public void serialize(
                             RelationshipsProblemReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.source, reporter.lineNumber);
@@ -268,18 +269,17 @@ public class ProblemReporters {
                         jsonGenerator.writeEndObject();
                     }
 
-                    private void writeRelationship(JsonGenerator jsonGenerator, RelationshipsProblemReporter reporter)
-                            throws IOException {
-                        jsonGenerator.writeFieldName("relationship");
+                    private void writeRelationship(JsonGenerator jsonGenerator, RelationshipsProblemReporter reporter) {
+                        jsonGenerator.writeName("relationship");
                         jsonGenerator.writeStartObject();
                         writeField(jsonGenerator, "type", reporter.relType);
                         var missing = reporter.relType == null;
                         missing |= writeNodeObject(jsonGenerator, "source", reporter.startId, reporter.startIdGroup);
                         missing |= writeNodeObject(jsonGenerator, "target", reporter.endId, reporter.endIdGroup);
                         if (!missing && reporter.specificValue != null) {
-                            jsonGenerator.writeStringField("invalid", reporter.specificValue.toString());
+                            jsonGenerator.writeStringProperty("invalid", reporter.specificValue.toString());
                         } else {
-                            jsonGenerator.writeBooleanField("missing", true);
+                            jsonGenerator.writeBooleanProperty("missing", true);
                         }
                         jsonGenerator.writeEndObject();
                     }
@@ -381,8 +381,7 @@ public class ProblemReporters {
                     public void serialize(
                             NodesProblemReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.source, reporter.lineNumber);
@@ -390,9 +389,8 @@ public class ProblemReporters {
                         jsonGenerator.writeEndObject();
                     }
 
-                    private void writeNode(JsonGenerator jsonGenerator, NodesProblemReporter reporter)
-                            throws IOException {
-                        jsonGenerator.writeFieldName("node");
+                    private void writeNode(JsonGenerator jsonGenerator, NodesProblemReporter reporter) {
+                        jsonGenerator.writeName("node");
                         jsonGenerator.writeStartObject();
                         writeField(jsonGenerator, "id", reporter.id);
                         writeGroup(jsonGenerator, reporter.group);
@@ -432,8 +430,7 @@ public class ProblemReporters {
                     public void serialize(
                             ExtraColumnsProblemReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.source, reporter.row);
@@ -481,8 +478,7 @@ public class ProblemReporters {
                     public void serialize(
                             EntityViolatingConstraintReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.sourceDescription, reporter.lineNumber);
@@ -491,9 +487,8 @@ public class ProblemReporters {
                         jsonGenerator.writeEndObject();
                     }
 
-                    private void writeEntity(JsonGenerator jsonGenerator, EntityViolatingConstraintReporter reporter)
-                            throws IOException {
-                        jsonGenerator.writeFieldName(reporter.entityType == EntityType.NODE ? "node" : "relationship");
+                    private void writeEntity(JsonGenerator jsonGenerator, EntityViolatingConstraintReporter reporter) {
+                        jsonGenerator.writeName(reporter.entityType == EntityType.NODE ? "node" : "relationship");
                         jsonGenerator.writeStartObject();
                         writeField(jsonGenerator, "entityId", reporter.id);
                         writeField(jsonGenerator, "dbId", reporter.actualId);
@@ -548,8 +543,7 @@ public class ProblemReporters {
                     public void serialize(
                             RelationshipViolatingConstraintReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.sourceDescription, reporter.lineNumber);
@@ -559,9 +553,8 @@ public class ProblemReporters {
                     }
 
                     private void writeEntity(
-                            JsonGenerator jsonGenerator, RelationshipViolatingConstraintReporter reporter)
-                            throws IOException {
-                        jsonGenerator.writeFieldName("relationship");
+                            JsonGenerator jsonGenerator, RelationshipViolatingConstraintReporter reporter) {
+                        jsonGenerator.writeName("relationship");
                         jsonGenerator.writeStartObject();
                         writeField(jsonGenerator, "type", reporter.type);
                         writeNodeObject(jsonGenerator, "source", reporter.startId, reporter.startIdGroup);
@@ -631,8 +624,7 @@ public class ProblemReporters {
                     public void serialize(
                             SchemaCommandFailureReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         jsonGenerator.writeEndObject();
@@ -674,8 +666,7 @@ public class ProblemReporters {
                     public void serialize(
                             OtherViolationReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         jsonGenerator.writeEndObject();
@@ -708,8 +699,7 @@ public class ProblemReporters {
                     public void serialize(
                             DataAfterQuoteProblemReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.source, reporter.row);
@@ -748,8 +738,7 @@ public class ProblemReporters {
                     public void serialize(
                             IllegalQuoteProblemReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.source, reporter.row);
@@ -788,8 +777,7 @@ public class ProblemReporters {
                     public void serialize(
                             InvalidIdProblemReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.source, reporter.row);
@@ -828,8 +816,7 @@ public class ProblemReporters {
                     public void serialize(
                             BadPropertyProblemReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.source, reporter.row);
@@ -866,27 +853,26 @@ public class ProblemReporters {
         }
     }
 
-    private static void startReport(JsonGenerator jsonGenerator, ProblemReporter reporter) throws IOException {
-        jsonGenerator.writeStringField("problem", reporter.typeKey());
-        jsonGenerator.writeStringField("message", reporter.message().replaceAll("\r\n", "\n"));
+    private static void startReport(JsonGenerator jsonGenerator, ProblemReporter reporter) {
+        jsonGenerator.writeStringProperty("problem", reporter.typeKey());
+        jsonGenerator.writeStringProperty("message", reporter.message().replaceAll("\r\n", "\n"));
     }
 
-    private static void writeSource(JsonGenerator jsonGenerator, String source, long line) throws IOException {
-        jsonGenerator.writeStringField("source", source);
-        jsonGenerator.writeNumberField("line", line);
+    private static void writeSource(JsonGenerator jsonGenerator, String source, long line) {
+        jsonGenerator.writeStringProperty("source", source);
+        jsonGenerator.writeNumberProperty("line", line);
     }
 
-    private static void writeField(JsonGenerator jsonGenerator, String field, Object value) throws IOException {
-        jsonGenerator.writeStringField(field, value == null ? null : value.toString());
+    private static void writeField(JsonGenerator jsonGenerator, String field, Object value) {
+        jsonGenerator.writeStringProperty(field, value == null ? null : value.toString());
     }
 
-    private static void writeGroup(JsonGenerator jsonGenerator, Group group) throws IOException {
+    private static void writeGroup(JsonGenerator jsonGenerator, Group group) {
         writeField(jsonGenerator, "group", group == null ? null : group.name());
     }
 
-    private static boolean writeNodeObject(JsonGenerator jsonGenerator, String field, Object id, Group idGroup)
-            throws IOException {
-        jsonGenerator.writeFieldName(field);
+    private static boolean writeNodeObject(JsonGenerator jsonGenerator, String field, Object id, Group idGroup) {
+        jsonGenerator.writeName(field);
         jsonGenerator.writeStartObject();
         writeField(jsonGenerator, "id", id);
         writeGroup(jsonGenerator, idGroup);
@@ -894,9 +880,8 @@ public class ProblemReporters {
         return id == null;
     }
 
-    private static void writeProperties(JsonGenerator jsonGenerator, Map<String, Object> properties)
-            throws IOException {
-        jsonGenerator.writeFieldName("properties");
+    private static void writeProperties(JsonGenerator jsonGenerator, Map<String, Object> properties) {
+        jsonGenerator.writeName("properties");
         jsonGenerator.writeStartObject();
         for (var property : new TreeMap<>(properties).entrySet()) {
             writeField(jsonGenerator, property.getKey(), property.getValue());
@@ -912,8 +897,7 @@ public class ProblemReporters {
                     public void serialize(
                             MissingRelationshipTypeProblemReporter reporter,
                             JsonGenerator jsonGenerator,
-                            SerializerProvider serializerProvider)
-                            throws IOException {
+                            SerializationContext serializerProvider) {
                         jsonGenerator.writeStartObject();
                         startReport(jsonGenerator, reporter);
                         writeSource(jsonGenerator, reporter.source, reporter.lineNumber);

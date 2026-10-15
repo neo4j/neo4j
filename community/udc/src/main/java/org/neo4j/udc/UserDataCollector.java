@@ -29,7 +29,6 @@ import static org.neo4j.cypher.internal.frontend.phases.SyntaxUsageMetricKey.LOA
 import static org.neo4j.cypher.internal.frontend.phases.SyntaxUsageMetricKey.LOAD_CSV_CALL_IN_TX;
 import static org.neo4j.cypher.internal.frontend.phases.SyntaxUsageMetricKey.LOAD_CSV_CALL_IN_TX_CONCURRENT;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -73,10 +72,10 @@ import org.neo4j.storageengine.api.StorageEngine;
 import org.neo4j.storageengine.api.StoreIdProvider;
 import org.neo4j.storageengine.util.StoreIdDecodeUtils;
 import org.neo4j.time.SystemNanoClock;
+import tools.jackson.databind.json.JsonMapper;
 
 public class UserDataCollector extends LifecycleAdapter {
     private static final URI UDC_URI = URI.create("https://udc.neo4j.com/server");
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     public static final String CLUSTER_SIZE_KEY = "clusterSize";
     private static final String PACKAGING_VARIABLE = "NEO4J_UDC_PACKAGING";
     private static final String UNKNOWN = "unknown";
@@ -155,7 +154,7 @@ public class UserDataCollector extends LifecycleAdapter {
 
         try {
             try (HttpClient httpClient = HttpClient.newHttpClient()) {
-                String jsonPayload = OBJECT_MAPPER.writeValueAsString(data);
+                String jsonPayload = JsonMapper.shared().writeValueAsString(data);
                 log.debug("Sending anonymous user data '%s'", jsonPayload);
                 if (networkEnabled) {
                     HttpRequest request = HttpRequest.newBuilder()

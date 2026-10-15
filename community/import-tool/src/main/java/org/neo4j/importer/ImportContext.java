@@ -30,11 +30,6 @@ import static org.neo4j.io.fs.DefaultFileSystemAbstraction.TRUNCATE_OPTIONS;
 import static org.neo4j.logging.Level.DEBUG;
 import static org.neo4j.logging.Level.INFO;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import com.google.common.hash.HashFunction;
 import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
@@ -102,6 +97,13 @@ import org.neo4j.logging.log4j.Log4jLogProvider;
 import org.neo4j.logging.log4j.LoggerTarget;
 import org.neo4j.memory.EmptyMemoryTracker;
 import picocli.CommandLine.ParameterException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.StreamWriteFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 public class ImportContext extends Monitor.Delegate implements InternalLogProvider, ResumableStateAccessor {
 
@@ -175,11 +177,12 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
         this.progressStream = new LazyIO<>(() -> new PrintStream(output(progressReportingPath()), true));
         this.collectorChannel = new LazyIO<>(() -> channel(collectorOutputPath, resuming));
         this.retainContextDir = retainContextDir;
-        this.objectMapper = new ObjectMapper()
-                .disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET)
-                .registerModule(new SimpleModule()
+        this.objectMapper = JsonMapper.builder()
+                .disable(StreamWriteFeature.AUTO_CLOSE_TARGET)
+                .addModule(new SimpleModule()
                         .addSerializer(new DurationSerializer())
-                        .addSerializer(new StatsSerializer(includeUpdatesInProgress)));
+                        .addSerializer(new StatsSerializer(includeUpdatesInProgress)))
+                .build();
         this.resumableImportCheckpointInterval = resumableImportCheckpointInterval;
     }
 
@@ -309,13 +312,9 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
 
     @Override
     public void detailedProgressReport(DetailedProgressReport report) {
-        try {
-            var out = progressStream.get();
-            objectMapper.writeValue(out, report);
-            out.println();
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
-        }
+        var out = progressStream.get();
+        objectMapper.writeValue(out, report);
+        out.println();
     }
 
     @Override
@@ -779,8 +778,7 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
         }
 
         @Override
-        public void serialize(Duration duration, JsonGenerator jsonGenerator, SerializerProvider serializerProvider)
-                throws IOException {
+        public void serialize(Duration duration, JsonGenerator jsonGenerator, SerializationContext serializerProvider) {
             jsonGenerator.writeNumber(duration.toMillis());
         }
     }
@@ -796,14 +794,15 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
 
         @Override
         public void serialize(
-                DetailedProgressReport.Stats stats, JsonGenerator jsonGenerator, SerializerProvider serializerProvider)
-                throws IOException {
+                DetailedProgressReport.Stats stats,
+                JsonGenerator jsonGenerator,
+                SerializationContext serializerProvider) {
             jsonGenerator.writeStartObject();
-            jsonGenerator.writeNumberField("processed", stats.processed());
-            jsonGenerator.writeNumberField("created", stats.created());
+            jsonGenerator.writeNumberProperty("processed", stats.processed());
+            jsonGenerator.writeNumberProperty("created", stats.created());
             if (includeUpdatesInProgress) {
-                jsonGenerator.writeNumberField("updated", stats.updated());
-                jsonGenerator.writeNumberField("deleted", stats.deleted());
+                jsonGenerator.writeNumberProperty("updated", stats.updated());
+                jsonGenerator.writeNumberProperty("deleted", stats.deleted());
             }
             jsonGenerator.writeEndObject();
         }
