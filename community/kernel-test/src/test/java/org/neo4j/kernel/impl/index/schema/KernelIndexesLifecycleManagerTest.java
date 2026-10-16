@@ -155,6 +155,7 @@ class KernelIndexesLifecycleManagerTest {
         when(storageEngine.indexingBehaviour()).thenReturn(StorageEngineIndexingBehaviour.EMPTY);
 
         when(storageReader.indexesGetAll()).thenReturn(Collections.emptyIterator());
+        when(storageReader.isEmpty(any())).thenReturn(true);
         when(storageReader.allocateNodeCursor(any(), any(), any())).thenReturn(nodeCursor);
         when(storageReader.allocateRelationshipScanCursor(any(), any(), any())).thenReturn(relCursor);
 

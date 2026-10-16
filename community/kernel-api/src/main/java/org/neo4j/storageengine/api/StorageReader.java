@@ -128,6 +128,14 @@ public interface StorageReader extends AutoCloseable, StorageSchemaReader {
 
     long relationshipsGetCount(CursorContext cursorTracer);
 
+    /**
+     * @return {@code true} only if the store has no nodes and no relationships. It may answer {@code false} for an
+     * empty store, but never {@code true} for a non-empty one.
+     */
+    default boolean isEmpty(CursorContext cursorContext) {
+        return nodesGetCount(cursorContext) == 0 && relationshipsGetCount(cursorContext) == 0;
+    }
+
     int labelCount();
 
     int propertyKeyCount();

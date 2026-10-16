@@ -131,7 +131,7 @@ public class FullScanStoreView implements IndexStoreView {
     @Override
     public boolean isEmpty(CursorContext cursorContext) {
         try (StorageReader reader = storageEngine.newReader()) {
-            return reader.nodesGetCount(cursorContext) == 0 && reader.relationshipsGetCount(cursorContext) == 0;
+            return reader.isEmpty(cursorContext);
         }
     }
 }
