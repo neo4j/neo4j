@@ -156,6 +156,10 @@ ANY
    : A N Y
    ;
 
+ARE
+   : A R E
+   ;
+
 ARRAY
    : A R R A Y
    ;
@@ -246,6 +250,10 @@ CIDR
 
 COLLECT
    : C O L L E C T
+   ;
+
+COLUMNS
+   : C O L U M N S
    ;
 
 COLON
@@ -344,6 +352,10 @@ DATABASES
    : D A T A B A S E S
    ;
 
+DATASOURCE
+   : D A T A S O U R C E
+   ;
+
 DATE
    : D A T E
    ;
@@ -386,6 +398,10 @@ DESC
 
 DESCENDING
    : D E S C E N D I N G
+   ;
+
+DESTINATION
+   : D E S T I N A T I O N
    ;
 
 DESTROY
@@ -502,6 +518,10 @@ ENDS
 
 EQ
    : '='
+   ;
+
+EXCEPT
+   : E X C E P T
    ;
 
 EXECUTABLE
@@ -818,6 +838,10 @@ MAP
    : M A P
    ;
 
+MAPPING
+   : M A P P I N G
+   ;
+
 MATCH
    : M A T C H
    ;
@@ -884,6 +908,10 @@ NEW
 
 NEXT
    : N E X T
+   ;
+
+NO
+   : N O
    ;
 
 NODE
@@ -1082,6 +1110,10 @@ REDUCE
    : R E D U C E
    ;
 
+REFERENCES
+   : R E F E R E N C E S
+   ;
+
 RENAME
    : R E N A M E
    ;
@@ -1278,6 +1310,10 @@ SKIPROWS
    : S K I P
    ;
 
+SOURCE
+   : S O U R C E
+   ;
+
 START
    : S T A R T
    ;
@@ -1304,6 +1340,10 @@ SUPPORTED
 
 SUSPENDED
    : S U S P E N D E D
+   ;
+
+TABLES
+   : T A B L E S
    ;
 
 TAG
@@ -1460,6 +1500,10 @@ VECTOR_NORM
 
 VERTEX
    : V E R T E X
+   ;
+
+VIRTUAL
+   : V I R T U A L
    ;
 
 WAIT

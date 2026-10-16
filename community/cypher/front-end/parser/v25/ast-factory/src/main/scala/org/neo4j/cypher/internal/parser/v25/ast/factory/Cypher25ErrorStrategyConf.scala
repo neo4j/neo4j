@@ -46,7 +46,19 @@ class Cypher25ErrorStrategyConf extends CypherErrorStrategy.Conf {
     Cypher25Parser.SEMICOLON,
     // Feature flag based exclusions:
     Cypher25Parser.DEFINE, // Feature flagged keyword, remove when DEFINE is released.
-    Cypher25Parser.OBFUSCATION
+    Cypher25Parser.OBFUSCATION,
+    // Virtual graph keywords, remove once the feature is released.
+    Cypher25Parser.ARE,
+    Cypher25Parser.COLUMNS,
+    Cypher25Parser.DATASOURCE,
+    Cypher25Parser.DESTINATION,
+    Cypher25Parser.EXCEPT,
+    Cypher25Parser.MAPPING,
+    Cypher25Parser.NO,
+    Cypher25Parser.REFERENCES,
+    Cypher25Parser.SOURCE,
+    Cypher25Parser.TABLES,
+    Cypher25Parser.VIRTUAL
   ))
 
   override def ignoredTokens: util.Set[Integer] = lazyIgnoredTokens.value

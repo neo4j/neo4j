@@ -763,6 +763,8 @@ public interface Cypher25ParserListener extends ParseTreeListener {
 
     void exitCreateReplicaDatabase(Cypher25Parser.CreateReplicaDatabaseContext ctx);
 
+    void exitCreateVirtualGraphDatabase(Cypher25Parser.CreateVirtualGraphDatabaseContext ctx);
+
     void exitShards(Cypher25Parser.ShardsContext ctx);
 
     void exitGraphShard(Cypher25Parser.GraphShardContext ctx);
@@ -800,6 +802,68 @@ public interface Cypher25ParserListener extends ParseTreeListener {
     void exitAlterPropertyShards(Cypher25Parser.AlterPropertyShardsContext ctx);
 
     void exitAlterReplicaTopology(Cypher25Parser.AlterReplicaTopologyContext ctx);
+
+    void exitVirtualGraphSpecification(Cypher25Parser.VirtualGraphSpecificationContext ctx);
+
+    void exitSetVirtualGraphDatasource(Cypher25Parser.SetVirtualGraphDatasourceContext ctx);
+
+    void exitSetVirtualGraphSecret(Cypher25Parser.SetVirtualGraphSecretContext ctx);
+
+    void exitSetVirtualGraphMapping(Cypher25Parser.SetVirtualGraphMappingContext ctx);
+
+    void exitAlterVirtualGraph(Cypher25Parser.AlterVirtualGraphContext ctx);
+
+    void exitVirtualGraphDatasource(Cypher25Parser.VirtualGraphDatasourceContext ctx);
+
+    void exitVirtualGraphSecret(Cypher25Parser.VirtualGraphSecretContext ctx);
+
+    void exitVirtualGraphMapping(Cypher25Parser.VirtualGraphMappingContext ctx);
+
+    void exitPropertyTables(Cypher25Parser.PropertyTablesContext ctx);
+
+    void exitNodeTables(Cypher25Parser.NodeTablesContext ctx);
+
+    void exitNodeTableList(Cypher25Parser.NodeTableListContext ctx);
+
+    void exitNodeTable(Cypher25Parser.NodeTableContext ctx);
+
+    void exitQualifiedTableName(Cypher25Parser.QualifiedTableNameContext ctx);
+
+    void exitTableKey(Cypher25Parser.TableKeyContext ctx);
+
+    void exitColumnNameList(Cypher25Parser.ColumnNameListContext ctx);
+
+    void exitColumnName(Cypher25Parser.ColumnNameContext ctx);
+
+    void exitLabelAndPropertiesList(Cypher25Parser.LabelAndPropertiesListContext ctx);
+
+    void exitLabelAndProperties(Cypher25Parser.LabelAndPropertiesContext ctx);
+
+    void exitTableLabel(Cypher25Parser.TableLabelContext ctx);
+
+    void exitTableProperties(Cypher25Parser.TablePropertiesContext ctx);
+
+    void exitPropertiesAre(Cypher25Parser.PropertiesAreContext ctx);
+
+    void exitDerivedPropertyList(Cypher25Parser.DerivedPropertyListContext ctx);
+
+    void exitDerivedProperty(Cypher25Parser.DerivedPropertyContext ctx);
+
+    void exitEdgeTables(Cypher25Parser.EdgeTablesContext ctx);
+
+    void exitEdgeTableList(Cypher25Parser.EdgeTableListContext ctx);
+
+    void exitEdgeTable(Cypher25Parser.EdgeTableContext ctx);
+
+    void exitSourceKey(Cypher25Parser.SourceKeyContext ctx);
+
+    void exitDestinationKey(Cypher25Parser.DestinationKeyContext ctx);
+
+    void exitTableReference(Cypher25Parser.TableReferenceContext ctx);
+
+    void exitNodeSynonym(Cypher25Parser.NodeSynonymContext ctx);
+
+    void exitEdgeSynonym(Cypher25Parser.EdgeSynonymContext ctx);
 
     void exitStartDatabase(Cypher25Parser.StartDatabaseContext ctx);
 

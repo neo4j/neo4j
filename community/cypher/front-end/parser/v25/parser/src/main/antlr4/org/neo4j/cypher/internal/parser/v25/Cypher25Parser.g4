@@ -1996,6 +1996,10 @@ createReplicaDatabase
    : REPLICA DATABASE symbolicAliasNameOrParameter (IF NOT EXISTS)? (SET? defaultLanguageSpecification)? topology? commandOptions? waitClause?
    ;
 
+createVirtualGraphDatabase
+   : VIRTUAL GRAPH DATABASE symbolicAliasNameOrParameter (IF NOT EXISTS)? virtualGraphSpecification (SET? defaultLanguageSpecification)? commandOptions? waitClause?
+   ;
+
 shards
    : (SET? graphShard)? SET? propertyShard
    ;
@@ -2074,6 +2078,139 @@ alterPropertyShards
 
 alterReplicaTopology
    : TOPOLOGY uIntOrIntParameter replicaToken
+   ;
+
+// Virtual graph elements
+
+virtualGraphSpecification
+   : setVirtualGraphDatasource setVirtualGraphSecret setVirtualGraphMapping
+   ;
+
+setVirtualGraphDatasource
+   : SET? virtualGraphDatasource
+   ;
+
+setVirtualGraphSecret
+   : SET? virtualGraphSecret
+   ;
+
+setVirtualGraphMapping
+   : SET? virtualGraphMapping
+   ;
+
+alterVirtualGraph
+   : virtualGraphDatasource
+   | virtualGraphSecret
+   | virtualGraphMapping
+   ;
+
+virtualGraphDatasource
+   : DATASOURCE mapOrParameter
+   ;
+
+virtualGraphSecret
+   : SECRET mapOrParameter
+   ;
+
+virtualGraphMapping
+   : MAPPING (mapOrParameter | propertyTables)
+   ;
+
+propertyTables
+   : nodeTables edgeTables?
+   ;
+
+nodeTables
+   : nodeSynonym TABLES nodeTableList
+   ;
+
+nodeTableList
+   : LPAREN nodeTable (COMMA nodeTable)* RPAREN
+   ;
+
+nodeTable
+   : qualifiedTableName (AS symbolicNameString)? tableKey? (labelAndPropertiesList | tableProperties)?
+   ;
+
+qualifiedTableName
+   : (symbolicNameString DOT)* symbolicNameString
+   ;
+
+tableKey
+   : KEY columnNameList
+   ;
+
+columnNameList
+   : LPAREN columnName (COMMA columnName)* RPAREN
+   ;
+
+columnName
+   : symbolicNameString
+   ;
+
+labelAndPropertiesList
+   : labelAndProperties+
+   ;
+
+labelAndProperties
+   : tableLabel tableProperties?
+   ;
+
+tableLabel
+   : LABEL symbolicNameString
+   | DEFAULT LABEL
+   ;
+
+tableProperties
+   : NO PROPERTIES
+   | propertiesAre
+   | derivedPropertyList
+   ;
+
+propertiesAre
+   : PROPERTIES ARE? ALL COLUMNS (EXCEPT columnNameList)?
+   ;
+
+derivedPropertyList
+   : PROPERTIES LPAREN derivedProperty (COMMA derivedProperty)* RPAREN
+   ;
+
+derivedProperty
+   : columnName (AS symbolicNameString)?
+   ;
+
+edgeTables
+   : edgeSynonym TABLES edgeTableList
+   ;
+
+edgeTableList
+   : LPAREN edgeTable (COMMA edgeTable)* RPAREN
+   ;
+
+edgeTable
+   : qualifiedTableName (AS symbolicNameString)? tableKey? sourceKey destinationKey (labelAndPropertiesList | tableProperties)?
+   ;
+
+sourceKey
+   : SOURCE KEY columnNameList REFERENCES tableReference columnNameList?
+   ;
+
+destinationKey
+   : DESTINATION KEY columnNameList REFERENCES tableReference columnNameList?
+   ;
+
+tableReference
+   : qualifiedTableName
+   ;
+
+nodeSynonym
+   : NODE
+   | VERTEX
+   ;
+
+edgeSynonym
+   : EDGE
+   | RELATIONSHIP
    ;
 
 startDatabase
@@ -2288,6 +2425,7 @@ unescapedSymbolicNameString_
    | ANALYZER
    | AND
    | ANY
+   | ARE
    | ARRAY
    | AS
    | ASC
@@ -2311,6 +2449,7 @@ unescapedSymbolicNameString_
    | CHANGE
    | CIDR
    | COLLECT
+   | COLUMNS
    | COMMAND
    | COMMANDS
    | COMPOSITE
@@ -2332,6 +2471,7 @@ unescapedSymbolicNameString_
    | DATA
    | DATABASE
    | DATABASES
+   | DATASOURCE
    | DATE
    | DATETIME
    | DBMS
@@ -2343,6 +2483,7 @@ unescapedSymbolicNameString_
    | DENY
    | DESC
    | DESCENDING
+   | DESTINATION
    | DESTROY
    | DETACH
    | DIFFERENT
@@ -2367,6 +2508,7 @@ unescapedSymbolicNameString_
    | ERROR
    | EUCLIDEAN
    | EUCLIDEAN_SQUARED
+   | EXCEPT
    | EXECUTABLE
    | EXECUTE
    | EXIST
@@ -2438,6 +2580,7 @@ unescapedSymbolicNameString_
    | MANAGEMENT
    | MANHATTAN
    | MAP
+   | MAPPING
    | MERGE
    | METADATA
    | NAME
@@ -2449,6 +2592,7 @@ unescapedSymbolicNameString_
    | NFD
    | NFKC
    | NFKD
+   | NO
    | NODE
    | NODETACH
    | NODES
@@ -2491,6 +2635,7 @@ unescapedSymbolicNameString_
    | READ
    | REALLOCATE
    | REDUCE
+   | REFERENCES
    | REL
    | RELATIONSHIP
    | RELATIONSHIPS
@@ -2537,6 +2682,7 @@ unescapedSymbolicNameString_
    | SIGNED
    | SINGLE
    | SKIPROWS
+   | SOURCE
    | START
    | STARTS
    | STATUS
@@ -2545,6 +2691,7 @@ unescapedSymbolicNameString_
    | STRING
    | SUPPORTED
    | SUSPENDED
+   | TABLES
    | TAG
    | TAGS
    | TARGET
@@ -2582,6 +2729,7 @@ unescapedSymbolicNameString_
    | VECTOR_DISTANCE
    | VECTOR_NORM
    | VERTEX
+   | VIRTUAL
    | WAIT
    | WALK
    | WHEN

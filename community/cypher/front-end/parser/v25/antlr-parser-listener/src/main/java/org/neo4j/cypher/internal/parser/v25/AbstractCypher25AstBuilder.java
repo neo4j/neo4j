@@ -591,6 +591,8 @@ public abstract class AbstractCypher25AstBuilder implements Cypher25ParserListen
             case Cypher25Parser.RULE_createDatabase -> exitCreateDatabase((Cypher25Parser.CreateDatabaseContext) ctx);
             case Cypher25Parser.RULE_createReplicaDatabase ->
                 exitCreateReplicaDatabase((Cypher25Parser.CreateReplicaDatabaseContext) ctx);
+            case Cypher25Parser.RULE_createVirtualGraphDatabase ->
+                exitCreateVirtualGraphDatabase((Cypher25Parser.CreateVirtualGraphDatabaseContext) ctx);
             case Cypher25Parser.RULE_shards -> exitShards((Cypher25Parser.ShardsContext) ctx);
             case Cypher25Parser.RULE_graphShard -> exitGraphShard((Cypher25Parser.GraphShardContext) ctx);
             case Cypher25Parser.RULE_propertyShard -> exitPropertyShard((Cypher25Parser.PropertyShardContext) ctx);
@@ -619,6 +621,51 @@ public abstract class AbstractCypher25AstBuilder implements Cypher25ParserListen
                 exitAlterPropertyShards((Cypher25Parser.AlterPropertyShardsContext) ctx);
             case Cypher25Parser.RULE_alterReplicaTopology ->
                 exitAlterReplicaTopology((Cypher25Parser.AlterReplicaTopologyContext) ctx);
+            case Cypher25Parser.RULE_virtualGraphSpecification ->
+                exitVirtualGraphSpecification((Cypher25Parser.VirtualGraphSpecificationContext) ctx);
+            case Cypher25Parser.RULE_setVirtualGraphDatasource ->
+                exitSetVirtualGraphDatasource((Cypher25Parser.SetVirtualGraphDatasourceContext) ctx);
+            case Cypher25Parser.RULE_setVirtualGraphSecret ->
+                exitSetVirtualGraphSecret((Cypher25Parser.SetVirtualGraphSecretContext) ctx);
+            case Cypher25Parser.RULE_setVirtualGraphMapping ->
+                exitSetVirtualGraphMapping((Cypher25Parser.SetVirtualGraphMappingContext) ctx);
+            case Cypher25Parser.RULE_alterVirtualGraph ->
+                exitAlterVirtualGraph((Cypher25Parser.AlterVirtualGraphContext) ctx);
+            case Cypher25Parser.RULE_virtualGraphDatasource ->
+                exitVirtualGraphDatasource((Cypher25Parser.VirtualGraphDatasourceContext) ctx);
+            case Cypher25Parser.RULE_virtualGraphSecret ->
+                exitVirtualGraphSecret((Cypher25Parser.VirtualGraphSecretContext) ctx);
+            case Cypher25Parser.RULE_virtualGraphMapping ->
+                exitVirtualGraphMapping((Cypher25Parser.VirtualGraphMappingContext) ctx);
+            case Cypher25Parser.RULE_propertyTables -> exitPropertyTables((Cypher25Parser.PropertyTablesContext) ctx);
+            case Cypher25Parser.RULE_nodeTables -> exitNodeTables((Cypher25Parser.NodeTablesContext) ctx);
+            case Cypher25Parser.RULE_nodeTableList -> exitNodeTableList((Cypher25Parser.NodeTableListContext) ctx);
+            case Cypher25Parser.RULE_nodeTable -> exitNodeTable((Cypher25Parser.NodeTableContext) ctx);
+            case Cypher25Parser.RULE_qualifiedTableName ->
+                exitQualifiedTableName((Cypher25Parser.QualifiedTableNameContext) ctx);
+            case Cypher25Parser.RULE_tableKey -> exitTableKey((Cypher25Parser.TableKeyContext) ctx);
+            case Cypher25Parser.RULE_columnNameList -> exitColumnNameList((Cypher25Parser.ColumnNameListContext) ctx);
+            case Cypher25Parser.RULE_columnName -> exitColumnName((Cypher25Parser.ColumnNameContext) ctx);
+            case Cypher25Parser.RULE_labelAndPropertiesList ->
+                exitLabelAndPropertiesList((Cypher25Parser.LabelAndPropertiesListContext) ctx);
+            case Cypher25Parser.RULE_labelAndProperties ->
+                exitLabelAndProperties((Cypher25Parser.LabelAndPropertiesContext) ctx);
+            case Cypher25Parser.RULE_tableLabel -> exitTableLabel((Cypher25Parser.TableLabelContext) ctx);
+            case Cypher25Parser.RULE_tableProperties ->
+                exitTableProperties((Cypher25Parser.TablePropertiesContext) ctx);
+            case Cypher25Parser.RULE_propertiesAre -> exitPropertiesAre((Cypher25Parser.PropertiesAreContext) ctx);
+            case Cypher25Parser.RULE_derivedPropertyList ->
+                exitDerivedPropertyList((Cypher25Parser.DerivedPropertyListContext) ctx);
+            case Cypher25Parser.RULE_derivedProperty ->
+                exitDerivedProperty((Cypher25Parser.DerivedPropertyContext) ctx);
+            case Cypher25Parser.RULE_edgeTables -> exitEdgeTables((Cypher25Parser.EdgeTablesContext) ctx);
+            case Cypher25Parser.RULE_edgeTableList -> exitEdgeTableList((Cypher25Parser.EdgeTableListContext) ctx);
+            case Cypher25Parser.RULE_edgeTable -> exitEdgeTable((Cypher25Parser.EdgeTableContext) ctx);
+            case Cypher25Parser.RULE_sourceKey -> exitSourceKey((Cypher25Parser.SourceKeyContext) ctx);
+            case Cypher25Parser.RULE_destinationKey -> exitDestinationKey((Cypher25Parser.DestinationKeyContext) ctx);
+            case Cypher25Parser.RULE_tableReference -> exitTableReference((Cypher25Parser.TableReferenceContext) ctx);
+            case Cypher25Parser.RULE_nodeSynonym -> exitNodeSynonym((Cypher25Parser.NodeSynonymContext) ctx);
+            case Cypher25Parser.RULE_edgeSynonym -> exitEdgeSynonym((Cypher25Parser.EdgeSynonymContext) ctx);
             case Cypher25Parser.RULE_startDatabase -> exitStartDatabase((Cypher25Parser.StartDatabaseContext) ctx);
             case Cypher25Parser.RULE_stopDatabase -> exitStopDatabase((Cypher25Parser.StopDatabaseContext) ctx);
             case Cypher25Parser.RULE_waitClause -> exitWaitClause((Cypher25Parser.WaitClauseContext) ctx);

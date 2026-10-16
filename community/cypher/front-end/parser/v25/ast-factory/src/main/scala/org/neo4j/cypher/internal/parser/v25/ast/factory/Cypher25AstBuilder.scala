@@ -46,6 +46,7 @@ final class Cypher25AstBuilder(
     with DdlPrivilegeBuilder
     with GraphTypeBuilder
     with ExpressionBuilder
+    with VirtualGraphBuilder
     with StatementBuilder {
   override def visitTerminal(node: TerminalNode): Unit = {}
   override def visitErrorNode(node: ErrorNode): Unit = {}
