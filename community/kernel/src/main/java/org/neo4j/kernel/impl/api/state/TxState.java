@@ -141,6 +141,7 @@ public class TxState implements TransactionState {
     private TxStateVisitor.VectorStoreIdType vectorStoreToCreate;
     private boolean ontologyChanged;
     private String ontology;
+    private HeapTrackingArrayList<NodePair> lockIfBothDenseNodePairs;
 
     private final ScopedMemoryTracker stateMemoryTracker;
     private final TransactionStateBehaviour behaviour;
@@ -288,6 +289,12 @@ public class TxState implements TransactionState {
             visitor.visitKernelUpgrade(upgrade);
         }
 
+        if (lockIfBothDenseNodePairs != null) {
+            for (var pair : lockIfBothDenseNodePairs) {
+                visitor.visitLockNodesIfBothDense(pair.nodeA(), pair.nodeB());
+            }
+        }
+
         visitor.finishVisit();
     }
 
@@ -395,6 +402,7 @@ public class TxState implements TransactionState {
 
         ontologyChanged = false;
         ontology = null;
+        lockIfBothDenseNodePairs = null;
 
         collectionsFactory.release();
         stateMemoryTracker.reset();
@@ -712,6 +720,15 @@ public class TxState implements TransactionState {
         getOrCreateLabelStateNodeDiffSets(labelId).remove(nodeId);
         getOrCreateNodeStateLabelDiffSets(nodeId).remove(labelId);
         dataChanged();
+    }
+
+    @Override
+    public void nodesDoLockIfBothDense(long nodeA, long nodeB) {
+        if (lockIfBothDenseNodePairs == null) {
+            lockIfBothDenseNodePairs = HeapTrackingArrayList.newArrayList(stateMemoryTracker);
+        }
+        stateMemoryTracker.allocateHeap(NodePair.SHALLOW_SIZE);
+        lockIfBothDenseNodePairs.add(new NodePair(nodeA, nodeB));
     }
 
     @Override
@@ -1101,5 +1118,9 @@ public class TxState implements TransactionState {
     private RelationshipStateImpl newRelationshipState(long relationshipId, int type, long startNode, long endNode) {
         return RelationshipStateImpl.createRelationshipStateImpl(
                 relationshipId, type, startNode, endNode, collectionsFactory, stateMemoryTracker);
+    }
+
+    private record NodePair(long nodeA, long nodeB) {
+        static final long SHALLOW_SIZE = HeapEstimator.shallowSizeOfInstance(NodePair.class);
     }
 }

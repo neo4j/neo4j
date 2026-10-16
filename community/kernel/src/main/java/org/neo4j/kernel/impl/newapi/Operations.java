@@ -689,6 +689,16 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 onCreateProperties);
     }
 
+    @Override
+    public void lockForRelationshipMerge(long nodeA, long nodeB) {
+        ktx.assertOpen();
+        if (ktx.storageEngineCharacteristics().isMultiVersioned()) {
+            ktx.txState().nodesDoLockIfBothDense(nodeA, nodeB);
+        } else {
+            storageLocks.acquireExclusiveNodeLock(ktx.lockTracer(), Math.min(nodeA, nodeB), Math.max(nodeA, nodeB));
+        }
+    }
+
     private final class MutatingRelationshipCursor implements MutatingEntityCursor {
         private final NodeCursor nodeCursor;
         private final RelationshipTraversalCursor traversalCursor;
@@ -776,7 +786,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         }
 
         private boolean lockAndReRead() {
-            ktx.locks().acquireExclusiveNodeLock(leftNode, rightNode);
+            lockForRelationshipMerge(leftNode, rightNode);
             nodeCursor.relationshipsTo(traversalCursor, selection, targetNode);
             return traversalCursor.next();
         }

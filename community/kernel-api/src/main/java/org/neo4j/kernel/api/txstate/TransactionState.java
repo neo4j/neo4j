@@ -96,6 +96,13 @@ public interface TransactionState extends ReadableTransactionState {
 
     void nodeDoRemoveLabel(int labelId, long nodeId);
 
+    /**
+     * Registers a pair of nodes that the storage engine conflicts on at commit if both are dense.
+     * {@code nodeA == nodeB} means a single node. This is not a data change: it doesn't affect {@link #hasChanges()}
+     * and is cleared by {@link #reset()}.
+     */
+    void nodesDoLockIfBothDense(long nodeA, long nodeB);
+
     // TOKEN RELATED
 
     void labelDoCreateForName(String labelName, boolean internal, long id);

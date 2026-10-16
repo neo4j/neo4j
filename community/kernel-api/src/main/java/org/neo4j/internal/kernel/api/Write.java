@@ -146,6 +146,14 @@ public interface Write {
             throws EntityNotFoundException;
 
     /**
+     * Serializes a relationship merge between two bound nodes with concurrent merges between the same nodes.
+     *
+     * @param nodeA the internal id of the first node
+     * @param nodeB the internal id of the second node, may be the same as nodeA
+     */
+    void lockForRelationshipMerge(long nodeA, long nodeB);
+
+    /**
      * Add a label to a node
      *
      * @param node the internal node id

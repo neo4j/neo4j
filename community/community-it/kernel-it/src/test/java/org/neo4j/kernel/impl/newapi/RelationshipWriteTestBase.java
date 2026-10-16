@@ -47,6 +47,9 @@ import org.neo4j.internal.helpers.collection.Iterables;
 import org.neo4j.io.pagecache.context.CursorContext;
 import org.neo4j.kernel.api.KernelTransaction;
 import org.neo4j.kernel.api.exceptions.schema.UniquePropertyValueValidationException;
+import org.neo4j.kernel.impl.api.KernelTransactionImplementation;
+import org.neo4j.lock.LockType;
+import org.neo4j.lock.ResourceType;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.test.Race;
 import org.neo4j.test.RandomSupport;
@@ -112,6 +115,24 @@ public abstract class RelationshipWriteTestBase<G extends KernelAPIWriteTestSupp
                     Iterables.asList(tx.getNodeById(n1).getRelationships());
             assertEquals(1, relationships.size());
             assertEquals(relationships.get(0).getId(), r);
+        }
+    }
+
+    @Test
+    void shouldLockBothNodesExclusively() throws Exception {
+        long n1, n2;
+        try (org.neo4j.graphdb.Transaction tx = graphDb.beginTx()) {
+            n1 = tx.createNode().getId();
+            n2 = tx.createNode().getId();
+            tx.commit();
+        }
+
+        try (KernelTransaction tx = beginTransaction()) {
+            tx.dataWrite().lockForRelationshipMerge(n2, n1);
+
+            var lockClient = ((KernelTransactionImplementation) tx).lockClient();
+            assertTrue(lockClient.holdsLock(n1, ResourceType.NODE, LockType.EXCLUSIVE));
+            assertTrue(lockClient.holdsLock(n2, ResourceType.NODE, LockType.EXCLUSIVE));
         }
     }
 

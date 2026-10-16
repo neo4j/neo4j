@@ -73,6 +73,8 @@ public interface TxStateVisitor extends AutoCloseable {
      */
     void visitOntologyChange(String after);
 
+    default void visitLockNodesIfBothDense(long nodeA, long nodeB) {}
+
     void finishVisit() throws KernelException;
 
     @Override
@@ -228,6 +230,11 @@ public interface TxStateVisitor extends AutoCloseable {
         @Override
         public void visitOntologyChange(String after) {
             actual.visitOntologyChange(after);
+        }
+
+        @Override
+        public void visitLockNodesIfBothDense(long nodeA, long nodeB) {
+            actual.visitLockNodesIfBothDense(nodeA, nodeB);
         }
 
         @Override
