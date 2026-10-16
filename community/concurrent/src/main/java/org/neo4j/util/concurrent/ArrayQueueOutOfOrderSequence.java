@@ -94,6 +94,7 @@ public class ArrayQueueOutOfOrderSequence implements OutOfOrderSequence {
 
     @Override
     public synchronized void set(long number, Meta meta) {
+        reverseSnapshot.setRelease(null);
         highestEverSeen.setRelease(number);
         highestGapFreeNumber.setRelease(new NumberWithMeta(number, meta));
         outOfOrderQueue.clear();
