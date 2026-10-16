@@ -60,6 +60,7 @@ import org.junit.jupiter.api.Test;
 import org.neo4j.configuration.ssl.SslPolicyConfig;
 import org.neo4j.server.configuration.ServerSettings;
 import org.neo4j.server.helpers.TestWebContainer;
+import org.neo4j.server.web.JettyWebServer;
 import org.neo4j.ssl.SslResourceBuilder;
 import org.neo4j.test.extension.SkipOnSpd;
 import org.neo4j.test.server.ExclusiveWebContainerTestBase;
@@ -108,9 +109,20 @@ class HttpsCertRotationIT extends ExclusiveWebContainerTestBase {
 
         X509Certificate originalCert = retry(testClientInvocation, retries, delayBeforeRetryMs);
 
+        var jetty = testWebContainer.resolveDependency(JettyWebServer.class).getJetty();
+
+        // We should have only one connector on this test scenario
+        var originalConnector = jetty.getConnectors()[0];
+
         testWebContainer.replaceHTTPSCertificate();
 
         waitBeStartedForSeconds(20);
+
+        assertEventually(
+                () -> jetty.getConnectors()[0],
+                connector -> connector != originalConnector && connector.isRunning() && originalConnector.isStopped(),
+                30,
+                TimeUnit.SECONDS);
 
         assertEventually(
                 () -> retry(testClientInvocation, retries, delayBeforeRetryMs),
