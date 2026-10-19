@@ -66,8 +66,8 @@ class SumFunctionTest extends InterpretedRuntimeTestSuite with AggregateTest {
       aggregateOn(durationValue, numberValue)
     }
     exception should be(functionArgumentGqlException(
-      "SUM(x) cannot mix number and duration",
-      "SUM(x)",
+      "SUM() cannot mix number and duration",
+      "SUM()",
       "Expected the value 1 to be of type DURATION, but was of type INTEGER NOT NULL."
     ))
   }
@@ -79,8 +79,8 @@ class SumFunctionTest extends InterpretedRuntimeTestSuite with AggregateTest {
       aggregateOn(numberValue, durationValue)
     }
     exception should be(functionArgumentGqlException(
-      "SUM(x) cannot mix number and duration",
-      "SUM(x)",
+      "SUM() cannot mix number and duration",
+      "SUM()",
       "Expected the value PT1S to be of type INTEGER or FLOAT, but was of type DURATION NOT NULL."
     ))
   }

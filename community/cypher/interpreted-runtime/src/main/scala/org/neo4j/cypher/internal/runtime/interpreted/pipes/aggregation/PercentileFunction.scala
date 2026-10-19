@@ -78,7 +78,11 @@ trait OnePercentile extends InitiateOnFirstRow {
   protected def percentile: Expression
 
   override protected def onFirstRow(data: ReadableRow, state: QueryState): Unit = {
-    perc = CypherCoercions.asNumberValue(percentile(data, state)).doubleValue()
+    val percentileValue = percentile(data, state)
+    if (percentileValue eq Values.NO_VALUE) {
+      throw InvalidArgumentException.invalidPercentage("null")
+    }
+    perc = CypherCoercions.asNumberValue(percentileValue).doubleValue()
     if (!isValidPercentile(perc)) {
       throw InvalidArgumentException.invalidPercentage(perc)
     }

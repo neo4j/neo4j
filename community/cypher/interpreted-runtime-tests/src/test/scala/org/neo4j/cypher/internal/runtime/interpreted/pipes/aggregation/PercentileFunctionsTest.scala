@@ -34,6 +34,7 @@ import org.neo4j.exceptions.InvalidArgumentException
 import org.neo4j.kernel.impl.util.ValueUtils
 import org.neo4j.memory.EmptyMemoryTracker
 import org.neo4j.values.AnyValue
+import org.neo4j.values.storable.Values
 import org.neo4j.values.storable.Values.doubleValue
 
 trait PercentileTest {
@@ -59,6 +60,11 @@ trait PercentileTest {
 }
 
 abstract class BasePercentileDiscTest extends InterpretedRuntimeTestSuite with PercentileTest {
+
+  test("null percentile is rejected with an invalid argument error") {
+    val func = createAggregator(Variable("x"), literal(Values.NO_VALUE))
+    an[InvalidArgumentException] should be thrownBy func(CypherRow.from("x" -> doubleValue(1.0)), state)
+  }
 
   def createAggregator(inner: Expression, perc: Expression) =
     new PercentileDiscFunction(inner, perc, EmptyMemoryTracker.INSTANCE, order)
@@ -159,6 +165,11 @@ class PercentileDiscDescTest extends BasePercentileDiscTest {
 }
 
 abstract class BasePercentileContTest extends InterpretedRuntimeTestSuite with PercentileTest {
+
+  test("null percentile is rejected with an invalid argument error") {
+    val func = createAggregator(Variable("x"), literal(Values.NO_VALUE))
+    an[InvalidArgumentException] should be thrownBy func(CypherRow.from("x" -> doubleValue(1.0)), state)
+  }
 
   def createAggregator(inner: Expression, perc: Expression) =
     new PercentileContFunction(inner, perc, EmptyMemoryTracker.INSTANCE, order)

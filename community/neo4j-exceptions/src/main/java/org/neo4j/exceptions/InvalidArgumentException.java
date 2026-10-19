@@ -928,7 +928,11 @@ public class InvalidArgumentException extends Neo4jException {
     }
 
     public static InvalidArgumentException invalidPercentage(double faultyPercentage) {
-        var gql = GqlHelper.getGql22003_22N03("percentage", "FLOAT", 0, 1, String.valueOf(faultyPercentage));
+        return invalidPercentage(String.valueOf(faultyPercentage));
+    }
+
+    public static InvalidArgumentException invalidPercentage(String faultyPercentage) {
+        var gql = GqlHelper.getGql22003_22N03("percentage", "FLOAT", 0, 1, faultyPercentage);
         return new InvalidArgumentException(
                 gql,
                 String.format(

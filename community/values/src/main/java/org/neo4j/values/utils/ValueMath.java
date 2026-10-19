@@ -216,7 +216,9 @@ public final class ValueMath {
         boolean runningInfinite = Double.isInfinite(runningDbl);
 
         if (!newInfinite && !runningInfinite) {
-            return runningDbl + (newDbl - runningDbl) / weight;
+            // (newDbl - runningDbl) overflows for finite values of opposite sign close to Double.MAX_VALUE,
+            // so divide before subtracting
+            return runningDbl + (newDbl / weight - runningDbl / weight);
         }
 
         if (newInfinite && !runningInfinite) {

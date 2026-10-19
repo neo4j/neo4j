@@ -53,7 +53,7 @@ trait NumericOrDurationAggregationExpression extends AggregationFunction {
             aggregatingType = Some(AggregatingNumbers)
           case Some(AggregatingDurations) =>
             throw CypherTypeException.onlyDurationValuesAllowed(
-              "%s(%s)".format(name, value),
+              "%s()".format(name),
               vl.prettify(),
               CypherTypeValueMapper.valueType(vl)
             )
@@ -66,7 +66,7 @@ trait NumericOrDurationAggregationExpression extends AggregationFunction {
             aggregatingType = Some(AggregatingDurations)
           case Some(AggregatingNumbers) =>
             throw CypherTypeException.onlyNumericalValuesAllowed(
-              "%s(%s)".format(name, value),
+              "%s()".format(name),
               vl.prettify(),
               CypherTypeValueMapper.valueType(vl)
             )
@@ -75,7 +75,7 @@ trait NumericOrDurationAggregationExpression extends AggregationFunction {
         aggDuration(dur)
       case _ =>
         throw CypherTypeException.onlyNumericalValuesDurationsOrNullAllowed(
-          "%s(%s)".format(name, value),
+          "%s()".format(name),
           vl.prettify(),
           vl.getTypeName,
           CypherTypeValueMapper.valueType(vl)
