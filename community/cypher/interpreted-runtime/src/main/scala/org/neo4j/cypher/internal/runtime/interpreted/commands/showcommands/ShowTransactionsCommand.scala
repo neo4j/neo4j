@@ -487,24 +487,27 @@ case class ShowTransactionsCommand(
     builder.build()
   }
 
-  private def getQueryProgress(queryStatistics: ExtendedQueryStatistics): MapValue = {
-    val builder = new MapValueBuilder()
-    Map[String, Long](
-      "nodesCreated" -> queryStatistics.nodesCreated,
-      "nodesDeleted" -> queryStatistics.nodesDeleted,
-      "relationshipsCreated" -> queryStatistics.relationshipsCreated,
-      "relationshipsDeleted" -> queryStatistics.relationshipsDeleted,
-      "propertiesSet" -> queryStatistics.propertiesSet,
-      "labelsAdded" -> queryStatistics.labelsAdded,
-      "labelsRemoved" -> queryStatistics.labelsRemoved,
-      "fileLinesRead" -> queryStatistics.getFileLinesRead,
-      "transactionsStarted" -> queryStatistics.getTransactionsStarted,
-      "transactionsCommitted" -> queryStatistics.getTransactionsCommitted,
-      "transactionsRolledBack" -> queryStatistics.getTransactionsRolledBack
-    ).foreachEntry((k, v) => builder.add(k, Values.longValue(v)))
+  private def getQueryProgress(queryStatistics: ExtendedQueryStatistics): AnyValue =
+    // queries that never started executing, e.g. routed child queries, have no statistics
+    if (queryStatistics == null) Values.NO_VALUE
+    else {
+      val builder = new MapValueBuilder()
+      Map[String, Long](
+        "nodesCreated" -> queryStatistics.nodesCreated,
+        "nodesDeleted" -> queryStatistics.nodesDeleted,
+        "relationshipsCreated" -> queryStatistics.relationshipsCreated,
+        "relationshipsDeleted" -> queryStatistics.relationshipsDeleted,
+        "propertiesSet" -> queryStatistics.propertiesSet,
+        "labelsAdded" -> queryStatistics.labelsAdded,
+        "labelsRemoved" -> queryStatistics.labelsRemoved,
+        "fileLinesRead" -> queryStatistics.getFileLinesRead,
+        "transactionsStarted" -> queryStatistics.getTransactionsStarted,
+        "transactionsCommitted" -> queryStatistics.getTransactionsCommitted,
+        "transactionsRolledBack" -> queryStatistics.getTransactionsRolledBack
+      ).foreachEntry((k, v) => builder.add(k, Values.longValue(v)))
 
-    builder.build()
-  }
+      builder.build()
+    }
 
   private def getDatetimeFromMillis(startTime: Long, zoneId: ZoneId) =
     if (returnCypher5Values) Values.stringValue(formatTime(startTime, zoneId).format(ISO_OFFSET_DATE_TIME))

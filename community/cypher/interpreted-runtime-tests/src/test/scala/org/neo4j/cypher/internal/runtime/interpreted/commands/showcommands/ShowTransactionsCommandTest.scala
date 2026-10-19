@@ -41,6 +41,7 @@ import org.neo4j.kernel.api.KernelTransactionHandle
 import org.neo4j.kernel.api.TerminationMark
 import org.neo4j.kernel.api.exceptions.Status
 import org.neo4j.kernel.api.query.ExecutingQuery
+import org.neo4j.kernel.api.query.ExtendedQueryStatistics
 import org.neo4j.kernel.api.query.QuerySnapshot
 import org.neo4j.kernel.database.AbstractDatabase
 import org.neo4j.kernel.database.DatabaseIdFactory
@@ -1004,6 +1005,118 @@ class ShowTransactionsCommandTest extends ShowCommandTestBase {
         "Terminated with reason: Status.Code[Neo.ClientError.Transaction.TransactionTimedOut]"
       )
     )))
+  }
+
+  test("show transactions should return progress for transactions with query statistics") {
+    // Given: a transaction whose executing query has query statistics
+    val userAuthSubject = mock[AuthSubject]
+    when(userAuthSubject.executingUser()).thenReturn(username)
+
+    val txHandle = mock[KernelTransactionHandle]
+    when(txHandle.subject()).thenReturn(userAuthSubject)
+    when(txHandle.getTransactionSequenceNumber).thenReturn(1L)
+
+    val query = mock[ExecutingQuery]
+    when(txHandle.executingQuery()).thenReturn(util.Optional.of(query))
+    val querySnapshot = mock[QuerySnapshot]
+    when(query.snapshot()).thenReturn(querySnapshot)
+    when(querySnapshot.parentTransactionSequenceNumber()).thenReturn(-1L)
+    when(querySnapshot.transactionSequenceNumber()).thenReturn(1L)
+
+    val queryStatistics = mock[ExtendedQueryStatistics]
+    when(queryStatistics.nodesCreated()).thenReturn(1L)
+    when(queryStatistics.nodesDeleted()).thenReturn(2L)
+    when(queryStatistics.relationshipsCreated()).thenReturn(3L)
+    when(queryStatistics.relationshipsDeleted()).thenReturn(4L)
+    when(queryStatistics.propertiesSet()).thenReturn(5L)
+    when(queryStatistics.labelsAdded()).thenReturn(6L)
+    when(queryStatistics.labelsRemoved()).thenReturn(7L)
+    when(queryStatistics.getFileLinesRead()).thenReturn(8L)
+    when(queryStatistics.getTransactionsStarted()).thenReturn(9L)
+    when(queryStatistics.getTransactionsCommitted()).thenReturn(10L)
+    when(queryStatistics.getTransactionsRolledBack()).thenReturn(11L)
+    when(querySnapshot.queryStatistics()).thenReturn(queryStatistics)
+
+    when(userTxRegistry.executingTransactions).thenReturn(Set(txHandle).asJava)
+    when(systemTxRegistry.executingTransactions).thenReturn(Set.empty[KernelTransactionHandle].asJava)
+
+    // When
+    val yieldColumns = List(
+      CommandYieldColumn(
+        ShowTransactionsClause.currentQueryProgressColumn,
+        ShowTransactionsClause.currentQueryProgressColumn
+      )
+    )
+    val showTx = ShowTransactionsCommand(None, defaultColumns, yieldColumns, CypherVersion.Cypher25)()
+    val result = showTx.originalNameRows(queryState, initialCypherRow).toList
+
+    // Then
+    result should have size 1
+    result.head(ShowTransactionsClause.currentQueryProgressColumn) should be(VirtualValues.map(
+      Array(
+        "nodesCreated",
+        "nodesDeleted",
+        "relationshipsCreated",
+        "relationshipsDeleted",
+        "propertiesSet",
+        "labelsAdded",
+        "labelsRemoved",
+        "fileLinesRead",
+        "transactionsStarted",
+        "transactionsCommitted",
+        "transactionsRolledBack"
+      ),
+      Array(
+        Values.longValue(1L),
+        Values.longValue(2L),
+        Values.longValue(3L),
+        Values.longValue(4L),
+        Values.longValue(5L),
+        Values.longValue(6L),
+        Values.longValue(7L),
+        Values.longValue(8L),
+        Values.longValue(9L),
+        Values.longValue(10L),
+        Values.longValue(11L)
+      )
+    ))
+  }
+
+  test("show transactions should return null progress for transactions without query statistics") {
+    // Given: a transaction whose executing query has no query statistics,
+    // e.g. a routed/child query that never started executing on its own
+    val userAuthSubject = mock[AuthSubject]
+    val txHandle = mock[KernelTransactionHandle]
+    when(txHandle.subject()).thenReturn(userAuthSubject)
+
+    // The snapshot must be present with null statistics
+    val query = mock[ExecutingQuery]
+    when(txHandle.executingQuery()).thenReturn(util.Optional.of(query))
+    val querySnapshot = mock[QuerySnapshot]
+    when(query.snapshot()).thenReturn(querySnapshot)
+    when(querySnapshot.queryStatistics()).thenReturn(null)
+    // Same transaction sequence number on the handle and the snapshot so the
+    // query is not treated as an inner query, which would also skip getQueryProgress
+    when(txHandle.getTransactionSequenceNumber).thenReturn(1L)
+    when(querySnapshot.parentTransactionSequenceNumber()).thenReturn(-1L)
+    when(querySnapshot.transactionSequenceNumber()).thenReturn(1L)
+
+    when(userTxRegistry.executingTransactions).thenReturn(Set(txHandle).asJava)
+    when(systemTxRegistry.executingTransactions).thenReturn(Set.empty[KernelTransactionHandle].asJava)
+
+    // When
+    val yieldColumns = List(
+      CommandYieldColumn(
+        ShowTransactionsClause.currentQueryProgressColumn,
+        ShowTransactionsClause.currentQueryProgressColumn
+      )
+    )
+    val showTx = ShowTransactionsCommand(None, defaultColumns, yieldColumns, CypherVersion.Cypher25)()
+    val result = showTx.originalNameRows(queryState, initialCypherRow).toList
+
+    // Then
+    result should have size 1
+    result.head(ShowTransactionsClause.currentQueryProgressColumn) should be(Values.NO_VALUE)
   }
 
   test("show transactions should give back correct values with Cypher 5") {
