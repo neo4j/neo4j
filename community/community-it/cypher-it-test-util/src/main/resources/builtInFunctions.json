@@ -597,7 +597,7 @@
       5,
       25
     ],
-    "signature": "coalesce(input :: ANY) :: ANY",
+    "signature": "coalesce(input :: ANY ...) :: ANY",
     "argumentDescription": [
       {
         "name": "input",
@@ -911,6 +911,43 @@
       {
         "name": "list",
         "description": "A list to be sorted.",
+        "isDeprecated": false,
+        "type": "LIST<ANY>"
+      }
+    ],
+    "category": "List"
+  },
+  {
+    "name": "coll.zip",
+    "aggregating": false,
+    "isDeprecated": false,
+    "deprecatedBy": null,
+    "isBuiltIn": true,
+    "rolesBoostedExecution": [],
+    "returnDescription": "LIST<ANY>",
+    "description": "Returns the given lists zipped together.",
+    "rolesExecution": [
+      "PUBLIC",
+      "admin",
+      "architect",
+      "editor",
+      "publisher",
+      "reader"
+    ],
+    "cypherVersionScope": [
+      25
+    ],
+    "signature": "coll.zip(list1 :: LIST<ANY>, list2 :: LIST<ANY> ...) :: LIST<ANY>",
+    "argumentDescription": [
+      {
+        "name": "list1",
+        "description": "A list to be zipped.",
+        "isDeprecated": false,
+        "type": "LIST<ANY>"
+      },
+      {
+        "name": "list2",
+        "description": "A list to be zipped.",
         "isDeprecated": false,
         "type": "LIST<ANY>"
       }

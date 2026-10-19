@@ -30,6 +30,9 @@ case object Coalesce extends Function {
       outputType = CTAny,
       description = "Returns the first non-null value in a list of expressions.",
       category = Category.SCALAR,
+      overrideDefaultAsString = Some(
+        name + "(input :: ANY ...) :: ANY"
+      ),
       argumentDescriptions = Map("input" -> "If this is the first non-`NULL` value, it will be returned.")
     )
   )

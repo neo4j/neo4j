@@ -270,6 +270,7 @@ public interface NamingRestrictions {
                 "coll.min",
                 "coll.remove",
                 "coll.sort",
+                "coll.zip",
                 "string.indexOf",
                 "string.join",
                 "string.regexReplace",

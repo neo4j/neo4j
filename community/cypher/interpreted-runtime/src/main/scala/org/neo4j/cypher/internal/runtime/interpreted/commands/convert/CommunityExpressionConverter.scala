@@ -59,6 +59,7 @@ import org.neo4j.cypher.internal.expressions.functions.CollMax
 import org.neo4j.cypher.internal.expressions.functions.CollMin
 import org.neo4j.cypher.internal.expressions.functions.CollRemove
 import org.neo4j.cypher.internal.expressions.functions.CollSort
+import org.neo4j.cypher.internal.expressions.functions.CollZip
 import org.neo4j.cypher.internal.expressions.functions.Collect
 import org.neo4j.cypher.internal.expressions.functions.Cos
 import org.neo4j.cypher.internal.expressions.functions.Cosh
@@ -1028,6 +1029,8 @@ case class CommunityExpressionConverter(
         commands.expressions.CollMinFunction(
           self.toCommandExpression(id, invocation.arguments.head)
         )
+      case CollZip =>
+        commands.expressions.CollZipFunction(toCommandExpression(id, invocation.arguments, self): _*)
       case Type =>
         commands.expressions.RelationshipTypeFunction(self.toCommandExpression(id, invocation.arguments.head))
       case ValueType => commands.expressions.ValueTypeFunction(self.toCommandExpression(id, invocation.arguments.head))

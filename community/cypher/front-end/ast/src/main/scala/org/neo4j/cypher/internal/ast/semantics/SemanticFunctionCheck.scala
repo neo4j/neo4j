@@ -20,9 +20,11 @@ import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.prettifier.ExpressionStringifier
 import org.neo4j.cypher.internal.ast.semantics.SemanticCheck.fromContext
 import org.neo4j.cypher.internal.ast.semantics.SemanticCheck.when
+import org.neo4j.cypher.internal.ast.semantics.SemanticExpressionCheck.TypeMismatchContext
 import org.neo4j.cypher.internal.expressions.ContainerIndex
 import org.neo4j.cypher.internal.expressions.DoubleLiteral
 import org.neo4j.cypher.internal.expressions.Expression
+import org.neo4j.cypher.internal.expressions.Expression.DefaultTypeMismatchMessageGenerator
 import org.neo4j.cypher.internal.expressions.FunctionInvocation
 import org.neo4j.cypher.internal.expressions.FunctionTypeSignatures
 import org.neo4j.cypher.internal.expressions.IntegerLiteral
@@ -45,6 +47,7 @@ import org.neo4j.cypher.internal.expressions.functions.CollMax
 import org.neo4j.cypher.internal.expressions.functions.CollMin
 import org.neo4j.cypher.internal.expressions.functions.CollRemove
 import org.neo4j.cypher.internal.expressions.functions.CollSort
+import org.neo4j.cypher.internal.expressions.functions.CollZip
 import org.neo4j.cypher.internal.expressions.functions.Collect
 import org.neo4j.cypher.internal.expressions.functions.Distance
 import org.neo4j.cypher.internal.expressions.functions.Exists
@@ -205,6 +208,21 @@ object SemanticFunctionCheck extends SemanticAnalysisTooling {
           checkFunctionTypeSignatures(semanticCheckContext, CollSort, invocation) ifOkChain {
             specifyType(types(invocation.arguments.head), invocation)
           }
+
+        case CollZip =>
+          checkMinArgs(invocation, 2, CollZip.signatures) chain
+            invocation.arguments.zipWithIndex.foldLeft(SemanticCheck.success) {
+              case (acc, (arg, index)) =>
+                acc chain expectType(
+                  CTList(CTAny).covariant,
+                  arg,
+                  TypeMismatchContext.TypeMismatchContextVal(
+                    s"argument at index $index of function ${invocation.name}()"
+                  ),
+                  DefaultTypeMismatchMessageGenerator
+                )
+            } chain
+            specifyType(CTList(CTAny), invocation)
 
         case Exists =>
           checkArgs(invocation, 1, Exists.signatures) ifOkChain {

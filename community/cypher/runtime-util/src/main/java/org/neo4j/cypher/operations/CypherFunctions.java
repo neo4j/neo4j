@@ -1470,6 +1470,29 @@ public final class CypherFunctions {
         }
     }
 
+    public static AnyValue collZip(AnyValue[] lists) {
+        for (AnyValue list : lists) {
+            if (list == NO_VALUE) {
+                return NO_VALUE;
+            }
+        }
+
+        SequenceValue[] sequences = new SequenceValue[lists.length];
+        for (int i = 0; i < lists.length; i++) {
+            if (lists[i] instanceof SequenceValue sequence) {
+                sequences[i] = sequence;
+            } else {
+                throw CypherTypeException.functionArgumentWrongType(
+                        String.format("Invalid input for function 'coll.zip()': Expected %s to be a list", lists[i]),
+                        "coll.zip",
+                        lists[i].prettyPrint(),
+                        List.of("LIST<ANY>"),
+                        CypherTypeValueMapper.valueType(lists[i]));
+            }
+        }
+        return SequenceValue.zip(sequences);
+    }
+
     public static AnyValue rtrim(AnyValue trimSource) {
         if (trimSource == NO_VALUE) {
             return NO_VALUE;

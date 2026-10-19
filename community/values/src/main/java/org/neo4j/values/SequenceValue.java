@@ -290,6 +290,49 @@ public interface SequenceValue extends Iterable<AnyValue> {
         return builder.build();
     }
 
+    /**
+     * Zips the sequences into a list of tuples, where the i:th tuple holds the i:th element of every sequence.
+     * Sequences shorter than the longest one are padded with {@code NO_VALUE}.
+     */
+    static ListValue zip(SequenceValue[] sequences) {
+        final int width = sequences.length;
+        final var iterators = new Iterator[width];
+        boolean allRandomAccess = true;
+        for (int i = 0; i < width; i++) {
+            iterators[i] = sequences[i].iterator();
+            allRandomAccess &= sequences[i].iterationPreference() == RANDOM_ACCESS;
+        }
+
+        // Size is only cheap to get up front when every sequence is random access
+        ListValueBuilder builder;
+        if (allRandomAccess) {
+            int maxSize = 0;
+            for (SequenceValue sequence : sequences) {
+                maxSize = Math.max(maxSize, sequence.intSize());
+            }
+            builder = ListValueBuilder.newListBuilder(maxSize);
+        } else {
+            builder = ListValueBuilder.newListBuilder();
+        }
+        boolean anyLeft = width > 0;
+        while (anyLeft) {
+            anyLeft = false;
+            final var tuple = ListValueBuilder.newListBuilder(width);
+            for (int i = 0; i < width; i++) {
+                if (iterators[i].hasNext()) {
+                    tuple.add((AnyValue) iterators[i].next());
+                    anyLeft = true;
+                } else {
+                    tuple.add(NO_VALUE);
+                }
+            }
+            if (anyLeft) {
+                builder.add(tuple.build());
+            }
+        }
+        return builder.build();
+    }
+
     default ListValue insertAt(int index, AnyValue value) {
         return asListValue().insertAt(index, value);
     }

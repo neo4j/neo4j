@@ -75,6 +75,7 @@ object Function {
     CollMin,
     CollRemove,
     CollSort,
+    CollZip,
     Cos,
     Cosh,
     Cot,
