@@ -48,6 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -246,7 +247,7 @@ public class Database extends AbstractDatabase {
     private final StoreCopyCheckPointMutex storeCopyCheckPointMutex;
     private final DatabaseTracers tracers;
     private final AccessCapabilityFactory accessCapabilityFactory;
-    private final LeaseService leaseService;
+    private final Supplier<LeaseService> leaseService;
     private final ExternalIdReuseConditionProvider externalIdReuseConditionProvider;
     private final StorageEngineFactorySupplier storageEngineFactorySupplier;
     private final KernelTransactionsFactory kernelTransactionsFactory;
@@ -297,10 +298,10 @@ public class Database extends AbstractDatabase {
     // Real only for the raft-triggered upgrade NO_OP otherwise. Assigned in  specificInit()
     private RaftUpgradeBarrier raftUpgradeBarrier = RaftUpgradeBarrier.NO_OP;
     private volatile RecoveryPredicateSupplier recoveryPredicate = RecoveryPredicateSupplier.ALL;
-    private final boolean raftTriggersUpgrade;
+    private final BooleanSupplier raftTriggersUpgrade;
     private SegmentTrackingFactory segmentTrackingFactory;
     private final AtomicBoolean mvccRollbackDone = new AtomicBoolean(false);
-    private final boolean mergedLogs;
+    private final BooleanSupplier mergedLogs;
     private ClusterHorizonTracker clusterHorizonTracker;
 
     public Database(DatabaseCreationContext context) {
@@ -344,7 +345,7 @@ public class Database extends AbstractDatabase {
         this.storageEngineFactorySupplier = context.getStorageEngineFactorySupplier();
         this.tracers = context.getTracers();
         this.fileLockerService = context.getFileLockerService();
-        this.leaseService = context.getLeaseService();
+        this.leaseService = context::getLeaseService;
         this.startupController = context.getStartupController();
         this.readOnlyDatabaseChecker = context.getDbmsReadOnlyChecker().forDatabase(namedDatabaseId);
         this.externalIdReuseConditionProvider = context.externalIdReuseConditionProvider();
@@ -439,7 +440,7 @@ public class Database extends AbstractDatabase {
         databaseDependencies.satisfyDependency(transactionStats);
         databaseDependencies.satisfyDependency(indexStats);
         databaseDependencies.satisfyDependency(databaseLockManager);
-        raftUpgradeBarrier = RaftUpgradeBarrier.create(raftTriggersUpgrade);
+        raftUpgradeBarrier = RaftUpgradeBarrier.create(raftTriggersUpgrade.getAsBoolean());
         databaseDependencies.satisfyDependency(raftUpgradeBarrier);
         mvccRollbackDone.set(false);
         databaseDependencies.satisfyDependency(idGeneratorFactory);
@@ -699,7 +700,7 @@ public class Database extends AbstractDatabase {
                 databaseAvailabilityGuard,
                 clock,
                 indexStatisticsStore,
-                leaseService,
+                leaseService.get(),
                 cursorContextFactory,
                 raftUpgradeBarrier);
 
@@ -736,7 +737,7 @@ public class Database extends AbstractDatabase {
                 internalLog,
                 tracers,
                 databaseAvailabilityGuard,
-                leaseService,
+                leaseService.get(),
                 chunkedTransactionTracker,
                 readOnlyDatabaseChecker,
                 databaseHealth,
@@ -867,7 +868,7 @@ public class Database extends AbstractDatabase {
     }
 
     private void registerUpgradeListener(LogMetadataProvider logMetadataProvider) {
-        if (raftTriggersUpgrade) {
+        if (raftTriggersUpgrade.getAsBoolean()) {
             internalLog.info(
                     "Using raft controlled version upgrade mechanism rather than DatabaseUpgradeTransactionHandler");
             return;
@@ -1097,20 +1098,21 @@ public class Database extends AbstractDatabase {
         BinarySupportedKernelVersions binarySupportedKernelVersions =
                 databaseDependencies.resolveDependency(BinarySupportedKernelVersions.class);
         Lock pruneLock = new ReentrantLock();
-        final LogPruning logPruning = mergedLogs && (mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA)
-                ? new CheckpointOnlyLogPruning(fs, walService, logProvider, databaseConfig, pruneLock)
-                : new LogPruningImpl(
-                        fs,
-                        walService,
-                        logProvider,
-                        logPruneStrategyFactory,
-                        clock,
-                        databaseConfig,
-                        pruneLock,
-                        logMetadataProvider,
-                        commandReaderFactory,
-                        binarySupportedKernelVersions,
-                        memoryTracker);
+        final LogPruning logPruning =
+                mergedLogs.getAsBoolean() && (mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA)
+                        ? new CheckpointOnlyLogPruning(fs, walService, logProvider, databaseConfig, pruneLock)
+                        : new LogPruningImpl(
+                                fs,
+                                walService,
+                                logProvider,
+                                logPruneStrategyFactory,
+                                clock,
+                                databaseConfig,
+                                pruneLock,
+                                logMetadataProvider,
+                                commandReaderFactory,
+                                binarySupportedKernelVersions,
+                                memoryTracker);
 
         var transactionAppender = createTransactionAppender(
                 walService,
@@ -1123,7 +1125,7 @@ public class Database extends AbstractDatabase {
                 transactionMetadataCache,
                 namedDatabaseId.name(),
                 storageEngineFactory.multiVersioned(),
-                mergedLogs && (mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA));
+                mergedLogs.getAsBoolean() && (mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA));
         life.add(transactionAppender);
 
         final LogicalTransactionStore logicalTransactionStore = new PhysicalLogicalTransactionStore(
@@ -1135,8 +1137,8 @@ public class Database extends AbstractDatabase {
                 databaseConfig,
                 memoryTracker);
 
-        CheckPointThreshold threshold =
-                CheckPointThreshold.createThreshold(databaseConfig, clock, logPruning, logProvider, mergedLogs);
+        CheckPointThreshold threshold = CheckPointThreshold.createThreshold(
+                databaseConfig, clock, logPruning, logProvider, mergedLogs.getAsBoolean());
 
         final CheckPointerImpl checkPointer = new CheckPointerImpl(
                 logMetadataProvider,
@@ -1222,9 +1224,10 @@ public class Database extends AbstractDatabase {
 
         TransactionExecutionMonitor transactionExecutionMonitor =
                 getMonitors().newMonitor(TransactionExecutionMonitor.class);
-        var transactionIdGenerator = mergedLogs && (mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA)
-                ? TransactionIdGenerator.EXTERNAL_ID
-                : new IdStoreTransactionIdGenerator(logMetadataProvider);
+        var transactionIdGenerator =
+                mergedLogs.getAsBoolean() && (mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA)
+                        ? TransactionIdGenerator.EXTERNAL_ID
+                        : new IdStoreTransactionIdGenerator(logMetadataProvider);
         databaseDependencies.satisfyDependency(transactionIdGenerator);
 
         if (!databaseDependencies.containsDependency(ApplyEnrichmentStrategy.class)) {

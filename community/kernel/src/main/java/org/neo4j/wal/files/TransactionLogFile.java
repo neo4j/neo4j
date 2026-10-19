@@ -53,7 +53,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 import org.eclipse.collections.api.block.procedure.primitive.LongObjectProcedure;
 import org.eclipse.collections.api.map.primitive.LongObjectMap;
-import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.internal.nativeimpl.NativeAccessProvider;
 import org.neo4j.io.IOUtils;
 import org.neo4j.io.fs.FileSystemAbstraction;
@@ -226,8 +225,7 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                     "The current log format provider on transaction log start up would downgrade the format. The log format config is incorrectly configured. Current %s, last file %s"
                             .formatted(currentLogFormat, logHeader.getLogFormatVersion()));
         }
-        if (context.config().get(GraphDatabaseInternalSettings.merged_log)
-                && currentLogFormat.usesSegments()
+        if (logHeader.getLogFormatVersion().supportsConsensusEntries()
                 && logHeader.getKernelVersion() != null
                 && logHeader.getKernelVersion().isGreaterThan(currentKernelVersion)) {
             // Mergedlog can have appended a version we have not yet applied and rotated the log. Let that pass without

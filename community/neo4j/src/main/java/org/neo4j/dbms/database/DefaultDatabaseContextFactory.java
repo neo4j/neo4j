@@ -108,7 +108,7 @@ public class DefaultDatabaseContextFactory
                     deviceMapper,
                     new CommunityVersionStorageFactory(),
                     databaseConfig,
-                    LeaseService.NO_LEASES,
+                    () -> LeaseService.NO_LEASES,
                     () -> DatabaseCreationContext.selectStorageEngine(
                             globalModule.getFileSystem(),
                             globalModule.getNeo4jLayout(),
@@ -136,8 +136,8 @@ public class DefaultDatabaseContextFactory
                     globalModule.getExceptionHandlerService(),
                     EMPTY_CREATION_OPTIONS,
                     new LogPruneStrategyFactory(),
-                    false,
-                    false);
+                    () -> false,
+                    () -> false);
             kernelDatabase = new Database(creationContext);
             context = new StandaloneDatabaseContext(kernelDatabase);
         }

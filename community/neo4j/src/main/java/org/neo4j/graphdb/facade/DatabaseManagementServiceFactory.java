@@ -282,7 +282,6 @@ public class DatabaseManagementServiceFactory {
         RuntimeException startupException = null;
         try {
             globalLife.start();
-
             DatabaseStateService<?> databaseStateService =
                     globalModule.getGlobalDependencies().resolveDependency(DatabaseStateService.class);
 

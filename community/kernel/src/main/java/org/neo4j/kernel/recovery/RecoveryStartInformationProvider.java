@@ -26,7 +26,6 @@ import static org.neo4j.storageengine.api.LogVersionRepository.INITIAL_LOG_VERSI
 
 import java.io.IOException;
 import org.neo4j.configuration.DatabaseConfig;
-import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.exceptions.UnderlyingStorageException;
 import org.neo4j.function.ThrowingSupplier;
 import org.neo4j.storageengine.api.LogVersionRepository;
@@ -149,8 +148,10 @@ public class RecoveryStartInformationProvider implements ThrowingSupplier<Recove
      * files have been pruned away and no-checkpoint recovery would silently start mid-history.
      */
     private boolean mergedLogWithCompleteHistory(long lowestLogVersion) {
-        return config.get(GraphDatabaseInternalSettings.merged_log)
-                && tryExtractHeader(lowestLogVersion).getLastAppendIndex() < BASE_APPEND_INDEX;
+        var logHeader = tryExtractHeader(lowestLogVersion);
+        return logHeader != null
+                && logHeader.getLogFormatVersion().supportsConsensusEntries()
+                && logHeader.getLastAppendIndex() < BASE_APPEND_INDEX;
     }
 
     private LogHeader tryExtractHeader(long logVersion) {

@@ -19,6 +19,7 @@
  */
 package org.neo4j.kernel.database;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 import org.neo4j.common.DependencyResolver;
@@ -173,7 +174,7 @@ public interface DatabaseCreationContext {
 
     LogPruneStrategyFactory logPruneStrategyFactory();
 
-    boolean raftTriggersUpgrade();
+    BooleanSupplier raftTriggersUpgrade();
 
-    boolean mergedLogs();
+    BooleanSupplier mergedLogs();
 }

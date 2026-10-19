@@ -21,9 +21,11 @@ package org.neo4j.graphdb.factory.module;
 
 import static org.neo4j.io.fs.FileSystemAbstraction.IS_DEFAULT_TMP_SUFFIX;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.neo4j.collection.Dependencies;
 import org.neo4j.common.DependencyResolver;
 import org.neo4j.configuration.DatabaseConfig;
@@ -125,7 +127,7 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
     private final StorageEngineFactorySupplier storageEngineFactorySupplier;
     private final FileLockerService fileLockerService;
     private final AccessCapabilityFactory accessCapabilityFactory;
-    private final LeaseService leaseService;
+    private final Supplier<LeaseService> leaseService;
     private final DatabaseStartupController startupController;
     private final GlobalMemoryGroupTracker transactionsMemoryPool;
     private final GlobalMemoryGroupTracker otherMemoryPool;
@@ -138,8 +140,8 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
     private final ExceptionHandlerService exceptionHandlerService;
     private final DatabaseCreationOptions databaseCreationOptions;
     private final LogPruneStrategyFactory logPruneStrategyFactory;
-    private final boolean raftTriggersUpgrade;
-    private final boolean mergedLogs;
+    private final BooleanSupplier raftTriggersUpgrade;
+    private final BooleanSupplier mergedLogs;
 
     public ModularDatabaseCreationContext(
             HostedOnMode mode,
@@ -152,7 +154,7 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
             DeviceMapper deviceMapper,
             VersionStorageFactory versionStorageFactory,
             DatabaseConfig databaseConfig,
-            LeaseService leaseService,
+            Supplier<LeaseService> leaseService,
             StorageEngineFactorySupplier storageEngineFactorySupplier,
             ConstraintSemantics constraintSemantics,
             QueryEngineProvider queryEngineProvider,
@@ -176,8 +178,8 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
             ExceptionHandlerService exceptionHandlerService,
             DatabaseCreationOptions databaseCreationOptions,
             LogPruneStrategyFactory logPruneStrategyFactory,
-            boolean raftTriggersUpgrade,
-            boolean mergedLogs) {
+            BooleanSupplier raftTriggersUpgrade,
+            BooleanSupplier mergedLogs) {
         this.serverIdentity = serverIdentity;
         this.namedDatabaseId = namedDatabaseId;
         this.databaseConfig = databaseConfig;
@@ -404,7 +406,7 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
 
     @Override
     public LeaseService getLeaseService() {
-        return leaseService;
+        return leaseService.get();
     }
 
     @Override
@@ -488,12 +490,12 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
     }
 
     @Override
-    public boolean raftTriggersUpgrade() {
+    public BooleanSupplier raftTriggersUpgrade() {
         return raftTriggersUpgrade;
     }
 
     @Override
-    public boolean mergedLogs() {
+    public BooleanSupplier mergedLogs() {
         return mergedLogs;
     }
 
