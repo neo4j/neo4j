@@ -45,6 +45,8 @@ import org.neo4j.values.AnyValue
 import org.neo4j.values.storable.Values
 import org.scalatest.LoneElement
 
+import scala.jdk.CollectionConverters.CollectionHasAsScala
+
 class CypherQueryCachesTest extends CypherITTestSuite with GraphDatabaseTestSupport with ExecutionEngineTestSupport
     with CacheCountsTestSupport
     with LoneElement {
@@ -529,6 +531,16 @@ class CypherQueryCachesTest extends CypherITTestSuite with GraphDatabaseTestSupp
       stats.logicalPlanCacheEntries().shouldEqual(2)
       stats.executionPlanCacheEntries().shouldEqual(2)
       stats.executableQueryCacheEntries().shouldEqual(4)
+    }
+  }
+
+  test("should not cache administration commands containing password literals") {
+    selectDatabase(GraphDatabaseSettings.SYSTEM_DATABASE_NAME)
+    execute("CREATE USER cacheTestUser SET PASSWORD 'secretPassword123'")
+
+    val cachedStatements = eengine.queryCaches.preParserCache.asMap().keySet().asScala.map(_.statement)
+    withClue(s"pre-parser cache entries: ${cachedStatements.mkString(", ")}") {
+      cachedStatements.exists(_.contains("secretPassword123")) shouldBe false
     }
   }
 }

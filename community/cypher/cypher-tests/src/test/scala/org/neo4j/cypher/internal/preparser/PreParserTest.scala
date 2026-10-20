@@ -26,6 +26,7 @@ import org.neo4j.cypher.CommunityCypherTestSuite
 import org.neo4j.cypher.internal.CachingPreParser
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.TestExecutorCaffeineCacheFactory
+import org.neo4j.cypher.internal.cache.CypherQueryCaches.CacheStrategy
 import org.neo4j.cypher.internal.cache.LFUCache
 import org.neo4j.cypher.internal.config.CypherConfiguration
 import org.neo4j.cypher.internal.notification.DeprecatedConnectComponentsPlannerPreParserOption
@@ -709,5 +710,77 @@ class PreParserTest extends CommunityCypherTestSuite {
     config.setDynamic(GraphDatabaseInternalSettings.cypher_planner_version, otherJavaVersion, "Test")
 
     resolvedPlannerVersion() shouldEqual otherOption
+  }
+
+  test("should not cache queries that could contain sensitive fields") {
+    val config = CypherConfiguration.fromConfig(Config.defaults())
+    val cache = new LFUCache[PreParsedQuery.CacheKey, PreParsedQuery](TestExecutorCaffeineCacheFactory, 10)
+    val cachingPreParser = new CachingPreParser(config, cache)
+    val query = "CREATE USER foo SET PASSWORD 'secret'"
+
+    CypherVersion.values().foreach { cypherVersion =>
+      cachingPreParser.preParseQuery(
+        query,
+        devNullLogger,
+        cypherVersion,
+        couldContainSensitiveFields = true,
+        cacheStrategy = CacheStrategy.default.withConfig(config).updateFromQueryText(query)
+      )
+
+      withClue(cypherVersion)(cache.asMap().size() shouldBe 0)
+    }
+  }
+
+  test("should cache queries that could contain sensitive fields when cache is forced") {
+    val config = CypherConfiguration.fromConfig(Config.defaults())
+    val cache = new LFUCache[PreParsedQuery.CacheKey, PreParsedQuery](TestExecutorCaffeineCacheFactory, 10)
+    val cachingPreParser = new CachingPreParser(config, cache)
+    val query = "CYPHER cache=force CREATE USER foo SET PASSWORD 'secret'"
+
+    cachingPreParser.preParseQuery(
+      query,
+      devNullLogger,
+      CypherVersion.Cypher25,
+      couldContainSensitiveFields = true,
+      cacheStrategy = CacheStrategy.default.withConfig(config).updateFromQueryText(query)
+    )
+
+    cache.asMap().size() shouldBe 1
+  }
+
+  test(
+    "should cache queries that cannot contain sensitive fields when cache is forced and pre-parser cache is skipped"
+  ) {
+    val config = CypherConfiguration.fromConfig(Config.defaults())
+    val cache = new LFUCache[PreParsedQuery.CacheKey, PreParsedQuery](TestExecutorCaffeineCacheFactory, 10)
+    val cachingPreParser = new CachingPreParser(config, cache)
+    val query = "CYPHER cache=force RETURN 42"
+
+    cachingPreParser.preParseQuery(
+      query,
+      devNullLogger,
+      CypherVersion.Cypher25,
+      couldContainSensitiveFields = false,
+      cacheStrategy = CacheStrategy.skipAll
+    )
+
+    cache.asMap().size() shouldBe 1
+  }
+
+  test("should cache queries that cannot contain sensitive fields") {
+    val config = CypherConfiguration.fromConfig(Config.defaults())
+    val cache = new LFUCache[PreParsedQuery.CacheKey, PreParsedQuery](TestExecutorCaffeineCacheFactory, 10)
+    val cachingPreParser = new CachingPreParser(config, cache)
+    val query = "RETURN 42"
+
+    cachingPreParser.preParseQuery(
+      query,
+      devNullLogger,
+      CypherVersion.Cypher25,
+      couldContainSensitiveFields = false,
+      cacheStrategy = CacheStrategy.default.withConfig(config).updateFromQueryText(query)
+    )
+
+    cache.asMap().size() shouldBe 1
   }
 }

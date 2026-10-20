@@ -33,6 +33,7 @@ import org.neo4j.cypher.internal.notification.DeprecatedEagerAnalyzerPreParserOp
 import org.neo4j.cypher.internal.notification.InternalNotification
 import org.neo4j.cypher.internal.notification.InternalNotificationLogger
 import org.neo4j.cypher.internal.notification.RetiredPlannerVersionPreParserOption
+import org.neo4j.cypher.internal.options.CypherCacheOption
 import org.neo4j.cypher.internal.options.CypherConnectComponentsPlannerOption
 import org.neo4j.cypher.internal.options.CypherEagerAnalyzerOption
 import org.neo4j.cypher.internal.options.CypherExecutionMode
@@ -128,9 +129,8 @@ class CachingPreParser(
     val preParsedQuery =
       if (couldContainSensitiveFields || !cacheStrategy.preParserShouldBeCached) { // This is potentially any outer query running on the system database
         val ppq = preParse(queryText, defaultLanguage)
-        // Check again if the pre-parsed query options demand that we cache it
-        // NOTE: cache=force overrides couldContainSensitiveFields
-        if (cacheStrategy.updateFromQueryOptions(ppq.options.queryOptions).preParserShouldBeCached) {
+        // Only an explicit cache=force may override the sensitive-field guard or a skipped pre-parser cache
+        if (ppq.options.queryOptions.cache == CypherCacheOption.force) {
           preParserCache.put(ppq.preParserCacheKey, ppq)
         }
         ppq
