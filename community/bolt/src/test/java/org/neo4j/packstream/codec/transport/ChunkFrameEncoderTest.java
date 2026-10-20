@@ -23,13 +23,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.UnpooledByteBufAllocator;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.neo4j.bolt.testing.annotation.StrictBufferExtension;
 import org.neo4j.bolt.testing.assertions.ByteBufAssertions;
+import org.neo4j.bolt.testing.channel.StrictBufferContext;
 import org.neo4j.bolt.testing.channel.StrictBufferContext.RootStrictBufferContext;
 
 @StrictBufferExtension
@@ -37,6 +40,31 @@ class ChunkFrameEncoderTest {
 
     private ChunkFrameEncoder createEncoder() {
         return new ChunkFrameEncoder(64);
+    }
+
+    @Test
+    void shouldAllocateExactlyTheEncodedSizeWhenTheLastChunkIsPartial(StrictBufferContext ctx) {
+        assertAllocatesExactlyTheEncodedSize(ctx, 1000, 16);
+    }
+
+    @Test
+    void shouldAllocateExactlyTheEncodedSizeWhenTheLengthIsAMultipleOfTheChunkLimit(StrictBufferContext ctx) {
+        assertAllocatesExactlyTheEncodedSize(ctx, 1024, 16);
+    }
+
+    // the unpooled allocator gives exactly the requested capacity; growing from Netty's default of 256 bytes would end
+    // at 2048 for both cases
+    private void assertAllocatesExactlyTheEncodedSize(StrictBufferContext ctx, int payloadLength, int chunks) {
+        var channel = ctx.channel(this.createEncoder());
+        channel.config().setAllocator(UnpooledByteBufAllocator.DEFAULT);
+
+        channel.writeOutbound(ctx.buffer(payloadLength).writeZero(payloadLength));
+        channel.checkException();
+
+        ByteBuf actual = ctx.output(channel.readOutbound());
+
+        assertEquals(payloadLength + chunks * Short.BYTES, actual.readableBytes());
+        assertEquals(actual.readableBytes(), actual.capacity());
     }
 
     @TestFactory

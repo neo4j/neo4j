@@ -52,6 +52,14 @@ public class ChunkFrameEncoder extends MessageToByteEncoder<ByteBuf> {
         this(MAX_CHUNK_LENGTH);
     }
 
+    // sized up front, because above 4 MiB Netty grows a buffer in 4 MiB steps that each copy everything written so far
+    @Override
+    protected ByteBuf allocateBuffer(ChannelHandlerContext ctx, ByteBuf msg, boolean preferDirect) {
+        var length = msg.readableBytes();
+        var capacity = Math.addExact(length, Math.ceilDiv(length, this.limit) * Short.BYTES);
+        return preferDirect ? ctx.alloc().ioBuffer(capacity) : ctx.alloc().heapBuffer(capacity);
+    }
+
     @Override
     protected void encode(ChannelHandlerContext ctx, ByteBuf msg, ByteBuf out) {
         // explicitly skip empty messages as we expect keep-alives to be transmitted explicitly through another encoder
