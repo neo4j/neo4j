@@ -63,11 +63,6 @@ public final class ImportConverters {
         public Path[] toPathArray(FileSystemAbstraction fs, PatternStyle patternStyle) {
             return parseFilesList(fs, files, patternStyle);
         }
-
-        public Path[] toPathArray(
-                FileSystemAbstraction fs, PatternStyle patternStyle, Validators.DirectoryListing cache) {
-            return parseFilesList(fs, files, patternStyle, cache);
-        }
     }
 
     public static class NodeFilesGroup extends InputFilesGroup<SequencedSet<String>> {
