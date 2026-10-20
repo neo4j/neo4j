@@ -86,22 +86,23 @@ public abstract sealed class AbstractProtocolHandshakeHandler<I> extends SimpleC
                             config.outboundBufferThrottleLowWatermark(), config.outboundBufferThrottleHighWatermark()));
         }
 
-        ChunkFrameDecoder frameDecoder;
+        var cumulator = ByteToMessageDecoder.COMPOSITE_CUMULATOR;
+        if (config.enableMergeCumulator()) {
+            this.log.warn("Enabling merge cumulator for chunk decoding - Network performance may be degraded");
+            cumulator = ByteToMessageDecoder.MERGE_CUMULATOR;
+        }
+
         var readLimit = config.maxAuthenticationInboundBytes();
         var isInternalConnector = config.isInternalConnector();
 
+        ChunkFrameDecoder frameDecoder;
         if (readLimit != 0 && !isInternalConnector) {
             this.log.debug(
                     "Imposing %d byte read-limit on connection '%s' until authentication is completed",
                     readLimit, this.connection.id());
-            frameDecoder = new ChunkFrameDecoder(readLimit, this.logging);
+            frameDecoder = new ChunkFrameDecoder(readLimit, cumulator, this.logging);
         } else {
-            frameDecoder = new ChunkFrameDecoder(this.logging);
-        }
-
-        if (config.enableMergeCumulator()) {
-            this.log.warn("Enabling merge cumulator for chunk decoding - Network performance may be degraded");
-            frameDecoder.setCumulator(ByteToMessageDecoder.MERGE_CUMULATOR);
+            frameDecoder = new ChunkFrameDecoder(-1, cumulator, this.logging);
         }
         ctx.pipeline().addLast(ChunkFrameDecoder.NAME, frameDecoder);
 

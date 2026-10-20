@@ -36,21 +36,40 @@ import org.neo4j.packstream.io.PackstreamBuf;
  * Messages may consist of multiple chunks (each prefixed with its respective length) followed by a single null chunk (consisting of an empty payload).
  * <p>
  * This implementation does not impose any lower bound on chunk sizes. As such, peers may choose to flush their buffers at any point they deem sufficient.
+ * <p>
+ * An incomplete message is left unconsumed in the cumulation buffer, so that a replacement decoder (see
+ * {@link #limit(long)}) takes it over; between invocations this decoder only remembers how far it has scanned. The
+ * given cumulator applies once the decoder is {@link #unlimited()}; a limited decoder always merges.
  */
 public class ChunkFrameDecoder extends ByteToMessageDecoder {
     public static final String NAME = "chunkFrameDecoder";
     public static final long SHALLOW_SIZE = HeapEstimator.shallowSizeOfInstance(ChunkFrameDecoder.class);
 
+    private static final int CHUNK_HEADER_SIZE = Short.BYTES;
+
     private final long limit;
+    private final Cumulator cumulator;
     private final InternalLog log;
 
-    private ChunkFrameDecoder(long limit, InternalLog log) {
+    private int scannedBytes;
+    private int scannedChunks;
+    private long messageLength;
+
+    private ChunkFrameDecoder(long limit, Cumulator cumulator, InternalLog log) {
         this.limit = limit;
+        this.cumulator = cumulator;
         this.log = log;
+
+        // a limited message is small, so copying it costs little and bounds what an unauthenticated peer can pin
+        this.setCumulator(limit == -1 ? cumulator : MERGE_CUMULATOR);
+    }
+
+    public ChunkFrameDecoder(long limit, Cumulator cumulator, InternalLogProvider logging) {
+        this(limit, cumulator, logging.getLog(ChunkFrameDecoder.class));
     }
 
     public ChunkFrameDecoder(long limit, InternalLogProvider logging) {
-        this(limit, logging.getLog(ChunkFrameDecoder.class));
+        this(limit, COMPOSITE_CUMULATOR, logging);
     }
 
     public ChunkFrameDecoder(InternalLogProvider logging) {
@@ -58,78 +77,91 @@ public class ChunkFrameDecoder extends ByteToMessageDecoder {
     }
 
     public ChunkFrameDecoder unlimited() {
-        return new ChunkFrameDecoder(-1, this.log);
+        return new ChunkFrameDecoder(-1, this.cumulator, this.log);
     }
 
     public ChunkFrameDecoder limit(long limit) {
-        return new ChunkFrameDecoder(limit, this.log);
+        return new ChunkFrameDecoder(limit, this.cumulator, this.log);
     }
 
     @Override
     protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) throws LimitExceededException {
-        // mark the initial position within the buffer to be able to return to this position if there
-        // is insufficient data remaining within the buffer
-        in.markReaderIndex();
+        while (true) {
+            var headerIndex = in.readerIndex() + this.scannedBytes;
+            if (in.writerIndex() - headerIndex < CHUNK_HEADER_SIZE) {
+                return;
+            }
 
-        var totalLength = 0;
-        var slices = new ArrayList<ByteBuf>();
-        try {
-            while (in.isReadable(2)) {
-                var chunkLength = in.readUnsignedShort();
+            var chunkLength = in.getUnsignedShort(headerIndex);
 
-                if (chunkLength == 0) {
+            if (chunkLength == 0) {
+                if (this.scannedChunks == 0) {
                     // when an empty chunk is passed without prior context, it is interpreted as a keep-alive
                     // message and is thus discarded as it has previously been handled within the pipeline
-                    if (slices.isEmpty()) {
-                        // prepare the method state for following iterations (if any)
-                        // by marking the next offset as the base message offset
-                        in.markReaderIndex();
-                        continue;
-                    }
-
-                    // otherwise, an empty chunk will mark the end of the message thus permitting further
-                    // processing of the message downstream
-                    var msg = ctx.alloc().compositeBuffer(slices.size()).addComponents(true, slices);
-
-                    out.add(PackstreamBuf.wrap(msg));
-
-                    totalLength = 0;
-                    slices.clear();
-
-                    // prepare the method state for following iterations (if any) by marking the next offset as
-                    // the base message offset
-                    in.markReaderIndex();
-                    continue;
+                    in.skipBytes(CHUNK_HEADER_SIZE);
+                } else {
+                    out.add(PackstreamBuf.wrap(this.readMessage(ctx, in)));
                 }
+                continue;
+            }
 
-                // ensure that messages do not exceed any configured limitations within the pipeline and exit early if
-                // we detect a violation
-                totalLength += chunkLength;
-                if (this.limit != -1 && totalLength > this.limit) {
-                    // explicitly consume the buffer to ensure that it will be released by
-                    // ByteToMessageDecoder at the end of decode().
-                    // without this logic, the release is delayed until the channel closes meaning
-                    // we retain memory that we no longer need
-                    in.skipBytes(in.readableBytes());
+            // ensure that messages do not exceed any configured limitations within the pipeline and exit early if
+            // we detect a violation
+            var length = this.messageLength + chunkLength;
+            if (this.limit != -1 && length > this.limit) {
+                // explicitly consume the buffer to ensure that it will be released by
+                // ByteToMessageDecoder at the end of decode().
+                // without this logic, the release is delayed until the channel closes meaning
+                // we retain memory that we no longer need
+                in.skipBytes(in.readableBytes());
+                this.reset();
 
-                    log.debug(
-                            "Client %s has exceeded message size limit of %d bytes",
-                            ctx.channel().remoteAddress(), this.limit);
-                    throw LimitExceededException.protocolMessageLengthLimitOverflow(this.limit, totalLength);
-                }
+                log.debug(
+                        "Client %s has exceeded message size limit of %d bytes",
+                        ctx.channel().remoteAddress(), this.limit);
+                throw LimitExceededException.protocolMessageLengthLimitOverflow(this.limit, length);
+            }
 
-                // revert to the initial buffer position and await further data if the current chunk has yet
-                // to be fully transmitted
-                if (!in.isReadable(chunkLength)) {
-                    break;
-                }
+            // await further data if the current chunk has yet to be fully transmitted
+            if (in.writerIndex() - headerIndex - CHUNK_HEADER_SIZE < chunkLength) {
+                return;
+            }
 
+            this.scannedBytes += CHUNK_HEADER_SIZE + chunkLength;
+            this.scannedChunks++;
+            this.messageLength += chunkLength;
+        }
+    }
+
+    private ByteBuf readMessage(ChannelHandlerContext ctx, ByteBuf in) {
+        var slices = new ArrayList<ByteBuf>(this.scannedChunks);
+        try {
+            for (var i = 0; i < this.scannedChunks; ++i) {
+                var chunkLength = in.readUnsignedShort();
                 slices.add(in.readRetainedSlice(chunkLength));
             }
+            in.skipBytes(CHUNK_HEADER_SIZE);
+
+            var message = ctx.alloc().compositeBuffer(slices.size());
+            try {
+                message.addComponents(true, slices);
+            } catch (Throwable error) {
+                // addComponents releases each slice it fails to add, and the composite owns the rest
+                slices.clear();
+                message.release();
+                throw error;
+            }
+            slices.clear();
+            return message;
         } finally {
             slices.forEach(ByteBuf::release);
+            this.reset();
         }
+    }
 
-        in.resetReaderIndex();
+    private void reset() {
+        this.scannedBytes = 0;
+        this.scannedChunks = 0;
+        this.messageLength = 0;
     }
 }

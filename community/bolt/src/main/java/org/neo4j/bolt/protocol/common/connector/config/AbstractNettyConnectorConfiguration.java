@@ -95,7 +95,7 @@ public abstract class AbstractNettyConnectorConfiguration extends AbstractConnec
             extends AbstractConnectorConfiguration.AbstractFactory<SELF>
             implements NettyConnectorConfiguration.Factory<SELF> {
 
-        private boolean enableMergeCumulator = true;
+        private boolean enableMergeCumulator = false;
         private boolean enableProxyProtocol = false;
         private ScopedSslPolicyProvider sslPolicyProvider = ScopedSslPolicyProvider.getNullInstance();
 

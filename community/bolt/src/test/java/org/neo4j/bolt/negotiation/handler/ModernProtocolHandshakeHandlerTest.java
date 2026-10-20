@@ -19,11 +19,13 @@
  */
 package org.neo4j.bolt.negotiation.handler;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.neo4j.packstream.codec.transport.CumulatorProbe.retainsCumulatedInput;
 
 import java.util.EnumSet;
 import java.util.Optional;
@@ -46,6 +48,7 @@ import org.neo4j.logging.AssertableLogProvider.Level;
 import org.neo4j.logging.LogAssertions;
 import org.neo4j.logging.NullLogProvider;
 import org.neo4j.memory.MemoryTracker;
+import org.neo4j.packstream.codec.transport.ChunkFrameDecoder;
 
 @StrictBufferExtension
 public class ModernProtocolHandshakeHandlerTest extends AbstractProtocolHandshakeHandlerTest {
@@ -78,6 +81,53 @@ public class ModernProtocolHandshakeHandlerTest extends AbstractProtocolHandshak
         verify(connection).selectProtocol(protocol, EnumSet.of(ProtocolCapability.HANDSHAKE_V2));
         verify(protocol).requestMessageRegistry();
         verify(protocol).responseMessageRegistry();
+    }
+
+    @Test
+    void shouldCumulateWithoutCopyingOnceAuthenticated(StrictBufferContext ctx) {
+        var decoder = this.negotiateAndGetFrameDecoder(ctx, false);
+
+        assertThat(retainsCumulatedInput(decoder.limit(8192))).isFalse();
+        assertThat(retainsCumulatedInput(decoder.unlimited())).isTrue();
+    }
+
+    @Test
+    void shouldMergeOnceAuthenticatedWhenMergeCumulatorIsEnabled(StrictBufferContext ctx) {
+        var decoder = this.negotiateAndGetFrameDecoder(ctx, true);
+
+        assertThat(retainsCumulatedInput(decoder.limit(8192))).isFalse();
+        assertThat(retainsCumulatedInput(decoder.unlimited())).isFalse();
+    }
+
+    private ChunkFrameDecoder negotiateAndGetFrameDecoder(StrictBufferContext ctx, boolean enableMergeCumulator) {
+        var version = new ProtocolVersion(2, 0);
+        var protocol = newBoltProtocol(version);
+        var protocolRegistry = newProtocolFactory(version, protocol);
+
+        when(protocolRegistry.get(eq(version))).thenReturn(Optional.of(protocol));
+
+        var channel = ctx.withConnection(
+                conn -> conn.withConnector(factory -> factory.withProtocolRegistry(protocolRegistry)
+                        .withConfiguration(config -> config.maxAuthenticationInboundBytes(8192)
+                                .isInternalConnector(false)
+                                .enableMergeCumulator(enableMergeCumulator))),
+                new ModernProtocolHandshakeHandler(logProvider));
+
+        // installed by the prior protocol stage, and removed again by the handshake handler
+        channel.pipeline()
+                .addLast(new ModernProtocolNegotiationInitMessageEncoder())
+                .addLast(new ModernProtocolNegotiationFinalizeMessageDecoder());
+
+        channel.writeInbound(
+                new ModernProtocolNegotiationFinalizeMessage(version, EnumSet.noneOf(ProtocolCapability.class)));
+        channel.checkException();
+
+        var decoder = channel.pipeline().get(ChunkFrameDecoder.class);
+        Assertions.assertThat(decoder).isNotNull();
+
+        // do not validate outbound communication
+        channel.releaseOutbound();
+        return decoder;
     }
 
     @Test
