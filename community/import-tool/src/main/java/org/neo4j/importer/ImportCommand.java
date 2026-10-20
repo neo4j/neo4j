@@ -22,7 +22,6 @@ package org.neo4j.importer;
 import static java.lang.Math.toIntExact;
 import static java.util.stream.Collectors.toSet;
 import static org.neo4j.batchimport.api.Configuration.DEFAULT;
-import static org.neo4j.cloud.storage.StorageSettingsDeclaration.adaptPathForSampling;
 import static org.neo4j.configuration.GraphDatabaseSettings.DEFAULT_DATABASE_NAME;
 import static org.neo4j.csv.reader.Configuration.COMMAS;
 import static org.neo4j.importer.FileImporter.FileInputType.NO_INPUT;
@@ -35,11 +34,9 @@ import static picocli.CommandLine.Help.Visibility.NEVER;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -75,7 +72,6 @@ import org.neo4j.cli.Converters.MaxOffHeapMemoryConverter;
 import org.neo4j.cli.ExecutionContext;
 import org.neo4j.cli.ExitCode;
 import org.neo4j.cloud.storage.SchemeFileSystemAbstraction;
-import org.neo4j.cloud.storage.StoragePath;
 import org.neo4j.cloud.storage.StorageUtils;
 import org.neo4j.commandline.dbms.CannotWriteException;
 import org.neo4j.commandline.dbms.LockChecker;
@@ -83,14 +79,12 @@ import org.neo4j.common.DependencyResolver;
 import org.neo4j.common.EntityType;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseSettings;
-import org.neo4j.csv.reader.Magic;
 import org.neo4j.cypher.internal.config.CypherConfiguration;
 import org.neo4j.graphdb.config.Setting;
 import org.neo4j.importer.FileImporter.FileInputType;
 import org.neo4j.importer.ImportConverters.EscapedCharacterConverter;
 import org.neo4j.importer.ImportConverters.FileInputTypeConverter;
 import org.neo4j.importer.ImportConverters.IdTypeConverter;
-import org.neo4j.importer.ImportConverters.InputFilesGroup;
 import org.neo4j.importer.ImportConverters.NodeFilesConverter;
 import org.neo4j.importer.ImportConverters.NodeFilesGroup;
 import org.neo4j.importer.ImportConverters.RelationshipFilesConverter;
@@ -105,7 +99,6 @@ import org.neo4j.io.ByteUnit;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.FileSystemAbstraction.PatternStyle;
 import org.neo4j.io.fs.FileSystemUtils;
-import org.neo4j.io.fs.StoreChannel;
 import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.io.layout.Neo4jLayout;
 import org.neo4j.io.pagecache.context.CursorContextFactory;
@@ -1056,47 +1049,6 @@ public class ImportCommand {
                                 "ERROR: Resumable import is not supported with '--read-buffer-size' larger than 300MiB");
                     }
                 }
-                rejectCompressedInput(fs);
-            }
-        }
-
-        private void rejectCompressedInput(SchemeFileSystemAbstraction fs) {
-            if (nodes != null) {
-                for (NodeFilesGroup group : nodes) {
-                    rejectCompressedInput(fs, group);
-                }
-            }
-            for (RelationshipFilesGroup group : relationships) {
-                rejectCompressedInput(fs, group);
-            }
-        }
-
-        private void rejectCompressedInput(SchemeFileSystemAbstraction fs, InputFilesGroup<?> group) {
-            for (Path path : group.toPathArray(fs, patternStyle)) {
-                Magic magic = detectCompression(fs, path);
-                if (magic == Magic.ZIP || magic == Magic.GZIP) {
-                    throw new CommandFailedException(
-                            "ERROR: Resumable import is not supported for compressed (ZIP/GZIP) input, but '%s' is %s-compressed."
-                                    .formatted(path, magic == Magic.ZIP ? "ZIP" : "GZIP"));
-                }
-            }
-        }
-
-        private static Magic detectCompression(FileSystemAbstraction fs, Path path) {
-            if (path instanceof StoragePath sp) {
-                // We only need the first few bytes
-                path = adaptPathForSampling(sp);
-            }
-
-            try (StoreChannel channel = fs.open(path, Set.of(StandardOpenOption.READ))) {
-                ByteBuffer buffer = ByteBuffer.allocate(Magic.longest());
-                channel.read(buffer, 0);
-                buffer.flip();
-                byte[] bytes = new byte[buffer.remaining()];
-                buffer.get(bytes);
-                return Magic.of(bytes);
-            } catch (IOException e) {
-                return Magic.NONE;
             }
         }
 

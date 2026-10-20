@@ -191,6 +191,39 @@ public class Readables {
         }
     }
 
+    /**
+     * Wraps the given {@code raw} stream in a stream that decompresses its contents on the fly, according to
+     * the given compression {@link Magic}.
+     * <p>
+     * ZIP is an archive format: the returned stream is advanced to the first suitable entry (see
+     * {@link #getSingleSuitableEntry(ZipFile)} for which entries are unsuitable), without validating that it
+     * is the only one.
+     *
+     * @param raw stream of the raw, compressed bytes.
+     * @param compression compression format of {@code raw}, either {@link Magic#GZIP} or {@link Magic#ZIP}.
+     * @param sourceName name or description of the source, used in error messages.
+     * @return a stream of the decompressed bytes.
+     * @throws IOException on I/O error, or when a ZIP archive contains no suitable entry.
+     */
+    public static InputStream decompressingStream(InputStream raw, Magic compression, String sourceName)
+            throws IOException {
+        if (compression == Magic.GZIP) {
+            return new GZIPInputStream(raw);
+        }
+        if (compression == Magic.ZIP) {
+            ZipInputStream stream = new ZipInputStream(raw);
+            ZipEntry entry;
+            while ((entry = stream.getNextEntry()) != null) {
+                if (!entry.isDirectory() && !invalidZipEntry(entry.getName())) {
+                    return stream;
+                }
+            }
+            stream.close();
+            throw new IllegalStateException("Couldn't find zip entry when opening the stream at " + sourceName);
+        }
+        throw new IllegalArgumentException("Unsupported compression format: " + compression);
+    }
+
     private static CharReadable gzipReadable(
             InputStream input, Charset charset, String sourceName, long fileSize, Path file) throws IOException {
         // GZIP isn't an archive like ZIP, so this is purely data that is compressed.
@@ -264,7 +297,14 @@ public class Readables {
                 "Couldn't find zip entry with name " + entry.getName() + " when opening it as a stream");
     }
 
-    private static ZipEntry getSingleSuitableEntry(ZipFile zipFile) throws IOException {
+    /**
+     * Finds the single suitable entry of the given zip archive. Entries are unsuitable if they are
+     * directories or hidden/tool-specific files (e.g. {@code __MACOSX}).
+     *
+     * @return the single suitable entry.
+     * @throws IOException if the archive contains no suitable entry, or more than one.
+     */
+    public static ZipEntry getSingleSuitableEntry(ZipFile zipFile) throws IOException {
         List<String> unsuitableEntries = new ArrayList<>();
         Enumeration<? extends ZipEntry> enumeration = zipFile.entries();
         ZipEntry found = null;
