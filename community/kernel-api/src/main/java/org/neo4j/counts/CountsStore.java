@@ -20,13 +20,12 @@
 package org.neo4j.counts;
 
 import java.io.IOException;
-import org.neo4j.io.async.AsyncBlockAccessor;
 import org.neo4j.io.pagecache.context.CursorContext;
-import org.neo4j.io.pagecache.tracing.FileFlushEvent.FileFlushEventProvider;
 import org.neo4j.kernel.impl.index.schema.ConsistencyCheckable;
 import org.neo4j.memory.MemoryTracker;
+import org.neo4j.storageengine.CheckpointableStore;
 
-public interface CountsStore extends AutoCloseable, ConsistencyCheckable {
+public interface CountsStore extends AutoCloseable, ConsistencyCheckable, CheckpointableStore {
 
     /**
      * @param txId id of the transaction that produces the changes that are being applied.
@@ -62,9 +61,39 @@ public interface CountsStore extends AutoCloseable, ConsistencyCheckable {
         return CountsUpdater.NO_OP_UPDATER;
     }
 
+    /**
+     * @param txId id of the transaction that produces the changes that are being applied.
+     * @param appendIndex append index of the batch being recovered.
+     * @param cursorContext underlying page cursor context
+     * @return an updater to process count deltas during recovery
+     */
+    default CountsUpdater recoveryUpdater(long txId, long appendIndex, boolean isLast, CursorContext cursorContext) {
+        return updater(txId, isLast, cursorContext);
+    }
+
+    /**
+     * @param txId id of the transaction that produces the changes that are being applied.
+     * @param appendIndex append index of the batch being reversed.
+     * @param cursorContext underlying page cursor context
+     * @return an updater to process count deltas when reversing a batch of a transaction that never completed
+     */
+    default CountsUpdater incompleteReverseRecoveryUpdater(long txId, long appendIndex, CursorContext cursorContext) {
+        return CountsUpdater.NO_OP_UPDATER;
+    }
+
     default CountsUpdater directUpdater(CursorContext cursorContext) throws IOException {
         return updater(cursorContext.getVersionContext().committingTransactionId(), true, cursorContext);
     }
+
+    /**
+     * @return an updater that can be used concurrently from several threads, outside of transaction application.
+     */
+    CountsUpdater directParallelUpdater(CursorContext cursorContext);
+
+    /**
+     * Lets the store know that changes up to the given transaction were made without going through it.
+     */
+    void catchUpToTransactionId(long txId);
 
     /**
      * @param labelId node label token id to get count for.
@@ -95,18 +124,6 @@ public interface CountsStore extends AutoCloseable, ConsistencyCheckable {
      * @param cursorContext page cache access context.
      */
     void accept(CountsVisitor visitor, CursorContext cursorContext);
-
-    /**
-     * Checkpoints changes made up until this point so that they are available even after next restart.
-     *
-     * @param flushEvent         page file flush event
-     * @param asyncBlockAccessor async block accessor of current checkpoint
-     * @param cursorContext      page cache access context.
-     * @throws IOException on I/O error.
-     */
-    void checkpoint(
-            FileFlushEventProvider flushEvent, AsyncBlockAccessor asyncBlockAccessor, CursorContext cursorContext)
-            throws IOException;
 
     @Override
     void close();

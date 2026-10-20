@@ -28,7 +28,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.io.pagecache.context.CursorContext.NULL_CONTEXT;
-import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
+import static org.neo4j.kernel.impl.api.txid.TransactionIdGenerator.EXTERNAL_ID;
+import static org.neo4j.storageengine.api.Commitment.NO_COMMITMENT;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 
 import java.io.IOException;
@@ -57,7 +58,6 @@ import org.neo4j.kernel.DatabaseCreationOptions;
 import org.neo4j.kernel.impl.api.CompleteTransaction;
 import org.neo4j.kernel.impl.store.record.NodeRecord;
 import org.neo4j.kernel.impl.store.record.RelationshipRecord;
-import org.neo4j.kernel.impl.transaction.CompleteBatchRepresentation;
 import org.neo4j.lock.LockService;
 import org.neo4j.logging.NullLogProvider;
 import org.neo4j.memory.EmptyMemoryTracker;
@@ -74,8 +74,6 @@ import org.neo4j.test.extension.pagecache.EphemeralPageCacheExtension;
 import org.neo4j.token.TokenHolders;
 import org.neo4j.wal.CompleteCommandBatch;
 import org.neo4j.wal.LogTailLogVersionsMetadata;
-import org.neo4j.wal.entry.LogEntryCommit;
-import org.neo4j.wal.entry.LogEntryStart;
 
 @EphemeralPageCacheExtension
 @EphemeralNeo4jLayoutExtension
@@ -168,9 +166,8 @@ class PreAllocationOfStoreFilesTest {
                 Leases.NO_LEASES,
                 LatestVersions.LATEST_KERNEL_VERSION,
                 ANONYMOUS);
-        CompleteBatchRepresentation transaction = new CompleteBatchRepresentation(
-                mock(LogEntryStart.class), storageCommands, mock(LogEntryCommit.class), BASE_CHECKSUM);
-        CompleteTransaction completeTransaction = new CompleteTransaction(transaction, NULL_CONTEXT, StoreCursors.NULL);
+        CompleteTransaction completeTransaction =
+                new CompleteTransaction(storageCommands, NULL_CONTEXT, StoreCursors.NULL, NO_COMMITMENT, EXTERNAL_ID);
 
         recordStorageEngine.preAllocateStoreFilesForCommands(completeTransaction, TransactionApplicationMode.INTERNAL);
 

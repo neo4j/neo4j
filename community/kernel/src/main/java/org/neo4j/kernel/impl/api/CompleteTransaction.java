@@ -81,6 +81,7 @@ public class CompleteTransaction implements StorageEngineTransaction {
                 commitment,
                 transactionIdGenerator);
         this.transactionId = committedCommandBatchRepresentation.txId();
+        commandBatch.setAppendIndex(committedCommandBatchRepresentation.appendIndex());
     }
 
     public CompleteTransaction(
