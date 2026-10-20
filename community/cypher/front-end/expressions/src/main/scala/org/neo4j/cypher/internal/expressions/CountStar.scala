@@ -18,7 +18,7 @@ package org.neo4j.cypher.internal.expressions
 
 import org.neo4j.cypher.internal.util.InputPosition
 
-case class CountStar()(val position: InputPosition) extends Expression {
+case class CountStar()(val position: InputPosition) extends ImplicitAggregation {
   override def asCanonicalStringVal: String = "count(*)"
 
   override def isConstantForQuery: Boolean = false
