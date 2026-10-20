@@ -194,25 +194,62 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
                         .allMatch(t -> t == null || t instanceof IntegralValue);
 
                 if (allIntegralValues) {
-                    return duration(
-                            castToLong("years", years) * 12 + castToLong("months", months),
-                            castToLong("weeks", weeks) * 7 + castToLong("days", days),
-                            castToLong("hours", hours) * 3600
-                                    + castToLong("minutes", minutes) * 60
-                                    + castToLong("seconds", seconds),
-                            castToLong("milliseconds", milliseconds) * 1_000_000
-                                    + castToLong("microseconds", microseconds) * 1_000
-                                    + castToLong("nanoseconds", nanoseconds));
+                    long yearsValue = castToLong("years", years);
+                    long monthsValue = castToLong("months", months);
+                    long weeksValue = castToLong("weeks", weeks);
+                    long daysValue = castToLong("days", days);
+                    long hoursValue = castToLong("hours", hours);
+                    long minutesValue = castToLong("minutes", minutes);
+                    long secondsValue = castToLong("seconds", seconds);
+                    long millisecondsValue = castToLong("milliseconds", milliseconds);
+                    long microsecondsValue = castToLong("microseconds", microseconds);
+                    long nanosecondsValue = castToLong("nanoseconds", nanoseconds);
+                    long monthsAcc = safeAdd(
+                            scale(yearsValue, 12, "years"),
+                            monthsValue,
+                            "duration()",
+                            "years=" + yearsValue + ", months=" + monthsValue);
+                    long daysAcc = safeAdd(
+                            scale(weeksValue, 7, "weeks"),
+                            daysValue,
+                            "duration()",
+                            "weeks=" + weeksValue + ", days=" + daysValue);
+
+                    long secondsAcc = safeAdd(
+                            scale(hoursValue, 3600, "hours"),
+                            scale(minutesValue, 60, "minutes"),
+                            "duration()",
+                            "hours=" + hoursValue + ", minutes=" + minutesValue);
+                    secondsAcc = safeAdd(
+                            secondsAcc,
+                            secondsValue,
+                            "duration()",
+                            "hours=" + hoursValue + ", minutes=" + minutesValue + ", seconds=" + secondsValue);
+
+                    long nanosAcc = safeAdd(
+                            scale(millisecondsValue, 1_000_000, "milliseconds"),
+                            scale(microsecondsValue, 1_000, "microseconds"),
+                            "duration()",
+                            "milliseconds=" + millisecondsValue + ", microseconds=" + microsecondsValue);
+                    nanosAcc = safeAdd(
+                            nanosAcc,
+                            nanosecondsValue,
+                            "duration()",
+                            "milliseconds=" + millisecondsValue + ", microseconds=" + microsecondsValue
+                                    + ", nanoseconds=" + nanosecondsValue);
+
+                    return duration(monthsAcc, daysAcc, secondsAcc, nanosAcc);
                 } else {
-                    return approximate(
-                            safeCastDurationField("years", years) * 12 + safeCastDurationField("months", months),
-                            safeCastDurationField("weeks", weeks) * 7 + safeCastDurationField("days", days),
-                            safeCastDurationField("hours", hours) * 3600
-                                    + safeCastDurationField("minutes", minutes) * 60
-                                    + safeCastDurationField("seconds", seconds),
-                            safeCastDurationField("milliseconds", milliseconds) * 1_000_000
-                                    + safeCastDurationField("microseconds", microseconds) * 1_000
-                                    + safeCastDurationField("nanoseconds", nanoseconds));
+                    double monthsValue =
+                            safeCastDurationField("years", years) * 12 + safeCastDurationField("months", months);
+                    double daysValue = safeCastDurationField("weeks", weeks) * 7 + safeCastDurationField("days", days);
+                    double secondsValue = safeCastDurationField("hours", hours) * 3600
+                            + safeCastDurationField("minutes", minutes) * 60
+                            + safeCastDurationField("seconds", seconds);
+                    double nanosValue = safeCastDurationField("milliseconds", milliseconds) * 1_000_000
+                            + safeCastDurationField("microseconds", microseconds) * 1_000
+                            + safeCastDurationField("nanoseconds", nanoseconds);
+                    return approximate(monthsValue, daysValue, secondsValue, nanosValue);
                 }
             }
         };
@@ -289,7 +326,10 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
             calcAverageLengthInSeconds(months, days, seconds);
             calcAverageLengthInSeconds(months, days, secondsWithNanos);
         } catch (java.lang.ArithmeticException | org.neo4j.exceptions.ArithmeticException e) {
-            throw invalidDuration(months, days, seconds, nanos, e);
+            throw invalidDuration(
+                    "duration()",
+                    "months=" + months + ", days=" + days + ", seconds=" + seconds + ", nanos=" + nanos,
+                    e);
         }
     }
 
@@ -360,7 +400,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         }
 
         long years = optLong(y);
-        long monthsAcc = safeMultiply(years, 12, "years=%d", years);
+        long monthsAcc = scale(years, 12, "years");
         if ((pos = fractionPoint(m)) >= 0) {
             if (w != null || d != null || t != null) {
                 return null;
@@ -369,7 +409,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         }
 
         long months = optLong(m);
-        monthsAcc = safeAdd(monthsAcc, months, "years=%d, months=%d", years, months);
+        monthsAcc = safeAdd(monthsAcc, months, "duration()", "years=" + years + ", months=" + months);
         if ((pos = fractionPoint(w)) >= 0) {
             if (d != null || t != null) {
                 return null;
@@ -378,7 +418,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         }
 
         long weeks = optLong(w);
-        long daysAcc = safeMultiply(weeks, 7, "weeks=%d", weeks);
+        long daysAcc = scale(weeks, 7, "weeks");
         if ((pos = fractionPoint(d)) >= 0) {
             if (t != null) {
                 return null;
@@ -387,7 +427,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         }
 
         long days = optLong(d);
-        daysAcc = safeAdd(days, daysAcc, "weeks=%d, days=%d", weeks, days);
+        daysAcc = safeAdd(days, daysAcc, "duration()", "weeks=" + weeks + ", days=" + days);
         return parseDuration(sign, monthsAcc, daysAcc, matcher, false, "hours", "minutes", "seconds", "subseconds");
     }
 
@@ -449,7 +489,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
                 }
                 return approximate(months, days, parseFractional(h, pos) * 3600, 0, sign);
             }
-            long secondsFromHours = safeMultiply(optLong(h), 3600, "hours=%s", h);
+            long secondsFromHours = safeMultiply(optLong(h), 3600, "duration()", "hours=" + h);
             if ((pos = fractionPoint(m)) >= 0) {
                 if (s != null) {
                     return null;
@@ -487,7 +527,11 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
             secondsAcc = Math.addExact(seconds, Math.multiplyExact(hours, 3600L));
             secondsAcc = Math.addExact(secondsAcc, Math.multiplyExact(minutes, 60L));
         } catch (java.lang.ArithmeticException e) {
-            throw invalidDuration(months, days, hours, minutes, seconds, nanos, e);
+            throw invalidDuration(
+                    "duration()",
+                    "months=" + months + ", days=" + days + ", hours=" + hours + ", minutes=" + minutes + ", seconds="
+                            + seconds + ", nanos=" + nanos,
+                    e);
         }
 
         return duration(sign * months, sign * days, sign * secondsAcc, sign * nanos);
@@ -516,9 +560,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         try {
             return parseLong(value);
         } catch (NumberFormatException e) {
-            var gql = GqlHelper.getGql22015_22N28("duration()");
-            throw new InvalidArgumentException(
-                    gql, "Invalid value for duration, will cause overflow. Value was " + value, e);
+            throw invalidDuration("duration()", value, e);
         }
     }
 
@@ -919,11 +961,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         }
 
         public void setValue(int token, String value) {
-            try {
-                values[token] = Long.parseLong(value);
-            } catch (NumberFormatException e) {
-                throw TemporalParseException.mismatchedPattern(pattern, input, CYPHER_TYPE_NAME);
-            }
+            values[token] = optLong(value);
         }
 
         private char nextChar(int length, boolean last) {
@@ -966,15 +1004,34 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         }
 
         public DurationValue getDuration() {
-            // years * 12 + quarters * 3 + months
-            // weeks * 7 + days
-            // hours * 3600 + minutes * 60 + seconds
-            // milliseconds * 1000000 + fraction + nanoseconds
-            return newDuration(
-                    values[0] * 12 + values[1] * 3 + values[2],
-                    values[3] * 7 + values[4],
-                    TimeUnit.HOURS.toSeconds(values[5]) + TimeUnit.MINUTES.toSeconds(values[6]) + values[7],
-                    TimeUnit.MILLISECONDS.toNanos(values[8]) + values[9] + values[10]);
+            long months = safeAdd(
+                    scale(values[0], 12, "years"),
+                    scale(values[1], 3, "quarters"),
+                    "duration()",
+                    "years=" + values[0] + ", quarters=" + values[1]);
+            months = safeAdd(months, values[2], "duration()", "months=" + values[2]);
+
+            long days = safeAdd(
+                    scale(values[3], 7, "weeks"),
+                    values[4],
+                    "duration()",
+                    "weeks=" + values[3] + ", days=" + values[4]);
+
+            long seconds = safeAdd(
+                    scale(values[5], 3600, "hours"),
+                    scale(values[6], 60, "minutes"),
+                    "duration()",
+                    "hours=" + values[5] + ", minutes=" + values[6]);
+            seconds = safeAdd(seconds, values[7], "duration()", "seconds=" + values[7]);
+
+            long nanos = safeAdd(
+                    scale(values[8], 1_000_000, "milliseconds"),
+                    values[9],
+                    "duration()",
+                    "milliseconds=" + values[8] + ", fraction=" + values[9]);
+            nanos = safeAdd(nanos, values[10], "duration()", "nanoseconds=" + values[10]);
+
+            return newDuration(months, days, seconds, nanos);
         }
     }
 
@@ -1135,33 +1192,33 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         if (unit instanceof ChronoUnit) {
             switch ((ChronoUnit) unit) {
                 case NANOS:
-                    return duration(months, days, seconds, nanos + amount);
+                    return duration(months, days, seconds, plusAmount(nanos, amount, 1));
                 case MICROS:
-                    return duration(months, days, seconds, nanos + amount * 1000);
+                    return duration(months, days, seconds, plusAmount(nanos, amount, 1_000));
                 case MILLIS:
-                    return duration(months, days, seconds, nanos + amount * 1000_000);
+                    return duration(months, days, seconds, plusAmount(nanos, amount, 1_000_000));
                 case SECONDS:
-                    return duration(months, days, seconds + amount, nanos);
+                    return duration(months, days, plusAmount(seconds, amount, 1), nanos);
                 case MINUTES:
-                    return duration(months, days, seconds + amount * 60, nanos);
+                    return duration(months, days, plusAmount(seconds, amount, 60), nanos);
                 case HOURS:
-                    return duration(months, days, seconds + amount * 3600, nanos);
+                    return duration(months, days, plusAmount(seconds, amount, 3_600), nanos);
                 case HALF_DAYS:
-                    return duration(months, days, seconds + amount * 12 * 3600, nanos);
+                    return duration(months, days, plusAmount(seconds, amount, 12 * 3_600), nanos);
                 case DAYS:
-                    return duration(months, days + amount, seconds, nanos);
+                    return duration(months, plusAmount(days, amount, 1), seconds, nanos);
                 case WEEKS:
-                    return duration(months, days + amount * 7, seconds, nanos);
+                    return duration(months, plusAmount(days, amount, 7), seconds, nanos);
                 case MONTHS:
-                    return duration(months + amount, days, seconds, nanos);
+                    return duration(plusAmount(months, amount, 1), days, seconds, nanos);
                 case YEARS:
-                    return duration(months + amount * 12, days, seconds, nanos);
+                    return duration(plusAmount(months, amount, 12), days, seconds, nanos);
                 case DECADES:
-                    return duration(months + amount * 120, days, seconds, nanos);
+                    return duration(plusAmount(months, amount, 120), days, seconds, nanos);
                 case CENTURIES:
-                    return duration(months + amount * 1200, days, seconds, nanos);
+                    return duration(plusAmount(months, amount, 1_200), days, seconds, nanos);
                 case MILLENNIA:
-                    return duration(months + amount * 12000, days, seconds, nanos);
+                    return duration(plusAmount(months, amount, 12_000), days, seconds, nanos);
                 default:
                     break;
             }
@@ -1224,7 +1281,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
                     Math.addExact(this.days, that.days),
                     Math.addExact(this.seconds, that.seconds),
                     Math.addExact(this.nanos, that.nanos));
-        } catch (java.lang.ArithmeticException | org.neo4j.exceptions.ArithmeticException e) {
+        } catch (java.lang.ArithmeticException e) {
             throw invalidDurationAdd(this, that, e);
         }
     }
@@ -1236,7 +1293,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
                     Math.subtractExact(this.days, that.days),
                     Math.subtractExact(this.seconds, that.seconds),
                     Math.subtractExact(this.nanos, that.nanos));
-        } catch (java.lang.ArithmeticException | org.neo4j.exceptions.ArithmeticException e) {
+        } catch (java.lang.ArithmeticException e) {
             throw invalidDurationSubtract(this, that, e);
         }
     }
@@ -1253,9 +1310,9 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
             }
             if (number instanceof FloatingPointValue) {
                 double factor = number.doubleValue();
-                return approximate(months * factor, days * factor, seconds * factor, nanos * factor);
+                return approximate(months * factor, days * factor, seconds * factor, nanos * factor, 1, "*");
             }
-        } catch (java.lang.ArithmeticException | org.neo4j.exceptions.ArithmeticException e) {
+        } catch (java.lang.ArithmeticException e) {
             throw invalidDurationMultiply(this, number, e);
         }
         // Should be unreachable unless someone adds a NumberValue that is not IntegralValue or FloatingPointValue
@@ -1263,12 +1320,13 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
     }
 
     public DurationValue div(NumberValue number) {
-        double divisor = number.doubleValue();
-        try {
-            return approximate(months / divisor, days / divisor, seconds / divisor, nanos / divisor);
-        } catch (java.lang.ArithmeticException | org.neo4j.exceptions.ArithmeticException e) {
-            throw invalidDurationDivision(this, number, e);
+        // CypherMath.divide already rejects an integral zero divisor for a query; this keeps the value API
+        // reporting the same 22012 rather than the overflow a float zero produces.
+        if (number instanceof IntegralValue && number.longValue() == 0) {
+            throw org.neo4j.exceptions.ArithmeticException.divisionByZero();
         }
+        double divisor = number.doubleValue();
+        return approximate(months / divisor, days / divisor, seconds / divisor, nanos / divisor, 1, "/");
     }
 
     /**
@@ -1276,23 +1334,32 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
      * the remainder into the smaller units.
      */
     public static DurationValue approximate(double months, double days, double seconds, double nanos) {
-        return approximate(months, days, seconds, nanos, 1);
+        return approximate(months, days, seconds, nanos, 1, "duration()");
     }
 
     public static DurationValue approximate(double months, double days, double seconds, double nanos, int sign) {
-        long monthsAsLong = safeDoubleToLong(months);
+        return approximate(months, days, seconds, nanos, sign, "duration()");
+    }
+
+    /**
+     * As {@link #approximate(double, double, double, double)}, but {@code operation} names the calling
+     * arithmetic in the failure, so an overflow reports the operator the user wrote rather than a conversion.
+     */
+    private static DurationValue approximate(
+            double months, double days, double seconds, double nanos, int sign, String operation) {
+        long monthsAsLong = safeDoubleToLong(months, operation);
 
         double monthDiffInNanos = AVG_NANOS_PER_MONTH * (months - monthsAsLong);
         days += monthDiffInNanos / (NANOS_PER_SECOND * SECONDS_PER_DAY);
-        long daysAsLong = safeDoubleToLong(days);
+        long daysAsLong = safeDoubleToLong(days, operation);
 
         double daysDiffInNanos = NANOS_PER_SECOND * SECONDS_PER_DAY * (days - daysAsLong);
         seconds += daysDiffInNanos / NANOS_PER_SECOND;
-        long secondsAsLong = safeDoubleToLong(seconds);
+        long secondsAsLong = safeDoubleToLong(seconds, operation);
 
         double secondsDiffInNanos = NANOS_PER_SECOND * (seconds - secondsAsLong);
         nanos += secondsDiffInNanos;
-        long nanosAsLong = safeDoubleToLong(nanos);
+        long nanosAsLong = safeDoubleToLong(nanos, operation);
 
         return duration(sign * monthsAsLong, sign * daysAsLong, sign * secondsAsLong, sign * nanosAsLong);
     }
@@ -1333,31 +1400,57 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
      * Will cast a double to a long, but only if it is inside the limits of [Long.MIN_VALUE, LONG.MAX_VALUE]
      * We need this to detect overflow errors, whereas normal truncation is OK while approximating.
      */
-    private static long safeDoubleToLong(double d) {
-        if (d > Long.MAX_VALUE || d < Long.MIN_VALUE) {
-            throw org.neo4j.exceptions.ArithmeticException.longOverflow(String.valueOf(d), "Double to Long");
+    private static long safeDoubleToLong(double d, String operation) {
+        if (Double.isNaN(d) || d > Long.MAX_VALUE || d < Long.MIN_VALUE) {
+            throw invalidDuration(operation, String.valueOf(d));
         }
         return (long) d;
     }
 
-    private static long safeAdd(long x, long y, String msg, Object... args) {
+    static long safeAdd(long x, long y, String operation, String description) {
         try {
             return Math.addExact(y, x);
         } catch (ArithmeticException e) {
-            var gql = GqlHelper.getGql22015_22N28("duration()");
-            throw new InvalidArgumentException(
-                    gql, "Invalid value for duration, will cause overflow. Value was " + String.format(msg, args), e);
+            throw invalidDuration(operation, description, e);
         }
     }
 
-    private static long safeMultiply(long x, long y, String msg, Object... args) {
+    static long safeMultiply(long x, long y, String operation, String description) {
         try {
             return Math.multiplyExact(x, y);
         } catch (ArithmeticException e) {
-            var gql = GqlHelper.getGql22015_22N28("duration()");
-            throw new InvalidArgumentException(
-                    gql, "Invalid value for duration, will cause overflow. Value was " + String.format(msg, args), e);
+            throw invalidDuration(operation, description, e);
         }
+    }
+
+    /** Scales a duration field into a smaller unit, e.g. {@code years * 12}, naming the field in the failure. */
+    private static long scale(long value, long factor, String field) {
+        return safeMultiply(value, factor, "duration()", field + "=" + value);
+    }
+
+    /** Adds {@code amount * factor} to one field, guarding both the scaling and the addition. */
+    private static long plusAmount(long field, long amount, long factor) {
+        String description = "amount=" + amount;
+        return safeAdd(field, safeMultiply(amount, factor, "duration()", description), "duration()", description);
+    }
+
+    /** The 22015/22N28 pair for an overflow while reading or combining duration fields. */
+    private static InvalidArgumentException invalidDuration(String operation, String description, Exception e) {
+        return durationOverflow(
+                operation, "Invalid value for duration, will cause overflow. Value was " + description, e);
+    }
+
+    /** As {@link #invalidDuration(String, String, Exception)}, for a failure with nothing to attach. */
+    private static InvalidArgumentException invalidDuration(String operation, String description) {
+        return durationOverflow(operation, "Invalid value for duration, will cause overflow. Value was " + description);
+    }
+
+    private static InvalidArgumentException durationOverflow(String operation, String message, Exception e) {
+        return new InvalidArgumentException(GqlHelper.getGql22015_22N28(operation), message, e);
+    }
+
+    private static InvalidArgumentException durationOverflow(String operation, String message) {
+        return new InvalidArgumentException(GqlHelper.getGql22015_22N28(operation), message);
     }
 
     private static Temporal assertValidPlus(Temporal temporal, long amountToAdd, TemporalUnit unit) {
@@ -1390,53 +1483,18 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         }
     }
 
-    private static InvalidArgumentException invalidDuration(
-            long months, long days, long seconds, long nanos, Exception e) {
-        var gql = GqlHelper.getGql22015_22N28("duration()");
-        return new InvalidArgumentException(
-                gql,
-                String.format(
-                        "Invalid value for duration, will cause overflow. Value was months=%d, days=%d, seconds=%d, nanos=%d",
-                        months, days, seconds, nanos),
-                e);
-    }
-
-    private static InvalidArgumentException invalidDuration(
-            long months, long days, long hours, long minutes, long seconds, long nanos, Exception e) {
-        var gql = GqlHelper.getGql22015_22N28("duration()");
-        return new InvalidArgumentException(
-                gql,
-                String.format(
-                        "Invalid value for duration, will cause overflow. Value was months=%d, days=%d, hours=%d, minutes=%d, seconds=%d, nanos=%d",
-                        months, days, hours, minutes, seconds, nanos),
-                e);
-    }
-
     private static InvalidArgumentException invalidDurationAdd(DurationValue o1, DurationValue o2, Exception e) {
-        var gql = GqlHelper.getGql22015_22N28("+");
-        return new InvalidArgumentException(
-                gql, String.format("Can not add duration %s and %s without causing overflow.", o1, o2), e);
+        return durationOverflow("+", "Can not add duration " + o1 + " and " + o2 + " without causing overflow.", e);
     }
 
     private static InvalidArgumentException invalidDurationSubtract(DurationValue o1, DurationValue o2, Exception e) {
-        var gql = GqlHelper.getGql22015_22N28("-");
-        return new InvalidArgumentException(
-                gql, String.format("Can not subtract duration %s and %s without causing overflow.", o1, o2), e);
+        return durationOverflow(
+                "-", "Can not subtract duration " + o1 + " and " + o2 + " without causing overflow.", e);
     }
 
     private static InvalidArgumentException invalidDurationMultiply(
             DurationValue o1, NumberValue numberValue, Exception e) {
-        var gql = GqlHelper.getGql22015_22N28("*");
-        return new InvalidArgumentException(
-                gql,
-                String.format("Can not multiply duration %s with %s without causing overflow.", o1, numberValue),
-                e);
-    }
-
-    private static InvalidArgumentException invalidDurationDivision(
-            DurationValue o1, NumberValue numberValue, Exception e) {
-        var gql = GqlHelper.getGql22015_22N28("/");
-        return new InvalidArgumentException(
-                gql, String.format("Can not divide duration %s with %s without causing overflow.", o1, numberValue), e);
+        return durationOverflow(
+                "*", "Can not multiply duration " + o1 + " with " + numberValue + " without causing overflow.", e);
     }
 }

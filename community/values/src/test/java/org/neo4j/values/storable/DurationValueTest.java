@@ -27,9 +27,7 @@ import static java.time.temporal.ChronoUnit.NANOS;
 import static java.time.temporal.ChronoUnit.SECONDS;
 import static java.util.Collections.singletonList;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,9 +53,11 @@ import static org.neo4j.values.utils.AnyValueTestUtil.assertNotEqual;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.Temporal;
 import java.util.ArrayList;
 import java.util.List;
+import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.Test;
 import org.neo4j.exceptions.ArithmeticException;
 import org.neo4j.exceptions.InvalidArgumentException;
@@ -808,22 +808,8 @@ class DurationValueTest {
     }
 
     @Test
-    public void testGqlInfoForDoubleToLongOverflowError() {
-        var exception = catchThrowableOfType(
-                org.neo4j.exceptions.ArithmeticException.class, () -> DurationValue.approximate(1e30, 0, 0, 0));
-        assertEquals("long overflow", exception.getMessage());
-        assertEquals("22003", exception.gqlStatus());
-        assertEquals(
-                "error: data exception - numeric value out of range. The numeric value 1.0E30 is outside the required range.",
-                exception.statusDescription());
-        assertFalse(exception.cause().isEmpty());
-
-        var exceptionCause = exception.cause().get();
-        assertEquals("22N28", exceptionCause.gqlStatus());
-        assertEquals(
-                "error: data exception - overflow error. The result of the operation 'Double to Long' has caused an overflow.",
-                exceptionCause.statusDescription());
-        assertTrue(exceptionCause.cause().isEmpty());
+    public void testGqlInfoForApproximateOverflowError() {
+        assertDurationOverflow(() -> DurationValue.approximate(1e30, 0, 0, 0), "duration()");
     }
 
     @Test
@@ -1101,22 +1087,8 @@ class DurationValueTest {
 
     @Test
     void shouldThrowOnParsingFractionalComponentOverflow() {
-        ErrorGqlStatusObjectAssertions.assertThatThrownBy(() -> DurationValue.parse("P99999999999999999999.5Y"))
-                .isInstanceOf(ArithmeticException.class)
-                .hasMessageContaining("long overflow")
-                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22003)
-                .gqlCause()
-                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22N28)
-                .hasStatusDescription(
-                        "error: data exception - overflow error. The result of the operation 'Double to Long' has caused an overflow.");
-        ErrorGqlStatusObjectAssertions.assertThatThrownBy(() -> DurationValue.parse("PT99999999999999999999.5H"))
-                .isInstanceOf(ArithmeticException.class)
-                .hasMessageContaining("long overflow")
-                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22003)
-                .gqlCause()
-                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22N28)
-                .hasStatusDescription(
-                        "error: data exception - overflow error. The result of the operation 'Double to Long' has caused an overflow.");
+        assertDurationOverflow(() -> DurationValue.parse("P99999999999999999999.5Y"), "duration()");
+        assertDurationOverflow(() -> DurationValue.parse("PT99999999999999999999.5H"), "duration()");
     }
 
     @Test
@@ -1144,5 +1116,136 @@ class DurationValueTest {
                 .hasMessageContaining("days=" + days)
                 .hasMessageContaining("seconds=" + seconds)
                 .hasMessageContaining("nanos=" + nanos);
+    }
+
+    private static void assertDurationOverflow(ThrowableAssert.ThrowingCallable callable, String operation) {
+        ErrorGqlStatusObjectAssertions.assertThatThrownBy(callable)
+                .isInstanceOf(InvalidArgumentException.class)
+                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22015)
+                .gqlCause()
+                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22N28)
+                .hasStatusDescription("error: data exception - overflow error. The result of the operation '"
+                        + operation + "' has caused an overflow.");
+    }
+
+    @Test
+    void shouldThrowOnNaNWhenApproximating() {
+        assertDurationOverflow(() -> DurationValue.approximate(Double.NaN, 0, 0, 0), "duration()");
+    }
+
+    @Test
+    void shouldThrowOnInfinityWhenApproximating() {
+        assertDurationOverflow(() -> DurationValue.approximate(0, 0, Double.POSITIVE_INFINITY, 0), "duration()");
+    }
+
+    @Test
+    void shouldThrowOnMultiplyByNonFiniteNumber() {
+        DurationValue duration = duration(0, 0, 1, 0);
+        assertDurationOverflow(() -> duration.mul(doubleValue(Double.NaN)), "*");
+        assertDurationOverflow(() -> duration.mul(doubleValue(Double.POSITIVE_INFINITY)), "*");
+        assertDurationOverflow(() -> duration.mul(doubleValue(Double.NEGATIVE_INFINITY)), "*");
+        assertDurationOverflow(() -> duration(0, 1, 0, 0).mul(doubleValue(Double.NaN)), "*");
+    }
+
+    @Test
+    void shouldThrowOnDivideByNonFiniteNumber() {
+        DurationValue duration = duration(0, 0, 1, 0);
+        assertDurationOverflow(() -> duration.div(doubleValue(Double.NaN)), "/");
+        assertDurationOverflow(() -> duration.div(doubleValue(0.0)), "/");
+        assertDurationOverflow(() -> duration.div(doubleValue(-0.0)), "/");
+    }
+
+    @Test
+    void shouldThrowDivisionByZeroOnDivideByIntegerZero() {
+        ErrorGqlStatusObjectAssertions.assertThatThrownBy(
+                        () -> duration(0, 0, 1, 0).div(longValue(0)))
+                .isInstanceOf(ArithmeticException.class)
+                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22012)
+                .gqlCause()
+                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22N28)
+                .hasStatusDescription(
+                        "error: data exception - overflow error. The result of the operation '/ by zero' has caused an overflow.");
+    }
+
+    @Test
+    void shouldThrowOnNonFiniteFieldInMapConstructor() {
+        assertDurationOverflow(() -> DurationValue.build(field("seconds", doubleValue(Double.NaN))), "duration()");
+        assertDurationOverflow(() -> DurationValue.build(field("months", doubleValue(Double.NaN))), "duration()");
+        assertDurationOverflow(() -> DurationValue.build(field("days", doubleValue(Double.NaN))), "duration()");
+        assertDurationOverflow(() -> DurationValue.build(field("nanoseconds", doubleValue(Double.NaN))), "duration()");
+    }
+
+    @Test
+    void shouldThrowOnMapConstructorScalingOverflow() {
+        String[] fields = {"years", "hours", "minutes", "milliseconds", "microseconds"};
+        for (String name : fields) {
+            for (long value : new long[] {Long.MAX_VALUE, -Long.MAX_VALUE}) {
+                assertDurationOverflow(() -> DurationValue.build(field(name, longValue(value))), "duration()");
+            }
+        }
+    }
+
+    @Test
+    void shouldThrowOnMapConstructorSumOverflow() {
+        assertDurationOverflow(
+                () -> DurationValue.build(fields("years", longValue(1), "months", longValue(Long.MAX_VALUE))),
+                "duration()");
+        assertDurationOverflow(
+                () -> DurationValue.build(fields("weeks", longValue(1), "days", longValue(Long.MAX_VALUE))),
+                "duration()");
+    }
+
+    @Test
+    void shouldNotThrowOnMapConstructorAtRepresentableBoundary() {
+        assertEquals(
+                duration(3_507_324_295_512L, 0, 0, 0),
+                DurationValue.build(field("years", longValue(292_277_024_626L))));
+        assertDurationOverflow(() -> DurationValue.build(field("years", longValue(292_277_024_627L))), "duration()");
+    }
+
+    @Test
+    void shouldThrowOnPatternParsingOverflow() {
+        for (String pattern : new String[] {"y", "q", "w", "h", "m", "A"}) {
+            for (String value : new String[] {"9223372036854775807", "-9223372036854775807"}) {
+                assertDurationOverflow(() -> parsePattern(stringValue(value), stringValue(pattern)), "duration()");
+            }
+        }
+    }
+
+    @Test
+    void shouldThrowOnPatternParsingComponentOutsideLongRange() {
+        ErrorGqlStatusObjectAssertions.assertThatThrownBy(
+                        () -> parsePattern(stringValue("9223372036854775808"), stringValue("y")))
+                .isInstanceOf(InvalidArgumentException.class)
+                .hasMessageContaining("Invalid value for duration")
+                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22015)
+                .gqlCause()
+                .hasGqlStatus(GqlStatusInfoCodes.STATUS_22N28)
+                .hasStatusDescription(
+                        "error: data exception - overflow error. The result of the operation 'duration()' has caused an overflow.");
+    }
+
+    @Test
+    void shouldThrowOnAccessorOverflow() {
+        DurationValue duration = duration(0, 0, Long.MAX_VALUE, 0);
+        for (String field : new String[] {"milliseconds", "microseconds", "nanoseconds"}) {
+            assertDurationOverflow(() -> duration.get(field), field);
+        }
+    }
+
+    @Test
+    void shouldNotThrowOnAccessorAtBoundary() {
+        assertEquals(
+                longValue(9_223_372_036_000_000_000L),
+                duration(0, 0, 9_223_372_036L, 0).get("nanoseconds"));
+        assertDurationOverflow(() -> duration(0, 0, 9_223_372_037L, 0).get("nanoseconds"), "nanoseconds");
+    }
+
+    @Test
+    void shouldThrowOnPlusUnitOverflow() {
+        DurationValue duration = duration(0, 0, Long.MAX_VALUE, 0);
+        assertDurationOverflow(() -> duration.plus(Long.MAX_VALUE, ChronoUnit.HOURS), "duration()");
+        assertDurationOverflow(() -> duration.plus(Long.MAX_VALUE, ChronoUnit.YEARS), "duration()");
+        assertDurationOverflow(() -> duration.plus(Long.MAX_VALUE, ChronoUnit.NANOS), "duration()");
     }
 }

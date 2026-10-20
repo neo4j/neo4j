@@ -121,7 +121,11 @@ public enum DurationFields {
     MILLISECONDS("milliseconds") {
         @Override
         public long asTimeStamp(long months, long days, long seconds, long nanos) {
-            return seconds * 1000 + nanos / 1000_000;
+            return DurationValue.safeAdd(
+                    DurationValue.safeMultiply(seconds, 1000, "milliseconds", "seconds=" + seconds),
+                    nanos / 1000_000,
+                    "milliseconds",
+                    "seconds=" + seconds + ", nanos=" + nanos);
         }
     },
     MICROSECONDS_OF_SECOND("microsecondsofsecond") {
@@ -133,7 +137,11 @@ public enum DurationFields {
     MICROSECONDS("microseconds") {
         @Override
         public long asTimeStamp(long months, long days, long seconds, long nanos) {
-            return seconds * 1000_000 + nanos / 1000;
+            return DurationValue.safeAdd(
+                    DurationValue.safeMultiply(seconds, 1000_000, "microseconds", "seconds=" + seconds),
+                    nanos / 1000,
+                    "microseconds",
+                    "seconds=" + seconds + ", nanos=" + nanos);
         }
     },
     NANOSECONDS_OF_SECOND("nanosecondsofsecond") {
@@ -145,7 +153,11 @@ public enum DurationFields {
     NANOSECONDS("nanoseconds") {
         @Override
         public long asTimeStamp(long months, long days, long seconds, long nanos) {
-            return seconds * NANOS_PER_SECOND + nanos;
+            return DurationValue.safeAdd(
+                    DurationValue.safeMultiply(seconds, NANOS_PER_SECOND, "nanoseconds", "seconds=" + seconds),
+                    nanos,
+                    "nanoseconds",
+                    "seconds=" + seconds + ", nanos=" + nanos);
         }
     };
 
