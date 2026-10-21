@@ -331,10 +331,6 @@ public class ImportCommand {
                             + "true or false. When set to v2, the value for " + MULTILINE_FIELDS
                             + " should be the list of files that contain multiline fields.")
             private MultilineFormat multilineFormat = MultilineFormat.V1;
-
-            String multilineFields() {
-                return multilineFields;
-            }
         }
 
         @Option(
@@ -695,10 +691,11 @@ public class ImportCommand {
                     verbose,
                     resumableImportCheckpointInterval)) {
                 var databaseConfig = importContext.config();
+                var resolvedDbFormat = databaseConfig.get(GraphDatabaseSettings.db_format);
+
                 var databaseLayout = Neo4jLayout.of(databaseConfig).databaseLayout(database.name());
                 try (var fileSystem = new SchemeFileSystemAbstraction(ctx.fs(), databaseConfig, importContext)) {
-                    importConfigurationValidation(
-                            fileSystem, databaseConfig.get(GraphDatabaseSettings.db_format), databaseConfig);
+                    importConfigurationValidation(fileSystem, resolvedDbFormat, databaseConfig);
 
                     final var importerBuilder = configureFileImporterBuilder(FileImporter.builder()
                             .withCsvConfig(csvConfiguration(fileSystem))
@@ -736,12 +733,17 @@ public class ImportCommand {
 
                     validateInputType(importer.fileInputType());
 
+                    boolean resumable = parseResult.hasMatchedOption("--legacy")
+                            ? !legacy
+                            : !useLegacyImporter(importer.fileInputType(), resolvedDbFormat);
+
                     if (dryRun) {
+                        // future PR/rebase needs to use resumable flag to select who does dry run
                         importer.dryRun(this);
                     } else {
                         try (var ignore = maybeLockChecker().maybeCheckLock(databaseLayout)) {
                             preImport(importContext, importer);
-                            importer.doImport(this, isResumable(), resume);
+                            importer.doImport(this, resumable, resume);
                             postImport(fileSystem, databaseConfig, importContext, databaseLayout);
                             importContext.markSuccessful();
                         }
@@ -918,7 +920,7 @@ public class ImportCommand {
          * 'neo4j.conf', whatever '--additional-config' points at, and the environment those settings derive their
          * defaults from.
          */
-        private void verifyConfigStillMatches(Path contextDir) throws IOException {
+        private void verifyConfigStillMatches(Path contextDir) {
             var changed = ImportContext.resumeSensitiveChanges(
                     contextDir, loadNeo4jConfig(importFormat()), this::resumeSafeSetting);
             if (!changed.isEmpty()) {
@@ -962,8 +964,14 @@ public class ImportCommand {
             return !legacy;
         }
 
-        MultilineFieldOptions multilineFieldOptions() {
-            return multilineFieldOptions;
+        protected boolean useLegacyImporter(FileInputType inputType, String resolvedDbFormat) {
+            return defaultIdType == IdType.ACTUAL
+                    || autoSkipHeaders
+                    || allowMultibyteDelimiter
+                    || isMultiByte(quote)
+                    || inputType != FileInputType.CSV
+                    || !BLOCK_FORMATS.contains(resolvedDbFormat)
+                    || !isResumable();
         }
 
         long bufferSize() {
@@ -1001,7 +1009,7 @@ public class ImportCommand {
                         SKIP_BAD_ENTRIES_LOGGING, BAD_TOLERANCE_OPTION);
             }
             // Check if the provided delimiter is multibyte, disallow this
-            if (!allowMultibyteDelimiter && String.valueOf(delimiter).getBytes(StandardCharsets.UTF_8).length > 1) {
+            if (!allowMultibyteDelimiter && isMultiByte(delimiter)) {
                 throw new ParameterException(
                         spec.commandLine(), "Delimiter must be a single byte character (In UTF-8)");
             }
@@ -1052,7 +1060,11 @@ public class ImportCommand {
             }
         }
 
-        protected void validateInputType(FileInputType inputType) {
+        private boolean isMultiByte(char c) {
+            return String.valueOf(c).getBytes(StandardCharsets.UTF_8).length > 1;
+        }
+
+        private void validateInputType(FileInputType inputType) {
             if (isResumable() && inputType != FileInputType.CSV) {
                 throw new ParameterException(
                         spec.commandLine(), "ERROR: Resumable import is only supported for CSV input type");

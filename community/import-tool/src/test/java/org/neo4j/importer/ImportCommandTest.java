@@ -24,7 +24,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.neo4j.importer.ImportCommand.Base.DEFAULT_CSV_CONFIG;
 
 import java.io.IOException;
-import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -550,12 +549,8 @@ class ImportCommandTest {
     }
 
     private ExecutionContext homedExecutionContext() {
-        return homedExecutionContext(System.out);
-    }
-
-    private ExecutionContext homedExecutionContext(PrintStream out) {
         return new ExecutionContext(
-                testDir.homePath(), testDir.directory("conf"), out, System.err, testDir.getFileSystem());
+                testDir.homePath(), testDir.directory("conf"), System.out, System.err, testDir.getFileSystem());
     }
 
     private void assertIdTypeAliases(List<String> requiredArgs, List<String> aliases, IdType idType) {
