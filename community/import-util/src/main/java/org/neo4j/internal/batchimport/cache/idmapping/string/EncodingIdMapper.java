@@ -384,7 +384,7 @@ public class EncodingIdMapper implements IdMapper {
             if (rIndex <= sortBuckets[k].highRadixRange) // bucketRange[k] > rIndex )
             {
                 low = sortBuckets[k].baseIndex;
-                high = (k == sortBuckets.length - 1) ? highestSetTrackerIndex : sortBuckets[k + 1].baseIndex;
+                high = sortBuckets[k].baseIndex + sortBuckets[k].count - 1;
                 break;
             }
         }

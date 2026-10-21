@@ -54,6 +54,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.LongPredicate;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.mutable.MutableLong;
 import org.eclipse.collections.api.factory.primitive.LongSets;
@@ -150,6 +151,47 @@ class EncodingIdMapperTest {
 
             // THEN
             assertThat(id).isEqualTo(IdMapper.ID_NOT_FOUND);
+        }
+    }
+
+    @Test
+    void shouldNotFindMissingIdAboveHighestValueWhenThereAreMoreProcessorsThanIds() throws KeyCollisionException {
+        // GIVEN
+        Object[] ids = new Object[10];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = "id-" + i;
+        }
+        // With more processors than ids the sort buckets end with an empty bucket starting after the last
+        // tracker index. A missing id in the same radix as the highest encoded id, but encoding above it,
+        // makes the binary search of the last populated bucket step past its end.
+        var encoder = new StringEncoder();
+        var radixCalculator = new RadixCalculator.StringRadixCalculator();
+        long highestEncoded =
+                Arrays.stream(ids).mapToLong(encoder::encode).max().orElseThrow();
+        int highestRadix = radixCalculator.radixOf(highestEncoded);
+        String missingId = IntStream.iterate(0, i -> i + 1)
+                .mapToObj(i -> "missing-" + i)
+                .filter(id -> {
+                    long encoded = encoder.encode(id);
+                    return radixCalculator.radixOf(encoded) == highestRadix && encoded > highestEncoded;
+                })
+                .findFirst()
+                .orElseThrow();
+
+        try (IdMapper idMapper = mapper(encoder, Radix.STRING, EncodingIdMapper.NO_MONITOR, ids.length * 2)) {
+            IdMapper.Setter setter = idMapper.newSetter(0);
+            for (int nodeId = 0; nodeId < ids.length; nodeId++) {
+                setter.put(ids[nodeId], nodeId, globalGroup);
+            }
+            idMapper.prepare(values(ids), mock(Collector.class), NONE, LongSets.immutable.empty());
+
+            // WHEN/THEN
+            try (var getter = idMapper.newGetter(0)) {
+                assertThat(getter.get(missingId, globalGroup)).isEqualTo(IdMapper.ID_NOT_FOUND);
+                for (int nodeId = 0; nodeId < ids.length; nodeId++) {
+                    assertThat(getter.get(ids[nodeId], globalGroup)).isEqualTo(nodeId);
+                }
+            }
         }
     }
 
