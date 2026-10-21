@@ -2170,6 +2170,13 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
 
     @Internal
     @Description("")
+    public static final Setting<Double> spd_import_segment_max_memory_fraction = newBuilder(
+                    "internal.db.spd_import.segment_max_memory_fraction", DOUBLE, 0.2)
+            .dynamic()
+            .build();
+
+    @Internal
+    @Description("")
     public static final Setting<Long> spd_import_io_buffer_size = newBuilder(
                     "internal.db.spd_import.io_buffer_size", BYTES, mebiBytes(2))
             .addConstraint(max(gibiBytes(2)))
