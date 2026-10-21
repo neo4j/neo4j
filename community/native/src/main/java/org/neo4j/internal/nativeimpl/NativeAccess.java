@@ -61,6 +61,18 @@ public interface NativeAccess {
     NativeCallResult tryAdviseToKeepInCache(int fd);
 
     /**
+     * Try to advise that the given range of the file referenced by provided file descriptor will be accessed in the
+     * near future, so that the kernel can start reading it into the page cache without making the caller wait.
+     * @param fd file descriptor
+     * @param offset where the range starts
+     * @param bytes number of bytes in the range, starting at {@code offset}
+     * @return returns zero on success, or an error number on failure
+     */
+    default NativeCallResult tryAdviseWillNeed(int fd, long offset, long bytes) {
+        return new NativeCallResult(ERROR, "Advising file ranges is not supported.");
+    }
+
+    /**
      * Try to preallocate disk space for the given range of the file referenced by provided file descriptor, so that a
      * file which grows a piece at a time need not have its whole length preallocated again each time.
      * Unless overridden, preallocates from the start of the file to the end of the range.

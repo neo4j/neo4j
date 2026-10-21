@@ -154,6 +154,19 @@ public class LinuxNativeAccess implements NativeAccess {
     }
 
     @Override
+    public NativeCallResult tryAdviseWillNeed(int fd, long offset, long bytes) {
+        if (fd <= 0) {
+            return new NativeCallResult(ERROR, "Incorrect file descriptor.");
+        }
+        if (offset < 0 || bytes <= 0) {
+            return new NativeCallResult(
+                    ERROR,
+                    "Incorrect offset or number of bytes. Requested offset: " + offset + ", number of bytes: " + bytes);
+        }
+        return wrapResult(() -> posix_fadvise(fd, offset, bytes, POSIX_FADV_WILLNEED));
+    }
+
+    @Override
     public NativeCallResult tryPreallocateSpace(int fd, long offset, long bytes) {
         if (fd <= 0) {
             return new NativeCallResult(ERROR, "Incorrect file descriptor.");
