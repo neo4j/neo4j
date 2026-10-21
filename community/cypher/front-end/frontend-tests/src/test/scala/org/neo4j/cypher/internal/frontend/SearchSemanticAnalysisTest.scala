@@ -370,7 +370,7 @@ class SearchSemanticAnalysisTest extends CypherFunSuite with NameBasedSemanticAn
       runSearch(complexPatternAllowed).hasErrors(
         SemanticError(
           GqlHelper.getGql42001_42I75("m.embedding", "m", 92 + optionalLength, 4, 10),
-          s"Vector search query vector referencing the search binding variable",
+          s"Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
           InputPosition(92 + optionalLength, 4, 10)
         )
       )
@@ -390,7 +390,7 @@ class SearchSemanticAnalysisTest extends CypherFunSuite with NameBasedSemanticAn
       runSearch(complexPatternAllowed).hasErrors(
         SemanticError(
           GqlHelper.getGql42001_42I75("movie.embedding", "movie", 82 + optionalLength, 4, 14),
-          s"Vector search query vector referencing the search binding variable",
+          s"Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
           InputPosition(82 + optionalLength, 4, 14)
         )
       )
@@ -1048,7 +1048,7 @@ class SearchSemanticAnalysisTest extends CypherFunSuite with NameBasedSemanticAn
       runSearchWithRewriter(complexPatternAllowed).hasErrors(
         SemanticError(
           GqlHelper.getGql42001_42I75("movie.prop", "movie", 122 + optionalLength, 5, 36),
-          s"Vector search filter predicate referencing the search binding variable",
+          s"Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
           InputPosition(122 + optionalLength, 5, 36)
         )
       )
@@ -1069,7 +1069,7 @@ class SearchSemanticAnalysisTest extends CypherFunSuite with NameBasedSemanticAn
       runSearchWithRewriter(complexPatternAllowed).assert { result =>
         result.errors.exists(error =>
           error.position == InputPosition(117 + optionalLength, 5, 31) &&
-            error.msg == "Vector search filter predicate referencing the search binding variable"
+            error.msg == "Non-predicate expressions in the search clause may not depend on the search clause binding variable."
         ) shouldBe true
       }
     }
@@ -1865,7 +1865,7 @@ class SearchSemanticAnalysisTest extends CypherFunSuite with NameBasedSemanticAn
       runSearch(complexPatternAllowed).hasErrors(
         SemanticError(
           GqlHelper.getGql42001_42I75("movie.lang", "movie", 107 + optionalLength, 4, 37),
-          "Full-text search analyzer referencing the search binding variable",
+          "Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
           InputPosition(107 + optionalLength, 4, 37)
         )
       )
@@ -1957,7 +1957,7 @@ class SearchSemanticAnalysisTest extends CypherFunSuite with NameBasedSemanticAn
       ),
       SemanticError(
         GqlHelper.getGql42001_42I75("movie.prop", "movie", 145, 6, 36),
-        s"Vector search filter predicate referencing the search binding variable",
+        s"Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
         InputPosition(145, 6, 36)
       )
     )
@@ -1985,8 +1985,351 @@ class SearchSemanticAnalysisTest extends CypherFunSuite with NameBasedSemanticAn
       ),
       SemanticError(
         GqlHelper.getGql42001_42I75("m.prop", "movie", 130, 6, 27),
-        s"Vector search filter predicate referencing the search binding variable",
+        s"Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
         InputPosition(130, 6, 27)
+      )
+    )
+  }
+
+  // COMBINE is gated behind SemanticFeature.CombineSearch until Planner/Runtime support lands.
+
+  test("COMBINE is rejected when the CombineSearch feature is disabled") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT 0.7,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 0.3
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5)
+    ).hasErrors(
+      SemanticError(
+        GqlHelper.getGql42001_51N26(
+          "The `COMBINE` clause",
+          "the `COMBINE` clause",
+          45,
+          3,
+          5
+        ),
+        "The COMBINE clause is not supported.",
+        InputPosition(45, 3, 5)
+      )
+    )
+  }
+
+  test("COMBINE is accepted when the CombineSearch feature is enabled") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT 1,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasNoErrors
+  }
+
+  // WEIGHT and WITH CONSTANT accept FLOAT NOT NULL as well as INTEGER NOT NULL.
+
+  test("COMBINE accepts FLOAT weights and a FLOAT constant") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT 0.7,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 0.3
+        |    ) USING WRRF WITH CONSTANT 60.5
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasNoErrors
+  }
+
+  test("COMBINE rejects a negative WEIGHT") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT -1,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasErrors(
+      SemanticError(
+        ErrorGqlStatusObjectImplementation
+          .from(GqlStatusInfoCodes.STATUS_42001)
+          .atPosition(132, 7, 14)
+          .withCause(ErrorGqlStatusObjectImplementation
+            .from(GqlStatusInfoCodes.STATUS_42N31)
+            .withParam(GqlParams.StringParam.component, "WEIGHT")
+            .withParam(GqlParams.StringParam.valueType, "NUMBER")
+            .withParam(GqlParams.NumberParam.lower, 0.0d)
+            .withParam(GqlParams.NumberParam.upper, Int.MaxValue.toDouble)
+            .withParam(GqlParams.StringParam.value, "-1")
+            .atPosition(132, 7, 14).build())
+          .build(),
+        "Invalid input. '-1' is not a valid value. Must be a non-negative number smaller than or equal to 2.147483647E9.",
+        InputPosition.withLength(132, 7, 14, 2)
+      )
+    )
+  }
+
+  test("COMBINE rejects a WEIGHT above Integer.MAX_VALUE") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT 2147483648,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasErrors(
+      SemanticError(
+        ErrorGqlStatusObjectImplementation
+          .from(GqlStatusInfoCodes.STATUS_42001)
+          .atPosition(132, 7, 14)
+          .withCause(ErrorGqlStatusObjectImplementation
+            .from(GqlStatusInfoCodes.STATUS_42N31)
+            .withParam(GqlParams.StringParam.component, "WEIGHT")
+            .withParam(GqlParams.StringParam.valueType, "NUMBER")
+            .withParam(GqlParams.NumberParam.lower, 0.0d)
+            .withParam(GqlParams.NumberParam.upper, Int.MaxValue.toDouble)
+            .withParam(GqlParams.StringParam.value, "2147483648")
+            .atPosition(132, 7, 14).build())
+          .build(),
+        "Invalid input. '2147483648' is not a valid value. Must be a non-negative number smaller than or equal to 2.147483647E9.",
+        InputPosition.withLength(132, 7, 14, 10)
+      )
+    )
+  }
+
+  test("COMBINE rejects a negative WITH CONSTANT") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT 1,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 1
+        |    ) USING WRRF WITH CONSTANT -1
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasErrors(
+      SemanticError(
+        ErrorGqlStatusObjectImplementation
+          .from(GqlStatusInfoCodes.STATUS_42001)
+          .atPosition(254, 12, 32)
+          .withCause(ErrorGqlStatusObjectImplementation
+            .from(GqlStatusInfoCodes.STATUS_42N31)
+            .withParam(GqlParams.StringParam.component, "CONSTANT")
+            .withParam(GqlParams.StringParam.valueType, "NUMBER")
+            .withParam(GqlParams.NumberParam.lower, 0.0d)
+            .withParam(GqlParams.NumberParam.upper, Int.MaxValue.toDouble)
+            .withParam(GqlParams.StringParam.value, "-1")
+            .atPosition(254, 12, 32).build())
+          .build(),
+        "Invalid input. '-1' is not a valid value. Must be a non-negative number smaller than or equal to 2.147483647E9.",
+        InputPosition.withLength(254, 12, 32, 2)
+      )
+    )
+  }
+
+  // COMBINE requires two or more sources.
+
+  test("COMBINE rejects a single source") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasErrors(
+      SemanticError(
+        GqlHelper.getGql42001_42I82(1, 45, 3, 5),
+        "The COMBINE clause requires two or more sources.",
+        p(45, 3, 5)
+      )
+    )
+  }
+
+  test("COMBINE accepts three or more sources") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT 1,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 1,
+        |      VECTOR INDEX moviePlots
+        |      FOR [4, 5, 6]
+        |      LIMIT 5
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasNoErrors
+  }
+
+  // WEIGHT/WITH CONSTANT must not reference the SEARCH clause's binding variable.
+
+  test("COMBINE rejects a WEIGHT referencing the search binding variable") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT movie.weight,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasErrors(
+      SemanticError(
+        GqlHelper.getGql42001_42I75("movie.weight", "movie", 137, 7, 19),
+        "Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
+        InputPosition(137, 7, 19)
+      )
+    )
+  }
+
+  test("COMBINE rejects a WITH CONSTANT referencing the search binding variable") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1, 2, 3]
+        |      LIMIT 5
+        |      WEIGHT 1,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 1
+        |    ) USING WRRF WITH CONSTANT movie.constant
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasErrors(
+      SemanticError(
+        GqlHelper.getGql42001_42I75("movie.constant", "movie", 259, 12, 37),
+        "Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
+        InputPosition(259, 12, 37)
+      )
+    )
+  }
+
+  test("COMBINE rejects a WEIGHT referencing the search binding variable in a nested COMBINE") {
+    runWith(
+      """MATCH (movie: Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      COMBINE (
+        |        VECTOR INDEX moviePlots
+        |        FOR [1, 2, 3]
+        |        LIMIT 5
+        |        WEIGHT movie.weight,
+        |        FULLTEXT INDEX moviePlotsFulltext
+        |        FOR 'matrix'
+        |        LIMIT 5
+        |        WEIGHT 1
+        |      ) USING WRRF
+        |      WEIGHT 1,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 5
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin,
+      disabledCypherVersions = Set(CypherVersion.Cypher5),
+      SemanticFeature.CombineSearch
+    ).hasErrors(
+      SemanticError(
+        GqlHelper.getGql42001_42I75("movie.weight", "movie", 161, 8, 21),
+        "Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
+        InputPosition(161, 8, 21)
       )
     )
   }

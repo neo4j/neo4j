@@ -359,6 +359,80 @@ class PrettifierIT extends AbstractPrettifierTest {
         |  ) SCORE AS score
         |  WHERE score > 0.8""".stripMargin
     ),
+    FailsInCypher5(
+      """MATCH (n) SEARCH n IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlotEmbeddings FOR $queryVec LIMIT 10 WEIGHT 0.7,
+        |      FULLTEXT INDEX moviePlotFulltext FOR $queryText LIMIT 10 WEIGHT 0.3
+        |    ) USING WRRF WITH CONSTANT 60
+        |    LIMIT 5
+        |  ) SCORE AS score""".stripMargin,
+      """MATCH (n)
+        |  SEARCH n IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlotEmbeddings
+        |      FOR $queryVec
+        |      LIMIT 10
+        |      WEIGHT 0.7,
+        |      FULLTEXT INDEX moviePlotFulltext
+        |      FOR $queryText
+        |      LIMIT 10
+        |      WEIGHT 0.3
+        |    ) USING WRRF WITH CONSTANT 60
+        |    LIMIT 5
+        |  ) SCORE AS score""".stripMargin
+    ),
+    FailsInCypher5(
+      """MATCH (n) SEARCH n IN (
+        |    COMBINE (
+        |      COMBINE (
+        |        VECTOR INDEX idx1 FOR $v1 LIMIT 5 WEIGHT 1.0,
+        |        VECTOR INDEX idx2 FOR $v2 LIMIT 5 WEIGHT 1.0
+        |      ) USING WRRF WITH CONSTANT 60
+        |      WEIGHT 0.5,
+        |      FULLTEXT INDEX idx3 FOR 'query' LIMIT 5 WEIGHT 0.5
+        |    ) USING WRRF WITH CONSTANT 60
+        |  )""".stripMargin,
+      """MATCH (n)
+        |  SEARCH n IN (
+        |    COMBINE (
+        |      COMBINE (
+        |        VECTOR INDEX idx1
+        |        FOR $v1
+        |        LIMIT 5
+        |        WEIGHT 1.0,
+        |        VECTOR INDEX idx2
+        |        FOR $v2
+        |        LIMIT 5
+        |        WEIGHT 1.0
+        |      ) USING WRRF WITH CONSTANT 60
+        |      WEIGHT 0.5,
+        |      FULLTEXT INDEX idx3
+        |      FOR "query"
+        |      LIMIT 5
+        |      WEIGHT 0.5
+        |    ) USING WRRF WITH CONSTANT 60
+        |  )""".stripMargin
+    ),
+    FailsInCypher5(
+      """MATCH (n) SEARCH n IN (
+        |    COMBINE (
+        |      VECTOR INDEX idx1 FOR $v1 LIMIT 5,
+        |      VECTOR INDEX idx2 FOR $v2 LIMIT 5
+        |    ) USING WRRF
+        |  )""".stripMargin,
+      """MATCH (n)
+        |  SEARCH n IN (
+        |    COMBINE (
+        |      VECTOR INDEX idx1
+        |      FOR $v1
+        |      LIMIT 5,
+        |      VECTOR INDEX idx2
+        |      FOR $v2
+        |      LIMIT 5
+        |    ) USING WRRF
+        |  )""".stripMargin
+    ),
     "MATCH (n:N WHERE n.prop > 0)" -> "MATCH (n:N WHERE n.prop > 0)",
     "MATCH (n:N {foo: 5} WHERE n.prop > 0)" -> "MATCH (n:N {foo: 5} WHERE n.prop > 0)",
     "match (n  : $( 'a' + 'b'):$( c))" -> "MATCH (n:$all(\"a\" + \"b\"):$all(c))",

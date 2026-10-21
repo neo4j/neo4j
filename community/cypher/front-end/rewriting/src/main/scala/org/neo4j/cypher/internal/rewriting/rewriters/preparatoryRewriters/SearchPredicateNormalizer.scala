@@ -17,7 +17,10 @@
 package org.neo4j.cypher.internal.rewriting.rewriters.preparatoryRewriters
 
 import org.neo4j.cypher.internal.CypherVersion
+import org.neo4j.cypher.internal.ast.CombinedSource
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Search
+import org.neo4j.cypher.internal.ast.SearchSource
 import org.neo4j.cypher.internal.expressions.And
 import org.neo4j.cypher.internal.expressions.BooleanExpression
 import org.neo4j.cypher.internal.expressions.Equals
@@ -72,12 +75,24 @@ case object SearchPredicateNormalizer extends Step with DefaultPostCondition wit
 
   val instance: Rewriter = bottomUp {
     Rewriter.lift {
-      case search @ Search(bindingVariable, _, _, _, _, Some(filter), _, _, _) =>
-        val rawBooleanPropertyPredicates = findBooleanPropertyPredicates(filter.expression, bindingVariable)
-        val rewriter = filterRewriter(bindingVariable, rawBooleanPropertyPredicates)
-        val newFilter = filter.endoRewrite(rewriter)
-        search.copy(where = Some(newFilter))(search.position, search.patternComplexity)
+      case search @ Search(bindingVariable, source, _) =>
+        search.copy(source = normalizeSource(source, bindingVariable))(search.position, search.patternComplexity)
     }
+  }
+
+  private def normalizeSource(source: SearchSource, bindingVariable: LogicalVariable): SearchSource = source match {
+    case index @ IndexSource(_, _, _, Some(where), _, _, _) =>
+      val rawBooleanPropertyPredicates = findBooleanPropertyPredicates(where.expression, bindingVariable)
+      val rewriter = filterRewriter(bindingVariable, rawBooleanPropertyPredicates)
+      val newFilter = where.endoRewrite(rewriter)
+      index.copy(where = Some(newFilter))(index.position)
+    case combined @ CombinedSource(sources, _, _) =>
+      combined.copy(sources =
+        sources.map(weightedSource =>
+          weightedSource.copy(source = normalizeSource(weightedSource.source, bindingVariable))(weightedSource.position)
+        )
+      )(combined.position)
+    case other => other
   }
 
   private def filterRewriter(

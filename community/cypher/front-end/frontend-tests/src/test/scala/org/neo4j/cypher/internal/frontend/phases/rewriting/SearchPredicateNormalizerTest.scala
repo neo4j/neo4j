@@ -372,6 +372,96 @@ class SearchPredicateNormalizerTest extends CypherFunSuite with AstRewritingTest
     )
   }
 
+  test("should rewrite boolean property to equals inside a COMBINE source") {
+    shouldRewrite(
+      """
+        |MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1,2,3]
+        |      WHERE movie.isAvailable
+        |      LIMIT 2
+        |      WEIGHT 1,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 2
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title""".stripMargin,
+      """
+        |MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX moviePlots
+        |      FOR [1,2,3]
+        |      WHERE movie.isAvailable = TRUE
+        |      LIMIT 2
+        |      WEIGHT 1,
+        |      FULLTEXT INDEX moviePlotsFulltext
+        |      FOR 'matrix'
+        |      LIMIT 2
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title""".stripMargin
+    )
+  }
+
+  test("should rewrite boolean properties inside every source of a nested COMBINE") {
+    shouldRewrite(
+      """
+        |MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      COMBINE (
+        |        VECTOR INDEX moviePlots
+        |        FOR [1,2,3]
+        |        WHERE movie.isAvailable
+        |        LIMIT 2
+        |        WEIGHT 1,
+        |        FULLTEXT INDEX moviePlotsFulltext
+        |        FOR 'matrix'
+        |        LIMIT 2
+        |        WEIGHT 1
+        |      ) USING WRRF
+        |      WEIGHT 1,
+        |      VECTOR INDEX moviePlots
+        |      FOR [4,5,6]
+        |      WHERE NOT movie.isAwesome
+        |      LIMIT 2
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title""".stripMargin,
+      """
+        |MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      COMBINE (
+        |        VECTOR INDEX moviePlots
+        |        FOR [1,2,3]
+        |        WHERE movie.isAvailable = TRUE
+        |        LIMIT 2
+        |        WEIGHT 1,
+        |        FULLTEXT INDEX moviePlotsFulltext
+        |        FOR 'matrix'
+        |        LIMIT 2
+        |        WEIGHT 1
+        |      ) USING WRRF
+        |      WEIGHT 1,
+        |      VECTOR INDEX moviePlots
+        |      FOR [4,5,6]
+        |      WHERE movie.isAwesome = FALSE
+        |      LIMIT 2
+        |      WEIGHT 1
+        |    ) USING WRRF
+        |  )
+        |RETURN movie.title AS title""".stripMargin
+    )
+  }
+
   private def shouldRewrite(from: String, to: String): Unit = {
     val exceptionFactory = Neo4jCypherExceptionFactory(from, None)
     val original = parse(Cypher25, from, exceptionFactory).asInstanceOf[Query]

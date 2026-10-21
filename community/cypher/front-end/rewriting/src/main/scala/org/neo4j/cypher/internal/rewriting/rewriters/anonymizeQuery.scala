@@ -22,7 +22,7 @@ import org.neo4j.cypher.internal.ast.DropConstraintOnName
 import org.neo4j.cypher.internal.ast.DropIndexOnName
 import org.neo4j.cypher.internal.ast.GraphTypeConstraintDefinition
 import org.neo4j.cypher.internal.ast.GraphTypeConstraintName
-import org.neo4j.cypher.internal.ast.Search
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.SecretQualifier
 import org.neo4j.cypher.internal.ast.UnaliasedReturnItem
 import org.neo4j.cypher.internal.ast.User
@@ -78,8 +78,8 @@ case class anonymizeQuery(anonymizer: Anonymizer) extends Rewriter {
     case x: StringLiteral      => StringLiteral(anonymizer.literal(x.value))(x.position)
     case x: CreateIndex        => x.withName(x.name.map(n => anonymizeIdentifierName(n, anonymizer.indexName)))
     case x: DropIndexOnName    => x.copy(name = anonymizeIdentifierName(x.name, anonymizer.indexName))(x.position)
-    case x: Search =>
-      x.copy(indexName = anonymizeIdentifierName(x.indexName, anonymizer.indexName))(x.position, x.patternComplexity)
+    case x: IndexSource =>
+      x.copy(indexName = anonymizeIdentifierName(x.indexName, anonymizer.indexName))(x.position)
     case x: CreateConstraint => x.withName(x.name.map(n => anonymizeIdentifierName(n, anonymizer.constraintName)))
     case x: DropConstraintOnName =>
       x.copy(name = anonymizeIdentifierName(x.name, anonymizer.constraintName))(x.position)

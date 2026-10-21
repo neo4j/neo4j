@@ -16,8 +16,11 @@
  */
 package org.neo4j.cypher.internal.ast
 
+import org.neo4j.cypher.internal.ast.GraphTypeEntry.expectType
+import org.neo4j.cypher.internal.ast.GraphTypeEntry.expectTypeWithoutCoercion
 import org.neo4j.cypher.internal.ast.Search.PatternComplexity
-import org.neo4j.cypher.internal.ast.Search.SearchIndexType
+import org.neo4j.cypher.internal.ast.SearchSource.FusionMethod
+import org.neo4j.cypher.internal.ast.SearchSource.SearchIndexType
 import org.neo4j.cypher.internal.ast.prettifier.ExpressionStringifier
 import org.neo4j.cypher.internal.ast.semantics.*
 import org.neo4j.cypher.internal.ast.semantics.SemanticAnalysisTooling
@@ -72,34 +75,6 @@ import org.neo4j.cypher.internal.util.symbols.TypeSpec
 import org.neo4j.cypher.internal.util.symbols.invariantTypeSpec
 
 object Search {
-
-  sealed trait SearchIndexType {
-    def name: String
-    def expectedEmbeddingType: TypeSpec
-
-    def requireVectorIndex(clause: String, pos: InputPosition): SemanticCheck
-    def requireFulltextIndex(clause: String, pos: InputPosition): SemanticCheck
-  }
-
-  case object Vector extends SearchIndexType {
-    override val name = "VECTOR INDEX"
-    override val expectedEmbeddingType: TypeSpec = CTVector.union(CTList(CTNumber).covariant)
-
-    override def requireVectorIndex(clause: String, pos: InputPosition): SemanticCheck = SemanticCheck.success
-
-    override def requireFulltextIndex(clause: String, pos: InputPosition): SemanticCheck =
-      SemanticCheck.error(SemanticError.invalidClauseCombination(clause, name, pos))
-  }
-
-  case object Fulltext extends SearchIndexType {
-    override val name = "FULLTEXT INDEX"
-    override val expectedEmbeddingType: TypeSpec = CTString
-
-    override def requireVectorIndex(clause: String, pos: InputPosition): SemanticCheck =
-      SemanticCheck.error(SemanticError.invalidClauseCombination(clause, name, pos))
-
-    override def requireFulltextIndex(clause: String, pos: InputPosition): SemanticCheck = SemanticCheck.success
-  }
 
   enum PatternComplexity {
     case Simple
@@ -201,7 +176,170 @@ object Search {
 
 case class Search(
   bindingVariable: LogicalVariable,
-  score: Option[LogicalVariable],
+  source: SearchSource,
+  score: Option[LogicalVariable]
+)(val position: InputPosition, val patternComplexity: Search.PatternComplexity)
+    extends ASTNode with SemanticCheckable with SemanticAnalysisTooling {
+
+  def semanticCheck: SemanticCheck =
+    checkBindingVariable() chain
+      checkScore() chain
+      source.semanticCheck
+
+  private def checkBindingVariable(): SemanticCheck =
+    SemanticExpressionCheck.check(Expression.SemanticContext.Simple, bindingVariable) chain
+      expectType(CTNode.covariant | CTRelationship.covariant, bindingVariable)
+
+  private def checkScore(): SemanticCheck =
+    if (score.isDefined) declareVariable(score.get, CTFloat) else SemanticCheck.success
+
+  private def checkWhenComplexPatternNotAllowed(check: => SemanticCheck): SemanticCheck = {
+    whenState(!_.features.contains(SemanticFeature.VectorSearchWithComplexPattern)) {
+      check
+    }
+  }
+
+  /*
+   * Semantic checks that verify the pattern from the MATCH statement.
+   * Most of the limitations here are expected to be lifted in later iterations of the feature
+   */
+  def patternChecks(pattern: Pattern.ForMatch): SemanticCheck = {
+    // We only want to do these checks once, because later rewriters can have made the pattern more complex
+    whenState(!_.semanticCheckHasRunOnce) {
+      val patternParts = pattern.patternParts
+      val selectors = patternParts.collect(p => p.selector).filterNot(s => s.isInstanceOf[AllPaths])
+
+      import PatternComplexity.Reason.*
+
+      ifOkChainAll(
+        checkWhenComplexPatternNotAllowed {
+          patternComplexity match {
+            case PatternComplexity.Simple => SemanticCheck.success
+            case PatternComplexity.Complex(reason, position) =>
+              reason match {
+                case MultiplePatternParts   => SemanticError.searchWithTooComplexMatch(position)
+                case MultipleBoundVariables => SemanticError.searchWithMultipleBoundVariables(position)
+                case TooComplexMatch        => SemanticCheck.success
+                case InvalidPredicate       => SemanticCheck.success
+              }
+          }
+        },
+        when(selectors.nonEmpty) {
+          SemanticError.searchWithTooComplexMatch(selectors.head.position)
+        },
+        checkWhenComplexPatternNotAllowed {
+          patternComplexity match {
+            case PatternComplexity.Simple => SemanticCheck.success
+            case PatternComplexity.Complex(reason, position) =>
+              reason match {
+                case MultiplePatternParts   => SemanticCheck.success
+                case MultipleBoundVariables => SemanticCheck.success
+                case TooComplexMatch        => SemanticError.searchWithTooComplexMatch(position)
+                case InvalidPredicate       => SemanticError.searchWithInvalidPredicates(position)
+              }
+          }
+        }
+      )
+    }
+  }
+
+  override def dup(children: Seq[AnyRef]): this.type = {
+    if (children.iterator eqElements this.treeChildren)
+      this
+    else {
+      children match {
+        case Seq(
+            bindingVariable: LogicalVariable,
+            source: SearchSource,
+            score: Option[LogicalVariable @unchecked]
+          ) =>
+          copy(
+            bindingVariable = bindingVariable,
+            source = source,
+            score = score
+          )(
+            position = position,
+            patternComplexity = patternComplexity
+          ).asInstanceOf[this.type]
+        case _ =>
+          throw new IllegalStateException(
+            s"Failed rewriting $this\nTried using children: ${children.mkString(",")}"
+          )
+      }
+    }
+  }
+
+  def withCheckedPatternComplexity(pattern: Pattern.ForMatch): Search & Search.CheckedPatternComplexity = {
+    Search.withCheckedPatternComplexity(this, pattern)
+  }
+}
+
+object SearchSource {
+
+  sealed trait SearchIndexType {
+    def name: String
+    def expectedEmbeddingType: TypeSpec
+
+    def requireVectorIndex(clause: String, pos: InputPosition): SemanticCheck
+    def requireFulltextIndex(clause: String, pos: InputPosition): SemanticCheck
+  }
+
+  case object Vector extends SearchIndexType {
+    override val name = "VECTOR INDEX"
+    override val expectedEmbeddingType: TypeSpec = CTVector.union(CTList(CTNumber).covariant)
+
+    override def requireVectorIndex(clause: String, pos: InputPosition): SemanticCheck = SemanticCheck.success
+
+    override def requireFulltextIndex(clause: String, pos: InputPosition): SemanticCheck =
+      SemanticCheck.error(SemanticError.invalidClauseCombination(clause, name, pos))
+  }
+
+  case object Fulltext extends SearchIndexType {
+    override val name = "FULLTEXT INDEX"
+    override val expectedEmbeddingType: TypeSpec = CTString
+
+    override def requireVectorIndex(clause: String, pos: InputPosition): SemanticCheck =
+      SemanticCheck.error(SemanticError.invalidClauseCombination(clause, name, pos))
+
+    override def requireFulltextIndex(clause: String, pos: InputPosition): SemanticCheck = SemanticCheck.success
+  }
+
+  sealed trait FusionMethod extends SemanticCheckable
+
+  case class WRRF(constant: Expression) extends FusionMethod {
+
+    override def semanticCheck: SemanticCheck =
+      SemanticExpressionCheck.checkExpressionIsNumber(
+        constant,
+        "CONSTANT",
+        lowerBound = 0.0,
+        upperBound = Int.MaxValue
+      )
+  }
+
+}
+
+sealed trait SearchSource extends ASTNode with SemanticCheckable {
+
+  /** Every [[IndexSource]] leaf reachable from here, however deep the COMBINE nesting. */
+  def leafIndexSources: Seq[IndexSource] = this match {
+    case indexSource: IndexSource      => Seq(indexSource)
+    case CombinedSource(sources, _, _) => sources.flatMap(_.leafIndexSources)
+    case WeightedSource(source, _)     => source.leafIndexSources
+  }
+
+  /** Every WEIGHT/WITH CONSTANT expression reachable from here, however deep the COMBINE nesting. */
+  def allWeightedExpressions: Seq[Expression] = this match {
+    case _: IndexSource => Seq.empty
+    case CombinedSource(sources, fusionMethod, _) =>
+      sources.flatMap(_.allWeightedExpressions) ++ (fusionMethod match {
+        case SearchSource.WRRF(constant) => Seq(constant)
+      })
+    case WeightedSource(source, weight) => weight +: source.allWeightedExpressions
+  }
+}
+
+case class IndexSource(
   indexType: SearchIndexType,
   indexName: Expression,
   embedding: Expression,
@@ -209,13 +347,10 @@ case class Search(
   analyzer: Option[Expression],
   skip: Option[Skip],
   limit: Limit
-)(val position: InputPosition, val patternComplexity: Search.PatternComplexity)
-    extends ASTNode with SemanticCheckable with SemanticAnalysisTooling {
+)(val position: InputPosition) extends SearchSource {
 
-  def semanticCheck: SemanticCheck = {
-    checkBindingVariable() chain
-      checkScore() chain
-      checkIndexName() chain
+  override def semanticCheck: SemanticCheck = {
+    checkIndexName() chain
       checkEmbedding() chain
       checkLimit() chain
       checkWhere() chain
@@ -273,18 +408,6 @@ case class Search(
   }
 
   private def checkLimit(): SemanticCheck = limit.semanticCheckWithUpperBound(Int.MaxValue)
-
-  private def checkBindingVariable(): SemanticCheck =
-    SemanticExpressionCheck.check(Expression.SemanticContext.Simple, bindingVariable) chain
-      expectType(CTNode.covariant | CTRelationship.covariant, bindingVariable)
-
-  private def checkScore(): SemanticCheck = {
-    if (score.isDefined) {
-      declareVariable(score.get, CTFloat)
-    } else {
-      SemanticCheck.success
-    }
-  }
 
   private def checkWhere(): SemanticCheck = {
     SemanticCheck.fromState { state =>
@@ -412,95 +535,49 @@ case class Search(
     SemanticExpressionCheck.simple(rhs) chain expectTypeWithoutCoercion(validTypes, rhs)
   }
 
-  private def checkWhenComplexPatternNotAllowed(check: => SemanticCheck): SemanticCheck = {
-    whenState(!_.features.contains(SemanticFeature.VectorSearchWithComplexPattern)) {
-      check
-    }
+}
+
+case class CombinedSource(
+  sources: Seq[WeightedSource],
+  fusionMethod: FusionMethod,
+  limit: Option[Limit]
+)(val position: InputPosition) extends SearchSource {
+
+  override def semanticCheck: SemanticCheck = {
+    checkCombineSearchEnabled() ifOkChain
+      checkMinimumSources() chain
+      sources.foldSemanticCheck(_.semanticCheck) chain
+      fusionMethod.semanticCheck chain
+      checkLimit()
   }
 
-  /*
-   * Semantic checks that verify the pattern from the MATCH statement.
-   * Most of the limitations here are expected to be lifted in later iterations of the feature
-   */
-  def patternChecks(pattern: Pattern.ForMatch): SemanticCheck = {
-    // We only want to do these checks once, because later rewriters can have made the pattern more complex
-    whenState(!_.semanticCheckHasRunOnce) {
-      val patternParts = pattern.patternParts
-      val selectors = patternParts.collect(p => p.selector).filterNot(s => s.isInstanceOf[AllPaths])
+  private def checkCombineSearchEnabled(): SemanticCheck =
+    SemanticCheck.fromState(state =>
+      if (state.features.contains(SemanticFeature.CombineSearch)) SemanticCheck.success
+      else SemanticCheck.error(SemanticError.combineNotSupported(position))
+    )
 
-      import PatternComplexity.Reason.*
+  private def checkMinimumSources(): SemanticCheck =
+    when(sources.size < 2) {
+      SemanticCheck.error(SemanticError.combineRequiresMultipleSources(sources.size, position))
+    }
 
-      ifOkChainAll(
-        checkWhenComplexPatternNotAllowed {
-          patternComplexity match {
-            case PatternComplexity.Simple => SemanticCheck.success
-            case PatternComplexity.Complex(reason, position) =>
-              reason match {
-                case MultiplePatternParts   => SemanticError.searchWithTooComplexMatch(position)
-                case MultipleBoundVariables => SemanticError.searchWithMultipleBoundVariables(position)
-                case TooComplexMatch        => SemanticCheck.success
-                case InvalidPredicate       => SemanticCheck.success
-              }
-          }
-        },
-        when(selectors.nonEmpty) {
-          SemanticError.searchWithTooComplexMatch(selectors.head.position)
-        },
-        checkWhenComplexPatternNotAllowed {
-          patternComplexity match {
-            case PatternComplexity.Simple => SemanticCheck.success
-            case PatternComplexity.Complex(reason, position) =>
-              reason match {
-                case MultiplePatternParts   => SemanticCheck.success
-                case MultipleBoundVariables => SemanticCheck.success
-                case TooComplexMatch        => SemanticError.searchWithTooComplexMatch(position)
-                case InvalidPredicate       => SemanticError.searchWithInvalidPredicates(position)
-              }
-          }
-        }
+  private def checkLimit(): SemanticCheck =
+    limit.foldSemanticCheck(_.semanticCheckWithUpperBound(Int.MaxValue))
+}
+
+case class WeightedSource(
+  source: SearchSource,
+  weight: Expression
+)(val position: InputPosition) extends SearchSource {
+
+  override def semanticCheck: SemanticCheck = {
+    source.semanticCheck chain
+      SemanticExpressionCheck.checkExpressionIsNumber(
+        weight,
+        "WEIGHT",
+        lowerBound = 0.0,
+        upperBound = Int.MaxValue
       )
-    }
-  }
-
-  override def dup(children: Seq[AnyRef]): this.type = {
-    if (children.iterator eqElements this.treeChildren)
-      this
-    else {
-      children match {
-        case Seq(
-            bindingVariable: LogicalVariable,
-            score: Option[LogicalVariable @unchecked],
-            indexType: SearchIndexType,
-            indexName: Expression,
-            embedding: Expression,
-            where: Option[Where @unchecked],
-            analyzer: Option[Expression @unchecked],
-            skip: Option[Skip @unchecked],
-            limit: Limit
-          ) =>
-          copy(
-            bindingVariable = bindingVariable,
-            score = score,
-            indexType = indexType,
-            indexName = indexName,
-            embedding = embedding,
-            where = where,
-            analyzer = analyzer,
-            skip = skip,
-            limit = limit
-          )(
-            position = position,
-            patternComplexity = patternComplexity
-          ).asInstanceOf[this.type]
-        case _ =>
-          throw new IllegalStateException(
-            s"Failed rewriting $this\nTried using children: ${children.mkString(",")}"
-          )
-      }
-    }
-  }
-
-  def withCheckedPatternComplexity(pattern: Pattern.ForMatch): Search & Search.CheckedPatternComplexity = {
-    Search.withCheckedPatternComplexity(this, pattern)
   }
 }

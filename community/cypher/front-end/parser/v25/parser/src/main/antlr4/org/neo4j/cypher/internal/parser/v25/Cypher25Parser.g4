@@ -180,11 +180,16 @@ whereClause
    ;
 
 searchClause
-   : SEARCH variable IN LPAREN (FULLTEXT | VECTOR) indexSpecificationClause forClause analyzerClause? whereClause? skip? limit RPAREN scoreClause?
+   : SEARCH variable IN LPAREN sourceSpecification RPAREN scoreClause?
+   ;
+
+sourceSpecification
+   : indexSpecificationClause
+   | combinedSpecificationClause
    ;
 
 indexSpecificationClause
-   : INDEX commandNameExpression
+   : (FULLTEXT | VECTOR) INDEX commandNameExpression forClause analyzerClause? whereClause? skip? limit
    ;
 
 forClause
@@ -195,9 +200,21 @@ analyzerClause
    : WITH ANALYZER expression
    ;
 
+combinedSpecificationClause
+   : COMBINE LPAREN combinedSpecificationBody RPAREN USING WRRF (WITH CONSTANT expression)? limit?
+   ;
+
+combinedSpecificationBody
+   : weightedSource (COMMA weightedSource)*
+   ;
+
+weightedSource
+   : sourceSpecification (WEIGHT expression)?
+   ;
+
 scoreClause
-  : SCORE AS variable
-  ;
+   : SCORE AS variable
+   ;
 
 withClause
    : WITH returnBody whereClause?
@@ -2450,6 +2467,7 @@ unescapedSymbolicNameString_
    | CIDR
    | COLLECT
    | COLUMNS
+   | COMBINE
    | COMMAND
    | COMMANDS
    | COMPOSITE
@@ -2460,6 +2478,7 @@ unescapedSymbolicNameString_
    | CONTINUE
    | COPY
    | CONDITION
+   | CONSTANT
    | COSINE
    | COUNT
    | CREATE
@@ -2732,11 +2751,13 @@ unescapedSymbolicNameString_
    | VIRTUAL
    | WAIT
    | WALK
+   | WEIGHT
    | WHEN
    | WHERE
    | WITH
    | WITHOUT
    | WRITE
+   | WRRF
    | XOR
    | YIELD
    | ZONE

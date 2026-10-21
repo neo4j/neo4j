@@ -21,11 +21,11 @@ import org.neo4j.cypher.internal.ast.Clause
 import org.neo4j.cypher.internal.ast.CommaSeparatedNames
 import org.neo4j.cypher.internal.ast.CommandClause
 import org.neo4j.cypher.internal.ast.CreateOrInsert
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Limit
 import org.neo4j.cypher.internal.ast.Match
 import org.neo4j.cypher.internal.ast.Merge
 import org.neo4j.cypher.internal.ast.Return
-import org.neo4j.cypher.internal.ast.Search
 import org.neo4j.cypher.internal.ast.SetClause
 import org.neo4j.cypher.internal.ast.Skip
 import org.neo4j.cypher.internal.ast.SubqueryCall
@@ -50,6 +50,7 @@ import org.neo4j.cypher.internal.util.Foldable
 import org.neo4j.cypher.internal.util.Foldable.FoldableAny
 import org.neo4j.cypher.internal.util.Foldable.SkipChildren
 import org.neo4j.cypher.internal.util.Foldable.TraverseChildren
+import org.neo4j.cypher.internal.util.Foldable.TreeAny
 import org.neo4j.cypher.internal.util.IdentityMap
 import org.neo4j.cypher.internal.util.Rewriter
 import org.neo4j.cypher.internal.util.SizeBucket
@@ -87,7 +88,7 @@ object literalReplacement {
       _: CallClause |
       _: CommandClause =>
       acc => TraverseChildren(acc)
-    case s: Search =>
+    case s: IndexSource =>
       // TODO: Once Search can handle index name as parameter,
       //  re-enable the auto-parameterization for all of it by removing this case
       acc =>

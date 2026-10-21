@@ -101,6 +101,7 @@ import org.neo4j.cypher.internal.expressions.LessThanOrEqual
 import org.neo4j.cypher.internal.expressions.ListComprehension
 import org.neo4j.cypher.internal.expressions.ListLiteral
 import org.neo4j.cypher.internal.expressions.ListSlice
+import org.neo4j.cypher.internal.expressions.Literal
 import org.neo4j.cypher.internal.expressions.LiteralEntry
 import org.neo4j.cypher.internal.expressions.MapComprehension
 import org.neo4j.cypher.internal.expressions.MapEntriesComprehension
@@ -146,6 +147,7 @@ import org.neo4j.cypher.internal.expressions.StartsWith
 import org.neo4j.cypher.internal.expressions.StringDecimalInteger
 import org.neo4j.cypher.internal.expressions.StringInterpolation
 import org.neo4j.cypher.internal.expressions.StringLiteral
+import org.neo4j.cypher.internal.expressions.SubqueryExpression
 import org.neo4j.cypher.internal.expressions.Subtract
 import org.neo4j.cypher.internal.expressions.UnaryAdd
 import org.neo4j.cypher.internal.expressions.UnarySubtract
@@ -1449,6 +1451,211 @@ object SemanticExpressionCheck extends SemanticAnalysisTooling {
     case _ =>
       // Other Query shapes (e.g. CASE/NEXT-expanded composite constructs) always have a concluding clause.
       false
+  }
+
+  /**
+   * Checks that the given expression
+   *
+   *  - contains no variable references
+   *  - does not try to read the graph
+   *
+   * @param expression  the expression to check
+   * @param name        the name of the construct. Used for error messages.
+   * @return a SemanticCheck
+   */
+  def checkExpressionIsStatic(
+    expression: Expression,
+    name: String,
+    expectedType: TypeSpec
+  ): SemanticCheck =
+    checkStatically(expression, name, expectedType, SemanticCheck.success)
+
+  /**
+   * Checks that the given expression
+   *
+   *  - contains no variable references
+   *  - does not try to read the graph
+   *  - is a CTInteger
+   *  - is greater than or equal to `lowerBound` (by default 0)
+   *  - is at most `upperBound` (by default Long.MaxValue)
+   *
+   * @param expression  the expression to check
+   * @param name        the name of the construct. Used for error messages.
+   * @param lowerBound  the lower bound of the value (by default 0)
+   * @param upperBound  the upper bound of the value (by default Long.MaxValue)
+   * @return a SemanticCheck
+   */
+  def checkExpressionIsStaticInt(
+    expression: Expression,
+    name: String,
+    lowerBound: Long = 0L,
+    upperBound: Long = Long.MaxValue
+  ): SemanticCheck =
+    checkStatically(
+      expression,
+      name,
+      CTInteger.covariant,
+      literalShouldBeInIntegerRange(expression, name, lowerBound, upperBound)
+    )
+
+  /**
+   * Checks that the given expression
+   *
+   *  - contains no variable references
+   *  - does not try to read the graph
+   *  - is a CTNumber
+   *  - is greater than or equal to `lowerBound`
+   *  - is at most `upperBound` (by default Double.MaxValue)
+   *
+   * @param expression  the expression to check
+   * @param name        the name of the construct. Used for error messages.
+   * @param lowerBound  the lower bound of the value
+   * @param upperBound  the upper bound of the value (by default Double.MaxValue)
+   * @return a SemanticCheck
+   */
+  def checkExpressionIsStaticNumber(
+    expression: Expression,
+    name: String,
+    lowerBound: Double,
+    upperBound: Double = Double.MaxValue
+  ): SemanticCheck =
+    checkStatically(
+      expression,
+      name,
+      CTNumber.covariant,
+      literalShouldBeNumber(expression, name, lowerBound, upperBound)
+    )
+
+  /**
+   * Checks that the given expression
+   *
+   *  - is a CTNumber
+   *  - is greater than or equal to `lowerBound` (by default Double.MinValue)
+   *  - is at most `upperBound` (by default Double.MaxValue)
+   *
+   * Unlike [[checkExpressionIsStaticNumber]], this allows variable references (e.g. a property
+   * access on a variable bound elsewhere in the query) - the expression does not need to be
+   * statically inferrable.
+   *
+   * @param expression  the expression to check
+   * @param name        the name of the construct. Used for error messages.
+   * @param lowerBound  the lower bound of the value
+   * @param upperBound  the upper bound of the value (by default Double.MaxValue)
+   * @return a SemanticCheck
+   */
+  def checkExpressionIsNumber(
+    expression: Expression,
+    name: String,
+    lowerBound: Double,
+    upperBound: Double = Double.MaxValue
+  ): SemanticCheck =
+    literalShouldBeNumber(expression, name, lowerBound, upperBound) chain
+      simple(expression) chain
+      expectType(CTNumber.covariant, expression)
+
+  private def checkStatically(
+    expression: Expression,
+    name: String,
+    expectedType: TypeSpec,
+    literalCheck: SemanticCheck
+  ): SemanticCheck =
+    // We need to check doesNotTouchTheGraph first. If we find a SubqueryExpression we already have an error,
+    // and it would not be safe to run containsNoVariables, since these SubqueryExpression haven't computed their
+    // scopeDependencies yet. Therefore we use `ifOkChain`.
+    doesNotTouchTheGraph(expression, name) ifOkChain
+      containsNoVariables(expression, name) chain
+      literalCheck chain
+      simple(expression) chain
+      expectType(expectedType, expression)
+
+  private def containsNoVariables(expression: Expression, name: String): SemanticCheck = {
+    val deps = expression.dependencies
+    if (deps.nonEmpty) {
+      val id = deps.toSeq.minBy(_.position)
+      error(SemanticError.notStaticallyInferrableVariable(name, id.position))
+    } else SemanticCheck.success
+  }
+
+  private def doesNotTouchTheGraph(expression: Expression, name: String): SemanticCheck = {
+    val badExpressionFound = expression.folder.treeExists {
+      case _: SubqueryExpression |
+        _: PathExpression =>
+        true
+    }
+    when(badExpressionFound) {
+      error(SemanticError.notStaticallyInferrablePattern(name, expression.position))
+    }
+  }
+
+  private def literalShouldBeInIntegerRange(
+    expression: Expression,
+    name: String,
+    lowerBound: Long,
+    upperBound: Long
+  ): SemanticCheck = {
+    try {
+      expression match {
+        case i: IntegerLiteral if i.value >= lowerBound && i.value <= upperBound => SemanticCheck.success
+        case lit: Literal =>
+          val description =
+            if (lowerBound == 1L) "a positive integer"
+            else if (lowerBound == 0L) "a non-negative integer"
+            else s"an integer greater than or equal to $lowerBound"
+          val upperBoundText = if (upperBound != Long.MaxValue) s" smaller than or equal to $upperBound" else ""
+          // Keep the historical java.lang.Integer param type when the bound fits.
+          val lowerBoundForError: java.lang.Number =
+            if (lowerBound >= Int.MinValue && lowerBound <= Int.MaxValue) lowerBound.toInt else lowerBound
+          SemanticAnalysisToolingErrorWithGqlInfo.specifiedNumberOutOfRangeError(
+            name,
+            "INTEGER NOT NULL",
+            lowerBoundForError,
+            upperBound,
+            lit.asCanonicalStringVal,
+            s"Invalid input. '${lit.asCanonicalStringVal}' is not a valid value. Must be $description$upperBoundText.",
+            lit.position
+          )
+        case _ => SemanticCheck.success
+      }
+    } catch {
+      case _: NumberFormatException =>
+        // We rely on getting a SemanticError from SemanticExpressionCheck.simple(expression)
+        SemanticCheck.success
+    }
+  }
+
+  private def literalShouldBeNumber(
+    expression: Expression,
+    name: String,
+    lowerBound: Double,
+    upperBound: Double
+  ): SemanticCheck = {
+    try {
+      expression match {
+        case i: IntegerLiteral if i.value >= lowerBound && i.value <= upperBound => SemanticCheck.success
+        case i: DoubleLiteral if i.value >= lowerBound && i.value <= upperBound  => SemanticCheck.success
+        case lit: Literal =>
+          val description =
+            if (lowerBound == Double.MinValue) "number"
+            else if (lowerBound == 0.0d) "non-negative number"
+            else if (lowerBound == 1.0d) "positive number"
+            else s"number greater than or equal to $lowerBound"
+          val upperBoundText = if (upperBound != Double.MaxValue) s" smaller than or equal to $upperBound" else ""
+          SemanticAnalysisToolingErrorWithGqlInfo.specifiedNumberOutOfRangeError(
+            name,
+            "NUMBER",
+            java.lang.Double.valueOf(lowerBound),
+            java.lang.Double.valueOf(upperBound),
+            lit.asCanonicalStringVal,
+            s"Invalid input. '${lit.asCanonicalStringVal}' is not a valid value. Must be a $description$upperBoundText.",
+            lit.position
+          )
+        case _ => SemanticCheck.success
+      }
+    } catch {
+      case _: NumberFormatException =>
+        // We rely on getting a SemanticError from SemanticExpressionCheck.simple(expression)
+        SemanticCheck.success
+    }
   }
 
   private def literalShouldBeNumberInRange(

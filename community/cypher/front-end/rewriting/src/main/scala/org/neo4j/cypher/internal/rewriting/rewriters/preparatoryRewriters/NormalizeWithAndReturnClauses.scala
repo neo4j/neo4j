@@ -164,7 +164,7 @@ case class NormalizeWithAndReturnClauses(
           queries.dropRight(1).endoRewrite(rewriteProjectionsRecursively) :+ rewriteTopLevelQuery(queries.last)
         )(next.position)
       case qwld @ QueryWithLocalDefinitions(definitions, query) =>
-        // note that the inputSignature does not need to be rewritten here, because it is required to adhere to ASTSlicingPhrase.checkExpressionIsStatic
+        // note that the inputSignature does not need to be rewritten here, because it is required to adhere to SemanticExpressionCheck.checkExpressionIsStatic
         qwld.copy(
           definitions = definitions.map {
             case lpd @ LocalProcedureDefinition(_, _, _, body) => lpd.copy(

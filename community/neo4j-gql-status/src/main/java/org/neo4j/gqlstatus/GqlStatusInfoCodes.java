@@ -2069,6 +2069,13 @@ public enum GqlStatusInfoCodes implements GqlStatusInfo {
             new GqlParams.GqlParam[] {new NonSensitiveGqlParam(GqlParams.StringParam.expr, List.of(SCHEMA))},
             "multiple match-filters in search",
             ErrorClassification.CLIENT_ERROR),
+    STATUS_42I82(
+            "The COMBINE clause requires two or more sources, but got { %s }.",
+            new GqlParams.GqlParam[] {
+                new NonSensitiveGqlParam(GqlParams.NumberParam.count, List.of(NON_SENSITIVE_NUMBER))
+            },
+            "too few sources in COMBINE",
+            ErrorClassification.CLIENT_ERROR),
     STATUS_42N00(
             "A graph reference with the name { %s } was not found. Verify that the spelling is correct.",
             new GqlParams.GqlParam[] {new NonSensitiveGqlParam(GqlParams.StringParam.db, List.of(TOPOLOGY))},

@@ -78,6 +78,7 @@ import org.neo4j.cypher.internal.ast.CascadeAliases
 import org.neo4j.cypher.internal.ast.CatalogName
 import org.neo4j.cypher.internal.ast.Clause
 import org.neo4j.cypher.internal.ast.CollectExpression
+import org.neo4j.cypher.internal.ast.CombinedSource
 import org.neo4j.cypher.internal.ast.CommaSeparatedNames
 import org.neo4j.cypher.internal.ast.CommandClause
 import org.neo4j.cypher.internal.ast.CommandClauseNames
@@ -201,6 +202,7 @@ import org.neo4j.cypher.internal.ast.IfExistsThrowError
 import org.neo4j.cypher.internal.ast.ImpersonateUserAction
 import org.neo4j.cypher.internal.ast.ImportingWithSubqueryCall
 import org.neo4j.cypher.internal.ast.IndefiniteWait
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Insert
 import org.neo4j.cypher.internal.ast.IsNormalized
 import org.neo4j.cypher.internal.ast.IsNotNormalized
@@ -332,6 +334,9 @@ import org.neo4j.cypher.internal.ast.RevokeType
 import org.neo4j.cypher.internal.ast.SchemaCommand
 import org.neo4j.cypher.internal.ast.ScopeClauseSubqueryCall
 import org.neo4j.cypher.internal.ast.Search
+import org.neo4j.cypher.internal.ast.SearchSource
+import org.neo4j.cypher.internal.ast.SearchSource.FusionMethod
+import org.neo4j.cypher.internal.ast.SearchSource.WRRF
 import org.neo4j.cypher.internal.ast.SecretAllQualifier
 import org.neo4j.cypher.internal.ast.SecretQualifier
 import org.neo4j.cypher.internal.ast.ServerManagementAction
@@ -452,6 +457,7 @@ import org.neo4j.cypher.internal.ast.UsingScanHint
 import org.neo4j.cypher.internal.ast.VectorIndexes
 import org.neo4j.cypher.internal.ast.VectorValueConstructor
 import org.neo4j.cypher.internal.ast.WaitUntilComplete
+import org.neo4j.cypher.internal.ast.WeightedSource
 import org.neo4j.cypher.internal.ast.Where
 import org.neo4j.cypher.internal.ast.With
 import org.neo4j.cypher.internal.ast.WriteAction
@@ -1726,10 +1732,8 @@ class AstGenerator(
   def _where: Gen[Where] =
     _expression.map(Where(_)(pos))
 
-  def _search: Gen[Search] = for {
-    variable <- _variable
-    score <- option(_variable)
-    indexType <- oneOf(Seq(Search.Fulltext, Search.Vector))
+  def _indexSource: Gen[IndexSource] = for {
+    indexType <- oneOf(Seq(SearchSource.Fulltext, SearchSource.Vector))
     indexName <- _stringLiteralOrParameter
     expr <- _expression
     where <- option(_where)
@@ -1737,8 +1741,38 @@ class AstGenerator(
     skip <- option(_skip)
     limit <- _limit
   } yield {
+    IndexSource(indexType, indexName, expr, where, analyzer, skip, limit)(pos)
+  }
+
+  def _combinedSource: Gen[CombinedSource] = Gen.sized { size =>
+    for {
+      sources <- oneOrMore(Gen.resize(size - 1, _weightedSource))
+      fusionMethod <- _fusionMethod
+      limit <- option(_limit)
+    } yield CombinedSource(sources, fusionMethod, limit)(pos)
+  }
+
+  def _fusionMethod: Gen[FusionMethod] = for {
+    const <- _expression
+  } yield WRRF(const)
+
+  def _searchSource: Gen[SearchSource] = Gen.sized { size =>
+    if (size <= 0) _indexSource
+    else frequency(4 -> _indexSource, 1 -> _combinedSource)
+  }
+
+  def _weightedSource: Gen[WeightedSource] = for {
+    source <- _searchSource
+    weight <- _expression
+  } yield WeightedSource(source, weight)(pos)
+
+  def _search: Gen[Search] = for {
+    variable <- _variable
+    source <- _searchSource
+    score <- option(_variable)
+  } yield {
     val patternComplexity = Search.PatternComplexity.default
-    Search(variable, score, indexType, indexName, expr, where, analyzer, skip, limit)(pos, patternComplexity)
+    Search(variable, source, score)(pos, patternComplexity)
   }
 
   def _with: Gen[With] = for {

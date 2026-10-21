@@ -432,6 +432,89 @@ class CollectSyntaxUsageMetricsTest extends CypherFunSuite with CypherVersionTes
     stats.getSyntaxUsageCount(SyntaxUsageMetricKey.VECTOR_SEARCH_WITH_FILTERS) should be(0)
   }
 
+  testVersionsExcept5("should find SEARCH clause without COMBINE") { version =>
+    val stats = runPipeline(
+      version,
+      """
+        |MATCH (movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX idx
+        |    FOR $embedding
+        |    LIMIT 5
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin
+    )
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.SEARCH) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE_TWO_SOURCES) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE_MORE_THAN_TWO_SOURCES) should be(0)
+  }
+
+  testVersionsExcept5("should find COMBINE with two sources") { version =>
+    val stats = runPipeline(
+      version,
+      """
+        |MATCH (movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX idx1 FOR $embedding LIMIT 5 WEIGHT 0.7,
+        |      FULLTEXT INDEX idx2 FOR 'green witch' LIMIT 5 WEIGHT 0.3
+        |    ) USING WRRF WITH CONSTANT 60
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin
+    )
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.SEARCH) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE_TWO_SOURCES) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE_MORE_THAN_TWO_SOURCES) should be(0)
+  }
+
+  testVersionsExcept5("should find COMBINE with more than two sources") { version =>
+    val stats = runPipeline(
+      version,
+      """
+        |MATCH (movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      VECTOR INDEX idx1 FOR $embedding1 LIMIT 5 WEIGHT 0.5,
+        |      VECTOR INDEX idx2 FOR $embedding2 LIMIT 5 WEIGHT 0.3,
+        |      FULLTEXT INDEX idx3 FOR 'green witch' LIMIT 5 WEIGHT 0.2
+        |    ) USING WRRF WITH CONSTANT 60
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin
+    )
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.SEARCH) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE_TWO_SOURCES) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE_MORE_THAN_TWO_SOURCES) should be(1)
+  }
+
+  testVersionsExcept5("should classify only the outermost COMBINE when nested") { version =>
+    val stats = runPipeline(
+      version,
+      """
+        |MATCH (movie)
+        |  SEARCH movie IN (
+        |    COMBINE (
+        |      COMBINE (
+        |        VECTOR INDEX idx1 FOR $embedding1 LIMIT 5 WEIGHT 0.5,
+        |        VECTOR INDEX idx2 FOR $embedding2 LIMIT 5 WEIGHT 0.3
+        |      ) USING WRRF WITH CONSTANT 60 WEIGHT 0.6,
+        |      FULLTEXT INDEX idx3 FOR 'green witch' LIMIT 5 WEIGHT 0.4
+        |    ) USING WRRF WITH CONSTANT 60
+        |  )
+        |RETURN movie.title AS title
+        |""".stripMargin
+    )
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.SEARCH) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE_TWO_SOURCES) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.COMBINE_MORE_THAN_TWO_SOURCES) should be(0)
+  }
+
   testVersions("should find LOAD CSV") { version =>
     val stats = runPipeline(
       version,

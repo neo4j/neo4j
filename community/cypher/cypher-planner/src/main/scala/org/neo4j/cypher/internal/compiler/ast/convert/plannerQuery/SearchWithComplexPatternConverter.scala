@@ -19,8 +19,10 @@
  */
 package org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery
 
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Match
 import org.neo4j.cypher.internal.ast.Search
+import org.neo4j.cypher.internal.ast.SearchSource
 import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.SearchWithComplexPatternConverter.renameVariables
 import org.neo4j.cypher.internal.expressions.Ands
 import org.neo4j.cypher.internal.expressions.CollectDistinctIds
@@ -118,7 +120,10 @@ class SearchWithComplexPatternConverter(
   def convertIfExists(acc: PlannerQueryBuilder, matchClause: Match): Option[PlannerQueryBuilder] = {
     for {
       search <- matchClause.search
-      if !search.patternComplexity.isSimple && search.indexType == Search.Vector
+      if !search.patternComplexity.isSimple && (search.source match {
+        case IndexSource(SearchSource.Vector, _, _, _, _, _, _) => true
+        case _                                                  => false
+      })
     } yield {
       val importedVariables = acc.currentlyAvailableVariables // CALL (*) { ... }
       val isolatedMatchClause = matchClause.copy(search = None, optional = false)(matchClause.position)
@@ -452,12 +457,18 @@ class SearchWithComplexPatternConverter(
       .withHorizon(projectOriginalNames)
   }
 
-  private def hasExplicitEntityFilter(searchAst: Search): Boolean = searchAst.where.exists(where =>
-    Ands.unwrap(where.expression).exists {
-      case VectorFilterExpression(_, _, _: MatchEntitySetFilterExpression) => true
-      case _                                                               => false
+  private def hasExplicitEntityFilter(searchAst: Search): Boolean = {
+    val where = searchAst.source match {
+      case source: IndexSource => source.where
+      case _                   => None
     }
-  )
+    where.exists(where =>
+      Ands.unwrap(where.expression).exists {
+        case VectorFilterExpression(_, _, _: MatchEntitySetFilterExpression) => true
+        case _                                                               => false
+      }
+    )
+  }
 
   private def genVar(name: String): LogicalVariable = {
     UnPositionedVariable.varFor(AnonymousVariableNameGenerator.genName(anonymousVariableNameGenerator, name))

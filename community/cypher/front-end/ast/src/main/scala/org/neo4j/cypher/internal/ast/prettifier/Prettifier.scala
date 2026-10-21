@@ -45,6 +45,7 @@ import org.neo4j.cypher.internal.ast.AuthRuleEnabled
 import org.neo4j.cypher.internal.ast.AuthRuleSetClause
 import org.neo4j.cypher.internal.ast.CallClause
 import org.neo4j.cypher.internal.ast.Clause
+import org.neo4j.cypher.internal.ast.CombinedSource
 import org.neo4j.cypher.internal.ast.CommaSeparatedNames
 import org.neo4j.cypher.internal.ast.CommandClauseNames
 import org.neo4j.cypher.internal.ast.CommandResultItem
@@ -119,6 +120,7 @@ import org.neo4j.cypher.internal.ast.IfExistsInvalidSyntax
 import org.neo4j.cypher.internal.ast.IfExistsReplace
 import org.neo4j.cypher.internal.ast.IfExistsThrowError
 import org.neo4j.cypher.internal.ast.ImportingWithSubqueryCall
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Insert
 import org.neo4j.cypher.internal.ast.LabelAllQualifier
 import org.neo4j.cypher.internal.ast.LabelQualifier
@@ -199,6 +201,8 @@ import org.neo4j.cypher.internal.ast.RevokeRolesFromUsers
 import org.neo4j.cypher.internal.ast.SchemaCommand
 import org.neo4j.cypher.internal.ast.ScopeClauseSubqueryCall
 import org.neo4j.cypher.internal.ast.Search
+import org.neo4j.cypher.internal.ast.SearchSource
+import org.neo4j.cypher.internal.ast.SearchSource.WRRF
 import org.neo4j.cypher.internal.ast.SecretAllQualifier
 import org.neo4j.cypher.internal.ast.SecretQualifier
 import org.neo4j.cypher.internal.ast.SetClause
@@ -280,6 +284,7 @@ import org.neo4j.cypher.internal.ast.UsingJoinHint
 import org.neo4j.cypher.internal.ast.UsingScanHint
 import org.neo4j.cypher.internal.ast.UsingStatefulShortestPathAll
 import org.neo4j.cypher.internal.ast.UsingStatefulShortestPathInto
+import org.neo4j.cypher.internal.ast.WeightedSource
 import org.neo4j.cypher.internal.ast.Where
 import org.neo4j.cypher.internal.ast.With
 import org.neo4j.cypher.internal.ast.Yield
@@ -317,6 +322,7 @@ import org.neo4j.cypher.internal.expressions.Property
 import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.RelTypeName
 import org.neo4j.cypher.internal.expressions.StringLiteral
+import org.neo4j.cypher.internal.expressions.UnsignedDecimalIntegerLiteral
 import org.neo4j.cypher.internal.expressions.Variable
 import org.neo4j.util.Stringifier.backtick
 import org.neo4j.util.Stringifier.backtickEmpty
@@ -1264,21 +1270,46 @@ case class Prettifier(
       s"${INDENT}WHERE ${expr(w.expression, shouldBacktickEmpty = true)}"
 
     def asString(s: Search): String = {
+      val maybeScore = if (s.score.isDefined) s" SCORE AS ${Prettifier.escapeName(s.score.get)}" else ""
 
+      s"""${INDENT}SEARCH ${backtickEmpty(s.bindingVariable.name)} IN (
+         |${indented().asSourceString(s.source)}
+         |$INDENT)$maybeScore""".stripMargin
+    }
+
+    private def asSourceString(source: SearchSource): String = source match {
+      case indexSource: IndexSource => asIndexSourceString(indexSource)
+      case CombinedSource(sources, fusionMethod, limit) =>
+        val sourcesStr = sources.map(indented().asSourceString).mkString(s",$NL")
+        val constantString = fusionMethod match {
+          // The parser substitutes these synthetic literals for omitted clauses; printing them
+          // would make the prettified query parse to a different AST.
+          case WRRF(UnsignedDecimalIntegerLiteral("60")) => ""
+          case WRRF(constant) => s" WITH CONSTANT ${expr(constant, shouldBacktickEmpty = true)}"
+        }
+        val maybeLimit = limit.map(l => s"$NL${INDENT}LIMIT ${expr(l.expression, shouldBacktickEmpty = true)}")
+          .getOrElse("")
+        s"""${INDENT}COMBINE (
+           |$sourcesStr
+           |$INDENT) USING WRRF$constantString$maybeLimit""".stripMargin
+      case WeightedSource(source, UnsignedDecimalIntegerLiteral("1")) =>
+        // The parser substitutes this synthetic literal for an omitted WEIGHT.
+        asSourceString(source)
+      case WeightedSource(source, weight) =>
+        s"${asSourceString(source)}$NL${INDENT}WEIGHT ${expr(weight, shouldBacktickEmpty = true)}"
+    }
+
+    private def asIndexSourceString(s: IndexSource): String = {
       val indexType = s.indexType.name
       val indexName = Prettifier.escapeName(s.indexName)
 
-      val maybeScore = if (s.score.isDefined) s" SCORE AS ${Prettifier.escapeName(s.score.get)}" else ""
-
-      val maybeWhere = s.where.map(w => s"$INDENT${asString(w)}").map(asNewLine).getOrElse("")
+      val maybeWhere = s.where.map(asString).map(asNewLine).getOrElse("")
       val maybeAnalyzer = s.analyzer.map(a => s" WITH ANALYZER ${expr(a)}").getOrElse("")
-      val maybeSkip = s.skip.map(sk => s"$INDENT${asString(sk)}").map(asNewLine).getOrElse("")
+      val maybeSkip = s.skip.map(asString).map(asNewLine).getOrElse("")
 
-      s"""${INDENT}SEARCH ${backtickEmpty(s.bindingVariable.name)} IN (
-         |$INDENT$INDENT$indexType $indexName
-         |$INDENT${INDENT}FOR ${expr(s.embedding, shouldBacktickEmpty = true)}$maybeAnalyzer$maybeWhere$maybeSkip
-         |$INDENT${INDENT}LIMIT ${expr(s.limit.expression, shouldBacktickEmpty = true)}
-         |$INDENT)$maybeScore""".stripMargin
+      s"""$INDENT$indexType $indexName
+         |${INDENT}FOR ${expr(s.embedding, shouldBacktickEmpty = true)}$maybeAnalyzer$maybeWhere$maybeSkip
+         |${INDENT}LIMIT ${expr(s.limit.expression, shouldBacktickEmpty = true)}""".stripMargin
     }
 
     def asString(m: Hint): String = {

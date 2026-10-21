@@ -16,7 +16,6 @@
  */
 package org.neo4j.cypher.internal.ast
 
-import org.neo4j.cypher.internal.ast.ASTSlicingPhrase.checkExpressionIsStatic
 import org.neo4j.cypher.internal.ast.semantics.SemanticAnalysisTooling
 import org.neo4j.cypher.internal.ast.semantics.SemanticCheck
 import org.neo4j.cypher.internal.ast.semantics.SemanticCheck.success
@@ -53,7 +52,9 @@ sealed trait LocalCallableDefinition extends ASTNode with SemanticCheckable with
         val typ = typeOpt.getOrElse(CTAny).covariant
         val parameter = Variable(name)(f.position, isIsolated = false)
         checkNotNull(f, f => SemanticError.notSupportedLocalCallableParameterType(f, this.name)) ifOkChain
-          default.map(d => checkExpressionIsStatic(d, "default argument", typ)).getOrElse(success) chain
+          default.map(d => SemanticExpressionCheck.checkExpressionIsStatic(d, "default argument", typ)).getOrElse(
+            success
+          ) chain
           SemanticCheck.fromFunction(s =>
             s.declareVariable(parameter, typ, overriding = false) match {
               case Left(err)        => SemanticCheckResult.error(s, err)

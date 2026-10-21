@@ -16,7 +16,7 @@
  */
 package org.neo4j.cypher.internal.ast
 
-import org.neo4j.cypher.internal.ast.Search.SearchIndexType
+import org.neo4j.cypher.internal.ast.SearchSource.SearchIndexType
 import org.neo4j.cypher.internal.ast.SubqueryCall.InTransactionsBatchParameters
 import org.neo4j.cypher.internal.ast.SubqueryCall.InTransactionsConcurrencyParameters
 import org.neo4j.cypher.internal.ast.SubqueryCall.InTransactionsDisjointByParameters
@@ -1496,7 +1496,7 @@ trait AstConstructionTestSupport {
     analyzer: Option[Expression] = None,
     skipNbr: Option[Long] = None
   ): Search =
-    search(resultVariable, score, Search.Fulltext, indexName, embedding, limitNbr, None, analyzer, skipNbr)
+    search(resultVariable, score, SearchSource.Fulltext, indexName, embedding, limitNbr, None, analyzer, skipNbr)
 
   def vectorSearch(
     resultVariable: String,
@@ -1506,7 +1506,18 @@ trait AstConstructionTestSupport {
     limitNbr: Long,
     where: Option[Where] = None
   ): Search =
-    search(resultVariable, score, Search.Vector, indexName, embedding, limitNbr, where)
+    search(resultVariable, score, SearchSource.Vector, indexName, embedding, limitNbr, where)
+
+  def indexSource(
+    indexType: SearchIndexType,
+    indexName: Expression,
+    embedding: Expression,
+    where: Option[Where] = None,
+    analyzer: Option[Expression] = None,
+    skip: Option[Skip] = None,
+    limit: Limit
+  ): IndexSource =
+    IndexSource(indexType, indexName, embedding, where, analyzer, skip, limit)(pos)
 
   def search(
     resultVariable: String,
@@ -1520,9 +1531,7 @@ trait AstConstructionTestSupport {
     skipNbr: Option[Long] = None
   ): Search = {
     val scoreVariable = if (score.isDefined) Some(varFor(score.get)) else None
-    Search(
-      varFor(resultVariable),
-      scoreVariable,
+    val source = indexSource(
       indexType,
       indexName,
       embedding,
@@ -1530,6 +1539,11 @@ trait AstConstructionTestSupport {
       analyzer,
       skipNbr.map(n => skip(n, pos)),
       limit(limitNbr)
+    )
+    Search(
+      varFor(resultVariable),
+      source,
+      scoreVariable
     )(pos, Search.PatternComplexity.default)
   }
 

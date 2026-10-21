@@ -77,7 +77,6 @@ import org.neo4j.cypher.internal.util.Foldable.FoldingBehavior
 import org.neo4j.cypher.internal.util.Foldable.SkipChildren
 import org.neo4j.cypher.internal.util.Foldable.TraverseChildren
 import org.neo4j.cypher.internal.util.Foldable.TraverseChildrenNewAccForSiblings
-import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.StepSequencer
 
 import scala.annotation.tailrec
@@ -356,18 +355,24 @@ case class VariableChecker(
       def referencesVariable(scope: WorkingScope, name: String): Boolean =
         scope.referenced.getVariables.exists(_.name == name)
 
-      def selfReferenceError(
-        expression: Expression,
-        error: (String, String, InputPosition) => SemanticError
-      ): Seq[SemanticError] =
+      def selfReferenceError(expression: Expression): Seq[SemanticError] =
         children.find(_.astNode eq expression).toSeq
           .filter(referencesVariable(_, bindingName))
-          .map(_ => error(expression.asCanonicalStringVal, bindingName, expression.position))
+          .map(_ =>
+            SemanticError.searchExpressionReferencingBindingVariable(
+              expression.asCanonicalStringVal,
+              bindingName,
+              expression.position
+            )
+          )
 
-      val embeddingErrors = selfReferenceError(s.embedding, SemanticError.singleStageWithEmbeddingReferencingEntity)
-      val analyzerErrors =
-        s.analyzer.toSeq.flatMap(selfReferenceError(_, SemanticError.singleStageWithAnalyzerReferencingEntity))
-      val whereErrors = s.where.toSeq.flatMap { w =>
+      val allIndexSources = s.source.leafIndexSources
+
+      val nonPredicateExpressions =
+        allIndexSources.map(_.embedding) ++ allIndexSources.flatMap(_.analyzer) ++ s.source.allWeightedExpressions
+      val nonPredicateErrors = nonPredicateExpressions.flatMap(selfReferenceError)
+
+      val whereErrors = allIndexSources.flatMap(_.where).flatMap { w =>
         children.find(_.astNode eq w.expression).toSeq.flatMap(searchFilterPredicates).flatMap {
           case SearchFilterPredicate(variable, rhs, rhsScope) =>
             Option.when(variable.name != bindingName && incoming.allSymbols.exists(_.name == variable.name)) {
@@ -375,7 +380,7 @@ case class VariableChecker(
             }.toSeq ++ rhsScope.toSeq
               .filter(referencesVariable(_, variable.name))
               .map(_ =>
-                SemanticError.singleStageWithPredicateReferencingEntity(
+                SemanticError.searchExpressionReferencingBindingVariable(
                   rhs.asCanonicalStringVal,
                   bindingName,
                   rhs.position
@@ -383,7 +388,8 @@ case class VariableChecker(
               )
         }
       }
-      acc(embeddingErrors ++ analyzerErrors ++ whereErrors)
+
+      acc(nonPredicateErrors ++ whereErrors)
     case _ => acc
   }
 

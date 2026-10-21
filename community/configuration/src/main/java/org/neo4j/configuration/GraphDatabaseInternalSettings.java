@@ -426,6 +426,11 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             newBuilder("internal.cypher.enable_local_callables", BOOL, false).build();
 
     @Internal
+    @Description("Set this to enable the use of the COMBINE clause in Cypher SEARCH clauses.")
+    public static final Setting<Boolean> cypher_combine_search_enabled =
+            newBuilder("internal.cypher.combine_search_enabled", BOOL, false).build();
+
+    @Internal
     @Description("Set this to enable the use of the SCOPE queries.")
     public static final Setting<Boolean> cypher_enable_scope_queries =
             newBuilder("internal.cypher.enable_scope_queries", BOOL, false).build();

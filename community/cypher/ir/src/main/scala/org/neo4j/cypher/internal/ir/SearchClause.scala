@@ -19,7 +19,9 @@
  */
 package org.neo4j.cypher.internal.ir
 
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Search
+import org.neo4j.cypher.internal.ast.SearchSource
 import org.neo4j.cypher.internal.ast.Where
 import org.neo4j.cypher.internal.ast.prettifier.ExpressionStringifier
 import org.neo4j.cypher.internal.expressions.Ands
@@ -138,32 +140,41 @@ object SearchClause {
   )
 
   def fromAst(ast: Search): SearchClause = {
-    ast.indexName match {
+    val source = ast.source match {
+      case indexSource: IndexSource => indexSource
+      case other: SearchSource      =>
+        // COMBINE is not yet supported by the planner/runtime.
+        throw new IllegalArgumentException(
+          s"${other.getClass.getSimpleName} is not supported in the expression form of SEARCH at position ${ast.position}"
+        )
+    }
+
+    source.indexName match {
       case _: Parameter =>
         // We currently only support String, update this when we allow Parameter.
         throw new IllegalArgumentException(
           s"Index name as Parameter is not supported in the expression form of SEARCH at position ${ast.position}"
         )
       case indexName: StringLiteral =>
-        ast.indexType match {
-          case Search.Vector =>
+        source.indexType match {
+          case SearchSource.Vector =>
             VectorSearchClause(
               resultVariable = ast.bindingVariable,
               indexName = indexName.value,
-              embedding = ast.embedding,
-              where = ast.where,
-              limit = ast.limit.expression,
+              embedding = source.embedding,
+              where = source.where,
+              limit = source.limit.expression,
               scoreVariable = ast.score,
               matchFilterConfig = None
             )
-          case Search.Fulltext =>
+          case SearchSource.Fulltext =>
             FulltextSearchClause(
               resultVariable = ast.bindingVariable,
               indexName = indexName.value,
-              queryString = ast.embedding,
-              analyzer = ast.analyzer,
-              skip = ast.skip.map(_.expression),
-              limit = ast.limit.expression,
+              queryString = source.embedding,
+              analyzer = source.analyzer,
+              skip = source.skip.map(_.expression),
+              limit = source.limit.expression,
               scoreVariable = ast.score
             )
         }

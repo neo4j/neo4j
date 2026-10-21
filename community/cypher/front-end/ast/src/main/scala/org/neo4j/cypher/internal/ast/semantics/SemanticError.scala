@@ -2040,6 +2040,21 @@ object SemanticError {
     )
   }
 
+  def combineNotSupported(position: InputPosition): SemanticError = {
+    val gql = GqlHelper.getGql42001_51N26(
+      "The `COMBINE` clause",
+      "the `COMBINE` clause",
+      position.offset,
+      position.line,
+      position.column
+    )
+    SemanticError(
+      gql,
+      "The COMBINE clause is not supported.",
+      position
+    )
+  }
+
   def unsupportedPathModeWithVarLength(
     varLengthRel: String,
     pathMode: String,
@@ -2570,38 +2585,22 @@ object SemanticError {
     )
   }
 
-  def singleStageWithPredicateReferencingEntity(
+  def searchExpressionReferencingBindingVariable(
     expression: String,
     variable: String,
     position: InputPosition
   ): SemanticError = {
     SemanticError(
       GqlHelper.getGql42001_42I75(expression, variable, position.offset, position.line, position.column),
-      s"Vector search filter predicate referencing the search binding variable",
+      s"Non-predicate expressions in the search clause may not depend on the search clause binding variable.",
       position
     )
   }
 
-  def singleStageWithEmbeddingReferencingEntity(
-    expression: String,
-    variable: String,
-    position: InputPosition
-  ): SemanticError = {
+  def combineRequiresMultipleSources(sourceCount: Int, position: InputPosition): SemanticError = {
     SemanticError(
-      GqlHelper.getGql42001_42I75(expression, variable, position.offset, position.line, position.column),
-      s"Vector search query vector referencing the search binding variable",
-      position
-    )
-  }
-
-  def singleStageWithAnalyzerReferencingEntity(
-    expression: String,
-    variable: String,
-    position: InputPosition
-  ): SemanticError = {
-    SemanticError(
-      GqlHelper.getGql42001_42I75(expression, variable, position.offset, position.line, position.column),
-      s"Full-text search analyzer referencing the search binding variable",
+      GqlHelper.getGql42001_42I82(sourceCount, position.offset, position.line, position.column),
+      "The COMBINE clause requires two or more sources.",
       position
     )
   }

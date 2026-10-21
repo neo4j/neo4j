@@ -69,6 +69,10 @@ object SemanticFeature {
     override def name: String = "vector search with complex pattern"
   }
 
+  case object CombineSearch extends SemanticFeature with FeatureToString {
+    override def name: String = "COMBINE search"
+  }
+
   case object LocalCallables extends SemanticFeature with FeatureToString {
     override def name: String = "local callables"
   }
@@ -137,6 +141,7 @@ object SemanticFeature {
     ExperimentalCypherVersions,
     RelationshipPropertyValueAccessRules,
     VectorSearchWithComplexPattern,
+    CombineSearch,
     LocalCallables,
     ScopeQueries,
     EnableParsingOfObfuscatedLiterals,

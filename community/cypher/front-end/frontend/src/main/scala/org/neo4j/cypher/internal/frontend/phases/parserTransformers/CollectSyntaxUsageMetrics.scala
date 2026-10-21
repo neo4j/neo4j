@@ -23,6 +23,7 @@ import org.neo4j.cypher.internal.ast.AlterCurrentGraphType
 import org.neo4j.cypher.internal.ast.AlterUser
 import org.neo4j.cypher.internal.ast.AlterUsers
 import org.neo4j.cypher.internal.ast.CollectExpression
+import org.neo4j.cypher.internal.ast.CombinedSource
 import org.neo4j.cypher.internal.ast.ConditionalQueryWhen
 import org.neo4j.cypher.internal.ast.CountExpression
 import org.neo4j.cypher.internal.ast.CreateAuthRule
@@ -34,6 +35,7 @@ import org.neo4j.cypher.internal.ast.GroupBy
 import org.neo4j.cypher.internal.ast.GroupingAll
 import org.neo4j.cypher.internal.ast.GroupingNone
 import org.neo4j.cypher.internal.ast.ImportingWithSubqueryCall
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.LoadCSV
 import org.neo4j.cypher.internal.ast.NextStatement
 import org.neo4j.cypher.internal.ast.ParsedAsFilter
@@ -42,9 +44,11 @@ import org.neo4j.cypher.internal.ast.PatternQualifier
 import org.neo4j.cypher.internal.ast.RenameAuthRule
 import org.neo4j.cypher.internal.ast.ScopeClauseSubqueryCall
 import org.neo4j.cypher.internal.ast.Search
+import org.neo4j.cypher.internal.ast.SearchSource
 import org.neo4j.cypher.internal.ast.ShowAuthRules
 import org.neo4j.cypher.internal.ast.ShowCurrentGraphTypeClause
 import org.neo4j.cypher.internal.ast.Statement
+import org.neo4j.cypher.internal.ast.WeightedSource
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.FunctionInvocationLike
 import org.neo4j.cypher.internal.expressions.MatchMode.RepeatableElements
@@ -174,11 +178,26 @@ case object CollectSyntaxUsageMetrics
         increaseMetric(SyntaxUsageMetricKey.NEXT_STATEMENT)
       case s: Search =>
         increaseMetric(SyntaxUsageMetricKey.SEARCH)
-        (s.indexType, s.where, s.analyzer) match {
-          case (Search.Vector, None, _)      => increaseMetric(SyntaxUsageMetricKey.VECTOR_SEARCH_WITHOUT_FILTERS)
-          case (Search.Vector, Some(_), _)   => increaseMetric(SyntaxUsageMetricKey.VECTOR_SEARCH_WITH_FILTERS)
-          case (Search.Fulltext, _, None)    => increaseMetric(SyntaxUsageMetricKey.FULLTEXT_SEARCH_WITHOUT_ANALYZER)
-          case (Search.Fulltext, _, Some(_)) => increaseMetric(SyntaxUsageMetricKey.FULLTEXT_SEARCH_WITH_ANALYZER)
+        s.source match {
+          case source: IndexSource =>
+            (source.indexType, source.where, source.analyzer) match {
+              case (SearchSource.Vector, None, _) =>
+                increaseMetric(SyntaxUsageMetricKey.VECTOR_SEARCH_WITHOUT_FILTERS)
+              case (SearchSource.Vector, Some(_), _) =>
+                increaseMetric(SyntaxUsageMetricKey.VECTOR_SEARCH_WITH_FILTERS)
+              case (SearchSource.Fulltext, _, None) =>
+                increaseMetric(SyntaxUsageMetricKey.FULLTEXT_SEARCH_WITHOUT_ANALYZER)
+              case (SearchSource.Fulltext, _, Some(_)) =>
+                increaseMetric(SyntaxUsageMetricKey.FULLTEXT_SEARCH_WITH_ANALYZER)
+            }
+          case source: CombinedSource =>
+            increaseMetric(SyntaxUsageMetricKey.COMBINE)
+            if (source.sources.size == 2) {
+              increaseMetric(SyntaxUsageMetricKey.COMBINE_TWO_SOURCES)
+            } else if (source.sources.size > 2) {
+              increaseMetric(SyntaxUsageMetricKey.COMBINE_MORE_THAN_TWO_SOURCES)
+            }
+          case _: WeightedSource =>
         }
       case _: AlterCurrentGraphType =>
         increaseMetric(SyntaxUsageMetricKey.ALTER_CURRENT_GRAPH_TYPE)

@@ -93,11 +93,19 @@ public interface Cypher25ParserListener extends ParseTreeListener {
 
     void exitSearchClause(Cypher25Parser.SearchClauseContext ctx);
 
+    void exitSourceSpecification(Cypher25Parser.SourceSpecificationContext ctx);
+
     void exitIndexSpecificationClause(Cypher25Parser.IndexSpecificationClauseContext ctx);
 
     void exitForClause(Cypher25Parser.ForClauseContext ctx);
 
     void exitAnalyzerClause(Cypher25Parser.AnalyzerClauseContext ctx);
+
+    void exitCombinedSpecificationClause(Cypher25Parser.CombinedSpecificationClauseContext ctx);
+
+    void exitCombinedSpecificationBody(Cypher25Parser.CombinedSpecificationBodyContext ctx);
+
+    void exitWeightedSource(Cypher25Parser.WeightedSourceContext ctx);
 
     void exitScoreClause(Cypher25Parser.ScoreClauseContext ctx);
 

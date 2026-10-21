@@ -23,102 +23,20 @@ import org.neo4j.cypher.internal.ast.ExistsExpression
 import org.neo4j.cypher.internal.ast.Limit
 import org.neo4j.cypher.internal.ast.Match
 import org.neo4j.cypher.internal.ast.Search
-import org.neo4j.cypher.internal.ast.Skip
-import org.neo4j.cypher.internal.ast.test.util.AstParsing.Cypher5
-import org.neo4j.cypher.internal.ast.test.util.AstParsingTestBase
-import org.neo4j.cypher.internal.ast.test.util.Parsers
-import org.neo4j.cypher.internal.ast.test.util.Parses
+import org.neo4j.cypher.internal.ast.SearchSource
 import org.neo4j.cypher.internal.expressions.MatchMode.RepeatableElements
 import org.neo4j.cypher.internal.expressions.PathPatternPart
 import org.neo4j.cypher.internal.expressions.Pattern
 import org.neo4j.cypher.internal.expressions.PrefixedPatternPart
-import org.neo4j.cypher.internal.util.ASTNode
 import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.symbols.CTAny
 import org.neo4j.cypher.internal.util.symbols.CTString
 import org.neo4j.cypher.internal.util.symbols.Integer32Type
-import org.neo4j.cypher.internal.util.test_helpers.GqlExceptionMatchers.gqlStatus
-import org.neo4j.gqlstatus.GqlStatusInfoCodes
-import org.scalatest.OptionValues
 
-import scala.reflect.ClassTag
-
-class SearchParserTest extends AstParsingTestBase with OptionValues {
-
-  def parsesValidSearch[T <: ASTNode : ClassTag](expected: T, pos: InputPosition)(implicit p: Parsers[T]): Parses[T] =
-    parsesIn[T] {
-      // 42001 and 42I67 will be added later in the stack, so cannot be asserted on in parser test
-      case Cypher5 => _.withSyntaxErrorContaining(
-          "Invalid input 'SEARCH': expected"
-        ).withSyntaxErrorContaining(s"(line ${pos.line}, column ${pos.column} (offset: ${pos.offset}))")
-          .withGqlStatus(gqlStatus(
-            GqlStatusInfoCodes.STATUS_42I06,
-            "Invalid input 'SEARCH'",
-            fuzzyStatusDescr = true
-          ))
-      case _ => _.toAst(expected)
-    }
-
-  def parsesValidSearchWith42001[T <: ASTNode : ClassTag](expected: T, pos: InputPosition)(implicit
-    p: Parsers[T]): Parses[T] =
-    parsesIn[T] {
-      // 42I67 will be added later in the stack, so cannot be asserted on in parser test
-      case Cypher5 => _.withSyntaxErrorContaining(
-          "Invalid input 'SEARCH': expected"
-        ).withSyntaxErrorContaining(s"(line ${pos.line}, column ${pos.column} (offset: ${pos.offset}))")
-          .withSyntaxErrorGqlStatus(gqlStatus(
-            GqlStatusInfoCodes.STATUS_42I06,
-            "Invalid input 'SEARCH'",
-            fuzzyStatusDescr = true
-          ))
-      case _ => _.toAst(expected)
-    }
-
-  def parsesInvalidSearch[T <: ASTNode : ClassTag](
-    expectedError: String,
-    searchPos: InputPosition,
-    errorPos: InputPosition
-  )(implicit p: Parsers[T]): Parses[T] =
-    parsesIn[T] {
-      // 42001 will be added later in the stack, so cannot be asserted on in parser test
-      case Cypher5 => _.withSyntaxErrorContaining(
-          "Invalid input 'SEARCH': expected"
-        ).withSyntaxErrorContaining(
-          s"(line ${searchPos.line}, column ${searchPos.column} (offset: ${searchPos.offset}))"
-        )
-          .withGqlStatus(gqlStatus(
-            GqlStatusInfoCodes.STATUS_42I06,
-            "Invalid input 'SEARCH'",
-            fuzzyStatusDescr = true
-          ))
-      case _ => _.withSyntaxErrorContaining(expectedError)
-          .withSyntaxErrorContaining(s"(line ${errorPos.line}, column ${errorPos.column} (offset: ${errorPos.offset}))")
-          .withSyntaxErrorGqlStatus(gqlStatus(
-            GqlStatusInfoCodes.STATUS_42I06,
-            expectedError,
-            fuzzyStatusDescr = true
-          ))
-    }
-
-  def parsesValidSearchWithAstLike[T <: ASTNode : ClassTag](query: String)(assertion: T => Unit)(implicit
-    p: Parsers[T]): Unit =
-    query should parseIn[T] {
-      // 42001 and 42I67 will be added later in the stack, so cannot be asserted on in parser test
-      case Cypher5 => _.withSyntaxErrorContaining("Invalid input 'SEARCH': expected")
-          .withGqlStatus(gqlStatus(
-            GqlStatusInfoCodes.STATUS_42I06,
-            "Invalid input 'SEARCH'",
-            fuzzyStatusDescr = true
-          ))
-      case _ => _.withAstLike(assertion)
-    }
+class VectorSearchParserTest extends SearchParserTestBase {
 
   for {
-    (variable, pattern, patternAst, searchPos) <-
-      Seq(
-        ("n", "(n)", nodePat(Some("n")), InputPosition(12, 2, 3)),
-        ("r", "()-[r]->()", relationshipChain(nodePat(), relPat(Some("r")), nodePat()), InputPosition(19, 2, 3))
-      )
+    (variable, pattern, patternAst, searchPos) <- variablesPatternsAndPositions
   } yield {
 
     test(
@@ -675,14 +593,13 @@ class SearchParserTest extends AstParsingTestBase with OptionValues {
           patternAst,
           search = Some(Search(
             varFor(variable),
-            Some(varFor("score")),
-            Search.Vector,
-            literalString("indexName"),
-            prop("m", "embedding"),
-            None,
-            None,
-            None,
-            Limit(nullLiteral)(pos)
+            indexSource(
+              SearchSource.Vector,
+              literalString("indexName"),
+              prop("m", "embedding"),
+              limit = Limit(nullLiteral)(pos)
+            ),
+            Some(varFor("score"))
           )(pos, Search.PatternComplexity.default))
         ),
         searchPos
@@ -1046,270 +963,6 @@ class SearchParserTest extends AstParsingTestBase with OptionValues {
       )
     }
 
-    // ---------- Fulltext SEARCH ----------
-
-    // Fulltext with score
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR 'green witch'
-         |    LIMIT 5
-         |  ) SCORE AS score
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(
-            fulltextSearch(variable, Some("score"), literalString("moviePlots"), literalString("green witch"), 5L)
-          )
-        ),
-        searchPos
-      )
-    }
-
-    // Fulltext without score
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR m.plot
-         |    LIMIT 3
-         |  )
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(fulltextSearch(variable, None, literalString("moviePlots"), prop("m", "plot"), 3L))
-        ),
-        searchPos
-      )
-    }
-
-    // Fulltext with WITH ANALYZER
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR 'such as heaven' WITH ANALYZER 'english'
-         |    LIMIT 3
-         |  ) SCORE AS score
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(fulltextSearch(
-            variable,
-            Some("score"),
-            literalString("moviePlots"),
-            literalString("such as heaven"),
-            3L,
-            analyzer = Some(literalString("english"))
-          ))
-        ),
-        searchPos
-      )
-    }
-
-    // Fulltext with WITH ANALYZER as parameter
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR 'such as heaven' WITH ANALYZER $$analyzer
-         |    LIMIT 3
-         |  ) SCORE AS score
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(fulltextSearch(
-            variable,
-            Some("score"),
-            literalString("moviePlots"),
-            literalString("such as heaven"),
-            3L,
-            analyzer = Some(parameter("analyzer", CTAny))
-          ))
-        ),
-        searchPos
-      )
-    }
-
-    // Fulltext with SKIP
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR 'matrix'
-         |    SKIP 2
-         |    LIMIT 5
-         |  ) SCORE AS score
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(fulltextSearch(
-            variable,
-            Some("score"),
-            literalString("moviePlots"),
-            literalString("matrix"),
-            5L,
-            skipNbr = Some(2L)
-          ))
-        ),
-        searchPos
-      )
-    }
-
-    // Fulltext with OFFSET
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR 'matrix'
-         |    OFFSET 2
-         |    LIMIT 5
-         |  ) SCORE AS score
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(Search(
-            varFor(variable),
-            Some(varFor("score")),
-            Search.Fulltext,
-            literalString("moviePlots"),
-            literalString("matrix"),
-            None,
-            None,
-            Some(offset(2L)),
-            limit(5L)
-          )(pos, Search.PatternComplexity.default))
-        ),
-        searchPos
-      )
-    }
-
-    // Fulltext with SKIP 0, parameter embedding and WITH ANALYZER combined
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR $$queryString WITH ANALYZER 'english'
-         |    SKIP 0
-         |    LIMIT 5
-         |  ) SCORE AS score
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(fulltextSearch(
-            variable,
-            Some("score"),
-            literalString("moviePlots"),
-            parameter("queryString", CTAny),
-            5L,
-            analyzer = Some(literalString("english")),
-            skipNbr = Some(0L)
-          ))
-        ),
-        searchPos
-      )
-    }
-
-    // Fulltext with WHERE - will fail in semantic checking
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR 'matrix'
-         |    WHERE $variable.prop > 42
-         |    LIMIT 5
-         |  ) SCORE AS score
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(search(
-            variable,
-            Some("score"),
-            Search.Fulltext,
-            literalString("moviePlots"),
-            literalString("matrix"),
-            5L,
-            where = Some(where(greaterThan(prop(variable, "prop"), literalInt(42L))))
-          ))
-        ),
-        searchPos
-      )
-    }
-
-    // Fulltext with negative SKIP - this should parse but will fail in semantic checking
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR 'matrix'
-         |    SKIP -1
-         |    LIMIT 5
-         |  ) SCORE AS score
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(fulltextSearch(
-            variable,
-            Some("score"),
-            literalString("moviePlots"),
-            literalString("matrix"),
-            5L,
-            skipNbr = Some(-1L)
-          ))
-        ),
-        searchPos
-      )
-    }
-
-    // Fulltext with null SKIP - this should parse but will fail in semantic checking
-    test(
-      s"""MATCH $pattern
-         |  SEARCH $variable IN (
-         |    FULLTEXT INDEX moviePlots
-         |    FOR 'matrix'
-         |    SKIP null
-         |    LIMIT 5
-         |  ) SCORE AS score
-         |""".stripMargin
-    ) {
-      parsesValidSearch[Clause](
-        match_(
-          patternAst,
-          search = Some(Search(
-            varFor(variable),
-            Some(varFor("score")),
-            Search.Fulltext,
-            literalString("moviePlots"),
-            literalString("matrix"),
-            None,
-            None,
-            Some(Skip(nullLiteral)(pos)),
-            limit(5L)
-          )(pos, Search.PatternComplexity.default))
-        ),
-        searchPos
-      )
-    }
-
     // Vector with WITH ANALYZER - this should parse but will fail in semantic checking
     test(
       s"""MATCH $pattern
@@ -1326,7 +979,7 @@ class SearchParserTest extends AstParsingTestBase with OptionValues {
           search = Some(search(
             variable,
             Some("score"),
-            Search.Vector,
+            SearchSource.Vector,
             literalString("indexName"),
             prop("m", "embedding"),
             5L,
@@ -1354,7 +1007,7 @@ class SearchParserTest extends AstParsingTestBase with OptionValues {
           search = Some(search(
             variable,
             Some("score"),
-            Search.Vector,
+            SearchSource.Vector,
             literalString("indexName"),
             prop("m", "embedding"),
             5L,
@@ -1381,14 +1034,14 @@ class SearchParserTest extends AstParsingTestBase with OptionValues {
           patternAst,
           search = Some(Search(
             varFor(variable),
-            Some(varFor("score")),
-            Search.Vector,
-            literalString("indexName"),
-            prop("m", "embedding"),
-            None,
-            None,
-            Some(offset(2L)),
-            limit(5L)
+            indexSource(
+              SearchSource.Vector,
+              literalString("indexName"),
+              prop("m", "embedding"),
+              skip = Some(offset(2L)),
+              limit = limit(5L)
+            ),
+            Some(varFor("score"))
           )(pos, Search.PatternComplexity.default))
         ),
         searchPos

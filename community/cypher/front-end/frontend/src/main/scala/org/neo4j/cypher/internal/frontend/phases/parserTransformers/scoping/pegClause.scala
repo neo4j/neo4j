@@ -21,6 +21,7 @@ import org.neo4j.cypher.internal.ast.AddedInRewriteGeneral
 import org.neo4j.cypher.internal.ast.AliasedReturnItem
 import org.neo4j.cypher.internal.ast.Clause
 import org.neo4j.cypher.internal.ast.ClauseType
+import org.neo4j.cypher.internal.ast.CombinedSource
 import org.neo4j.cypher.internal.ast.CommandClause
 import org.neo4j.cypher.internal.ast.Create
 import org.neo4j.cypher.internal.ast.DefaultWith
@@ -34,6 +35,7 @@ import org.neo4j.cypher.internal.ast.GroupBy
 import org.neo4j.cypher.internal.ast.GroupingAll
 import org.neo4j.cypher.internal.ast.GroupingNone
 import org.neo4j.cypher.internal.ast.ImportingWithSubqueryCall
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.InputDataStream
 import org.neo4j.cypher.internal.ast.Insert
 import org.neo4j.cypher.internal.ast.LoadCSV
@@ -52,6 +54,8 @@ import org.neo4j.cypher.internal.ast.ReturnItem
 import org.neo4j.cypher.internal.ast.ReturnType
 import org.neo4j.cypher.internal.ast.ScopeClauseSubqueryCall
 import org.neo4j.cypher.internal.ast.Search
+import org.neo4j.cypher.internal.ast.SearchSource
+import org.neo4j.cypher.internal.ast.SearchSource.WRRF
 import org.neo4j.cypher.internal.ast.SetClause
 import org.neo4j.cypher.internal.ast.SetDynamicPropertyItem
 import org.neo4j.cypher.internal.ast.SetExactPropertiesFromMapItem
@@ -73,6 +77,7 @@ import org.neo4j.cypher.internal.ast.SubqueryCall.InTransactionsRetryParameters
 import org.neo4j.cypher.internal.ast.UnresolvedCall
 import org.neo4j.cypher.internal.ast.Unwind
 import org.neo4j.cypher.internal.ast.UseGraph
+import org.neo4j.cypher.internal.ast.WeightedSource
 import org.neo4j.cypher.internal.ast.WithType
 import org.neo4j.cypher.internal.ast.YieldType
 import org.neo4j.cypher.internal.ast.semantics.scoping.AggregatingPart
@@ -903,32 +908,41 @@ object pegClause {
 
     val constantIncoming = incoming.constantChildContext()
 
-    import search._
+    val bindingVariableScope = pegExpression(search.bindingVariable, constantIncoming)
+    val sourceScopes = scopeSearchSource(search.source, constantIncoming)
 
-    val bindingVariableScope = pegExpression(bindingVariable, constantIncoming)
-    val embeddingScope = pegExpression(embedding, constantIncoming)
-    val whereScopeOpt = where.map(w => scopeSearchWhere(w.expression, constantIncoming))
-    val analyzerScopeOpt = analyzer.map(analyzer => pegExpression(analyzer, constantIncoming))
-    val skipScopeOpt = skip.map(skip => pegExpression(skip.expression, constantIncoming))
-    val limitScope = pegExpression(limit.expression, constantIncoming)
+    val outgoing = if (search.score.isDefined) incoming.amendedWith(search.score.get) else incoming
 
-    val outgoing = if (score.isDefined) incoming.amendedWith(score.get) else incoming
-
-    val children: Seq[WorkingScope] =
-      Seq(
-        Some(bindingVariableScope),
-        Some(embeddingScope),
-        whereScopeOpt,
-        analyzerScopeOpt,
-        skipScopeOpt,
-        Some(limitScope)
-      ).flatten
+    val children: Seq[WorkingScope] = bindingVariableScope +: sourceScopes
 
     val referenced = Some(WorkingScope.referencedInChildren(children) intersect incoming.constantsAndVariables)
 
-    incoming.noResultScope(outgoing, children, referenced, declared = Declarations(Seq.empty, score.toSeq))
+    incoming.noResultScope(outgoing, children, referenced, declared = Declarations(Seq.empty, search.score.toSeq))
 
   }
+
+  private def scopeSearchSource(
+    source: SearchSource,
+    constantIncoming: RegularContext
+  )(implicit c: PegContext): Seq[WorkingScope] =
+    source match {
+      case IndexSource(_, _, embedding, where, analyzer, skip, limit) =>
+        val embeddingScope = pegExpression(embedding, constantIncoming)
+        val whereScopeOpt = where.map(w => scopeSearchWhere(w.expression, constantIncoming))
+        val analyzerScopeOpt = analyzer.map(analyzer => pegExpression(analyzer, constantIncoming))
+        val skipScopeOpt = skip.map(skip => pegExpression(skip.expression, constantIncoming))
+        val limitScope = pegExpression(limit.expression, constantIncoming)
+        Seq(Some(embeddingScope), whereScopeOpt, analyzerScopeOpt, skipScopeOpt, Some(limitScope)).flatten
+      case CombinedSource(sources, fusionMethod, limit) =>
+        val sourceScopes = sources.flatMap(scopeSearchSource(_, constantIncoming))
+        val fusionConstantScope =
+          fusionMethod match { case WRRF(constant) => pegExpression(constant, constantIncoming) }
+        val limitScopeOpt = limit.map(l => pegExpression(l.expression, constantIncoming))
+        sourceScopes ++ Seq(fusionConstantScope) ++ limitScopeOpt
+      case WeightedSource(source, weight) =>
+        val weightScope = pegExpression(weight, constantIncoming)
+        scopeSearchSource(source, constantIncoming) :+ weightScope
+    }
 
   private def scopeSearchWhere(expression: Expression, incoming: RegularContext)(implicit c: PegContext): WorkingScope =
     expression match {

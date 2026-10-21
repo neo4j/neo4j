@@ -22,6 +22,7 @@ import org.neo4j.cypher.internal.ast.AliasedReturnItem
 import org.neo4j.cypher.internal.ast.AscSortItem
 import org.neo4j.cypher.internal.ast.CatalogName
 import org.neo4j.cypher.internal.ast.Clause
+import org.neo4j.cypher.internal.ast.CombinedSource
 import org.neo4j.cypher.internal.ast.ConditionalQueryBranch
 import org.neo4j.cypher.internal.ast.ConditionalQueryWhen
 import org.neo4j.cypher.internal.ast.Create
@@ -42,6 +43,7 @@ import org.neo4j.cypher.internal.ast.GroupBy
 import org.neo4j.cypher.internal.ast.GroupingAll
 import org.neo4j.cypher.internal.ast.GroupingNone
 import org.neo4j.cypher.internal.ast.ImportingWithSubqueryCall
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Insert
 import org.neo4j.cypher.internal.ast.Limit
 import org.neo4j.cypher.internal.ast.LoadCSV
@@ -77,6 +79,8 @@ import org.neo4j.cypher.internal.ast.Return
 import org.neo4j.cypher.internal.ast.ReturnItems
 import org.neo4j.cypher.internal.ast.ScopeClauseSubqueryCall
 import org.neo4j.cypher.internal.ast.Search
+import org.neo4j.cypher.internal.ast.SearchSource
+import org.neo4j.cypher.internal.ast.SearchSource.WRRF
 import org.neo4j.cypher.internal.ast.SetClause
 import org.neo4j.cypher.internal.ast.SetDynamicPropertyItem
 import org.neo4j.cypher.internal.ast.SetExactPropertiesFromMapItem
@@ -114,6 +118,7 @@ import org.neo4j.cypher.internal.ast.UsingIndexHint.UsingRangeIndexType
 import org.neo4j.cypher.internal.ast.UsingIndexHint.UsingTextIndexType
 import org.neo4j.cypher.internal.ast.UsingJoinHint
 import org.neo4j.cypher.internal.ast.UsingScanHint
+import org.neo4j.cypher.internal.ast.WeightedSource
 import org.neo4j.cypher.internal.ast.Where
 import org.neo4j.cypher.internal.ast.With
 import org.neo4j.cypher.internal.expressions.AnonymousPatternPart
@@ -121,6 +126,7 @@ import org.neo4j.cypher.internal.expressions.ContainerIndex
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.LabelName
 import org.neo4j.cypher.internal.expressions.LogicalProperty
+import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.MatchMode
 import org.neo4j.cypher.internal.expressions.NamedPatternPart
 import org.neo4j.cypher.internal.expressions.NodePattern
@@ -135,6 +141,7 @@ import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.RelationshipChain
 import org.neo4j.cypher.internal.expressions.RelationshipPattern
 import org.neo4j.cypher.internal.expressions.SimplePattern
+import org.neo4j.cypher.internal.expressions.UnsignedDecimalIntegerLiteral
 import org.neo4j.cypher.internal.expressions.Variable
 import org.neo4j.cypher.internal.macros.AssertMacros3.checkOnlyWhenAssertionsAreEnabled
 import org.neo4j.cypher.internal.parser.AstRuleCtx
@@ -148,6 +155,7 @@ import org.neo4j.cypher.internal.parser.ast.util.Util.lastChild
 import org.neo4j.cypher.internal.parser.ast.util.Util.nodeChild
 import org.neo4j.cypher.internal.parser.ast.util.Util.nodeChildType
 import org.neo4j.cypher.internal.parser.ast.util.Util.pos
+import org.neo4j.cypher.internal.parser.ast.util.Util.rangePos
 import org.neo4j.cypher.internal.parser.v25.Cypher25Parser
 import org.neo4j.cypher.internal.parser.v25.Cypher25ParserListener
 import org.neo4j.cypher.internal.parser.v25.ast.factory.Cypher25AstUtil.nonEmptyPropertyKeyName
@@ -402,23 +410,30 @@ trait StatementBuilder extends Cypher25ParserListener {
   }
 
   final override def exitSearchClause(ctx: Cypher25Parser.SearchClauseContext): Unit = {
+    val source = ctx.sourceSpecification().ast[SearchSource]()
+    val maybeScoreClause = astOpt[LogicalVariable](ctx.scoreClause())
+    val patternComplexity = Search.PatternComplexity.default // calculated later
+    ctx.ast = Search(
+      ctx.variable.ast(),
+      source,
+      maybeScoreClause
+    )(pos(ctx), patternComplexity)
+  }
 
-    val indexType = nodeChildType(ctx, 4) match {
-      case Cypher25Parser.FULLTEXT => Search.Fulltext
-      case Cypher25Parser.VECTOR   => Search.Vector
+  final override def exitSourceSpecification(ctx: Cypher25Parser.SourceSpecificationContext): Unit = {
+    ctx.ast = ctxChild(ctx, 0).ast
+  }
+
+  final override def exitIndexSpecificationClause(ctx: Cypher25Parser.IndexSpecificationClauseContext): Unit = {
+    val indexType = nodeChildType(ctx, 0) match {
+      case Cypher25Parser.FULLTEXT => SearchSource.Fulltext
+      case Cypher25Parser.VECTOR   => SearchSource.Vector
     }
-    val indexName = ctx.indexSpecificationClause().ast[Expression]
-    val maybeScoreClause = ctx.scoreClause()
-    val maybeScore = if (maybeScoreClause == null) None else Some(maybeScoreClause.variable().ast())
-
+    val indexName = ctx.commandNameExpression().ast[Expression]
     val maybeWhereClause = ctx.whereClause()
     val maybeWhere = Option(maybeWhereClause).map(_.ast[Where]())
 
-    val patternComplexity = Search.PatternComplexity.default // calculated later
-
-    ctx.ast = Search(
-      ctx.variable.ast(),
-      maybeScore,
+    ctx.ast = IndexSource(
       indexType,
       indexName,
       ctx.forClause().ast(),
@@ -426,11 +441,30 @@ trait StatementBuilder extends Cypher25ParserListener {
       astOpt(ctx.analyzerClause()),
       astOpt(ctx.skip()),
       ctx.limit().ast()
-    )(pos(ctx), patternComplexity)
+    )(pos(ctx))
   }
 
-  final override def exitIndexSpecificationClause(ctx: Cypher25Parser.IndexSpecificationClauseContext): Unit = {
-    ctx.ast = ctx.commandNameExpression().ast()
+  final override def exitCombinedSpecificationClause(ctx: Cypher25Parser.CombinedSpecificationClauseContext): Unit = {
+    val sources = ctx.combinedSpecificationBody().ast[Seq[WeightedSource]]
+    val fusionMethod =
+      WRRF(astOpt[Expression](ctx.expression(), UnsignedDecimalIntegerLiteral("60")(rangePos(ctx))))
+
+    ctx.ast = CombinedSource(
+      sources,
+      fusionMethod,
+      astOpt[Limit](ctx.limit())
+    )(pos(ctx))
+  }
+
+  final override def exitCombinedSpecificationBody(ctx: Cypher25Parser.CombinedSpecificationBodyContext): Unit = {
+    ctx.ast = astSeq[WeightedSource](ctx.weightedSource())
+  }
+
+  final override def exitWeightedSource(ctx: Cypher25Parser.WeightedSourceContext): Unit = {
+    ctx.ast = WeightedSource(
+      ctx.sourceSpecification().ast(),
+      astOpt[Expression](ctx.expression(), UnsignedDecimalIntegerLiteral("1")(rangePos(ctx)))
+    )(pos(ctx))
   }
 
   final override def exitForClause(ctx: Cypher25Parser.ForClauseContext): Unit = {

@@ -256,6 +256,10 @@ COLUMNS
    : C O L U M N S
    ;
 
+COMBINE
+   : C O M B I N E
+   ;
+
 COLON
    : ':'
    ;
@@ -301,8 +305,12 @@ COPY
    ;
 
 CONDITION
-    : C O N D I T I O N
-    ;
+   : C O N D I T I O N
+   ;
+
+CONSTANT
+   : C O N S T A N T
+   ;
 
 CONTINUE
    : C O N T I N U E
@@ -1511,8 +1519,12 @@ WAIT
    ;
 
 WALK
-    : W A L K
-    ;
+   : W A L K
+   ;
+
+WEIGHT
+   : W E I G H T
+   ;
 
 WHEN
    : W H E N
@@ -1532,6 +1544,10 @@ WITHOUT
 
 WRITE
    : W R I T E
+   ;
+
+WRRF
+   : W R R F
    ;
 
 XOR

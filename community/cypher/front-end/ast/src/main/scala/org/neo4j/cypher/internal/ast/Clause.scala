@@ -17,8 +17,6 @@
 package org.neo4j.cypher.internal.ast
 
 import org.neo4j.cypher.internal.CypherVersion
-import org.neo4j.cypher.internal.ast.ASTSlicingPhrase.checkExpressionIsStaticInt
-import org.neo4j.cypher.internal.ast.ASTSlicingPhrase.checkExpressionIsStaticNumber
 import org.neo4j.cypher.internal.ast.CommandClause.checkIdentifierForVariableShadowing
 import org.neo4j.cypher.internal.ast.Match.hintPrettifier
 import org.neo4j.cypher.internal.ast.ReturnItems.ReturnVariables
@@ -1471,8 +1469,8 @@ case class Match(
     val patternVariables = pattern.patternParts.flatMap(_.allVariables).toSet
 
     val maybeScoreVariable = search match {
-      case Some(Search(_, Some(score), _, _, _, _, _, _, _)) => Set(score)
-      case _                                                 => Set.empty
+      case Some(Search(_, _, Some(score))) => Set(score)
+      case _                               => Set.empty
     }
 
     patternVariables ++ maybeScoreVariable
@@ -2366,7 +2364,7 @@ object SubqueryCall {
       with SemanticCheckable {
 
     override def semanticCheck: SemanticCheck =
-      checkExpressionIsStaticInt(batchSize, "OF ... ROWS", acceptsZero = false)
+      SemanticExpressionCheck.checkExpressionIsStaticInt(batchSize, "OF ... ROWS", lowerBound = 1)
   }
 
   final case class InTransactionsConcurrencyParameters(concurrency: Option[Expression])(val position: InputPosition)
@@ -2377,7 +2375,11 @@ object SubqueryCall {
       if (concurrency.isEmpty) {
         return SemanticCheck.success
       }
-      checkExpressionIsStaticInt(concurrency.get, "IN ... CONCURRENT", acceptsZero = false)
+      SemanticExpressionCheck.checkExpressionIsStaticInt(
+        concurrency.get,
+        "IN ... CONCURRENT",
+        lowerBound = 1
+      )
     }
   }
 
@@ -2433,7 +2435,11 @@ object SubqueryCall {
       if (timeout.isEmpty) {
         return SemanticCheck.success
       }
-      checkExpressionIsStaticNumber(timeout.get, "RETRY ... SECONDS", acceptsZero = true, acceptsNegative = false)
+      SemanticExpressionCheck.checkExpressionIsStaticNumber(
+        timeout.get,
+        "RETRY ... SECONDS",
+        lowerBound = 0.0
+      )
     }
   }
 
