@@ -13,7 +13,7 @@
           "text": {
             "format": {
               "strict": true,
-              "name": "answer_with_structured_ouput",
+              "name": "answer_with_structured_output",
               "schema": {
                 "additionalProperties": false,
                 "type": "object",

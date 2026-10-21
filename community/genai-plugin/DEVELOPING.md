@@ -1,0 +1,275 @@
+# GenAI Plugin — Developer Guide
+
+This module (`org.neo4j.genai`) builds the JAR that provides Neo4j's built-in GenAI procedures and
+functions: calling out to LLM/embedding providers (OpenAI, Azure OpenAI, AWS Bedrock, Google Vertex AI)
+directly from Cypher.
+
+## `ai.*` vs. legacy `genai.vector.*`
+
+There are two generations of callables in this plugin:
+
+- **`ai.*`** — the current namespace (`ai.text.chat`, `ai.text.completion`, `ai.text.embed`, etc.). This is
+  what we actively develop. **Every `ai.*` procedure/function is Cypher 25 only** — see below.
+- **`genai.vector.*`** — the legacy namespace (`genai.vector.encode`, `genai.vector.encodeBatch`,
+  `genai.vector.listEncodingProviders`). These still work under Cypher 5. Under Cypher 25 they're
+  registered too, but marked deprecated in favor of their `ai.*` replacement:
+
+  | Legacy | Replacement |
+  |---|---|
+  | `genai.vector.encode` | `ai.text.embed` |
+  | `genai.vector.encodeBatch` | `ai.text.embedBatch` |
+  | `genai.vector.listEncodingProviders` | `ai.text.embed.providers` |
+
+  Legacy code lives under `src/main/java/org/neo4j/genai/vector/` and has its own separate provider
+  implementations (`vector/providers/Deprecated*.java`) — these are **not** shared with the current
+  provider stack under `ai/`. Treat this namespace as maintenance-only; new work goes into `ai.*`.
+
+## Cypher 25 requirement
+
+Procedures/functions don't have a version field on `@Procedure`/`@UserFunction` themselves. Version
+scoping is a separate, kernel-level annotation:
+
+```java
+// public/community/kernel/.../org/neo4j/kernel/api/procedure/QueryLanguageScope.java
+@Target(ElementType.METHOD)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface QueryLanguageScope {
+    QueryLanguage[] scope(); // QueryLanguage.CYPHER_5 / CYPHER_25
+}
+```
+
+Every current `ai.*` method is annotated `@QueryLanguageScope(scope = {QueryLanguage.CYPHER_25})` with no
+`CYPHER_5` sibling — for example:
+
+```java
+// ai/text/embed/VectorEmbedding.java
+@UserFunction(name = "ai.text.embed")
+@Description("Encode a given resource as a vector using the named provider.")
+@QueryLanguageScope(scope = {QueryLanguage.CYPHER_25})
+public VectorValue encode(...)
+```
+
+The legacy namespace shows the pattern for supporting both versions at once — the **same Cypher name**
+is backed by two Java methods, each scoped to one `QueryLanguage`, only one of them deprecated:
+
+```java
+// vector/DeprecatedVectorEncoding.java
+@UserFunction(name = "genai.vector.encode")
+@QueryLanguageScope(scope = {QueryLanguage.CYPHER_5})
+public Value encodeCypher5(...) { ... }
+
+@Deprecated
+@UserFunction(name = "genai.vector.encode", deprecatedBy = "ai.text.embed")
+@QueryLanguageScope(scope = {QueryLanguage.CYPHER_25})
+public Value encode(...) { ... }
+```
+
+**If you add a new procedure/function, it should be Cypher 25 only** unless you have a specific reason to
+support Cypher 5 (in which case follow the dual-overload pattern above).
+
+## Procedures & functions reference
+
+All current (`ai.*`) callables, grouped by feature. Configuration is always a `MAP` whose required/optional
+keys depend on `provider` — call the matching `.providers()` procedure to introspect them at runtime.
+
+### Text chat
+- `ai.text.chat(prompt, chatId, provider, configuration = {})` :: `MAP {message, chatId}` — one turn of a
+  stateful chat; pass the returned `chatId` back in to continue the conversation.
+- `ai.text.chat.providers()` — lists registered chat providers.
+
+Providers: **Azure OpenAI**, **OpenAI**. (Bedrock and Vertex AI do not have a chat provider — use
+completion instead.)
+
+### Text completion
+- `ai.text.completion(prompt, provider, configuration = {})` :: `STRING` — one-shot text generation.
+- `ai.text.completion.providers()`
+- `ai.text.aggregateCompletion(value, prompt, provider, configuration = {})` :: `STRING` — an aggregation
+  function; concatenates `value` across rows under one leading `prompt`, then completes once.
+
+Providers: **Azure OpenAI**, **Bedrock** (Converse), **Bedrock-Nova**, **Bedrock-Titan** (deprecated within
+this stack — superseded by Converse/Nova, kept for compatibility), **OpenAI**, **VertexAI**.
+
+### Text structured completion
+- `ai.text.structuredCompletion(prompt, schema, provider, configuration = {})` :: `MAP` — completion
+  constrained to a JSON `schema`.
+- `ai.text.structuredCompletion.providers()`
+- `ai.text.aggregateStructuredCompletion(value, prompt, schema, provider, configuration = {})` :: `MAP` —
+  aggregating variant.
+
+Providers: **Azure OpenAI**, **Bedrock** (Converse only — implemented via Bedrock's tool-use mechanism, no
+native structured-output API), **OpenAI**, **VertexAI**. No Nova/Titan.
+
+### Text embeddings
+- `ai.text.embed(resource, provider, configuration = {})` :: `VECTOR`
+- `ai.text.embed.providers()`
+- `ai.text.embedBatch(resources, provider, configuration = {})` :: `(index, resource, vector)` — batches a
+  list, auto-splitting into sub-batches per provider token budget (`maxBatchSize()`).
+- `ai.file.embedBatch(file, provider, configuration = {}, tokenCountLimit = null)` :: `(index, resource,
+  vector)` — reads a local/URL file, optionally chunks it by token count, embeds each chunk.
+
+Providers: **Azure OpenAI**, **Bedrock-Titan** (no server-side batching — Bedrock's embeddings API takes
+one item at a time), **OpenAI**, **VertexAI**.
+
+### Image embeddings
+- `ai.image.embed(resource, provider, configuration = {})` :: `VECTOR` — `resource` may be base64 bytes, a
+  `file:///` path, or an http(s)/ftp URL.
+- `ai.image.embed.providers()`
+- `ai.image.embedBatch(resources, provider, configuration = {})` :: `(index, resource, vector)`
+
+Providers: **Bedrock-Titan**, **VertexAI**.
+
+### Token utilities
+- `ai.text.tokenCount(input, provider = "OpenAI", configuration = {})` :: `INTEGER`
+- `ai.text.tokenCount.providers()`
+- `ai.text.chunkByTokenLimit(input, limit, model = "ada", overlap = 0)` :: `LIST<ANY>` — pure local utility,
+  no provider/network call.
+
+Providers: **Bedrock** (Converse count-tokens), **OpenAI** (default — local jtokkit encoding, no network
+call), **VertexAI**.
+
+## Providers
+
+| | Chat | Completion | Structured completion | Text embed | Image embed | Token count |
+|---|---|---|---|---|---|---|
+| Azure OpenAI | ✓ | ✓ | ✓ | ✓ | | |
+| OpenAI | ✓ | ✓ | ✓ | ✓ | | ✓ (local) |
+| Bedrock (Converse) | | ✓ | ✓ | | | ✓ |
+| Bedrock-Nova | | ✓ | | | | |
+| Bedrock-Titan | | ✓ (deprecated) | | ✓ | ✓ | |
+| Vertex AI | | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+**Azure OpenAI** — endpoint `https://<resource>.openai.azure.com/openai/v1` (overridable via the
+`genai.azureopenai.baseurl` neo4j.conf key), auth is a plain bearer token (not the `api-key` header the
+deprecated provider used). Config: `token`, `resource`, `model`, `vendorOptions`.
+
+**OpenAI** — endpoint `https://api.openai.com/v1` (overridable via `genai.openai.baseurl`), bearer auth.
+Uses the OpenAI *Responses* API shape (`output[].content[]`).
+
+**AWS Bedrock** — SigV4-signed requests to `bedrock-runtime.<region>.amazonaws.com`. Three variants:
+- `Bedrock` (Converse) — the general-purpose API, works across model families; recommended over the others.
+  Implements structured output via Bedrock's tool-use mechanism (forces a synthetic tool call whose
+  schema is the caller's JSON schema).
+- `Bedrock-Nova` — thin wrapper over the older per-model `invoke` endpoint with Nova's request/response
+  shape. Completion only.
+- `Bedrock-Titan` — also `invoke`-based; deprecated for completion (use Converse/Nova) but still the only
+  Bedrock option for text/image embeddings.
+
+Config: `accessKeyId`, `secretAccessKey`, `region`, `model`, `vendorOptions`.
+
+**Google Vertex AI** — endpoint templated from `project`/`region`/`publisher` (default `google`)/`model`.
+Auth is **either** `token` (OAuth bearer) **or** `apiKey` (query param) — exactly one must be set. Text
+embedding automatically retries with a multimodal-style payload if the API rejects the first shape
+("No embedding input is provided."). Has the largest default batch size of any embedding provider (no
+client-side batch-splitting unless configured).
+
+### Provider architecture
+
+Providers implement `NamedProvider` (`util/provider/NamedProvider.java`) and are discovered via standard
+Neo4j `@ServiceProvider`/`ServiceLoader` (`Services.loadAll(NamedProvider.class)` in
+`GenAiPluginExtension.java`). `GlobalProviders` groups them by their Java provider-interface type (one per
+feature) and validates that names are unique *within* each type — so `TextCompletion.Provider` and
+`VectorEmbedding.Provider` can both register something named `"OpenAI"` without conflict, but two
+`TextCompletion.Provider`s can't share a name. `ProviderRow` is the return shape for every `*.providers()`
+listing procedure, built by reflecting over each provider's config POJO (`util/Parameters.java`) to split
+required vs. optional fields and surface non-empty defaults.
+
+**Adding a new provider**: implement the relevant `Provider` interface for the feature, annotate the class
+`@ServiceProvider`, and it will be picked up automatically — no manual registration needed.
+
+## Testing
+
+Two independent test generations exist, with two different sets of credentials env vars — pay attention to
+which one you're touching.
+
+### Mocked tests (WireMock)
+
+Non-`IT`-suffixed classes (`TextChatTest`, `TextCompletionTest`, `VectorEmbeddingTest`, etc.) run against a
+hand-rolled `WireMockServer`, wired up per test class rather than through a shared extension:
+
+```java
+@ImpermanentDbmsExtension(configurationCallback = "configure")
+class TextChatTest {
+    void configure(TestDatabaseManagementServiceBuilder builder) {
+        installPlugin(testDirectory); // from GenAITestExtension
+        wireMock = new WireMockServer(options()
+            .dynamicPort()
+            .usingFilesUnderClasspath("wiremock/chat"));
+        wireMock.start();
+        builder.addExtension(new GenAiPluginExtension(
+            new OpenAi(wireMock.baseUrl() + "/v1"), new AzureOpenAi()));
+    }
+}
+```
+
+- `dynamicPort()` picks a free ephemeral port per run — tests never hardcode a port.
+- `usingFilesUnderClasspath("wiremock/<feature>")` points WireMock at
+  `src/test/resources/wiremock/<feature>/mappings/*.json` (request/response stub definitions) and the
+  sibling `__files/` directory (canned response bodies, often using WireMock's `response-template`
+  transformer to parametrize text per-provider).
+- The plugin's HTTP client is redirected to WireMock by constructing the provider class with the WireMock
+  base URL instead of the real endpoint (Azure specifically goes through
+  `GenAIConfig.instance().setProperty(GENAI_AZURE_OPENAI_BASE_URL, ...)` since its base URL is
+  config-driven rather than constructor-driven).
+- `GenAITestExtension` (`util/GenAITestExtension.java`) — despite the name, this is not a WireMock helper;
+  it's just `installPlugin(...)` (builds and drops the plugin JAR) plus small assertion helpers.
+
+To add a new mocked scenario: drop a new `mappings/*.json` (and `__files/*.json` if needed) into the
+feature's `wiremock/<feature>/` directory and reference it from the test.
+
+### Real-key integration tests
+
+`*IT.java` classes call real provider APIs. They only run under `mvn verify` (plain `mvn test` excludes
+`*IT` via `public/pom.xml` surefire config; failsafe picks them up on `integration-test`/`verify`). Each
+provider's tests live in a `@Nested` class gated by `@EnabledIfEnvironmentVariable` — **if the env var is
+absent, that nested class is skipped, not failed**, so `mvn verify` with no keys configured stays green.
+
+Env var names are declared in `src/test/java/org/neo4j/genai/ai/Tokens.java` and used by the current-gen
+ITs (`TextChatIT`, `TextCompletionIT`, `TextStructuredCompletionIT`, `TextAggregateCompletionIT`,
+`TextAggregateStructuredCompletionIT`, `TokenCountIT`, `VectorEmbeddingIT`, `ImageVectorEmbeddingIT`):
+
+| Env var | Provider | Notes |
+|---|---|---|
+| `OPENAI_TOKEN` | OpenAI | API key |
+| `AZURE_OPENAI_TOKEN` | Azure OpenAI | API key |
+| `AZURE_OPENAI_RESOURCE` | Azure OpenAI | resource name |
+| `BEDROCK_ACCESS_KEY` | Bedrock | AWS access key id |
+| `BEDROCK_SECRET_ACCESS_KEY` | Bedrock | AWS secret access key |
+| `BEDROCK_REGION` | Bedrock | AWS region — read once access/secret key enable the class; no gate of its own |
+| `BEDROCK_API_KEY` | Bedrock | declared but currently unused by any test |
+| `VERTEX_TOKEN` | Vertex AI | OAuth access token, or an API key if `VERTEX_IS_API_KEY=true` |
+| `VERTEX_PROJECT` | Vertex AI | GCP project id |
+| `VERTEX_REGION` | Vertex AI | GCP region |
+| `VERTEX_IS_API_KEY` | Vertex AI | `"true"` ⇒ treat `VERTEX_TOKEN` as an `apiKey`, else as an OAuth `token` |
+
+Set these either in your terminal before running Maven:
+
+```shell
+export OPENAI_TOKEN=sk-...
+export AZURE_OPENAI_TOKEN=... AZURE_OPENAI_RESOURCE=...
+./mvnw verify -pl public/community/genai-plugin -Dtest=TextChatIT
+```
+
+or, in IntelliJ, on the JUnit run configuration's **Environment variables** field (⋯ button next to it opens
+a multi-line editor) — set them there so the same credentials apply across repeated runs from the IDE
+without re-exporting in a shell each time.
+
+**Gotcha — a second, older set of env vars exists**: the deprecated `genai.vector.*` provider tests under
+`src/test/java/org/neo4j/genai/vector/providers/*IT.java` (`DeprecatedOpenAIIT`, `DeprecatedBedrockIT`,
+`DeprecatedVertexAIIT`, `DeprecatedAzureDeprecatedOpenAIIT`) predate `Tokens.java` and hardcode their own,
+*differently spelled* env var names — `OPEN_AI_TOKEN`, `AWS_ACCESS_KEY`/`AWS_SECRET`, `VERTEX_AI_TOKEN`/
+`VERTEX_AI_PROJECT_ID`, `AZURE_OPEN_AI_TOKEN`/`AZURE_OPEN_AI_RESOURCE` (plus three Azure deployment-name
+vars: `AZURE_OPEN_AI_DEPLOYMENT_ADA/LARGE/SMALL`). Setting the current-gen var does **not** enable the
+legacy IT, and vice versa — if you're testing `genai.vector.*` changes, check the specific `*IT` class for
+its exact variable names rather than assuming they match the table above.
+
+## Regenerating the callables manifests
+
+`ShowCallablesTest` (`src/test/java/org/neo4j/genai/ShowCallablesTest.java`) is a golden-file test: for
+each Cypher version it runs `SHOW FUNCTIONS`/`SHOW PROCEDURES` against a live database with the plugin
+installed and diffs the result against the fixtures in
+`src/test/resources/callables/{procedures,functions}/cypher{5,25}/*.json`.
+
+There's no `-Dupdate`/`-Doverwrite` regeneration flag. After adding or changing a procedure/function:
+uncomment the `System.out.println("Actual:\n" + ...)` debug line in the failing assertion, run the test,
+copy the printed JSON into the corresponding fixture file (the test re-sorts by name before comparing, so
+manifest ordering in the file doesn't matter), then re-comment the debug line before committing.

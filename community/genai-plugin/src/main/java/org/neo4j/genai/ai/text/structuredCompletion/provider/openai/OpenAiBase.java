@@ -124,7 +124,7 @@ public interface OpenAiBase<PARAMS> extends TextStructuredCompletion.Provider.Im
                                 "schema",
                                 schema,
                                 "name",
-                                "answer_with_structured_ouput")));
+                                "answer_with_structured_output")));
 
         var chatHistory = chatHistory();
         final Map<String, Object> newInput = Map.of("role", "user", "content", prompt);
