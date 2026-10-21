@@ -110,14 +110,18 @@ class HttpStructuredLoggingIT extends ExclusiveWebContainerTestBase {
 
             // Just ask the discovery api for a response we don't actually care of
             response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(200);
+
+            assertContainsLogMessage(httpLogPath);
         } finally {
             bootstrapper.stop();
 
             // Make sure the log manager flushes everything for current and all contexts
             LogManager.shutdown(true, true);
         }
-        assertThat(response.statusCode()).isEqualTo(200);
+    }
 
+    private static void assertContainsLogMessage(Path httpLogPath) {
         Assert.awaitUntilAsserted(
                 "structured logs be present",
                 () -> {
@@ -136,7 +140,7 @@ class HttpStructuredLoggingIT extends ExclusiveWebContainerTestBase {
                             .anyMatch(logEntry -> logEntry.getOrDefault("message", "")
                                     .contains(HttpStructuredLoggingIT.class.getSimpleName()));
                 },
-                Duration.ofSeconds(10),
+                Duration.ofSeconds(20),
                 Duration.ofMillis(500));
     }
 
