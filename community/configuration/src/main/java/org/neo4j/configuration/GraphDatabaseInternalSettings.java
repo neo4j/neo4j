@@ -2278,7 +2278,7 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
     @Internal
     @Description("")
     public static final Setting<Duration> spd_import_rpc_report_interval = newBuilder(
-                    "internal.db.spd_import.rpc.report_interval", DURATION, ofMinutes(10))
+                    "internal.db.spd_import.rpc.report_interval", DURATION, ofMinutes(1))
             .dynamic()
             .build();
 
@@ -2302,6 +2302,13 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .build();
 
     @Internal
+    @Description("Time per GiB of the response size that a file download keeps retrying transient errors. "
+            + "The resulting duration is used if it is larger than the max retry duration.")
+    public static final Setting<Duration> spd_import_rpc_max_retry_duration_per_gb = newBuilder(
+                    "internal.db.spd_import.rpc.max_retry_duration_per_gb", DURATION, ofMinutes(1))
+            .build();
+
+    @Internal
     @Description("")
     public static final Setting<Duration> spd_import_rpc_connect_timeout = newBuilder(
                     "internal.db.spd_import.rpc.connect_timeout", DURATION, ofSeconds(30))
@@ -2313,6 +2320,13 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
     public static final Setting<Duration> spd_import_rpc_request_timeout = newBuilder(
                     "internal.db.spd_import.rpc.request_timeout", DURATION, ofMinutes(5))
             .dynamic()
+            .build();
+
+    @Internal
+    @Description("Time after which the SPD import RPC server closes a connection that has not transferred any data, "
+            + "for example when a client stops reading a file download.")
+    public static final Setting<Duration> spd_import_rpc_server_idle_timeout = newBuilder(
+                    "internal.db.spd_import.rpc.server_idle_timeout", DURATION, ofMinutes(2))
             .build();
 
     @Internal
