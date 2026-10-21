@@ -304,6 +304,11 @@ class TransactionBoundPlanContext(
     val indexState = tc.schemaRead.indexGetStateNonLocking(indexDescriptor)
     for {
       _ <- Either.cond(indexState != InternalIndexState.POPULATING, (), IndexLookupError.Populating)
+      _ <- Either.cond(
+        !indexDescriptor.getCapability.behaviours().contains(schema.IndexBehaviour.EVENTUALLY_CONSISTENT),
+        (),
+        IndexLookupError.EventuallyConsistent
+      )
       _ <- Either.cond(indexCanBeUsed(indexDescriptor), (), IndexLookupError.NotFound)
     } yield ()
   }

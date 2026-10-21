@@ -27,6 +27,7 @@ sealed trait IndexLookupError
 object IndexLookupError {
   case object NotFound extends IndexLookupError
   case object Populating extends IndexLookupError
+  case object EventuallyConsistent extends IndexLookupError
   case class WrongEntityType(variableType: EntityType, indexType: EntityType) extends IndexLookupError
   case class WrongIndexType(expectedIndexType: IndexType, givenIndexType: IndexType) extends IndexLookupError
 }

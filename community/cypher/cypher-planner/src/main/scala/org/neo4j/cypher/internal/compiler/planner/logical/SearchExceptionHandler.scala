@@ -37,6 +37,8 @@ case object SearchExceptionHandler {
         throw IndexSearchException.indexNotFound(indexName)
       case IndexLookupError.Populating =>
         throw IndexSearchException.indexInPopulatingState(indexName)
+      case IndexLookupError.EventuallyConsistent =>
+        throw IndexSearchException.eventuallyConsistentIndex(indexName)
       case IndexLookupError.WrongIndexType(expectedIndexType, givenIndexType) =>
         throw InvalidArgumentException.wrongIndexType(
           indexName,

@@ -49,6 +49,13 @@ public class IndexSearchException extends Neo4jException {
         return new IndexSearchException(gql, Status.Schema.IndexNotFound, gql.getMessage());
     }
 
+    public static IndexSearchException eventuallyConsistentIndex(String indexName) {
+        var gql = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22ND5)
+                .withParam(GqlParams.StringParam.idx, indexName)
+                .build();
+        return new IndexSearchException(gql, Status.Statement.UnsupportedOperationError, gql.getMessage());
+    }
+
     public static IndexSearchException wrongBindingVariableType(
             String variableName, String expectedType, String actualTypeOfVariable) {
         var gqlCause = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22N01)
