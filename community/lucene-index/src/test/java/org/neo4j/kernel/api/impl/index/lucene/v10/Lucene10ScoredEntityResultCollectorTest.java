@@ -21,15 +21,30 @@ package org.neo4j.kernel.api.impl.index.lucene.v10;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.PriorityQueue;
+import java.util.function.IntToDoubleFunction;
+import java.util.function.LongPredicate;
+import org.apache.lucene.document.Document;
+import org.apache.lucene.document.NumericDocValuesField;
+import org.apache.lucene.index.DirectoryReader;
+import org.apache.lucene.index.IndexWriter;
+import org.apache.lucene.index.IndexWriterConfig;
+import org.apache.lucene.search.LeafCollector;
+import org.apache.lucene.search.Scorable;
+import org.apache.lucene.search.ScoreMode;
+import org.apache.lucene.store.ByteBuffersDirectory;
+import org.apache.lucene.store.Directory;
 import org.eclipse.collections.api.block.procedure.primitive.LongFloatProcedure;
+import org.eclipse.collections.impl.block.factory.primitive.LongPredicates;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.neo4j.internal.kernel.api.IndexQueryConstraints;
 import org.neo4j.kernel.api.impl.index.lucene.v10.Lucene10ScoredEntityResultCollector.ScoredEntityPriorityQueue;
 import org.neo4j.kernel.api.impl.index.lucene.v10.Lucene10ScoredEntityResultCollector.ScoredEntityResultsMaxQueueIterator;
 import org.neo4j.kernel.api.impl.index.lucene.v10.Lucene10ScoredEntityResultCollector.ScoredEntityResultsMinQueueIterator;
@@ -39,6 +54,8 @@ import org.neo4j.test.extension.RandomSupportExtension;
 
 @RandomSupportExtension
 class Lucene10ScoredEntityResultCollectorTest {
+    private static final LongPredicate ALWAYS_FALSE = LongPredicates.alwaysFalse();
+
     @Inject
     RandomSupport random;
 
@@ -194,6 +211,113 @@ class Lucene10ScoredEntityResultCollectorTest {
             assertThat(iterator.current()).isEqualTo(3);
             assertThat(iterator.currentScore()).isEqualTo(1.0f);
             assertThat(iterator.hasNext()).isFalse();
+        }
+    }
+
+    @Nested
+    class MinCompetitiveScoreTest {
+        private static final String ID = "id";
+        private static final int NUM_DOCS = 2000;
+        private static final int PRUNING_HITS_THRESHOLD = 1000;
+
+        @Test
+        void mustNotPruneWithoutLimit() throws IOException {
+            TestCollector collector = new TestCollector(IndexQueryConstraints.unconstrained(), ALWAYS_FALSE);
+            assertThat(collector.scoreMode()).isEqualTo(ScoreMode.COMPLETE);
+            assertThat(minCompetitiveScoreUpdates(collector, doc -> NUM_DOCS - doc))
+                    .isEmpty();
+        }
+
+        @Test
+        void mustStartPruningAtThresholdWhenQueueDoesNotChange() throws IOException {
+            TestCollector collector = new TestCollector(limit(10), ALWAYS_FALSE);
+            assertThat(minCompetitiveScoreUpdates(collector, doc -> NUM_DOCS - doc))
+                    .containsExactly(PRUNING_HITS_THRESHOLD - 1);
+        }
+
+        @Test
+        void mustStartPruningAtThresholdWhenQueueChanges() throws IOException {
+            TestCollector collector = new TestCollector(limit(10), ALWAYS_FALSE);
+            assertThat(minCompetitiveScoreUpdates(collector, doc -> doc + 1))
+                    .first()
+                    .isEqualTo(PRUNING_HITS_THRESHOLD - 1);
+        }
+
+        @Test
+        void mustNotCountExcludedHitsTowardsThreshold() throws IOException {
+            int excluded = 500;
+            TestCollector collector = new TestCollector(limit(10), entityId -> entityId < excluded);
+            assertThat(minCompetitiveScoreUpdates(collector, doc -> NUM_DOCS - doc))
+                    .containsExactly(excluded + PRUNING_HITS_THRESHOLD - 1);
+        }
+
+        @Test
+        void mustStartPruningWhenQueueIsFullForLimitAboveThreshold() throws IOException {
+            int limit = PRUNING_HITS_THRESHOLD + 500;
+            TestCollector collector = new TestCollector(limit(limit), ALWAYS_FALSE);
+            assertThat(minCompetitiveScoreUpdates(collector, doc -> NUM_DOCS - doc))
+                    .containsExactly(limit - 1);
+        }
+
+        private static IndexQueryConstraints limit(long limit) {
+            return IndexQueryConstraints.unconstrained().limit(limit);
+        }
+
+        /**
+         * Collects {@link #NUM_DOCS} documents, where the entity id of each document is its doc id, and returns the doc
+         * ids at which the collector set a minimum competitive score on the scorer.
+         */
+        private static List<Integer> minCompetitiveScoreUpdates(TestCollector collector, IntToDoubleFunction scores)
+                throws IOException {
+            try (Directory dir = new ByteBuffersDirectory()) {
+                try (IndexWriter writer = new IndexWriter(dir, new IndexWriterConfig())) {
+                    for (int i = 0; i < NUM_DOCS; i++) {
+                        Document document = new Document();
+                        document.add(new NumericDocValuesField(ID, i));
+                        writer.addDocument(document);
+                    }
+                    writer.forceMerge(1);
+                }
+                try (DirectoryReader reader = DirectoryReader.open(dir)) {
+                    LeafCollector leafCollector =
+                            collector.getLeafCollector(reader.leaves().get(0));
+                    RecordingScorable scorer = new RecordingScorable();
+                    leafCollector.setScorer(scorer);
+                    for (int doc = 0; doc < NUM_DOCS; doc++) {
+                        scorer.doc = doc;
+                        scorer.score = (float) scores.applyAsDouble(doc);
+                        leafCollector.collect(doc);
+                    }
+                    return scorer.minCompetitiveScoreUpdates;
+                }
+            }
+        }
+
+        private static final class TestCollector extends Lucene10ScoredEntityResultCollector {
+            TestCollector(IndexQueryConstraints constraints, LongPredicate exclusionFilter) {
+                super(constraints, exclusionFilter);
+            }
+
+            @Override
+            protected String entityIdFieldKey() {
+                return ID;
+            }
+        }
+
+        private static final class RecordingScorable extends Scorable {
+            private final List<Integer> minCompetitiveScoreUpdates = new ArrayList<>();
+            private int doc;
+            private float score;
+
+            @Override
+            public float score() {
+                return score;
+            }
+
+            @Override
+            public void setMinCompetitiveScore(float minScore) {
+                minCompetitiveScoreUpdates.add(doc);
+            }
         }
     }
 

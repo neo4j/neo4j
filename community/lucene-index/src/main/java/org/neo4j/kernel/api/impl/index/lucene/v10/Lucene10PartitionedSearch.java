@@ -29,13 +29,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SequencedCollection;
 import java.util.function.LongPredicate;
+import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.index.TermStates;
 import org.apache.lucene.search.CollectionStatistics;
+import org.apache.lucene.search.Collector;
 import org.apache.lucene.search.CollectorManager;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermStatistics;
+import org.apache.lucene.search.Weight;
 import org.apache.lucene.util.BytesRef;
 import org.neo4j.internal.kernel.api.IndexQueryConstraints;
 import org.neo4j.kernel.api.impl.index.collector.ScoredEntityIterator;
@@ -204,6 +207,12 @@ class Lucene10PartitionedSearch implements LucenePartitionedSearch {
         @Override
         public CollectionStatistics collectionStatistics(String field) {
             return collector.collectionStatistics(field);
+        }
+
+        @Override
+        protected void searchLeaf(LeafReaderContext ctx, int minDocId, int maxDocId, Weight weight, Collector collector)
+                throws IOException {
+            super.searchLeaf(ctx, minDocId, Math.min(maxDocId, ctx.reader().maxDoc()), weight, collector);
         }
     }
 

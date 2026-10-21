@@ -44,8 +44,13 @@ import org.neo4j.kernel.api.impl.index.collector.ValuesIterator;
  */
 abstract class Lucene10ScoredEntityResultCollector extends SimpleCollector {
     private static final int NO_LIMIT = -1;
+    // Hits to collect (or the limit, if larger) before giving the scorer a minimum competitive score to skip
+    // non-competitive documents. Pruning earlier is slower unless many more documents than the limit match.
+    private static final int PRUNING_HITS_THRESHOLD = 1000;
 
     private final long limit;
+    private final long pruningThreshold;
+    private long collectedHits;
     private final ScoredEntityPriorityQueue pq;
     private final LongPredicate exclusionFilter;
 
@@ -57,6 +62,7 @@ abstract class Lucene10ScoredEntityResultCollector extends SimpleCollector {
     protected Lucene10ScoredEntityResultCollector(IndexQueryConstraints constraints, LongPredicate exclusionFilter) {
         this.exclusionFilter = exclusionFilter;
         this.limit = getLimit(constraints);
+        this.pruningThreshold = Math.max(this.limit, PRUNING_HITS_THRESHOLD);
         // Use a max-queue for no-limit otherwise a min-queue to continuously drop the entry with the lowest score.
         this.pq = new ScoredEntityPriorityQueue(this.limit == NO_LIMIT);
     }
@@ -105,6 +111,7 @@ abstract class Lucene10ScoredEntityResultCollector extends SimpleCollector {
             if (limit == NO_LIMIT) {
                 pq.insert(entityId, score);
             } else {
+                collectedHits++;
                 if (pq.size() < limit) {
                     pq.insert(entityId, score);
                     updateMinCompetitiveScore(scorer);
@@ -113,6 +120,8 @@ abstract class Lucene10ScoredEntityResultCollector extends SimpleCollector {
                 {
                     pq.removeTop();
                     pq.insert(entityId, score);
+                    updateMinCompetitiveScore(scorer);
+                } else if (collectedHits >= pruningThreshold) {
                     updateMinCompetitiveScore(scorer);
                 }
                 // Otherwise, don't bother inserting this entry.
@@ -129,7 +138,7 @@ abstract class Lucene10ScoredEntityResultCollector extends SimpleCollector {
      */
     private void updateMinCompetitiveScore(Scorable scorer) throws IOException {
         // limit is set and enough elements have already collected, we can start skipping low scored documents
-        if (limit != NO_LIMIT && pq.size() >= limit) {
+        if (limit != NO_LIMIT && pq.size() >= limit && collectedHits >= pruningThreshold) {
             // since we tie-break on doc id and collect in doc id order, we can require
             // the next float
             float localMinScore = Math.nextUp(pq.peekTopScore());
