@@ -64,7 +64,7 @@ abstract class QueryCachingTest(executionPlanCacheSize: Int =
 
   private val empty_parameters = "Map()"
 
-  // Security-aware planner (disabled by default, making the traverse access snapshot equal to 'None')
+  // Security-aware planner's traversal access snapshot (the feature is disabled)
   private val sap = "None"
 
   test("AstLogicalPlanCache re-uses cached plan across different execution modes") {

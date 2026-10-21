@@ -88,6 +88,8 @@ import org.neo4j.cypher.internal.options.CypherPlannerVersionOption
 import org.neo4j.cypher.internal.options.OptionReader
 import org.neo4j.cypher.internal.planner.spi.DatabaseMode
 import org.neo4j.cypher.internal.planner.spi.DatabaseMode.DatabaseMode
+import org.neo4j.cypher.internal.planner.spi.DenyAllTraverseAccessSnapshot
+import org.neo4j.cypher.internal.planner.spi.GrantAllTraverseAccessSnapshot
 import org.neo4j.cypher.internal.planner.spi.GraphStatistics
 import org.neo4j.cypher.internal.planner.spi.IDPPlannerName
 import org.neo4j.cypher.internal.planner.spi.IndexDescriptor
@@ -104,6 +106,7 @@ import org.neo4j.cypher.internal.planner.spi.PlanContext
 import org.neo4j.cypher.internal.planner.spi.RelationshipFulltextIndexDescriptor
 import org.neo4j.cypher.internal.planner.spi.RelationshipVectorIndexDescriptor
 import org.neo4j.cypher.internal.planner.spi.TokenIndexDescriptor
+import org.neo4j.cypher.internal.planner.spi.TraverseAccessSnapshot
 import org.neo4j.cypher.internal.planner.spi.histogram.Histogram
 import org.neo4j.cypher.internal.util.AnonymousVariableNameGenerator
 import org.neo4j.cypher.internal.util.CancellationChecker
@@ -118,6 +121,7 @@ import org.neo4j.cypher.internal.util.PropertyKeyId
 import org.neo4j.cypher.internal.util.RelTypeId
 import org.neo4j.cypher.internal.util.Selectivity
 import org.neo4j.cypher.internal.util.collection.immutable.ListSet
+import org.neo4j.cypher.internal.util.helpers.MapSupport.PowerMap
 import org.neo4j.cypher.internal.util.symbols.CTAny
 import org.neo4j.cypher.internal.util.symbols.CTDate
 import org.neo4j.cypher.internal.util.symbols.CTDateTime
@@ -129,6 +133,9 @@ import org.neo4j.cypher.internal.util.symbols.CTString
 import org.neo4j.cypher.internal.util.symbols.CTTime
 import org.neo4j.graphdb
 import org.neo4j.graphdb.config.Setting
+import org.neo4j.internal.kernel.api.security.PropertyRule
+import org.neo4j.internal.kernel.api.security.PropertyRule.ComparisonOperator
+import org.neo4j.internal.kernel.api.security.PropertyRule.NullOperator
 import org.neo4j.internal.schema.ConstraintType
 import org.neo4j.internal.schema.EndpointType
 import org.neo4j.internal.schema.IndexCapability
@@ -141,6 +148,8 @@ import org.neo4j.internal.schema.IndexType.RANGE
 import org.neo4j.internal.schema.IndexType.TEXT
 import org.neo4j.internal.schema.IndexType.VECTOR
 import org.neo4j.internal.schema.constraints.ConstrainableType
+import org.neo4j.token.api.TokenConstants
+import org.neo4j.values.storable.Value
 import org.neo4j.values.storable.Values.NO_VALUE
 import org.neo4j.values.storable.Values.stringValue
 
@@ -423,7 +432,9 @@ case class StatisticsBackedLogicalPlanningConfigurationBuilder private (
   functions: Set[UserFunctionSignature] = Set.empty,
   settings: Map[Setting[_], AnyRef] = Map.empty,
   dbMode: DatabaseMode = DatabaseMode.SINGLE,
-  autoResolvePropertiesDuringPlanning: Boolean = true
+  autoResolvePropertiesDuringPlanning: Boolean = true,
+  // in tests, by default everything can be traversed
+  traverseAccessSnapshot: TraverseAccessSnapshot = GrantAllTraverseAccessSnapshot
 ) {
 
   def withSetting[T <: AnyRef](setting: Setting[T], value: T): StatisticsBackedLogicalPlanningConfigurationBuilder = {
@@ -1359,6 +1370,278 @@ case class StatisticsBackedLogicalPlanningConfigurationBuilder private (
     this.copy(options = options.copy(expressionEvaluator = expressionEvaluator))
   }
 
+  def enableSecurityAwarePlanner(enable: Boolean = true): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    withSetting(
+      GraphDatabaseInternalSettings.security_aware_planner_ast_predicate_inserter_enabled,
+      if (enable) java.lang.Boolean.TRUE else java.lang.Boolean.FALSE
+    )
+  }
+
+  // By default, a standard user is not allowed to traverse anything.
+  // This is captured by an EmptySecurityAwarePlannerContext.
+  def setDefaultSecurityAwarePlannerContext(): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    this.copy(traverseAccessSnapshot = DenyAllTraverseAccessSnapshot)
+  }
+
+  def grantTraversingAllLabelsByDefault(): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        grantedTraverseAllLabelsButMaybeDeniedSome = true
+      )
+    )
+  }
+
+  def grantTraversingAllRelTypesByDefault(): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        grantedTraverseAllRelTypesButMaybeDeniedSome = true
+      )
+    )
+  }
+
+  def denyTraversingAllLabels(): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        deniedTraverseAllLabels = true
+      )
+    )
+  }
+
+  def denyTraversingAllRelTypes(): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        deniedTraverseAllRelTypes = true
+      )
+    )
+  }
+
+  def setGrantedLabels(labels: Set[String]): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val labelIds = labels.flatMap(resolver.getOptLabelId)
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllLabels = false,
+        grantedTraverseAllLabelsButMaybeDeniedSome = false,
+        deniedTraverseAllLabels = false,
+        grantedLabelsToTraverse = labelIds
+      )
+    )
+  }
+
+  def setGrantedRelTypes(relTypes: Set[String]): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val typeIds = relTypes.flatMap(resolver.getOptRelTypeId)
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllRelTypes = false,
+        grantedTraverseAllRelTypesButMaybeDeniedSome = false,
+        deniedTraverseAllRelTypes = false,
+        grantedRelTypesToTraverse = typeIds
+      )
+    )
+  }
+
+  def setDeniedLabels(labels: Set[String]): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val labelIds = labels.flatMap(resolver.getOptLabelId)
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllLabels = false,
+        deniedTraverseAllLabels = false,
+        deniedLabelsToTraverse = labelIds
+      )
+    )
+  }
+
+  def setDeniedRelTypes(relTypes: Set[String]): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val typeIds = relTypes.flatMap(resolver.getOptRelTypeId)
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllRelTypes = false,
+        deniedTraverseAllRelTypes = false,
+        deniedRelTypesToTraverse = typeIds
+      )
+    )
+  }
+
+  def addGrantedLabelPbac(
+    maybeLabel: Option[String],
+    property: String,
+    operator: ComparisonOperator,
+    value: Value
+  ): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val propertyId = resolver.getPropertyKeyId(property)
+    val propRule = PropertyRule.newRule(propertyId, value, operator)
+    val newGrantedLabelsToTraversePBAC = maybeLabel match {
+      case Some(label) =>
+        val labelId = resolver.getOptLabelId(label).get
+        this.traverseAccessSnapshot.grantedLabelsToTraversePBAC.fuse(Map(labelId -> Set(propRule)))(_ ++ _)
+      case None =>
+        this.traverseAccessSnapshot.grantedLabelsToTraversePBAC
+          .fuse(Map(TokenConstants.NO_TOKEN -> Set(propRule)))(_ ++ _)
+    }
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllLabels = false,
+        grantedTraverseAllLabelsButMaybeDeniedSome = false,
+        deniedTraverseAllLabels = false,
+        grantedLabelsToTraversePBAC = newGrantedLabelsToTraversePBAC
+      )
+    )
+  }
+
+  def addGrantedRelTypePbac(
+    maybeRelType: Option[String],
+    property: String,
+    operator: ComparisonOperator,
+    value: Value
+  ): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val propertyId = resolver.getPropertyKeyId(property)
+    val propRule = PropertyRule.newRule(propertyId, value, operator)
+    val newGrantedRelTypesToTraversePBAC = maybeRelType match {
+      case Some(relType) =>
+        val relTypeId = resolver.getOptRelTypeId(relType).get
+        this.traverseAccessSnapshot.grantedRelTypesToTraversePBAC.fuse(Map(relTypeId -> Set(propRule)))(_ ++ _)
+      case None =>
+        this.traverseAccessSnapshot.grantedRelTypesToTraversePBAC
+          .fuse(Map(TokenConstants.NO_TOKEN -> Set(propRule)))(_ ++ _)
+    }
+
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllRelTypes = false,
+        grantedTraverseAllRelTypesButMaybeDeniedSome = false,
+        deniedTraverseAllRelTypes = false,
+        grantedRelTypesToTraversePBAC = newGrantedRelTypesToTraversePBAC
+      )
+    )
+  }
+
+  def addDeniedLabelPbac(
+    maybeLabel: Option[String],
+    property: String,
+    operator: ComparisonOperator,
+    value: Value
+  ): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val propertyId = resolver.getPropertyKeyId(property)
+    val propRule = PropertyRule.newRule(propertyId, value, operator)
+    val newDeniedLabelsToTraversePBAC = maybeLabel match {
+      case Some(label) =>
+        val labelId = resolver.getOptLabelId(label).get
+        this.traverseAccessSnapshot.deniedLabelsToTraversePBAC.fuse(Map(labelId -> Set(propRule)))(_ ++ _)
+      case None =>
+        this.traverseAccessSnapshot.deniedLabelsToTraversePBAC
+          .fuse(Map(TokenConstants.NO_TOKEN -> Set(propRule)))(_ ++ _)
+    }
+
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllLabels = false,
+        deniedLabelsToTraversePBAC = newDeniedLabelsToTraversePBAC
+      )
+    )
+  }
+
+  def addDeniedRelTypePbac(
+    maybeRelType: Option[String],
+    property: String,
+    operator: ComparisonOperator,
+    value: Value
+  ): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val propertyId = resolver.getPropertyKeyId(property)
+    val propRule = PropertyRule.newRule(propertyId, value, operator)
+    val newDeniedRelTypesToTraversePBAC = maybeRelType match {
+      case Some(relType) =>
+        val relTypeId = resolver.getOptRelTypeId(relType).get
+        this.traverseAccessSnapshot.deniedRelTypesToTraversePBAC.fuse(Map(relTypeId -> Set(propRule)))(_ ++ _)
+      case None =>
+        this.traverseAccessSnapshot.deniedRelTypesToTraversePBAC
+          .fuse(Map(TokenConstants.NO_TOKEN -> Set(propRule)))(_ ++ _)
+    }
+
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllRelTypes = false,
+        deniedRelTypesToTraversePBAC = newDeniedRelTypesToTraversePBAC
+      )
+    )
+  }
+
+  def addDeniedNodePropNullPbac(
+    maybeLabel: Option[String],
+    property: String,
+    nullOperator: NullOperator
+  ): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val propertyId = resolver.getPropertyKeyId(property)
+    val propRule = PropertyRule.newNullRule(propertyId, nullOperator)
+    val newDeniedLabelsToTraversePBAC = maybeLabel match {
+      case Some(label) =>
+        val labelId = resolver.getOptLabelId(label).get
+        this.traverseAccessSnapshot.deniedLabelsToTraversePBAC.fuse(Map(labelId -> Set(propRule)))(_ ++ _)
+      case None =>
+        this.traverseAccessSnapshot.deniedLabelsToTraversePBAC
+          .fuse(Map(TokenConstants.NO_TOKEN -> Set(propRule)))(_ ++ _)
+    }
+
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllLabels = false,
+        deniedLabelsToTraversePBAC = newDeniedLabelsToTraversePBAC
+      )
+    )
+  }
+
+  def addDeniedRelPropNullPbac(
+    maybeRelType: Option[String],
+    property: String,
+    nullOperator: NullOperator
+  ): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val propertyId = resolver.getPropertyKeyId(property)
+    val propRule = PropertyRule.newNullRule(propertyId, nullOperator)
+    val newDeniedRelTypesToTraversePBAC = maybeRelType match {
+      case Some(relType) =>
+        val relTypeId = resolver.getOptRelTypeId(relType).get
+        this.traverseAccessSnapshot.deniedRelTypesToTraversePBAC.fuse(Map(relTypeId -> Set(propRule)))(_ ++ _)
+      case None =>
+        this.traverseAccessSnapshot.deniedRelTypesToTraversePBAC
+          .fuse(Map(TokenConstants.NO_TOKEN -> Set(propRule)))(_ ++ _)
+    }
+
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        allowsTraverseAllRelTypes = false,
+        deniedRelTypesToTraversePBAC = newDeniedRelTypesToTraversePBAC
+      )
+    )
+  }
+
+  def setUserCanReadNodeProperties(properties: Set[String]): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val propertyIds = properties.map(resolver.getPropertyKeyId)
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        readablePbacNodeProperties = propertyIds
+      )
+    )
+  }
+
+  def setUserCanReadRelProperties(properties: Set[String]): StatisticsBackedLogicalPlanningConfigurationBuilder = {
+    val resolver = tokens.getResolver(procedures, functions, autoResolvePropertiesDuringPlanning)
+    val propertyIds = properties.map(resolver.getPropertyKeyId)
+    this.copy(traverseAccessSnapshot =
+      traverseAccessSnapshot.copy(
+        readablePbacRelProperties = propertyIds
+      )
+    )
+  }
+
   def build(): StatisticsBackedLogicalPlanningConfiguration = {
     require(cardinalities.allNodes.isDefined, "Please specify allNodesCardinality using `setAllNodesCardinality`.")
     cardinalities.allNodes.foreach(anc =>
@@ -1901,6 +2184,7 @@ case class StatisticsBackedLogicalPlanningConfigurationBuilder private (
     new StatisticsBackedLogicalPlanningConfiguration(
       resolver,
       planContext,
+      traverseAccessSnapshot,
       options,
       allSettings
     )
@@ -1921,6 +2205,7 @@ class StatisticsBackedLogicalPlanningConfiguration(
   resolver: LogicalPlanResolver,
   // We want to be able to inspect the planContext in tests, which is why it is public
   val planContext: PlanContext,
+  traverseAccessSnapshot: TraverseAccessSnapshot,
   options: StatisticsBackedLogicalPlanningConfigurationBuilder.Options,
   settings: Map[Setting[_], AnyRef]
 ) extends LogicalPlanConstructionTestSupport
@@ -1993,7 +2278,8 @@ class StatisticsBackedLogicalPlanningConfiguration(
       parallelRepeatHeuristic = options.parallelRepeatHeuristic,
       labelInferenceStrategy = labelInferenceStrategy,
       notificationLogger = notificationLogger,
-      semanticFeatures = options.semanticFeatures
+      semanticFeatures = options.semanticFeatures,
+      maybeTraverseAccessSnapshot = Some(traverseAccessSnapshot)
     )
     val state = InitialState(queryString, IDPPlannerName, new AnonymousVariableNameGenerator)
     val parsingConfig = {

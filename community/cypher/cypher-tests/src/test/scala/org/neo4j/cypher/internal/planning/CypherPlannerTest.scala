@@ -52,6 +52,7 @@ import org.neo4j.cypher.internal.options.CypherPlannerOption
 import org.neo4j.cypher.internal.options.CypherRuntimeOption
 import org.neo4j.cypher.internal.planner.spi.DatabaseMode
 import org.neo4j.cypher.internal.planner.spi.DatabaseMode.DatabaseMode
+import org.neo4j.cypher.internal.planner.spi.GrantAllTraverseAccessSnapshot
 import org.neo4j.cypher.internal.planner.spi.GraphStatistics
 import org.neo4j.cypher.internal.planner.spi.IndexDescriptor
 import org.neo4j.cypher.internal.planner.spi.IndexOrderCapability
@@ -333,7 +334,7 @@ class CypherPlannerTest extends CommunityCypherTestSuite {
     // These two phases both make use of the AnonymousVariableNameGenerator. This test is to show that they use the same AnonymousVariableNameGenerator
     // and no clashing names are generated.
 
-    val statement = parseAndPlan(None).logicalPlanState.statement
+    val statement = parseAndPlan(Some(GrantAllTraverseAccessSnapshot)).logicalPlanState.statement
 
     val withAnons = statement
       .folder.treeFindByClass[With].get
@@ -473,7 +474,7 @@ class CypherPlannerTest extends CommunityCypherTestSuite {
           devNullLogger,
           null,
           cacheStrategy = CacheStrategy.defaultDefault,
-          maybeTraverseAccessSnapshot = None
+          maybeTraverseAccessSnapshot = Some(GrantAllTraverseAccessSnapshot)
         )
         .plannerContext
         .executionModel

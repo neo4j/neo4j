@@ -97,6 +97,7 @@ import org.neo4j.cypher.internal.notification.devNullLogger
 import org.neo4j.cypher.internal.options.CypherDebugOptions
 import org.neo4j.cypher.internal.planner.spi.DatabaseMode
 import org.neo4j.cypher.internal.planner.spi.DatabaseMode.DatabaseMode
+import org.neo4j.cypher.internal.planner.spi.GrantAllTraverseAccessSnapshot
 import org.neo4j.cypher.internal.planner.spi.GraphStatistics
 import org.neo4j.cypher.internal.planner.spi.IDPPlannerName
 import org.neo4j.cypher.internal.planner.spi.IndexDescriptor
@@ -673,7 +674,9 @@ trait LogicalPlanningTestSupport2 extends AstConstructionTestSupport with Logica
         logicalPlanIdGen = idGen,
         debugOptions = debugOptions,
         executionModel = config.executionModel,
-        statefulShortestPlanningMode = cypherConfig.statefulShortestPlanningMode()
+        statefulShortestPlanningMode = cypherConfig.statefulShortestPlanningMode(),
+        // For testing, by default allow all traversals
+        maybeTraverseAccessSnapshot = Some(GrantAllTraverseAccessSnapshot)
       )
     }
 

@@ -48,6 +48,7 @@ import org.neo4j.cypher.internal.frontend.phases.InternalUsageStatsImpl
 import org.neo4j.cypher.internal.notification.devNullLogger
 import org.neo4j.cypher.internal.options.CypherPlannerOption
 import org.neo4j.cypher.internal.options.CypherRuntimeOption
+import org.neo4j.cypher.internal.planner.spi.GrantAllTraverseAccessSnapshot
 import org.neo4j.cypher.internal.planner.spi.MinimumGraphStatistics.MIN_NODES_ALL
 import org.neo4j.cypher.internal.planner.spi.MinimumGraphStatistics.MIN_NODES_WITH_LABEL
 import org.neo4j.cypher.internal.preparser.PreParsedQuery
@@ -168,7 +169,7 @@ class LogicalPlanCacheAcceptanceTest extends CypherITTestSuite with GraphDatabas
         devNullLogger,
         null,
         cacheStrategy = CacheStrategy.defaultDefault,
-        maybeTraverseAccessSnapshot = None,
+        maybeTraverseAccessSnapshot = Some(GrantAllTraverseAccessSnapshot),
         isOutermostQuery = true
       )
       val id = context.executingQuery().id()
