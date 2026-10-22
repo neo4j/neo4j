@@ -112,16 +112,13 @@ import org.neo4j.cypher.internal.parser.v25.Cypher25ParserListener
 import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.symbols.CTString
 
-import java.nio.charset.StandardCharsets
-
 import scala.collection.immutable.ArraySeq
 import scala.jdk.CollectionConverters.ListHasAsScala
 
 trait DdlBuilder extends Cypher25ParserListener {
 
   override def exitCommandOptions(ctx: Cypher25Parser.CommandOptionsContext): Unit = {
-    val map = ctx.mapOrParameter().ast[Either[Map[String, Expression], Parameter]]()
-    ctx.ast = map match {
+    ctx.ast = DdlBuilder.eitherMapOrParam(ctx.mapOrParameter()) match {
       case Left(m)  => OptionsMap(m)(pos(ctx))
       case Right(p) => OptionsParam(p)(pos(ctx))
     }
@@ -130,12 +127,9 @@ trait DdlBuilder extends Cypher25ParserListener {
   final override def exitMapOrParameter(
     ctx: Cypher25Parser.MapOrParameterContext
   ): Unit = {
-    val map = ctx.map()
-    ctx.ast = if (map != null) {
-      Left[Map[String, Expression], Parameter](map.ast[MapExpression]().items.map(x => (x._1.name, x._2)).toMap)
-    } else {
-      Right[Map[String, Expression], Parameter](ctx.parameter().ast())
-    }
+    ctx.ast =
+      if (ctx.map() != null) ctx.map().ast[MapExpression]()
+      else ctx.parameter().ast[Parameter]()
   }
 
   final override def exitCommand(
@@ -435,7 +429,7 @@ trait DdlBuilder extends Cypher25ParserListener {
     val str = ctx.stringLiteral()
     ctx.ast = if (str != null) {
       val pass = str.ast[StringLiteral]()
-      SensitiveStringLiteral(pass.value.getBytes(StandardCharsets.UTF_8))(pass.position)
+      SensitiveStringLiteral.from(pass)
     } else {
       val pass = ctx.parameter().ast[Parameter]()
       new ExplicitParameter(pass.name, CTString)(pass.position) with SensitiveParameter
@@ -723,11 +717,11 @@ trait DdlBuilder extends Cypher25ParserListener {
   }
 
   override def exitAlterAliasDriver(ctx: Cypher25Parser.AlterAliasDriverContext): Unit = {
-    ctx.ast = ctxChild(ctx, 1).ast
+    ctx.ast = DdlBuilder.eitherMapOrParam(ctx.mapOrParameter())
   }
 
   override def exitAlterAliasProperties(ctx: Cypher25Parser.AlterAliasPropertiesContext): Unit = {
-    ctx.ast = ctxChild(ctx, 1).ast
+    ctx.ast = DdlBuilder.eitherMapOrParam(ctx.mapOrParameter())
   }
 
   // General symbolic names/string contexts
@@ -803,4 +797,14 @@ trait DdlBuilder extends Cypher25ParserListener {
     }
   }
 
+}
+
+object DdlBuilder {
+
+  def eitherMapOrParam(ctx: Cypher25Parser.MapOrParameterContext): Either[Map[String, Expression], Parameter] =
+    ctx.ast match {
+      case map: MapExpression   => Left(map.items.map { case (key, value) => (key.name, value) }.toMap)
+      case parameter: Parameter => Right(parameter)
+      case other                => throw new IllegalArgumentException("Expected a map or parameter expression")
+    }
 }

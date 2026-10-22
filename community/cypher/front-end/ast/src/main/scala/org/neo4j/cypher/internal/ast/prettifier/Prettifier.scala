@@ -64,6 +64,7 @@ import org.neo4j.cypher.internal.ast.CreateRole
 import org.neo4j.cypher.internal.ast.CreateSingleLabelPropertyIndex
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.CreateVectorIndex
+import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabase
 import org.neo4j.cypher.internal.ast.CurrentUser
 import org.neo4j.cypher.internal.ast.DatabaseAndDbmsAction
 import org.neo4j.cypher.internal.ast.DatabaseName
@@ -284,6 +285,7 @@ import org.neo4j.cypher.internal.ast.UsingJoinHint
 import org.neo4j.cypher.internal.ast.UsingScanHint
 import org.neo4j.cypher.internal.ast.UsingStatefulShortestPathAll
 import org.neo4j.cypher.internal.ast.UsingStatefulShortestPathInto
+import org.neo4j.cypher.internal.ast.VirtualGraph
 import org.neo4j.cypher.internal.ast.WeightedSource
 import org.neo4j.cypher.internal.ast.Where
 import org.neo4j.cypher.internal.ast.With
@@ -907,6 +909,22 @@ case class Prettifier(
           case _                                         => ""
         }
         s"${x.name} ${escapeDatabaseName(name)}$ifExists$maybeCypherVersion$formattedOptions${waitUntilComplete.name}"
+
+      case x @ CreateVirtualGraphDatabase(
+          dbName,
+          ifExistsDo,
+          options,
+          waitUntilComplete,
+          defaultCypherVersion,
+          specification
+        ) =>
+        val formattedOptions = stringifyOptions(options)(expr)
+        val maybeCypherVersion = defaultCypherVersion.map(cv => s" DEFAULT LANGUAGE ${cv.description}").getOrElse("")
+        val ifExists = ifExistsDo match {
+          case IfExistsInvalidSyntax | IfExistsDoNothing => " IF NOT EXISTS"
+          case _                                         => ""
+        }
+        s"${x.name} ${Prettifier.escapeDatabaseName(dbName)}$ifExists${Prettifier.stringifyVirtualGraphSpecification(specification)(expr)}$maybeCypherVersion$formattedOptions${waitUntilComplete.name}"
 
       case x @ DropDatabase(dbName, ifExists, _, aliasAction, additionalAction, waitUntilComplete) =>
         val maybeIfExists = if (ifExists) " IF EXISTS" else ""
@@ -2062,6 +2080,12 @@ object Prettifier {
       .getOrElse("")
     val replicaString = extractShardTopology(shardDefinition.propertyShardReplicaCount)
     s" ${graphTopology}PROPERTY SHARD {COUNT ${shardDefinition.propertyShardCount}$replicaString}"
+  }
+
+  private def stringifyVirtualGraphSpecification(specification: VirtualGraph.Specification)(implicit
+    expr: ExpressionStringifier): String = {
+    val VirtualGraph.Specification(datasource, _, mapping) = specification
+    s" SET DATASOURCE ${expr(datasource)} SET SECRET { /* Redacted */ } SET MAPPING ${expr(mapping)}"
   }
 
   private[prettifier] def stringifyOptions(options: Options)(implicit expr: ExpressionStringifier) = options match {

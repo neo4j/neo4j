@@ -131,6 +131,10 @@ object SemanticFeature {
     override def name: String = "BFLOAT16/FLOAT16 coordinate types"
   }
 
+  case object VirtualGraph extends SemanticFeature with FeatureToString {
+    override def name: String = "virtual graph"
+  }
+
   private val allSemanticFeatures = Set(
     MultipleDatabases,
     MultipleGraphs,
@@ -153,7 +157,8 @@ object SemanticFeature {
     ValueInListProperty,
     UserTagsInPropertyRules,
     SecretManager,
-    FloatCoordinateTypes
+    FloatCoordinateTypes,
+    VirtualGraph
   )
 
   def fromString(str: String): SemanticFeature =

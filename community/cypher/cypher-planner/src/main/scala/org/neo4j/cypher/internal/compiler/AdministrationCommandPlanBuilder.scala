@@ -61,6 +61,7 @@ import org.neo4j.cypher.internal.ast.CreateRole
 import org.neo4j.cypher.internal.ast.CreateRoleAction
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.CreateUserAction
+import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabase
 import org.neo4j.cypher.internal.ast.DatabaseAndDbmsAction
 import org.neo4j.cypher.internal.ast.DatabaseName
 import org.neo4j.cypher.internal.ast.DatabasePrivilege
@@ -2017,10 +2018,16 @@ case object UnsupportedSystemCommand extends Phase[PlannerContext, BaseState, Lo
   override def postConditions: Set[StepSequencer.Condition] = Set.empty
 
   override def process(from: BaseState, context: PlannerContext): LogicalPlanState = {
+    val (invalidInput, legacyMessage) = from.maybeStatement match {
+      case Some(command: CreateVirtualGraphDatabase) =>
+        command.name -> "Not a recognised system command or procedure."
+      case _ =>
+        from.queryText -> ("Not a recognised system command or procedure. " +
+          s"This Cypher command can only be executed in a user database: ${from.queryText}")
+    }
     throw InvalidSemanticsException.unsupportedRequestOnSystemDatabase(
-      from.queryText,
-      s"Not a recognised system command or procedure. " +
-        s"This Cypher command can only be executed in a user database: ${from.queryText}",
+      invalidInput,
+      legacyMessage,
       false
     )
   }

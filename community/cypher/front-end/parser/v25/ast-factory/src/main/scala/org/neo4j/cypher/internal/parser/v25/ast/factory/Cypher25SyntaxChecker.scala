@@ -18,6 +18,7 @@ package org.neo4j.cypher.internal.parser.v25.ast.factory
 
 import org.antlr.v4.runtime.ParserRuleContext
 import org.antlr.v4.runtime.Token
+import org.antlr.v4.runtime.misc.Interval
 import org.antlr.v4.runtime.tree.ErrorNode
 import org.antlr.v4.runtime.tree.TerminalNode
 import org.neo4j.cypher.internal.CypherVersion
@@ -90,6 +91,8 @@ final class Cypher25SyntaxChecker(
       case Cypher25Parser.RULE_functionInvocation               => checkFunctionInvocation(cast(ctx))
       case Cypher25Parser.RULE_typePart                         => checkTypePart(cast(ctx))
       case Cypher25Parser.RULE_symbolicAliasName                => checkSymbolicAliasName(cast(ctx))
+      case Cypher25Parser.RULE_sourceKey                        => checkSourceKey(cast(ctx))
+      case Cypher25Parser.RULE_destinationKey                   => checkDestinationKey(cast(ctx))
       case Cypher25Parser.RULE_defaultLanguageSpecification     => checkDefaultLanguageSpecification(cast(ctx))
       case Cypher25Parser.RULE_propertyTypeList                 => checkPropertyTypeList(cast(ctx))
       case Cypher25Parser.RULE_nodeTypeSpecification            => checkNodeTypeSpecification(cast(ctx))
@@ -157,6 +160,38 @@ final class Cypher25SyntaxChecker(
     errorOnDuplicateCtx(aliasTargets, "TARGET")
     errorOnDuplicateCtx(defaultLanguages, "DEFAULT LANGUAGE")
   }
+
+  private def checkSourceKey(ctx: Cypher25Parser.SourceKeyContext): Unit =
+    checkKeyReference(ctx.columnNameList(0), ctx.columnNameList(1), "SOURCE")
+
+  private def checkDestinationKey(ctx: Cypher25Parser.DestinationKeyContext): Unit =
+    checkKeyReference(ctx.columnNameList(0), ctx.columnNameList(1), "DESTINATION")
+
+  private def checkKeyReference(
+    keyColumns: Cypher25Parser.ColumnNameListContext,
+    referencedColumns: Cypher25Parser.ColumnNameListContext,
+    keyword: String
+  ): Unit =
+    if (referencedColumns != null) {
+      val keyCount = keyColumns.columnName().size()
+      val referencedCount = referencedColumns.columnName().size()
+
+      if (keyCount != referencedCount) {
+        val (wrongInput, errorPos) =
+          if (referencedCount > keyCount) {
+            val extraColumn = referencedColumns.columnName(keyCount)
+            (Cypher25SyntaxChecker.sourceText(extraColumn), inputPosition(extraColumn.start))
+          } else {
+            (Cypher25SyntaxChecker.sourceText(referencedColumns), inputPosition(referencedColumns.start))
+          }
+        _errors :+= exceptionFactory.invalidInputException(
+          wrongInput,
+          List(s"$keyCount referenced column(s)"),
+          s"The number of columns in the $keyword KEY list ($keyCount) must match the number of referenced columns ($referencedCount).",
+          errorPos
+        )
+      }
+    }
 
   private def checkSymbolicAliasName(ctx: Cypher25Parser.SymbolicAliasNameContext): Unit = {
     val nameComponents = ctx.symbolicNameString().asScala.toList
@@ -659,4 +694,10 @@ final class Cypher25SyntaxChecker(
       throw exceptionFactory.invalidInputException("******", List("an expression"), "Invalid input '******'", pos(ctx))
     }
   }
+}
+
+object Cypher25SyntaxChecker {
+
+  private def sourceText(ctx: ParserRuleContext): String =
+    ctx.start.getInputStream.getText(Interval.of(ctx.start.getStartIndex, ctx.stop.getStopIndex))
 }

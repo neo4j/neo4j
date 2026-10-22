@@ -48,6 +48,14 @@ sealed trait Parameter extends Expression {
 
 object Parameter {
   def unapply(p: Parameter): Option[(String, CypherType, BucketSize)] = Some((p.name, p.parameterType, p.sizeHint))
+
+  def asSensitiveParameter(parameter: Parameter): Parameter with SensitiveParameter =
+    parameter match {
+      case p: ExplicitParameter =>
+        new ExplicitParameter(p.name, p.parameterType, p.sizeHint)(p.position) with SensitiveParameter
+      case p: AutoExtractedParameter =>
+        new AutoExtractedParameter(p.name, p.parameterType, p.sizeHint)(p.position) with SensitiveAutoParameter
+    }
 }
 
 case class ExplicitParameter(name: String, parameterType: CypherType, sizeHint: BucketSize = UnknownSize)(

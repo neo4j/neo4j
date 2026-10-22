@@ -100,6 +100,7 @@ final protected class CypherAstBuildingAntlrParser(
     case Cypher25Parser.RULE_comparisonExpression6             => false
     case Cypher25Parser.RULE_constraintType                    => false
     case Cypher25Parser.RULE_constraintExistType               => false
+    case Cypher25Parser.RULE_columnNameList                    => false
     case Cypher25Parser.RULE_createIndex                       => false
     case Cypher25Parser.RULE_defaultLanguageSpecification      => false
     case Cypher25Parser.RULE_extendedCaseAlternative           => false

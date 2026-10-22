@@ -33,6 +33,7 @@ import org.neo4j.cypher.internal.ast.ScopeClauseSubqueryCall
 import org.neo4j.cypher.internal.ast.Union
 import org.neo4j.cypher.internal.ast.UnionDistinct
 import org.neo4j.cypher.internal.ast.VectorValueConstructor
+import org.neo4j.cypher.internal.ast.VirtualGraph
 import org.neo4j.cypher.internal.ast.Where
 import org.neo4j.cypher.internal.ast.prettifier.ExpressionStringifier
 import org.neo4j.cypher.internal.ast.semantics.SemanticCheck.fromContext
@@ -141,6 +142,7 @@ import org.neo4j.cypher.internal.expressions.ReduceExpression.AccumulatorExpress
 import org.neo4j.cypher.internal.expressions.ReduceScope
 import org.neo4j.cypher.internal.expressions.RegexMatch
 import org.neo4j.cypher.internal.expressions.RepeatPathStep
+import org.neo4j.cypher.internal.expressions.SensitiveStringLiteral
 import org.neo4j.cypher.internal.expressions.ShortestPathExpression
 import org.neo4j.cypher.internal.expressions.SingleRelationshipPathStep
 import org.neo4j.cypher.internal.expressions.StartsWith
@@ -830,6 +832,9 @@ object SemanticExpressionCheck extends SemanticAnalysisTooling {
             state.specifyType(x, TypeSpecRange(CTMap, MapExtendedType(CTMap, entries)))
         }
 
+      case x: VirtualGraph.StructuredMapping =>
+        specifyType(CTMap, x)
+
       case x: MapProjection =>
         check(ctx, x.items) chain
           ensureDefined(x.name) chain
@@ -923,6 +928,9 @@ object SemanticExpressionCheck extends SemanticAnalysisTooling {
         check(ctx, x.stringParts) chain check(ctx, x.expressions) chain specifyType(CTString, x)
 
       case x: StringLiteral =>
+        specifyType(CTString, x)
+
+      case x: SensitiveStringLiteral =>
         specifyType(CTString, x)
 
       case x: Null =>

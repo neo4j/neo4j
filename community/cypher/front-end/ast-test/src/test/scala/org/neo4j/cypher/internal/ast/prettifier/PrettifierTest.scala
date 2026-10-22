@@ -21,15 +21,19 @@ import org.neo4j.cypher.internal.ast.AllGraphsScope
 import org.neo4j.cypher.internal.ast.AllIndexActions
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.Clause
+import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabase
 import org.neo4j.cypher.internal.ast.DatabasePrivilege
 import org.neo4j.cypher.internal.ast.DefaultWith
 import org.neo4j.cypher.internal.ast.DenyPrivilege
 import org.neo4j.cypher.internal.ast.GrantPrivilege
 import org.neo4j.cypher.internal.ast.GraphPrivilege
+import org.neo4j.cypher.internal.ast.IfExistsReplace
 import org.neo4j.cypher.internal.ast.LabelAllQualifier
 import org.neo4j.cypher.internal.ast.Limit
 import org.neo4j.cypher.internal.ast.NamedDatabasesScope
 import org.neo4j.cypher.internal.ast.NamespacedName
+import org.neo4j.cypher.internal.ast.NoOptions
+import org.neo4j.cypher.internal.ast.NoWait
 import org.neo4j.cypher.internal.ast.Node
 import org.neo4j.cypher.internal.ast.OrderBy
 import org.neo4j.cypher.internal.ast.ParsedAsFilter
@@ -39,9 +43,13 @@ import org.neo4j.cypher.internal.ast.ParsedAsSkip
 import org.neo4j.cypher.internal.ast.PatternQualifier
 import org.neo4j.cypher.internal.ast.Skip
 import org.neo4j.cypher.internal.ast.TraverseAction
+import org.neo4j.cypher.internal.ast.VirtualGraph
 import org.neo4j.cypher.internal.ast.Where
 import org.neo4j.cypher.internal.expressions.Equals
+import org.neo4j.cypher.internal.expressions.LabelOrRelTypeName
+import org.neo4j.cypher.internal.expressions.MapExpression
 import org.neo4j.cypher.internal.expressions.Not
+import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.StringLiteral
 import org.neo4j.cypher.internal.util.test_helpers.CypherFunSuite
 
@@ -197,5 +205,72 @@ class PrettifierTest extends CypherFunSuite with AstConstructionTestSupport {
     test(cypher) {
       prettifier.asString(singleQuery(ast)) shouldBe cypher
     }
+  }
+
+  test("stringify create virtual graph with structured mapping") {
+    val mapping = VirtualGraph.StructuredMapping(
+      nodeTables = Seq(
+        VirtualGraph.NodeTable(
+          VirtualGraph.QualifiedTableName(Seq("movies")),
+          None,
+          None,
+          Seq(VirtualGraph.LabelAndProperties(
+            VirtualGraph.NamedLabel(LabelOrRelTypeName("Movie")(pos)),
+            Some(VirtualGraph.AllColumns(Seq(VirtualGraph.ColumnName("id"))))
+          ))
+        ),
+        VirtualGraph.NodeTable(
+          VirtualGraph.QualifiedTableName(Seq("people")),
+          None,
+          None,
+          Seq(VirtualGraph.LabelAndProperties(VirtualGraph.NamedLabel(LabelOrRelTypeName("Person")(pos)), None))
+        )
+      ),
+      edgeTables = Seq(
+        VirtualGraph.EdgeTable(
+          VirtualGraph.QualifiedTableName(Seq("movie_actors")),
+          None,
+          Some(VirtualGraph.TableKey(Seq(
+            VirtualGraph.ColumnName("person_id"),
+            VirtualGraph.ColumnName("movie_id"),
+            VirtualGraph.ColumnName("role")
+          ))),
+          VirtualGraph.KeyReference(
+            Seq(VirtualGraph.KeyBinding(
+              VirtualGraph.ColumnName("person_id"),
+              Some(VirtualGraph.ColumnName("id"))
+            )),
+            VirtualGraph.QualifiedTableName(Seq("people"))
+          ),
+          VirtualGraph.KeyReference(
+            Seq(VirtualGraph.KeyBinding(VirtualGraph.ColumnName("movie_id"), None)),
+            VirtualGraph.QualifiedTableName(Seq("movies"))
+          ),
+          Seq(VirtualGraph.LabelAndProperties(VirtualGraph.NamedLabel(LabelOrRelTypeName("ACTED_IN")(pos)), None))
+        )
+      )
+    )(pos)
+
+    val specification = VirtualGraph.Specification(
+      MapExpression(Seq(PropertyKeyName("type")(pos) -> literalString("duckdb")))(pos),
+      MapExpression(Seq(PropertyKeyName("type")(pos) -> literalString("anonymous")))(pos),
+      mapping
+    )(pos)
+
+    val command = CreateVirtualGraphDatabase(
+      NamespacedName("virtualMovies")(pos),
+      IfExistsReplace,
+      NoOptions,
+      NoWait()(pos),
+      None,
+      specification
+    )(pos)
+
+    prettifier.asString(command) shouldBe
+      "CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies SET DATASOURCE {type: \"duckdb\"} " +
+      "SET SECRET { /* Redacted */ } " +
+      "SET MAPPING NODE TABLES (movies LABEL Movie PROPERTIES ARE ALL COLUMNS EXCEPT (id), people LABEL Person) " +
+      "EDGE TABLES (movie_actors KEY (person_id, movie_id, role) SOURCE KEY (person_id) REFERENCES people (id) " +
+      "DESTINATION KEY (movie_id) REFERENCES movies LABEL ACTED_IN)"
   }
 }

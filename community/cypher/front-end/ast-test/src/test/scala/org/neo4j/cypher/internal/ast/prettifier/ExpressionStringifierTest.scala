@@ -338,6 +338,24 @@ class ExpressionStringifierTest extends CypherFunSuite with PrecedenceLevelsTest
       varFor("a\\\\u0041"),
       "`a\\\\u0041`",
       allVersions
+    ),
+
+    // These tests show a caveat, not necessarily wanted behaviour.
+    // Sensitive literals are printed with their real values.
+    (
+      literalString("file:///data.csv").asSensitiveLiteral,
+      "\"file:///data.csv\"",
+      allVersions
+    ),
+    (
+      literalInt(5432).asSensitiveLiteral,
+      "5432",
+      allVersions
+    ),
+    (
+      trueLiteral.asSensitiveLiteral,
+      "true",
+      allVersions
     )
   ) ++
     all2LevelCombinationsWithRandomBase() ++
@@ -355,5 +373,9 @@ class ExpressionStringifierTest extends CypherFunSuite with PrecedenceLevelsTest
         stringifiedExpr shouldBe expectedResult
       }
     }
+  }
+
+  test("sensitive string literals are not handled by the expression stringifier") {
+    the[IllegalStateException] thrownBy stringifier(mapOf("password" -> sensitiveLiteral("secret")))
   }
 }

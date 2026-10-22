@@ -101,8 +101,6 @@ import org.neo4j.cypher.internal.parser.v5.Cypher5ParserListener
 import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.symbols.CTString
 
-import java.nio.charset.StandardCharsets
-
 import scala.collection.immutable.ArraySeq
 import scala.jdk.CollectionConverters.ListHasAsScala
 
@@ -387,7 +385,7 @@ trait DdlBuilder extends Cypher5ParserListener {
     val str = ctx.stringLiteral()
     ctx.ast = if (str != null) {
       val pass = str.ast[StringLiteral]()
-      SensitiveStringLiteral(pass.value.getBytes(StandardCharsets.UTF_8))(pass.position)
+      SensitiveStringLiteral.from(pass)
     } else {
       val pass = ctx.parameter().ast[Parameter]()
       new ExplicitParameter(pass.name, CTString)(pass.position) with SensitiveParameter

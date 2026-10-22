@@ -585,8 +585,8 @@ trait DdlCreateBuilder extends Cypher25ParserListener {
     val ifNotExists = ctx.EXISTS() != null
     val properties =
       if (ctx.PROPERTIES() != null) {
-        if (ctx.DRIVER() != null) Some(ctx.mapOrParameter(1).ast[Either[Map[String, Expression], Parameter]]())
-        else Some(ctx.mapOrParameter(0).ast[Either[Map[String, Expression], Parameter]]())
+        if (ctx.DRIVER() != null) Some(DdlBuilder.eitherMapOrParam(ctx.mapOrParameter(1)))
+        else Some(DdlBuilder.eitherMapOrParam(ctx.mapOrParameter(0)))
       } else None
 
     ctx.ast = if (ctx.AT() == null) {
@@ -595,7 +595,7 @@ trait DdlCreateBuilder extends Cypher25ParserListener {
       )
     } else {
       val driverSettings =
-        if (ctx.DRIVER() != null) Some(ctx.mapOrParameter(0).ast[Either[Map[String, Expression], Parameter]]())
+        if (ctx.DRIVER() != null) Some(DdlBuilder.eitherMapOrParam(ctx.mapOrParameter(0)))
         else None
       CreateRemoteDatabaseAlias(
         aliasName,

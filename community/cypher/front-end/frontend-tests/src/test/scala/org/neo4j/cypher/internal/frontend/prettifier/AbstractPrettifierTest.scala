@@ -38,6 +38,7 @@ import org.neo4j.cypher.internal.ast.Relationship
 import org.neo4j.cypher.internal.ast.RevokePrivilege
 import org.neo4j.cypher.internal.ast.Statement
 import org.neo4j.cypher.internal.ast.UnaliasedReturnItem
+import org.neo4j.cypher.internal.ast.VirtualGraph
 import org.neo4j.cypher.internal.ast.prettifier.Prettifier
 import org.neo4j.cypher.internal.expressions.Ands
 import org.neo4j.cypher.internal.expressions.DecimalDoubleLiteral
@@ -233,6 +234,9 @@ trait AbstractPrettifierTest extends CypherFunSuite {
     val fixedAlias = "alias"
     val originalStatementAdjusted = originalStatement.endoRewrite(bottomUp(Rewriter.lift {
       case si @ SensitiveStringLiteral(_) => SensitiveStringLiteral(value = Array(42, 42, 42, 42, 42, 42))(si.position)
+
+      case s @ VirtualGraph.Specification(datasource, _, mapping) =>
+        VirtualGraph.Specification(datasource, MapExpression(Seq.empty)(s.secret.position), mapping)(s.position)
 
       case r @ GraphDirectReference(cn @ CatalogName(parts, true)) if parts.size > 1 =>
         GraphDirectReference(cn.copy(parts = List(parts.mkString("."))))(r.position)

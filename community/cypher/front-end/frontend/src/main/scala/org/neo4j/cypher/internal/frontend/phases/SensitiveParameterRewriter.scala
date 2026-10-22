@@ -16,22 +16,16 @@
  */
 package org.neo4j.cypher.internal.frontend.phases
 
-import org.neo4j.cypher.internal.expressions.AutoExtractedParameter
-import org.neo4j.cypher.internal.expressions.ExplicitParameter
 import org.neo4j.cypher.internal.expressions.Literal
-import org.neo4j.cypher.internal.expressions.SensitiveAutoParameter
-import org.neo4j.cypher.internal.expressions.SensitiveParameter
+import org.neo4j.cypher.internal.expressions.Parameter
 import org.neo4j.cypher.internal.util.Rewriter
 import org.neo4j.cypher.internal.util.bottomUp
 
 object SensitiveParameterRewriter extends Rewriter {
 
   private val instance = bottomUp(Rewriter.lift {
-    case p: ExplicitParameter =>
-      new ExplicitParameter(p.name, p.parameterType, p.sizeHint)(p.position) with SensitiveParameter
-    case p: AutoExtractedParameter =>
-      new AutoExtractedParameter(p.name, p.parameterType, p.sizeHint)(p.position) with SensitiveAutoParameter
-    case l: Literal => l.asSensitiveLiteral
+    case p: Parameter => Parameter.asSensitiveParameter(p)
+    case l: Literal   => l.asSensitiveLiteral
   })
 
   override def apply(v: AnyRef): AnyRef = instance.apply(v)

@@ -111,6 +111,7 @@ import org.neo4j.cypher.internal.ast.CreateRoleAction
 import org.neo4j.cypher.internal.ast.CreateSecretAction
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.CreateUserAction
+import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabase
 import org.neo4j.cypher.internal.ast.CurrentUser
 import org.neo4j.cypher.internal.ast.DatabaseAction
 import org.neo4j.cypher.internal.ast.DatabaseAndDbmsAction
@@ -456,6 +457,7 @@ import org.neo4j.cypher.internal.ast.UsingJoinHint
 import org.neo4j.cypher.internal.ast.UsingScanHint
 import org.neo4j.cypher.internal.ast.VectorIndexes
 import org.neo4j.cypher.internal.ast.VectorValueConstructor
+import org.neo4j.cypher.internal.ast.VirtualGraph
 import org.neo4j.cypher.internal.ast.WaitUntilComplete
 import org.neo4j.cypher.internal.ast.WeightedSource
 import org.neo4j.cypher.internal.ast.Where
@@ -4296,6 +4298,110 @@ class AstGenerator(
     defaultLanguageVersion <- option(_defaultLanguage)
   } yield CreateReplicaDatabase(dbName, ifExistsDo, options, wait, topology, defaultLanguageVersion)(pos)
 
+  def _createVirtualGraphDatabase: Gen[CreateVirtualGraphDatabase] = for {
+    dbName <- _databaseNameNoNamespace
+    ifExistsDo <- _ifExistsDo
+    wait <- _waitUntilComplete
+    options <- _optionsMapAsEitherOrNone
+    defaultLanguageVersion <- option(_defaultLanguage)
+    specification <- _virtualGraphSpecification
+  } yield CreateVirtualGraphDatabase(dbName, ifExistsDo, options, wait, defaultLanguageVersion, specification)(pos)
+
+  def _virtualGraphSpecification: Gen[VirtualGraph.Specification] = for {
+    datasource <- _virtualGraphMapOrParameter
+    secret <- _virtualGraphSecret
+    mapping <- oneOf(_virtualGraphMapOrParameter, _virtualGraphStructuredMapping)
+  } yield VirtualGraph.Specification(datasource, secret, mapping)(pos)
+
+  def _virtualGraphMapOrParameter: Gen[Expression] =
+    oneOf(_map, _parameter)
+
+  // The parser makes all strings and parameters in a secret sensitive
+  def _virtualGraphSecret: Gen[Expression] =
+    oneOf(
+      zeroOrMore(tuple(_propertyKeyName, oneOf(_sensitiveStringLiteral, _sensitiveStringParameter)))
+        .map(items => MapExpression(items)(pos)),
+      _sensitiveStringParameter
+    )
+
+  def _virtualGraphStructuredMapping: Gen[VirtualGraph.StructuredMapping] = for {
+    nodeTables <- oneOrMore(_virtualGraphNodeTable)
+    edgeTables <- zeroOrMore(_virtualGraphEdgeTable)
+  } yield VirtualGraph.StructuredMapping(nodeTables, edgeTables)(pos)
+
+  def _virtualGraphNodeTable: Gen[VirtualGraph.NodeTable] = for {
+    table <- _virtualGraphQualifiedTableName
+    alias <- option(_identifier)
+    key <- option(_virtualGraphTableKey)
+    labels <- zeroOrMore(_virtualGraphLabelAndProperties)
+  } yield VirtualGraph.NodeTable(table, alias, key, labels)
+
+  def _virtualGraphEdgeTable: Gen[VirtualGraph.EdgeTable] = for {
+    table <- _virtualGraphQualifiedTableName
+    alias <- option(_identifier)
+    key <- option(_virtualGraphTableKey)
+    sourceColumns <- _virtualGraphKeyBindings
+    sourceReferences <- _virtualGraphQualifiedTableName
+    destinationColumns <- _virtualGraphKeyBindings
+    destinationReferences <- _virtualGraphQualifiedTableName
+    labels <- zeroOrMore(_virtualGraphLabelAndProperties)
+  } yield VirtualGraph.EdgeTable(
+    table,
+    alias,
+    key,
+    VirtualGraph.KeyReference(sourceColumns, sourceReferences),
+    VirtualGraph.KeyReference(destinationColumns, destinationReferences),
+    labels
+  )
+
+  def _virtualGraphKeyBindings: Gen[Seq[VirtualGraph.KeyBinding]] = for {
+    columns <- oneOrMore(_virtualGraphColumnName)
+    referencedColumns <- oneOf(
+      const(Option.empty[List[VirtualGraph.ColumnName]]),
+      listOfN(columns.size, _virtualGraphColumnName).map(referenced => Some(referenced))
+    )
+  } yield referencedColumns match {
+    case Some(referenced) =>
+      columns.zip(referenced).map { case (column, referencedColumn) =>
+        VirtualGraph.KeyBinding(column, Some(referencedColumn))
+      }
+    case None => columns.map(column => VirtualGraph.KeyBinding(column, None))
+  }
+
+  def _virtualGraphQualifiedTableName: Gen[VirtualGraph.QualifiedTableName] = for {
+    parts <- oneOrMore(_identifier)
+  } yield VirtualGraph.QualifiedTableName(parts)
+
+  def _virtualGraphColumnName: Gen[VirtualGraph.ColumnName] =
+    _identifier.map(name => VirtualGraph.ColumnName(name))
+
+  def _virtualGraphTableKey: Gen[VirtualGraph.TableKey] = for {
+    columns <- oneOrMore(_virtualGraphColumnName)
+  } yield VirtualGraph.TableKey(columns)
+
+  def _virtualGraphTableLabel: Gen[VirtualGraph.TableLabel] =
+    oneOf(
+      _labelOrTypeName.map(VirtualGraph.NamedLabel(_)),
+      const(VirtualGraph.DefaultLabel)
+    )
+
+  def _virtualGraphTableProperties: Gen[VirtualGraph.TableProperties] =
+    oneOf(
+      const(VirtualGraph.NoProperties),
+      zeroOrMore(_virtualGraphColumnName).map(columns => VirtualGraph.AllColumns(columns)),
+      oneOrMore(_virtualGraphDerivedProperty).map(properties => VirtualGraph.DerivedProperties(properties))
+    )
+
+  def _virtualGraphDerivedProperty: Gen[VirtualGraph.DerivedProperty] = for {
+    column <- _virtualGraphColumnName
+    alias <- option(_propertyKeyName)
+  } yield VirtualGraph.DerivedProperty(column, alias)
+
+  def _virtualGraphLabelAndProperties: Gen[VirtualGraph.LabelAndProperties] = for {
+    label <- _virtualGraphTableLabel
+    properties <- option(_virtualGraphTableProperties)
+  } yield VirtualGraph.LabelAndProperties(label, properties)
+
   def _dropDatabase: Gen[DropDatabase] = for {
     dbName <- _databaseName
     ifExists <- boolean
@@ -4358,6 +4464,7 @@ class AstGenerator(
         _createDatabase,
         _createCompositeDatabase,
         _createReplicaDatabase,
+        _createVirtualGraphDatabase,
         _dropDatabase,
         _alterDatabase,
         _startDatabase,

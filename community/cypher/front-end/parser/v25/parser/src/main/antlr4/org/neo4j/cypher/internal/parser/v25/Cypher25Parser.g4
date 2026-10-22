@@ -1011,6 +1011,7 @@ createCommand
       | createConstraint
       | createDatabase
       | createReplicaDatabase
+      | createVirtualGraphDatabase
       | createIndex
       | createRole
       | createUser

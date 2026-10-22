@@ -2177,6 +2177,41 @@ final case class CreateReplicaDatabase(
       defaultLanguageVersionCheck(defaultLanguage, name)
 }
 
+final case class CreateVirtualGraphDatabase(
+  dbName: DatabaseName,
+  ifExistsDo: IfExistsDo,
+  options: Options,
+  override val waitUntilComplete: WaitUntilComplete,
+  defaultLanguage: Option[CypherVersion],
+  specification: VirtualGraph.Specification
+)(override val position: InputPosition) extends WaitableAdministrationCommand {
+
+  override def name: String = ifExistsDo match {
+    case IfExistsReplace | IfExistsInvalidSyntax => "CREATE OR REPLACE VIRTUAL GRAPH DATABASE"
+    case _                                       => "CREATE VIRTUAL GRAPH DATABASE"
+  }
+
+  override def semanticCheck: SemanticCheck =
+    requireFeatureSupport(s"The `$name` clause", SemanticFeature.VirtualGraph, position) chain
+      SemanticCheck.when(ifExistsDo == IfExistsInvalidSyntax, super.semanticCheck) {
+        val escapedName = Prettifier.escapeDatabaseName(dbName)
+        SemanticCheck.error(SemanticError.bothOrReplaceAndIfNotExists("database", escapedName, position))
+      } chain
+      SemanticState.recordCurrentScope(this) chain
+      specificationCheck(specification) chain
+      defaultLanguageVersionCheck(defaultLanguage, name)
+
+  private def specificationCheck(specification: VirtualGraph.Specification): SemanticCheck = {
+    def checkMap(expression: Expression): SemanticCheck =
+      SemanticExpressionCheck.check(SemanticContext.Simple, expression) chain
+        expectType(CTMap.invariant, expression)
+
+    checkMap(specification.datasource) chain
+      checkMap(specification.secret) chain
+      checkMap(specification.mapping)
+  }
+}
+
 case class Topology(primaries: Option[Either[Int, Parameter]], secondaries: Option[Either[Int, Parameter]])
 
 case class ShardDefinition(

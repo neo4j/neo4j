@@ -98,6 +98,8 @@ object RememberToUpdateAstGeneratorTest {
     "org.neo4j.cypher.internal.ast.UsingStatefulShortestPathAll",
     "org.neo4j.cypher.internal.ast.UsingStatefulShortestPathInto",
     "org.neo4j.cypher.internal.ast.VectorValueConstructor",
+    "org.neo4j.cypher.internal.ast.VirtualGraph.Specification", // Generated, but referenced via the VirtualGraph prefix
+    "org.neo4j.cypher.internal.ast.VirtualGraph.StructuredMapping", // Generated, but referenced via the VirtualGraph prefix
     "org.neo4j.cypher.internal.expressions.AllReduceAccumulator",
     "org.neo4j.cypher.internal.expressions.AllReducePredicate.AllReduceScope",
     "org.neo4j.cypher.internal.expressions.AllReducePredicate.ReductionStepVariableScope",

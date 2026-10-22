@@ -26,6 +26,7 @@ import org.neo4j.cypher.internal.ast.IsNotTyped
 import org.neo4j.cypher.internal.ast.IsTyped
 import org.neo4j.cypher.internal.ast.Query
 import org.neo4j.cypher.internal.ast.VectorValueConstructor
+import org.neo4j.cypher.internal.ast.VirtualGraph
 import org.neo4j.cypher.internal.ast.prettifier.Prettifier.BASE_INDENT
 import org.neo4j.cypher.internal.ast.prettifier.Prettifier.NL
 import org.neo4j.cypher.internal.expressions.Add
@@ -490,6 +491,9 @@ private class DefaultExpressionStringifier(
           case (k, i) => s"${apply(k)}: ${apply(i)}"
         }).mkString("{", ", ", "}"))
 
+      case mapping: VirtualGraph.StructuredMapping =>
+        noEagerConsumption(stringifyStructuredMapping(mapping))
+
       case Parameter(name, _, _) =>
         noEagerConsumption(s"$$${backtick(name, shouldBacktickEmpty = true)}")
 
@@ -920,6 +924,89 @@ private class DefaultExpressionStringifier(
       case _ =>
         noEagerConsumption(extensionStringifier(this)(ast))
     }
+  }
+
+  private def stringifyStructuredMapping(mapping: VirtualGraph.StructuredMapping): String = {
+    val VirtualGraph.StructuredMapping(nodeTables, edgeTables) = mapping
+    val nodeTablesString = nodeTables.map(stringifyNodeTable).mkString("NODE TABLES (", ", ", ")")
+    val edgeTablesString =
+      if (edgeTables.isEmpty) ""
+      else edgeTables.map(stringifyEdgeTable).mkString(" EDGE TABLES (", ", ", ")")
+    nodeTablesString + edgeTablesString
+  }
+
+  private def stringifyNodeTable(table: VirtualGraph.NodeTable): String = {
+    val VirtualGraph.NodeTable(tableName, alias, key, labels) = table
+    stringifyQualifiedTableName(tableName) +
+      alias.map(a => s" AS ${backtick(a, shouldBacktickEmpty = true)}").getOrElse("") +
+      key.map(k => s" ${stringifyTableKey(k)}").getOrElse("") +
+      labels.map(l => s" ${stringifyLabelAndProperties(l)}").mkString
+  }
+
+  private def stringifyEdgeTable(table: VirtualGraph.EdgeTable): String = {
+    val VirtualGraph.EdgeTable(
+      tableName,
+      alias,
+      key,
+      VirtualGraph.KeyReference(sourceColumns, sourceReferences),
+      VirtualGraph.KeyReference(destColumns, destReferences),
+      labels
+    ) = table
+    stringifyQualifiedTableName(tableName) +
+      alias.map(a => s" AS ${backtick(a, shouldBacktickEmpty = true)}").getOrElse("") +
+      key.map(k => s" ${stringifyTableKey(k)}").getOrElse("") +
+      s" ${stringifyKey("SOURCE", sourceColumns, sourceReferences)}" +
+      s" ${stringifyKey("DESTINATION", destColumns, destReferences)}" +
+      labels.map(l => s" ${stringifyLabelAndProperties(l)}").mkString
+  }
+
+  private def stringifyQualifiedTableName(name: VirtualGraph.QualifiedTableName): String =
+    name.parts.map(p => backtick(p, shouldBacktickEmpty = true)).mkString(".")
+
+  private def stringifyTableKey(key: VirtualGraph.TableKey): String =
+    s"KEY (${key.columns.map(stringifyColumnName).mkString(", ")})"
+
+  private def stringifyColumnName(column: VirtualGraph.ColumnName): String =
+    backtick(column.name, shouldBacktickEmpty = true)
+
+  private def stringifyColumnNames(columns: Seq[VirtualGraph.ColumnName]): String =
+    columns.map(stringifyColumnName).mkString("(", ", ", ")")
+
+  private def stringifyKey(
+    keyword: String,
+    columns: Seq[VirtualGraph.KeyBinding],
+    references: VirtualGraph.QualifiedTableName
+  ): String = {
+    val relationshipColumns = columns.map(_.relationshipColumn)
+    val referencedColumns = columns.map(_.nodeColumn) match {
+      case nodeColumns if nodeColumns.nonEmpty && nodeColumns.forall(_.isDefined) => Some(nodeColumns.flatten)
+      case _                                                                      => None
+    }
+    s"$keyword KEY ${stringifyColumnNames(relationshipColumns)} REFERENCES ${stringifyQualifiedTableName(references)}" +
+      referencedColumns.map(c => s" ${stringifyColumnNames(c)}").getOrElse("")
+  }
+
+  private def stringifyLabelAndProperties(labelAndProperties: VirtualGraph.LabelAndProperties): String = {
+    val label = labelAndProperties.label match {
+      case VirtualGraph.NamedLabel(name) => s"LABEL ${apply(name)}"
+      case VirtualGraph.DefaultLabel     => "DEFAULT LABEL"
+    }
+    val properties = labelAndProperties.properties.map(p => s" ${stringifyTableProperties(p)}").getOrElse("")
+    label + properties
+  }
+
+  private def stringifyTableProperties(properties: VirtualGraph.TableProperties): String = properties match {
+    case VirtualGraph.NoProperties => "NO PROPERTIES"
+    case VirtualGraph.AllColumns(excludedColumns) =>
+      if (excludedColumns.isEmpty) "PROPERTIES ARE ALL COLUMNS"
+      else s"PROPERTIES ARE ALL COLUMNS EXCEPT (${excludedColumns.map(stringifyColumnName).mkString(", ")})"
+    case VirtualGraph.DerivedProperties(derivedProperties) =>
+      s"PROPERTIES (${derivedProperties.map(stringifyDerivedProperty).mkString(", ")})"
+  }
+
+  private def stringifyDerivedProperty(property: VirtualGraph.DerivedProperty): String = {
+    val VirtualGraph.DerivedProperty(column, alias) = property
+    stringifyColumnName(column) + alias.map(alias => s" AS ${apply(alias)}").getOrElse("")
   }
 
   private def prettyScope(s: FilterScope, expression: Expression) = {

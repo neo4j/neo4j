@@ -19,6 +19,7 @@ package org.neo4j.cypher.internal.expressions
 import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.helpers.LazyVal
 
+import java.nio.charset.StandardCharsets
 import java.util
 
 import scala.language.postfixOps
@@ -171,6 +172,12 @@ final case class SensitiveStringLiteral(value: Array[Byte])(val position: InputP
   override def hashCode(): Int = util.Arrays.hashCode(value)
 
   override def isConstantForQuery: Boolean = true
+}
+
+object SensitiveStringLiteral {
+
+  def from(stringLiteral: StringLiteral): SensitiveStringLiteral =
+    SensitiveStringLiteral(stringLiteral.value.getBytes(StandardCharsets.UTF_8))(stringLiteral.position)
 }
 
 trait SensitiveLiteral {

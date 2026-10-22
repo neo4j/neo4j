@@ -5464,4 +5464,31 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
 
     alterUser.semanticCheck.run(initialStateWithFeatureFlags, versionedSemanticContext(version)).errors shouldBe empty
   }
+
+  testVersionsExcept5("CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies IF NOT EXISTS") { version =>
+    val specification = VirtualGraph.Specification(
+      datasource = mapOf("type" -> literal("duckdb")),
+      secret = mapOf("type" -> sensitiveLiteral("anonymous")),
+      mapping = mapOf("sourceURI" -> literal("movies.json"))
+    )(pos)
+
+    val statement = CreateVirtualGraphDatabase(
+      NamespacedName("virtualMovies")(pos),
+      IfExistsInvalidSyntax,
+      NoOptions,
+      NoWait()(pos),
+      None,
+      specification
+    )(p)
+
+    statement.semanticCheck
+      .run(initialState.withFeature(SemanticFeature.VirtualGraph), versionedSemanticContext(version))
+      .errors shouldBe Seq(
+      SemanticError(
+        GqlHelper.getGql42001_42N14("OR REPLACE", "IF NOT EXISTS", p.offset, p.line, p.column),
+        "Failed to create the specified database 'virtualMovies': cannot have both `OR REPLACE` and `IF NOT EXISTS`.",
+        p
+      )
+    )
+  }
 }
