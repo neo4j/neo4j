@@ -158,6 +158,8 @@ object AdministrationCommand extends SemanticAnalysisTooling {
     oidcUserAttributeFunctionName,
     // ABAC native user tags function
     userTagsFunctionName,
+    // ABAC plugin user tags function
+    "abac.plugin.user_tags",
     // List functions
     "range",
     "reduce",

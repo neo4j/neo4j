@@ -234,19 +234,7 @@ class AdministrationCommandResolvedFunctionSemanticAnalysisTest extends CypherFu
 
   // -- ABAC (CREATE AUTH RULE) -------------------------------------------------
 
-  // abac.plugin.user_tags is deliberately kept off the allowlist until ABAC-enabled auth plugins are released
-  test("CREATE AUTH RULE rejects abac.plugin.user_tags while it is not yet released") {
-    AdministrationCommand.authRuleAllowListedFunctions should not contain "abac.plugin.user_tags"
-
-    val userTags = resolved("abac.plugin.user_tags", Some(signature("abac.plugin.user_tags", builtIn = true)), pos1)
-    val result = createAuthRuleWith(userTags).semanticCheck.run(state, context)
-    result.errors.size shouldBe 1
-    result.errors.head.msg should include(
-      "Invalid input 'abac.plugin.user_tags' for function in auth rule condition"
-    )
-  }
-
-  Seq("native" /*, "plugin" */ ).foreach { tagsRealm =>
+  Seq("native", "plugin").foreach { tagsRealm =>
     test(
       s"CREATE AUTH RULE authRule SET CONDITION 'admin' IN abac.$tagsRealm.user_tags('admins') rejects due to unexpected argument"
     ) {
@@ -277,20 +265,24 @@ class AdministrationCommandResolvedFunctionSemanticAnalysisTest extends CypherFu
           pos1
         ).errors)
     }
-  }
 
-  test("CREATE AUTH RULE authRule SET CONDITION abac.native.user_tags() IS NOT NULL accepts the resolved built-in") {
-    val userTags = resolved("abac.native.user_tags", Some(signature("abac.native.user_tags", builtIn = true)), p)
-    createAuthRuleWith(userTags).semanticCheck.run(state, context).errors shouldBe empty
-  }
+    test(
+      s"CREATE AUTH RULE authRule SET CONDITION abac.$tagsRealm.user_tags() IS NOT NULL accepts the resolved built-in"
+    ) {
+      val userTags =
+        resolved(s"abac.$tagsRealm.user_tags", Some(signature(s"abac.$tagsRealm.user_tags", builtIn = true)), p)
+      createAuthRuleWith(userTags).semanticCheck.run(state, context).errors shouldBe empty
+    }
 
-  test("CREATE AUTH RULE rejects abac.native.user_tags resolved to a non-built-in (shadowing) function") {
-    val userTags = resolved("abac.native.user_tags", Some(signature("abac.native.user_tags", builtIn = false)), p)
-    val result = createAuthRuleWith(userTags).semanticCheck.run(state, context)
-    result.errors.size shouldBe 1
-    result.errors.head.msg should include(
-      "Invalid input 'abac.native.user_tags' for function in auth rule condition"
-    )
+    test(s"CREATE AUTH RULE rejects abac.$tagsRealm.user_tags resolved to a non-built-in (shadowing) function") {
+      val userTags =
+        resolved(s"abac.$tagsRealm.user_tags", Some(signature(s"abac.$tagsRealm.user_tags", builtIn = false)), p)
+      val result = createAuthRuleWith(userTags).semanticCheck.run(state, context)
+      result.errors.size shouldBe 1
+      result.errors.head.msg should include(
+        s"Invalid input 'abac.$tagsRealm.user_tags' for function in auth rule condition"
+      )
+    }
   }
 
   test("CREATE AUTH RULE accepts an allow-listed abac function whose provider is not enabled (unresolved)") {
@@ -298,7 +290,8 @@ class AdministrationCommandResolvedFunctionSemanticAnalysisTest extends CypherFu
     // semantic time (and rejected at evaluation time) rather than blocking authoring of the rule.
     Seq(
       resolved("abac.native.user_tags", None, p),
-      resolved("abac.oidc.user_attribute", None, p, literalString("country"))
+      resolved("abac.oidc.user_attribute", None, p, literalString("country")),
+      resolved("abac.plugin.user_tags", None, p)
     ).foreach { fn =>
       withClue(s"${fn.functionName.fullName}: ") {
         createAuthRuleWith(fn).semanticCheck.run(state, context).errors shouldBe empty
