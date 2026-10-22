@@ -20,22 +20,22 @@
 package org.neo4j.kernel.diagnostics.providers;
 
 import static java.lang.String.format;
-import static java.util.function.Predicate.not;
-import static java.util.stream.Collectors.joining;
 import static org.neo4j.util.FeatureToggles.getInteger;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
+import java.util.SortedMap;
 import java.util.StringJoiner;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import org.neo4j.collection.Dependencies;
 import org.neo4j.common.DependencyResolver;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.dbms.database.DatabaseContext;
-import org.neo4j.dbms.database.DatabaseContextProvider;
+import org.neo4j.dbms.database.DatabaseHosting;
+import org.neo4j.dbms.database.DatabaseHostingProvider;
 import org.neo4j.internal.diagnostics.DiagnosticsLogger;
 import org.neo4j.internal.diagnostics.DiagnosticsManager;
 import org.neo4j.internal.diagnostics.DiagnosticsProvider;
@@ -98,25 +98,36 @@ public class DbmsDiagnosticsManager {
     }
 
     private void dumpAllDatabases(InternalLog log) {
-        Collection<? extends DatabaseContext> values =
-                getDatabaseManager().registeredDatabases().values();
-        if (values.size() > CONCISE_DATABASE_DUMP_THRESHOLD) {
-            dumpConciseDiagnostics(values, log);
+        var hostings = hostings();
+        if (hostings.size() > CONCISE_DATABASE_DUMP_THRESHOLD) {
+            dumpConciseDiagnostics(hostings, log);
         } else {
-            values.stream()
-                    .flatMap(ctx -> ctx.optionalDatabase().stream())
-                    .forEach(db -> dumpDatabaseDiagnostics(db, log, true));
+            hostings.forEach((namedDatabaseId, hosting) -> hosting.databaseContext()
+                    .flatMap(DatabaseContext::optionalDatabase)
+                    .ifPresentOrElse(
+                            db -> dumpDatabaseDiagnostics(db, log, true),
+                            () -> dumpHostingDiagnostics(namedDatabaseId, hosting, log)));
         }
     }
 
-    private void dumpConciseDiagnostics(Collection<? extends DatabaseContext> databaseContexts, InternalLog log) {
-        var startedDbs = databaseContexts.stream()
-                .flatMap(ctx -> ctx.optionalDatabase().stream())
-                .filter(Database::isStarted)
+    private SortedMap<NamedDatabaseId, DatabaseHosting> hostings() {
+        var hostingProvider = getHostingProvider();
+        var hostings = new TreeMap<NamedDatabaseId, DatabaseHosting>();
+        for (var namedDatabaseId : hostingProvider.hostedDatabases()) {
+            // a hosting dropped since it was listed has nothing left to dump
+            hostingProvider.hosting(namedDatabaseId).ifPresent(hosting -> hostings.put(namedDatabaseId, hosting));
+        }
+        return hostings;
+    }
+
+    private void dumpConciseDiagnostics(SortedMap<NamedDatabaseId, DatabaseHosting> hostings, InternalLog log) {
+        var startedDbs = hostings.entrySet().stream()
+                .filter(entry -> isStarted(entry.getValue()))
+                .map(entry -> entry.getKey().name())
                 .toList();
-        var stoppedDbs = databaseContexts.stream()
-                .flatMap(ctx -> ctx.optionalDatabase().stream())
-                .filter(not(Database::isStarted))
+        var stoppedDbs = hostings.entrySet().stream()
+                .filter(entry -> !isStarted(entry.getValue()))
+                .map(entry -> entry.getKey().name())
                 .toList();
 
         dumpAsSingleMessage(log, diagnosticsLogger -> {
@@ -126,7 +137,7 @@ public class DbmsDiagnosticsManager {
         });
     }
 
-    private void logDatabasesState(ExtendedDiagnosticsLogger log, List<Database> databases, String state) {
+    private void logDatabasesState(ExtendedDiagnosticsLogger log, List<String> databases, String state) {
         DiagnosticsManager.section(log, state + " Databases");
         if (databases.isEmpty()) {
             log.log(format("There are no %s databases", state.toLowerCase()));
@@ -142,10 +153,8 @@ public class DbmsDiagnosticsManager {
         logDatabases(log, lastDbs);
     }
 
-    private void logDatabases(DiagnosticsLogger log, List<Database> subList) {
-        log.log(subList.stream()
-                .map(database -> database.getNamedDatabaseId().name())
-                .collect(joining(", ")));
+    private void logDatabases(DiagnosticsLogger log, List<String> subList) {
+        log.log(String.join(", ", subList));
     }
 
     private void dumpSystemDiagnostics(InternalLog log) {
@@ -175,9 +184,9 @@ public class DbmsDiagnosticsManager {
         dumpAsSingleMessageWithDbPrefix(
                 log,
                 diagnosticsLogger -> {
-                    dumpDatabaseSectionName(database, diagnosticsLogger);
+                    dumpDatabaseSectionName(database.getNamedDatabaseId(), diagnosticsLogger);
                     if (checkStatus) {
-                        logDatabaseStatus(database, diagnosticsLogger);
+                        logDatabaseStatus(database.isStarted(), diagnosticsLogger);
                         diagnosticsLogger.newSegment();
                         if (!database.isStarted()) {
                             return;
@@ -206,6 +215,16 @@ public class DbmsDiagnosticsManager {
                     diagnosticsLogger.newSegment();
                 },
                 database.getNamedDatabaseId());
+    }
+
+    private void dumpHostingDiagnostics(NamedDatabaseId namedDatabaseId, DatabaseHosting hosting, InternalLog log) {
+        dumpAsSingleMessageWithDbPrefix(
+                log,
+                diagnosticsLogger -> {
+                    dumpDatabaseSectionName(namedDatabaseId, diagnosticsLogger);
+                    logDatabaseStatus(isStarted(hosting), diagnosticsLogger);
+                },
+                namedDatabaseId);
     }
 
     private void dumpAsSingleMessageWithDbPrefix(
@@ -308,16 +327,22 @@ public class DbmsDiagnosticsManager {
         }
     }
 
-    private static void logDatabaseStatus(Database database, DiagnosticsLogger log) {
-        log.log(format("Database is %s.", database.isStarted() ? "started" : "stopped"));
+    // matches the full dump, which reports the kernel database's own state
+    private static boolean isStarted(DatabaseHosting hosting) {
+        return hosting.databaseContext()
+                .map(context -> context.database().isStarted())
+                .orElseGet(hosting::isStarted);
     }
 
-    private static void dumpDatabaseSectionName(Database database, DiagnosticsLogger log) {
-        DiagnosticsManager.section(
-                log, "Database: " + database.getNamedDatabaseId().name());
+    private static void logDatabaseStatus(boolean started, DiagnosticsLogger log) {
+        log.log(format("Database is %s.", started ? "started" : "stopped"));
     }
 
-    private DatabaseContextProvider<?> getDatabaseManager() {
-        return dependencies.resolveDependency(DatabaseContextProvider.class);
+    private static void dumpDatabaseSectionName(NamedDatabaseId namedDatabaseId, DiagnosticsLogger log) {
+        DiagnosticsManager.section(log, "Database: " + namedDatabaseId.name());
+    }
+
+    private DatabaseHostingProvider<?> getHostingProvider() {
+        return dependencies.resolveDependency(DatabaseHostingProvider.class);
     }
 }

@@ -35,7 +35,8 @@ public interface DatabaseManagementService extends AutoCloseable {
      * Retrieve a database service by name.
      * @param databaseName name of the database.
      * @return the database service with the provided name
-     * @throws DatabaseNotFoundException if no database service with the given name is found.
+     * @throws DatabaseNotFoundException if no database service with the given name is found. This includes a database
+     * that {@link #listDatabases()} lists, but that this server hosts without a database service.
      */
     GraphDatabaseService database(String databaseName) throws DatabaseNotFoundException;
 

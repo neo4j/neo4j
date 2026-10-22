@@ -33,10 +33,10 @@ import org.neo4j.storageengine.api.TransactionIdStore;
 public class DefaultDatabaseDetailsExtrasProvider {
     public static final long COMMITTED_TX_ID_NOT_AVAILABLE = -1;
 
-    private final DatabaseContextProvider<?> databaseContextProvider;
+    private final DatabaseHostingProvider<?> hostingProvider;
 
-    public DefaultDatabaseDetailsExtrasProvider(DatabaseContextProvider<?> databaseContextProvider) {
-        this.databaseContextProvider = databaseContextProvider;
+    public DefaultDatabaseDetailsExtrasProvider(DatabaseHostingProvider<?> hostingProvider) {
+        this.hostingProvider = hostingProvider;
     }
 
     public DatabaseDetailsExtras extraDetails(DatabaseId databaseId, TopologyInfoService.RequestedExtras detailsLevel) {
@@ -45,32 +45,38 @@ public class DefaultDatabaseDetailsExtrasProvider {
             var lastAppendIndex = OptionalLong.empty();
             var storeId = Optional.<StoreId>empty();
             var externalStoreId = Optional.<ExternalStoreId>empty();
-            var context = databaseContextProvider
-                    .getDatabaseContext(databaseId)
-                    .filter(databaseContext -> databaseContext.database().isStarted());
+            Optional<? extends DatabaseHosting> hosting =
+                    hostingProvider.hosting(databaseId).filter(DefaultDatabaseDetailsExtrasProvider::canReportDetails);
             if (detailsLevel.txInfo()) {
-                lastCommittedTxId = fetchLastCommittedTxId(context);
-                lastAppendIndex = fetchLastAppendIndex(context);
+                lastCommittedTxId = fetchLastCommittedTxId(hosting);
+                lastAppendIndex = fetchLastAppendIndex(hosting);
             }
             if (detailsLevel.storeInfo()) {
-                storeId = fetchStoreId(context);
-                externalStoreId = fetchExternalStoreId(context);
+                storeId = fetchStoreId(hosting);
+                externalStoreId = fetchExternalStoreId(hosting);
             }
             return new DatabaseDetailsExtras(lastCommittedTxId, lastAppendIndex, storeId, externalStoreId);
         }
         return DatabaseDetailsExtras.EMPTY;
     }
 
-    private static OptionalLong fetchLastAppendIndex(Optional<? extends DatabaseContext> context) {
-        var provider = context.map(DatabaseContext::dependencies)
+    // a kernel database has its details before the hosting finishes starting, e.g. while raft replays its log
+    private static boolean canReportDetails(DatabaseHosting hosting) {
+        return hosting.databaseContext()
+                .map(context -> context.database().isStarted())
+                .orElseGet(hosting::isStarted);
+    }
+
+    private static OptionalLong fetchLastAppendIndex(Optional<? extends DatabaseHosting> hosting) {
+        var provider = hosting.map(DatabaseHosting::dependencies)
                 .flatMap(dependencyResolver -> dependencyResolver.resolveOptionalDependency(LogMetadataProvider.class));
         return provider.map(logMetadataProvider -> OptionalLong.of(
                         logMetadataProvider.getLastCommittedBatch().appendIndex()))
                 .orElseGet(OptionalLong::empty);
     }
 
-    private static OptionalLong fetchLastCommittedTxId(Optional<? extends DatabaseContext> context) {
-        var store = context.map(DatabaseContext::dependencies)
+    private static OptionalLong fetchLastCommittedTxId(Optional<? extends DatabaseHosting> hosting) {
+        var store = hosting.map(DatabaseHosting::dependencies)
                 .flatMap(dependencyResolver -> dependencyResolver.resolveOptionalDependency(TransactionIdStore.class));
         if (store.isEmpty()) {
             return OptionalLong.empty();
@@ -82,8 +88,8 @@ public class DefaultDatabaseDetailsExtrasProvider {
         }
     }
 
-    private static Optional<StoreId> fetchStoreId(Optional<? extends DatabaseContext> context) {
-        return context.flatMap(c -> {
+    private static Optional<StoreId> fetchStoreId(Optional<? extends DatabaseHosting> hosting) {
+        return hosting.flatMap(DatabaseHosting::databaseContext).flatMap(c -> {
             try {
                 return Optional.of(c.database().getStoreId());
             } catch (Exception e) {
@@ -92,8 +98,8 @@ public class DefaultDatabaseDetailsExtrasProvider {
         });
     }
 
-    private static Optional<ExternalStoreId> fetchExternalStoreId(Optional<? extends DatabaseContext> context) {
-        return context.map(DatabaseContext::dependencies)
+    private static Optional<ExternalStoreId> fetchExternalStoreId(Optional<? extends DatabaseHosting> hosting) {
+        return hosting.map(DatabaseHosting::dependencies)
                 .flatMap(dependencyResolver -> dependencyResolver.resolveOptionalDependency(StoreIdProvider.class))
                 .flatMap(storeIdProvider -> {
                     try {

@@ -39,19 +39,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.neo4j.commandline.dbms.DiagnosticsReportGenerator;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseSettings;
 import org.neo4j.dbms.api.DatabaseManagementService;
-import org.neo4j.dbms.database.DatabaseContext;
-import org.neo4j.dbms.database.DatabaseContextProvider;
 import org.neo4j.fleetmanagement.actions.FleetAction;
 import org.neo4j.fleetmanagement.actions.FleetActionHandler;
 import org.neo4j.fleetmanagement.actions.FleetActionResult;
 import org.neo4j.fleetmanagement.communication.Helpers;
 import org.neo4j.io.fs.FileSystemAbstraction;
-import org.neo4j.kernel.database.NamedDatabaseId;
 import org.neo4j.kernel.diagnostics.DiagnosticsLiveConnection;
 import org.neo4j.kernel.diagnostics.DiagnosticsReporterProgress;
 import org.neo4j.kernel.diagnostics.EmbeddedDiagnosticsLiveConnection;
@@ -81,19 +77,16 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
     private final Config config;
     private final FileSystemAbstraction fs;
     private final DatabaseManagementService databaseManagementService;
-    private final DatabaseContextProvider<DatabaseContext> databaseContextProvider;
 
     public GenerateAndUploadDiagnosticsReport(
             LogService logService,
             Config config,
             FileSystemAbstraction fs,
-            DatabaseManagementService databaseManagementService,
-            DatabaseContextProvider<DatabaseContext> databaseContextProvider) {
+            DatabaseManagementService databaseManagementService) {
         this.logService = logService;
         this.config = config;
         this.fs = fs;
         this.databaseManagementService = databaseManagementService;
-        this.databaseContextProvider = databaseContextProvider;
     }
 
     public FleetActionResult execute(FleetAction action) {
@@ -119,9 +112,7 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
                 fs.mkdirs(reportDir);
             }
 
-            Set<String> dbNames = databaseContextProvider.registeredDatabases().keySet().stream()
-                    .map(NamedDatabaseId::name)
-                    .collect(Collectors.toCollection(TreeSet::new));
+            Set<String> dbNames = new TreeSet<>(databaseManagementService.listDatabases());
             String defaultDatabase = config.get(GraphDatabaseSettings.initial_default_database);
 
             String reportFilePath;

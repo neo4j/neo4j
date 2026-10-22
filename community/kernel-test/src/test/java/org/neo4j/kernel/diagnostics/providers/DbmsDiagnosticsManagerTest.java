@@ -19,7 +19,6 @@
  */
 package org.neo4j.kernel.diagnostics.providers;
 
-import static java.util.Collections.singletonMap;
 import static java.util.concurrent.TimeUnit.MINUTES;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -33,10 +32,10 @@ import static org.neo4j.wal.files.LogFilesBuilder.readableBuilder;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,9 +44,12 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.neo4j.collection.Dependencies;
+import org.neo4j.common.DependencyResolver;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
-import org.neo4j.dbms.database.DatabaseContextProvider;
+import org.neo4j.dbms.database.DatabaseContext;
+import org.neo4j.dbms.database.DatabaseHosting;
+import org.neo4j.dbms.database.DatabaseHostingProvider;
 import org.neo4j.dbms.database.StandaloneDatabaseContext;
 import org.neo4j.internal.diagnostics.DiagnosticsLogger;
 import org.neo4j.internal.diagnostics.DiagnosticsProvider;
@@ -55,6 +57,7 @@ import org.neo4j.io.device.DeviceMapper;
 import org.neo4j.io.fs.DefaultFileSystemAbstraction;
 import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.kernel.database.Database;
+import org.neo4j.kernel.database.DatabaseId;
 import org.neo4j.kernel.database.DatabaseIdFactory;
 import org.neo4j.kernel.database.NamedDatabaseId;
 import org.neo4j.kernel.impl.factory.DbmsInfo;
@@ -75,6 +78,8 @@ import org.neo4j.wal.WALService;
 
 @TestDirectoryExtension
 class DbmsDiagnosticsManagerTest {
+    // DbmsDiagnosticsManager.conciseDumpThreshold default
+    private static final int CONCISE_DUMP_THRESHOLD = 10;
     private static final NamedDatabaseId DEFAULT_DATABASE_ID = from(DEFAULT_DATABASE_NAME, UUID.randomUUID());
 
     @Inject
@@ -82,32 +87,25 @@ class DbmsDiagnosticsManagerTest {
 
     private DbmsDiagnosticsManager diagnosticsManager;
     private AssertableLogProvider logProvider;
-    private DatabaseContextProvider<StandaloneDatabaseContext> databaseContextProvider;
+    private final SortedMap<NamedDatabaseId, DatabaseHosting> hostings = new TreeMap<>();
+    private final MapHostingProvider hostingProvider = new MapHostingProvider(hostings);
     private StorageEngine storageEngine;
     private StorageEngineFactory storageEngineFactory;
     private Database defaultDatabase;
-    private StandaloneDatabaseContext defaultContext;
     private Dependencies dependencies;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() throws IOException {
         logProvider = new AssertableLogProvider();
-        databaseContextProvider = mock(DatabaseContextProvider.class);
 
         storageEngine = mock(StorageEngine.class);
         storageEngineFactory = mock(StorageEngineFactory.class);
-        defaultContext = mock(StandaloneDatabaseContext.class);
         defaultDatabase = prepareDatabase();
         when(storageEngineFactory.listStorageFiles(any(), any())).thenReturn(Collections.emptyList());
 
-        dependencies = dependenciesOf(Config.defaults(), databaseContextProvider, new CallingThreadJobScheduler());
+        dependencies = dependenciesOf(Config.defaults(), hostingProvider, new CallingThreadJobScheduler());
 
-        when(defaultContext.database()).thenReturn(defaultDatabase);
-        when(defaultContext.optionalDatabase()).thenReturn(Optional.of(defaultDatabase));
-        when(databaseContextProvider.getDatabaseContext(DEFAULT_DATABASE_ID)).thenReturn(Optional.of(defaultContext));
-        when(databaseContextProvider.registeredDatabases())
-                .thenReturn(new TreeMap<>(singletonMap(DEFAULT_DATABASE_ID, defaultContext)));
+        hostings.put(DEFAULT_DATABASE_ID, new StandaloneDatabaseContext(defaultDatabase));
 
         diagnosticsManager = new DbmsDiagnosticsManager(dependencies, new SimpleLogService(logProvider));
     }
@@ -179,7 +177,7 @@ class DbmsDiagnosticsManagerTest {
         try (JobScheduler jobScheduler = JobSchedulerFactory.createInitialisedScheduler()) {
             var dependencies = dependenciesOf(
                     Config.defaults(GraphDatabaseInternalSettings.split_diagnostics, true),
-                    databaseContextProvider,
+                    hostingProvider,
                     jobScheduler);
             var diagnosticsManager = new DbmsDiagnosticsManager(dependencies, new SimpleLogService(logProvider));
             diagnosticsManager.dumpDatabaseDiagnostics(defaultDatabase);
@@ -198,7 +196,7 @@ class DbmsDiagnosticsManagerTest {
         try (JobScheduler jobScheduler = JobSchedulerFactory.createInitialisedScheduler()) {
             var dependencies = dependenciesOf(
                     Config.defaults(GraphDatabaseInternalSettings.split_diagnostics, true),
-                    databaseContextProvider,
+                    hostingProvider,
                     jobScheduler);
             var diagnosticsManager = new DbmsDiagnosticsManager(dependencies, new SimpleLogService(logProvider));
 
@@ -282,22 +280,47 @@ class DbmsDiagnosticsManagerTest {
     }
 
     @Test
+    void dumpHostingWithoutDatabaseAsItsStatus() {
+        // the default database is started, so only the hosting can report "stopped"
+        hostings.put(from("hosting", UUID.randomUUID()), new HostingWithoutDatabase(false));
+        assertThat(logProvider).doesNotHaveAnyLogs();
+
+        diagnosticsManager.dumpAll();
+
+        assertContainsDatabaseDiagnostics();
+        assertThat(logProvider.serialize()).containsSubsequence("Database: hosting", "Database is stopped.");
+    }
+
+    @Test
     void dumpDiagnosticsInConciseForm() {
-        Map<NamedDatabaseId, StandaloneDatabaseContext> databaseMap = new HashMap<>();
+        hostings.clear();
         int numberOfDatabases = 1000;
         for (int i = 0; i < numberOfDatabases; i++) {
             Database database = mock(Database.class);
             NamedDatabaseId namedDatabaseId = from("database" + i, UUID.randomUUID());
             when(database.getNamedDatabaseId()).thenReturn(namedDatabaseId);
-            databaseMap.put(namedDatabaseId, new StandaloneDatabaseContext(database));
+            hostings.put(namedDatabaseId, new StandaloneDatabaseContext(database));
         }
-        when(databaseContextProvider.registeredDatabases()).thenReturn(new TreeMap<>(databaseMap));
+        var databaseNames =
+                hostings.keySet().stream().map(NamedDatabaseId::name).toArray(String[]::new);
 
         diagnosticsManager.dumpAll();
-        var logAssertions = assertThat(logProvider);
-        var databaseNames =
-                databaseMap.keySet().stream().map(NamedDatabaseId::name).toArray(String[]::new);
-        logAssertions.containsMessagesOnce(databaseNames);
+
+        assertThat(logProvider).containsMessagesOnce(databaseNames);
+    }
+
+    @Test
+    void dumpHostingWithoutDatabaseInConciseForm() {
+        for (int i = 0; i < CONCISE_DUMP_THRESHOLD; i++) {
+            hostings.put(from("database" + i, UUID.randomUUID()), new HostingWithoutDatabase(true));
+        }
+        hostings.put(from("stoppedhosting", UUID.randomUUID()), new HostingWithoutDatabase(false));
+        assertThat(logProvider).doesNotHaveAnyLogs();
+
+        diagnosticsManager.dumpAll();
+
+        assertThat(logProvider.serialize())
+                .containsSubsequence("Started Databases", "database0", "Stopped Databases", "stoppedhosting");
     }
 
     @Test
@@ -380,6 +403,41 @@ class DbmsDiagnosticsManagerTest {
                         "Version",
                         "Store files",
                         "Transaction log");
+    }
+
+    private record HostingWithoutDatabase(boolean isStarted) implements DatabaseHosting {
+        @Override
+        public DependencyResolver dependencies() {
+            return new Dependencies();
+        }
+
+        @Override
+        public Optional<DatabaseContext> databaseContext() {
+            return Optional.empty();
+        }
+    }
+
+    private record MapHostingProvider(SortedMap<NamedDatabaseId, DatabaseHosting> hostings)
+            implements DatabaseHostingProvider<DatabaseHosting> {
+        @Override
+        public Optional<DatabaseHosting> hosting(NamedDatabaseId namedDatabaseId) {
+            return Optional.ofNullable(hostings.get(namedDatabaseId));
+        }
+
+        @Override
+        public Optional<DatabaseHosting> hosting(DatabaseId databaseId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<DatabaseHosting> hosting(String databaseName) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Set<NamedDatabaseId> hostedDatabases() {
+            return Set.copyOf(hostings.keySet());
+        }
     }
 
     private Database prepareDatabase() throws IOException {

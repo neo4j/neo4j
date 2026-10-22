@@ -37,10 +37,11 @@ import org.neo4j.dbms.api.DatabaseManagementService;
 import org.neo4j.dbms.database.CommunityDatabaseObjectRepositoryModelProvider;
 import org.neo4j.dbms.database.DatabaseContext;
 import org.neo4j.dbms.database.DatabaseContextProvider;
+import org.neo4j.dbms.database.DatabaseHostingProvider;
+import org.neo4j.dbms.database.DatabaseHostingProviderDelegate;
 import org.neo4j.dbms.database.DatabaseLifecycles;
 import org.neo4j.dbms.database.DatabaseOperationCounts;
 import org.neo4j.dbms.database.DatabaseReferenceCacheClearingListener;
-import org.neo4j.dbms.database.DatabaseRepository;
 import org.neo4j.dbms.database.DatabaseStateMonitor;
 import org.neo4j.dbms.database.DefaultDatabaseContextFactory;
 import org.neo4j.dbms.database.DefaultDatabaseContextFactoryComponents;
@@ -49,6 +50,7 @@ import org.neo4j.dbms.database.DefaultSystemGraphComponent;
 import org.neo4j.dbms.database.DefaultSystemGraphInitializer;
 import org.neo4j.dbms.database.DefaultTopologyInfoService;
 import org.neo4j.dbms.database.StandaloneDatabaseContext;
+import org.neo4j.dbms.database.StandaloneDatabaseRepository;
 import org.neo4j.dbms.database.SystemGraphComponents;
 import org.neo4j.dbms.database.SystemGraphInitializer;
 import org.neo4j.dbms.database.TopologyInfoService;
@@ -114,6 +116,7 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
     private MapCachingDatabaseReferenceRepository databaseReferenceRepo;
     private Lifecycle defaultDatabaseInitializer = new LifecycleAdapter();
     private SystemGraphComponents systemGraphComponents;
+    private DatabaseHostingProvider<StandaloneDatabaseContext> hostingProvider;
 
     public CommunityEditionModule(GlobalModule globalModule) {
         Dependencies globalDependencies = globalModule.getGlobalDependencies();
@@ -161,7 +164,8 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
                 this);
 
         var databaseIdRepo = new MapCachingDatabaseIdRepository();
-        var databaseRepository = new DatabaseRepository<StandaloneDatabaseContext>(databaseIdRepo);
+        var databaseRepository = new StandaloneDatabaseRepository(databaseIdRepo);
+        hostingProvider = databaseRepository;
         var systemDatabaseProvider =
                 new ContextBasedSystemDatabaseProvider(databaseRepository, globalModule.getDatabaseEventListeners());
         var modelProvider = new CommunityDatabaseObjectRepositoryModelProvider(systemDatabaseProvider);
@@ -194,6 +198,9 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
         globalModule.getGlobalLife().add(databaseLifecycles.systemDatabaseStarter());
         globalModule.getGlobalLife().add(databaseLifecycles.allDatabaseShutdown());
         globalModule.getGlobalDependencies().satisfyDependency(delegate(databaseRepository));
+        globalModule
+                .getGlobalDependencies()
+                .satisfyDependency(DatabaseHostingProviderDelegate.delegate(databaseRepository));
         globalModule.getGlobalDependencies().satisfyDependency(databaseStateService);
 
         globalModule
@@ -238,8 +245,8 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
     }
 
     @Override
-    public TopologyInfoService createTopologyInfoService(DatabaseContextProvider<?> databaseContextProvider) {
-        var detailsExtrasProvider = new DefaultDatabaseDetailsExtrasProvider(databaseContextProvider);
+    public TopologyInfoService createTopologyInfoService() {
+        var detailsExtrasProvider = new DefaultDatabaseDetailsExtrasProvider(hostingProvider);
         return new DefaultTopologyInfoService(
                 identityModule.serverId(),
                 globalModule.getGlobalConfig(),
@@ -393,6 +400,11 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
     @Override
     public ReadOnlyDatabases readOnlyDatabases() {
         return globalReadOnlyChecker;
+    }
+
+    @Override
+    public DatabaseHostingProvider<StandaloneDatabaseContext> getDatabaseHostingProvider() {
+        return hostingProvider;
     }
 
     @Override

@@ -53,6 +53,7 @@ import org.neo4j.dbms.DatabaseStateService;
 import org.neo4j.dbms.api.DatabaseManagementService;
 import org.neo4j.dbms.database.DatabaseContext;
 import org.neo4j.dbms.database.DatabaseContextProvider;
+import org.neo4j.dbms.database.DatabaseHostingProvider;
 import org.neo4j.dbms.database.DatabaseManagementServiceImpl;
 import org.neo4j.dbms.database.DbmsRuntimeSystemGraphComponent;
 import org.neo4j.dbms.database.SystemGraphComponents;
@@ -159,10 +160,11 @@ public class DatabaseManagementServiceFactory {
         globalDependencies.satisfyDependency(systemDatabaseProvider);
         edition.createGlobalReadOnlyChecker(
                 systemDatabaseProvider, databaseContextProvider.databaseIdRepository(), globalModule);
-        var managementService = createManagementService(globalModule, globalLife, internalLog, databaseContextProvider);
+        var managementService =
+                createManagementService(globalModule, globalLife, internalLog, edition.getDatabaseHostingProvider());
         globalDependencies.satisfyDependency(managementService);
         globalDependencies.satisfyDependency(new DatabaseSizeServiceImpl(databaseContextProvider));
-        var topologyInfoService = edition.createTopologyInfoService(databaseContextProvider);
+        var topologyInfoService = edition.createTopologyInfoService();
         globalDependencies.satisfyDependency(topologyInfoService);
 
         // Routing procedures depend on DatabaseResolver
@@ -241,9 +243,9 @@ public class DatabaseManagementServiceFactory {
             GlobalModule globalModule,
             LifeSupport globalLife,
             InternalLog internalLog,
-            DatabaseContextProvider<?> databaseContextProvider) {
+            DatabaseHostingProvider<?> hostingProvider) {
         return new DatabaseManagementServiceImpl(
-                databaseContextProvider,
+                hostingProvider,
                 globalLife,
                 globalModule.getDatabaseEventListeners(),
                 globalModule.getTransactionEventListeners(),

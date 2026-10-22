@@ -35,6 +35,7 @@ import org.neo4j.dbms.DbmsRuntimeVersionProvider;
 import org.neo4j.dbms.api.DatabaseManagementService;
 import org.neo4j.dbms.database.DatabaseContext;
 import org.neo4j.dbms.database.DatabaseContextProvider;
+import org.neo4j.dbms.database.DatabaseHostingProvider;
 import org.neo4j.dbms.database.DbmsRuntimeSystemGraphComponent;
 import org.neo4j.dbms.database.StandaloneDbmsRuntimeVersionProvider;
 import org.neo4j.dbms.database.SystemGraphComponents;
@@ -146,6 +147,8 @@ public abstract class AbstractEditionModule {
     public abstract <DB extends DatabaseContext> DatabaseContextProvider<DB> createDatabaseContextProvider(
             GlobalModule globalModule);
 
+    public abstract DatabaseHostingProvider<?> getDatabaseHostingProvider();
+
     public abstract void registerDatabaseInitializers(
             GlobalModule globalModule, SystemDatabaseProvider systemDatabaseProvider);
 
@@ -248,7 +251,7 @@ public abstract class AbstractEditionModule {
         return dbmsRuntimeRepository;
     }
 
-    public abstract TopologyInfoService createTopologyInfoService(DatabaseContextProvider<?> databaseContextProvider);
+    public abstract TopologyInfoService createTopologyInfoService();
 
     public abstract RoutingService createRoutingService(
             DatabaseContextProvider<?> databaseContextProvider, ClientRoutingDomainChecker clientRoutingDomainChecker);

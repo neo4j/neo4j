@@ -52,14 +52,16 @@ class DefaultDatabaseDetailsExtrasProviderTest {
     private final ExternalStoreId externalStoreId = new ExternalStoreId(UUID.randomUUID());
     private final long lastCommittedTxId = 42;
     private final long lastAppendIndex = 44;
-    private DatabaseContextProvider<? extends DatabaseContext> databaseContextProvider;
+    private final DatabaseHosting hosting = mock(DatabaseHosting.class);
+    private final Database database = mock(Database.class);
+    private DatabaseHostingProvider<?> hostingProvider;
     private DefaultDatabaseDetailsExtrasProvider provider;
 
     @BeforeEach
     void setup() {
         //noinspection unchecked
-        databaseContextProvider = mock(DatabaseContextProvider.class);
-        provider = new DefaultDatabaseDetailsExtrasProvider(databaseContextProvider);
+        hostingProvider = mock(DatabaseHostingProvider.class);
+        provider = new DefaultDatabaseDetailsExtrasProvider(hostingProvider);
 
         var logMetadataProvider = mock(LogMetadataProvider.class);
         var metadataProvider = mock(MetadataProvider.class);
@@ -74,13 +76,14 @@ class DefaultDatabaseDetailsExtrasProviderTest {
                         DEFAULT_BOOTSTRAP_VERSION));
 
         var dependencies = dependenciesOf(metadataProvider, logMetadataProvider);
-        var database = mock(Database.class);
         when(database.getStoreId()).thenReturn(storeId);
         when(database.isStarted()).thenReturn(true);
         var context = mock(DatabaseContext.class);
         when(context.database()).thenReturn(database);
-        when(context.dependencies()).thenReturn(dependencies);
-        when(databaseContextProvider.getDatabaseContext(databaseId)).thenAnswer(args -> Optional.of(context));
+        when(hosting.isStarted()).thenReturn(true);
+        when(hosting.dependencies()).thenReturn(dependencies);
+        when(hosting.databaseContext()).thenAnswer(args -> Optional.of(context));
+        when(hostingProvider.hosting(databaseId)).thenAnswer(args -> Optional.of(hosting));
     }
 
     @Test
@@ -90,13 +93,13 @@ class DefaultDatabaseDetailsExtrasProviderTest {
 
         // then
         assertThat(result).isSameAs(EMPTY);
-        verifyNoInteractions(databaseContextProvider);
+        verifyNoInteractions(hostingProvider);
     }
 
     @Test
     void shouldReturnEmptyIfDatabaseNotPresent() {
         // given
-        when(databaseContextProvider.getDatabaseContext(databaseId)).thenAnswer(args -> Optional.empty());
+        when(hostingProvider.hosting(databaseId)).thenAnswer(args -> Optional.empty());
 
         // when
         var result = provider.extraDetails(databaseId, RequestedExtras.ALL);
@@ -105,7 +108,7 @@ class DefaultDatabaseDetailsExtrasProviderTest {
         assertThat(result)
                 .isEqualTo(new DatabaseDetailsExtras(
                         OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), Optional.empty()));
-        verify(databaseContextProvider).getDatabaseContext(databaseId);
+        verify(hostingProvider).hosting(databaseId);
     }
 
     @Test
@@ -120,7 +123,7 @@ class DefaultDatabaseDetailsExtrasProviderTest {
                         OptionalLong.empty(),
                         Optional.of(storeId),
                         Optional.of(externalStoreId)));
-        verify(databaseContextProvider).getDatabaseContext(databaseId);
+        verify(hostingProvider).hosting(databaseId);
     }
 
     @Test
@@ -135,6 +138,69 @@ class DefaultDatabaseDetailsExtrasProviderTest {
                         OptionalLong.of(lastAppendIndex),
                         Optional.empty(),
                         Optional.empty()));
-        verify(databaseContextProvider).getDatabaseContext(databaseId);
+        verify(hostingProvider).hosting(databaseId);
+    }
+
+    @Test
+    void shouldReturnKernelDatabaseDetailsBeforeHostingHasStarted() {
+        // given a primary still replaying its raft log: the kernel database runs, the hosting is not started yet
+        when(hosting.isStarted()).thenReturn(false);
+
+        // when
+        var result = provider.extraDetails(databaseId, RequestedExtras.ALL);
+
+        // then
+        assertThat(result)
+                .isEqualTo(new DatabaseDetailsExtras(
+                        OptionalLong.of(lastCommittedTxId),
+                        OptionalLong.of(lastAppendIndex),
+                        Optional.of(storeId),
+                        Optional.of(externalStoreId)));
+    }
+
+    @Test
+    void shouldReturnEmptyIfKernelDatabaseNotStarted() {
+        // given the hosting reports started, so only the kernel database can stop the lookup
+        when(database.isStarted()).thenReturn(false);
+
+        // when
+        var result = provider.extraDetails(databaseId, RequestedExtras.ALL);
+
+        // then
+        assertThat(result)
+                .isEqualTo(new DatabaseDetailsExtras(
+                        OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), Optional.empty()));
+    }
+
+    @Test
+    void shouldReturnEmptyIfHostingWithoutDatabaseNotStarted() {
+        // given
+        when(hosting.databaseContext()).thenAnswer(args -> Optional.empty());
+        when(hosting.isStarted()).thenReturn(false);
+
+        // when
+        var result = provider.extraDetails(databaseId, RequestedExtras.ALL);
+
+        // then
+        assertThat(result)
+                .isEqualTo(new DatabaseDetailsExtras(
+                        OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), Optional.empty()));
+    }
+
+    @Test
+    void shouldReturnHostingDetailsButNoStoreIdForHostingWithoutDatabase() {
+        // given
+        when(hosting.databaseContext()).thenAnswer(args -> Optional.empty());
+
+        // when
+        var result = provider.extraDetails(databaseId, RequestedExtras.ALL);
+
+        // then
+        assertThat(result)
+                .isEqualTo(new DatabaseDetailsExtras(
+                        OptionalLong.of(lastCommittedTxId),
+                        OptionalLong.of(lastAppendIndex),
+                        Optional.empty(),
+                        Optional.of(externalStoreId)));
     }
 }

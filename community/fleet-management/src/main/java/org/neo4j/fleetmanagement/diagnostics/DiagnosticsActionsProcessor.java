@@ -28,8 +28,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.neo4j.configuration.Config;
 import org.neo4j.dbms.api.DatabaseManagementService;
-import org.neo4j.dbms.database.DatabaseContext;
-import org.neo4j.dbms.database.DatabaseContextProvider;
 import org.neo4j.fleetmanagement.actions.AbstractFleetActionsProcessor;
 import org.neo4j.fleetmanagement.actions.FleetAction;
 import org.neo4j.fleetmanagement.communication.DiagnosticsService;
@@ -59,11 +57,10 @@ public class DiagnosticsActionsProcessor extends AbstractFleetActionsProcessor i
             Config config,
             FileSystemAbstraction fs,
             DatabaseManagementService databaseManagementService,
-            DatabaseContextProvider<DatabaseContext> databaseContextProvider,
             org.neo4j.fleetmanagement.communication.DiagnosticsService diagnosticsService) {
         this.diagnosticsService = diagnosticsService;
-        this.diagnosticsReport = new GenerateAndUploadDiagnosticsReport(
-                logService, config, fs, databaseManagementService, databaseContextProvider);
+        this.diagnosticsReport =
+                new GenerateAndUploadDiagnosticsReport(logService, config, fs, databaseManagementService);
     }
 
     @Override

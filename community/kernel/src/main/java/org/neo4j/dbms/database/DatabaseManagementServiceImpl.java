@@ -44,7 +44,7 @@ import org.neo4j.logging.InternalLog;
 import org.neo4j.monitoring.ExceptionHandlerService;
 
 public class DatabaseManagementServiceImpl implements DatabaseManagementService {
-    private final DatabaseContextProvider<?> databaseContextProvider;
+    private final DatabaseHostingProvider<?> hostingProvider;
     private final Lifecycle globalLife;
     private final DatabaseEventListeners databaseEventListeners;
     private final GlobalTransactionEventListeners transactionEventListeners;
@@ -53,14 +53,14 @@ public class DatabaseManagementServiceImpl implements DatabaseManagementService 
     private final ExceptionHandlerService exceptionHandlerService;
 
     public DatabaseManagementServiceImpl(
-            DatabaseContextProvider<?> databaseContextProvider,
+            DatabaseHostingProvider<?> hostingProvider,
             Lifecycle globalLife,
             DatabaseEventListeners databaseEventListeners,
             GlobalTransactionEventListeners transactionEventListeners,
             InternalLog log,
             Config globalConfig,
             ExceptionHandlerService exceptionHandlerService) {
-        this.databaseContextProvider = databaseContextProvider;
+        this.hostingProvider = hostingProvider;
         this.globalLife = globalLife;
         this.databaseEventListeners = databaseEventListeners;
         this.transactionEventListeners = transactionEventListeners;
@@ -71,12 +71,12 @@ public class DatabaseManagementServiceImpl implements DatabaseManagementService 
 
     @Override
     public GraphDatabaseService database(String name) throws DatabaseNotFoundException {
-        return databaseContextProvider
-                .databaseIdRepository()
-                .getByName(name)
-                .flatMap(databaseContextProvider::getDatabaseContext)
+        return hostingProvider
+                .hosting(name)
+                .orElseThrow(() -> DatabaseNotFoundHelper.databaseDoesNotExist(name))
+                .databaseContext()
                 .map(DatabaseContext::databaseFacade)
-                .orElseThrow(() -> DatabaseNotFoundHelper.databaseDoesNotExist(name));
+                .orElseThrow(() -> DatabaseNotFoundHelper.hostedWithoutDatabase(name));
     }
 
     @Override
@@ -118,7 +118,7 @@ public class DatabaseManagementServiceImpl implements DatabaseManagementService 
 
     @Override
     public List<String> listDatabases() {
-        return databaseContextProvider.registeredDatabases().keySet().stream()
+        return hostingProvider.hostedDatabases().stream()
                 .map(NamedDatabaseId::name)
                 .sorted()
                 .collect(Collectors.toList());

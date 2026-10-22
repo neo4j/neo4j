@@ -83,6 +83,13 @@ public class DatabaseNotFoundHelper {
                 gql, String.format("No database found with name/alias '%s' on server(s) '%s'", databaseName, servers));
     }
 
+    public static DatabaseNotFoundException hostedWithoutDatabase(String databaseName) {
+        var gql = GqlHelper.getGql22000_22N51(databaseName);
+        return new DatabaseNotFoundException(
+                gql,
+                format("Database `%s` is hosted on this server, but has no database to query here.", databaseName));
+    }
+
     public static DatabaseNotFoundException defaultDatabaseNotFound(String defaultDatabaseName) {
         var gql = GqlHelper.getGql22000_22N51(defaultDatabaseName);
         return new DatabaseNotFoundException(gql, "Default database not found: " + defaultDatabaseName);

@@ -21,10 +21,12 @@ package org.neo4j.dbms.database;
 
 import static java.util.Objects.requireNonNull;
 
+import java.util.Optional;
+import org.neo4j.common.DependencyResolver;
 import org.neo4j.kernel.database.Database;
 import org.neo4j.kernel.internal.GraphDatabaseAPI;
 
-public class StandaloneDatabaseContext implements DatabaseContext {
+public class StandaloneDatabaseContext implements DatabaseContext, DatabaseHosting {
     private final Database database;
     private final GraphDatabaseAPI databaseFacade;
     private volatile Throwable failureCause;
@@ -43,6 +45,21 @@ public class StandaloneDatabaseContext implements DatabaseContext {
     @Override
     public GraphDatabaseAPI databaseFacade() {
         return databaseFacade;
+    }
+
+    @Override
+    public DependencyResolver dependencies() {
+        return database.getDependencyResolver();
+    }
+
+    @Override
+    public boolean isStarted() {
+        return database.isStarted();
+    }
+
+    @Override
+    public Optional<StandaloneDatabaseContext> databaseContext() {
+        return Optional.of(this);
     }
 
     public void fail(Throwable failureCause) {
