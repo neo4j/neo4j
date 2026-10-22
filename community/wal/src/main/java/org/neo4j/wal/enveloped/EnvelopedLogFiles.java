@@ -646,12 +646,24 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 skipCacheAdvice);
     }
 
+    /**
+     * Opens a channel for the specified log file version, if that log file version exists. If the file does not
+     * exist, the behaviour depends on whether the requested version is too new, so has not been created yet, or
+     * too old, so existed once but has been pruned.
+     * @param version Log version to attempt to open.
+     * @param skipCacheAdvice Set to {@code true} to allow the file to be cached by the OS file system cache.
+     * @return The newly opened channel, or {@code null} if the specified version does not yet exist.
+     * @throws NoSuchFileException if the requested version is older than what's available, i.e. has been pruned.
+     */
     private LogVersionedStoreChannel safeOpenChannel(long version, boolean skipCacheAdvice) throws IOException {
         var longRange = logsRepository.logVersionsRange();
         if (longRange.isWithinRange(version)) {
-            LogChannelContext<StoreChannel> logChannelCtx = logsRepository.openReadChannel(version);
-            LogHeader logHeader = readLogHeader(logChannelCtx);
+            var logChannelCtx = logsRepository.openReadChannel(version);
+            var logHeader = readLogHeader(logChannelCtx);
             return logVersionedChannel(logChannelCtx, logHeader, skipCacheAdvice);
+        }
+        if (!longRange.isEmpty() && version < longRange.from()) {
+            throw new NoSuchFileException(logsRepository.pathFor(version).toString());
         }
         return null;
     }
