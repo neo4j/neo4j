@@ -23,20 +23,14 @@ import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * A scan for the field separators and line endings outside quoted fields, carrying its quote and escape state
+ * from one call to the next. {@link OffsetCsvStream} writes what it finds as offsets, {@link DualBitmaskCsvStream}
+ * as bitmasks.
+ */
 public interface CsvStream {
 
     Charset TARGET_ENCODING = StandardCharsets.UTF_8;
-
-    /**
-     * Index all separators in CSV data. Separators includes field and row delimiters.
-     *
-     * @param buffer      a UTF-8 encoded string containing the CSV data to parse.
-     * @param baseOffset  the amount to adjust the offsets with, e.g. if the {@code buffer} does not
-     *                    contain part of the total data.
-     * @param destination array to insert all indexes into.
-     * @return the number of indexes inserted into the {@code destionation} array.
-     */
-    int indexSeparators(ByteBuffer buffer, int baseOffset, int[] destination);
 
     /**
      * Called at end of stream to verify all state is correct.
@@ -46,7 +40,30 @@ public interface CsvStream {
     void validateEnd();
 
     /**
-     * Reset all internal state kept between invocations of {@link #indexSeparators(ByteBuffer, int, int[])}.
+     * Reset all internal state kept between scans.
      */
     void reset();
+
+    /**
+     * As {@link #reset()}, but for input that starts somewhere other than at the start of a row - which is
+     * what scanning for a chunk boundary does, since where the row starts is the thing being looked for.
+     *
+     * @param state what a scan of the input before this one ended with: {@link #endState()} of whichever
+     * stream scanned it.
+     */
+    void resetAt(ScanState state);
+
+    /**
+     * @return what the input scanned so far ended with, for {@link #resetAt} to continue from.
+     */
+    ScanState endState();
+
+    /**
+     * Scans forward for the start of a row: the byte after the first line ending that is not inside a quoted
+     * field. Continues from this stream's current state, and leaves it as at the position returned.
+     *
+     * @param from offset to start looking at.
+     * @return the offset just past that line ending, or -1 if the buffer ends before one is found.
+     */
+    int nextRowStart(ByteBuffer buffer, int from);
 }

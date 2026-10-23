@@ -24,20 +24,25 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import jdk.incubator.vector.ByteVector;
 import jdk.incubator.vector.VectorSpecies;
+import org.neo4j.importing.sleipnir.csv.Dialect;
 import org.neo4j.importing.sleipnir.csv.SWARCsvStream;
 
-public class SIMDCsvStream extends SWARCsvStream {
+public class SIMD256CsvStream extends SWARCsvStream {
     private static final VectorSpecies<Byte> SIMD32 = ByteVector.SPECIES_256;
 
-    public SIMDCsvStream(int separatorCharacter, int quoteCharacter, boolean legacyStyleEscape) {
-        super(separatorCharacter, quoteCharacter, legacyStyleEscape);
+    public SIMD256CsvStream(Dialect dialect) {
+        super(dialect);
     }
 
     @Override
     public int indexSeparators(ByteBuffer buffer, int baseOffset, int[] destination) {
-        MemorySegment memorySegment = MemorySegment.ofBuffer(buffer);
-        byte separatorCharacter = this.separatorCharacter;
-        byte quoteCharacter = this.quoteCharacter;
+        // From index 0, as every scalar path reads it: ofBuffer would start the segment at the position.
+        MemorySegment memorySegment = MemorySegment.ofBuffer(buffer.position(0));
+        // Held as locals rather than fields - vector values in fields are liable to be boxed.
+        ByteVector separatorNeedle = ByteVector.broadcast(SIMD32, separatorCharacter);
+        ByteVector quoteNeedle = ByteVector.broadcast(SIMD32, quoteCharacter);
+        ByteVector newLineNeedle = ByteVector.broadcast(SIMD32, NEW_LINE_CHARACTER);
+        ByteVector escapeNeedle = ByteVector.broadcast(SIMD32, ESCAPE_CHARACTER);
 
         int indexCursor = 0; // Current append index to the "offsets" array
 
@@ -49,17 +54,17 @@ public class SIMDCsvStream extends SWARCsvStream {
             ByteVector lo = ByteVector.fromMemorySegment(SIMD32, memorySegment, offset, ByteOrder.LITTLE_ENDIAN);
             ByteVector hi = ByteVector.fromMemorySegment(SIMD32, memorySegment, offset + 32, ByteOrder.LITTLE_ENDIAN);
 
-            long separator = getMask(lo, hi, separatorCharacter);
-            long end = getMask(lo, hi, NEW_LINE_CHARACTER);
-            long quote = getMask(lo, hi, quoteCharacter);
+            long separator = getMask(lo, hi, separatorNeedle);
+            long end = getMask(lo, hi, newLineNeedle);
+            long quote = getMask(lo, hi, quoteNeedle);
 
             long escapedCharacters = 0;
             if (legacyStyleEscape) {
-                long escape = getMask(lo, hi, ESCAPE_CHARACTER);
+                long escape = getMask(lo, hi, escapeNeedle);
                 escapedCharacters = nextEscapedBitmask(escape);
             }
 
-            long inString = inStringBitmask(quote, escapedCharacters);
+            long inString = inStringBitmask(quote, escapedCharacters, separator | end);
             long index = (end | separator) & ~inString;
             indexCursor = extractIndexes(destination, indexCursor, baseOffset + offset, index);
 
@@ -70,8 +75,7 @@ public class SIMDCsvStream extends SWARCsvStream {
         return processTail(buffer, baseOffset, indexCursor, destination);
     }
 
-    private static long getMask(ByteVector lo, ByteVector hi, byte m) {
-        ByteVector mask = ByteVector.broadcast(SIMD32, m);
-        return lo.eq(mask).toLong() | (hi.eq(mask).toLong() << 32);
+    private static long getMask(ByteVector lo, ByteVector hi, ByteVector needle) {
+        return lo.eq(needle).toLong() | (hi.eq(needle).toLong() << 32);
     }
 }

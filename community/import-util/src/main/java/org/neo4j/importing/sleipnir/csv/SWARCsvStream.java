@@ -20,50 +20,18 @@
 package org.neo4j.importing.sleipnir.csv;
 
 import static java.lang.Long.numberOfTrailingZeros;
-import static org.neo4j.importing.sleipnir.csv.SWARUtil.broadcast;
 import static org.neo4j.importing.sleipnir.csv.SWARUtil.eqMask;
-import static org.neo4j.importing.sleipnir.csv.SWARUtil.prefixXor;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
- *
- * Escape bitmask. A bitmask of escape characters, e.g. '\'
- * Escaped bitmask. A bitmask of escaped characters, e.g. '"'
+ * Finds the offsets of the field separators and line endings outside quoted fields, using
+ * SIMD-within-a-register.
  */
-public class SWARCsvStream implements CsvStream {
-    protected static final byte ESCAPE_CHARACTER = '\\';
-    protected static final byte NEW_LINE_CHARACTER = '\n';
-    private static final long ESCAPE_NEEDLE = broadcast(ESCAPE_CHARACTER);
-    private static final long NEW_LINE_NEEDLE = broadcast(NEW_LINE_CHARACTER);
-    private static final long ODD_BITS = 0xAAAAAAAAAAAAAAAAL;
-
-    protected final byte separatorCharacter;
-    private final long separatorCharacterNeedle;
-    protected final byte quoteCharacter;
-    private final long quoteCharacterNeedle;
-    protected final boolean legacyStyleEscape;
-
-    /**
-     * Carry over quote state.
-     */
-    private long prevIterInsideQuote;
-    /**
-     * Carry over escape state.
-     */
-    private long nextIsEscaped;
-
-    public SWARCsvStream() {
-        this(',', '"', false);
-    }
-
-    public SWARCsvStream(int separatorCharacter, int quoteCharacter, boolean legacyStyleEscape) {
-        this.separatorCharacter = canBeRepresentedInByte(separatorCharacter, "separator");
-        this.separatorCharacterNeedle = broadcast(separatorCharacter);
-        this.quoteCharacter = canBeRepresentedInByte(quoteCharacter, "quote");
-        this.quoteCharacterNeedle = broadcast(quoteCharacter);
-        this.legacyStyleEscape = legacyStyleEscape;
+public class SWARCsvStream extends AbstractCsvStream implements OffsetCsvStream {
+    public SWARCsvStream(Dialect dialect) {
+        super(dialect);
     }
 
     @Override
@@ -96,8 +64,9 @@ public class SWARCsvStream implements CsvStream {
                 escapedCharacters = nextEscapedBitmask(escape);
             }
 
-            long inString = inStringBitmask(quote, escapedCharacters);
-            long index = (end | separator) & ~inString;
+            long delimiters = separator | end;
+            long inString = inStringBitmask(quote, escapedCharacters, delimiters);
+            long index = delimiters & ~inString;
             indexCursor = extractIndexes(destination, indexCursor, baseOffset + offset, index);
             offset += 64;
         }
@@ -108,84 +77,14 @@ public class SWARCsvStream implements CsvStream {
         return indexCursor;
     }
 
-    @Override
-    public void validateEnd() {
-        if (nextIsEscaped != 0) {
-            throw new IllegalStateException("CSV ended with an escape character.");
-        }
-        if (prevIterInsideQuote != 0) {
-            throw new IllegalStateException("CSV ended without closing an open quote.");
-        }
-    }
-
-    @Override
-    public void reset() {
-        nextIsEscaped = 0;
-        prevIterInsideQuote = 0;
-    }
-
     protected int processTail(ByteBuffer buffer, int baseOffset, int indexCursor, int[] destination) {
-        while (buffer.hasRemaining()) {
-            byte b = buffer.get();
-            if (nextIsEscaped != 0) {
-                nextIsEscaped = 0;
-            } else if (legacyStyleEscape && b == ESCAPE_CHARACTER) {
-                nextIsEscaped = 1;
-            } else if (prevIterInsideQuote != 0) {
-                if (b == quoteCharacter) {
-                    prevIterInsideQuote = 0;
-                }
-            } else if (b == quoteCharacter) {
-                prevIterInsideQuote = 1;
-            } else if (b == separatorCharacter) {
-                destination[indexCursor++] = baseOffset + buffer.position() - 1;
-            } else if (b == NEW_LINE_CHARACTER) {
-                destination[indexCursor++] = baseOffset + buffer.position() - 1;
+        for (int position = buffer.position(); position < buffer.limit(); position++) {
+            if (step(buffer, position) != NOTHING) {
+                destination[indexCursor++] = baseOffset + position;
             }
         }
+        scanned(buffer);
         return indexCursor;
-    }
-
-    /**
-     * @param escapedCharacters a bitmask where a 1 represents an escaped character.
-     * @return a bitmask where a 1 represents that the character is inside a string.
-     */
-    protected long inStringBitmask(long quote, long escapedCharacters) {
-        long mask = quote & ~escapedCharacters;
-        long quotedMask = prefixXor(mask);
-
-        quotedMask ^= prevIterInsideQuote;
-        prevIterInsideQuote = quotedMask >> 63;
-        return quotedMask;
-    }
-
-    /**
-     * Get the next escaped character
-     * @param escapeBitmask bitmask of escape characters
-     * @return bitmask of escaped characters
-     */
-    protected long nextEscapedBitmask(long escapeBitmask) {
-        long previousIsEscaped = nextIsEscaped;
-        if (escapeBitmask == 0) {
-            // No new escape characters
-            nextIsEscaped = 0;
-            return previousIsEscaped;
-        }
-
-        // If last iteration ended with an escape, we can ignore the first escape character in this iteration
-        long escapeBitmap = escapeBitmask & ~previousIsEscaped;
-
-        // Shift over by 1 so the bitmask is now representing the characters that can be escaped
-        long maybeEscapedBitmap = escapeBitmap << 1;
-
-        // A character is only escaped if it is proceeded by an odd number of escape charters, e.g. \\" is not an
-        // escaped quotation mark.
-        long escapedAndOddBitmap = (maybeEscapedBitmap | ODD_BITS) - escapeBitmap ^ ODD_BITS;
-
-        // Carry over to next iteration.
-        nextIsEscaped = (escapedAndOddBitmap & escapeBitmask) >>> 63;
-
-        return escapedAndOddBitmap ^ (escapeBitmask | previousIsEscaped);
     }
 
     /**
@@ -244,13 +143,5 @@ public class SWARCsvStream implements CsvStream {
             } while (bitmask != 0);
         }
         return nextBase;
-    }
-
-    private static byte canBeRepresentedInByte(int b, String field) {
-        if ((b & 0xff) != b) {
-            throw new IllegalArgumentException(
-                    "'%s' is not supported as %s".formatted(new String(Character.toChars(b)), field));
-        }
-        return (byte) b;
     }
 }

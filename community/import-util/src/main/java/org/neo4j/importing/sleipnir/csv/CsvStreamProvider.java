@@ -20,5 +20,11 @@
 package org.neo4j.importing.sleipnir.csv;
 
 public interface CsvStreamProvider {
-    CsvStream create(int separatorCodePoint, int quoteCodePoint, boolean legacyStyleEscape);
+
+    OffsetCsvStream create(Dialect dialect);
+
+    DualBitmaskCsvStream createDualBitmask(Dialect dialect);
+
+    /** @return the scan both kinds of stream run: {@code SIMD512}, {@code SIMD256} or {@code SWAR}. */
+    String scanName();
 }

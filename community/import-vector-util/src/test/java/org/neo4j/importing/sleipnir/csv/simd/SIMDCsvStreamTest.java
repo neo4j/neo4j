@@ -19,109 +19,17 @@
  */
 package org.neo4j.importing.sleipnir.csv.simd;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.api.Named.named;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
-import org.junit.jupiter.api.Test;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Named;
+import org.neo4j.importing.sleipnir.csv.OffsetCsvStream;
+import org.neo4j.importing.sleipnir.csv.testing.OffsetCsvStreamContract;
+import org.neo4j.importing.sleipnir.csv.testing.StreamConstructor;
 
-class SIMDCsvStreamTest {
-    @Test
-    void ignoreSeparatorsInQuotes() {
-        for (int i = 1; i < Long.SIZE; i++) {
-            String firstField = "1".repeat(i);
-            for (int j = 0; j < Long.SIZE; j++) {
-                String lastField = "c".repeat(j);
-                assertThat(toFields(firstField + ",\"a,b\"," + lastField))
-                        .containsExactly(firstField, "\"a,b\"", lastField);
-                assertThat(toFields(firstField + ",\"a\nb\"," + lastField))
-                        .containsExactly(firstField, "\"a\nb\"", lastField);
-                assertThat(toFields(firstField + ",\"a\"\"\nb\"," + lastField))
-                        .containsExactly(firstField, "\"a\"\"\nb\"", lastField);
-            }
-        }
-    }
-
-    @Test
-    void ignoreEscapeCharacters() {
-        for (int i = 1; i < Long.SIZE; i++) {
-            String firstField = "1".repeat(i);
-            for (int j = 1; j < Long.SIZE; j++) {
-                String lastField = "c".repeat(j);
-                assertThat(toFields(firstField + ",\"a,b\\\"," + lastField))
-                        .containsExactly(firstField, "\"a,b\\\"", lastField);
-            }
-        }
-    }
-
-    @Test
-    void handelLegacyEscapeCharacters() {
-        for (int i = 1; i < Long.SIZE; i++) {
-            String firstField = "1".repeat(i);
-            for (int j = 1; j < Long.SIZE; j++) {
-                String lastField = "c".repeat(j);
-                assertThat(toFieldsLegacy(firstField + ",\"\\\"a,b\"," + lastField))
-                        .containsExactly(firstField, "\"\\\"a,b\"", lastField);
-                assertThat(toFieldsLegacy(firstField + ",\"a,b\\\\\"," + lastField))
-                        .containsExactly(firstField, "\"a,b\\\\\"", lastField);
-            }
-        }
-    }
-
-    @Test
-    void errorOnUnclosedQuote() {
-        for (int i = 1; i < Long.SIZE; i++) {
-            String firstField = "1".repeat(i);
-            assertThatCode(() -> toFields(firstField + ",\"not closed"))
-                    .hasMessageContaining("ended without closing an open quote");
-        }
-    }
-
-    @Test
-    void errorOnDanglingEscape() {
-        for (int i = 1; i < Long.SIZE; i++) {
-            String firstField = "1".repeat(i);
-            assertThatCode(() -> toFieldsLegacy(firstField + ",a\\"))
-                    .hasMessageContaining("ended with an escape character");
-        }
-    }
-
-    @Test
-    void failOnUnreasonableSeparators() {
-        assertThatCode(() -> new SIMDCsvStream('ሴ', '"', false))
-                .hasMessageContaining("'ሴ' is not supported as separator");
-        assertThatCode(() -> new SIMDCsvStream(',', '⍅', false)).hasMessageContaining("'⍅' is not supported as quote");
-    }
-
-    private static List<String> toFields(String s) {
-        return toFields(s, false);
-    }
-
-    private static List<String> toFieldsLegacy(String s) {
-        return toFields(s, true);
-    }
-
-    private static List<String> toFields(String s, boolean legacyEscape) {
-        ByteBuffer bytes = ByteBuffer.wrap(s.getBytes(StandardCharsets.UTF_8)).order(ByteOrder.LITTLE_ENDIAN);
-        SIMDCsvStream csvStream = new SIMDCsvStream(',', '"', legacyEscape);
-        int[] offsets = new int[1024];
-        int offsetSize = csvStream.indexSeparators(bytes, 0, offsets);
-        csvStream.validateEnd();
-
-        List<String> ret = new ArrayList<>();
-        int previousOffset = 0;
-        for (int i = 0; i < offsetSize; i++) {
-            int nextOffset = (int) offsets[i];
-            ret.add(s.substring(previousOffset, nextOffset));
-
-            previousOffset = nextOffset + 1;
-        }
-        ret.add(s.substring(previousOffset));
-
-        return ret;
+class SIMDCsvStreamTest extends OffsetCsvStreamContract {
+    @Override
+    protected Stream<Named<StreamConstructor<OffsetCsvStream>>> streams() {
+        return Stream.of(named("SIMD256", SIMD256CsvStream::new), named("SIMD512", SIMD512CsvStream::new));
     }
 }

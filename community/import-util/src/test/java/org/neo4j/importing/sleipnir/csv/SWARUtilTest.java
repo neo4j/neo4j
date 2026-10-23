@@ -27,6 +27,7 @@ import static org.neo4j.importing.sleipnir.csv.SWARUtil.prefixXor;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 class SWARUtilTest {
@@ -61,5 +62,46 @@ class SWARUtilTest {
                 .put(str.getBytes(StandardCharsets.UTF_8))
                 .flip()
                 .getLong();
+    }
+
+    @Test
+    void recognisesDigitsAndNothingElse() {
+        assertThat(SWARUtil.allDigits(stringToLong("01234567"))).isTrue();
+        assertThat(SWARUtil.allDigits(stringToLong("00000000"))).isTrue();
+        assertThat(SWARUtil.allDigits(stringToLong("99999999"))).isTrue();
+        // Every byte that is not a digit, at every position. That includes the two the range is most easily
+        // got wrong at - '/' is 0x2F and ':' is 0x3A, immediately either side of '0'..'9' - and the values a
+        // single-test check would wave through.
+        long digits = stringToLong("12345678");
+        for (int value = 0; value <= 0xFF; value++) {
+            if (value >= '0' && value <= '9') {
+                continue;
+            }
+            for (int at = 0; at < Long.BYTES; at++) {
+                long corrupted = (digits & ~(0xFFL << (at * Byte.SIZE))) | ((long) value << (at * Byte.SIZE));
+                assertThat(SWARUtil.allDigits(corrupted))
+                        .as("byte 0x%02X at position %d".formatted(value, at))
+                        .isFalse();
+            }
+        }
+    }
+
+    @Test
+    void parsesEightDigitsWithTheFirstMostSignificant() {
+        assertThat(SWARUtil.parseEightDigits(stringToLong("00000000"))).isEqualTo(0);
+        assertThat(SWARUtil.parseEightDigits(stringToLong("00000001"))).isEqualTo(1);
+        assertThat(SWARUtil.parseEightDigits(stringToLong("10000000"))).isEqualTo(10_000_000);
+        assertThat(SWARUtil.parseEightDigits(stringToLong("12345678"))).isEqualTo(12_345_678);
+        assertThat(SWARUtil.parseEightDigits(stringToLong("99999999"))).isEqualTo(99_999_999);
+    }
+
+    @Test
+    void parsesEveryEightDigitNumberTheSameWayLongParseLongDoes() {
+        var random = new Random(7);
+        for (int i = 0; i < 100_000; i++) {
+            int value = random.nextInt(100_000_000);
+            String text = "%08d".formatted(value);
+            assertThat(SWARUtil.parseEightDigits(stringToLong(text))).as(text).isEqualTo(value);
+        }
     }
 }

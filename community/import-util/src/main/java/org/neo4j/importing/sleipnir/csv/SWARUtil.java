@@ -29,6 +29,9 @@ package org.neo4j.importing.sleipnir.csv;
 public final class SWARUtil {
     private static final long MOST_SIGNIFICANT_BITS = 0x8080808080808080L;
     private static final long LEAST_SIGNIFICANT_BITS = 0x0101010101010101L;
+    private static final long HIGH_NIBBLES = 0xF0F0F0F0F0F0F0F0L;
+    private static final long ASCII_ZEROS = 0x3030303030303030L;
+    private static final long SIXES = 0x0606060606060606L;
 
     private SWARUtil() {}
 
@@ -92,6 +95,43 @@ public final class SWARUtil {
         bitmask ^= bitmask << 16;
         bitmask ^= bitmask << 32;
         return bitmask;
+    }
+
+    /**
+     * Whether all 8 bytes are ASCII digits.
+     * <p>
+     * Two tests, and the order of them matters. The first confines every byte to {@code 0x30..0x3F}, which is
+     * what makes the second safe: adding six to a byte that is already known to be at most {@code 0x3F} cannot
+     * carry into its neighbour, and {@code b + 6} staying inside {@code 0x30..0x3F} narrows the range to
+     * {@code 0x30..0x39}. Short-circuiting is therefore load-bearing, not an optimisation.
+     *
+     * @param word 8 bytes to test.
+     * @return whether every one of them is {@code '0'} through {@code '9'}.
+     */
+    public static boolean allDigits(long word) {
+        return (word & HIGH_NIBBLES) == ASCII_ZEROS && ((word + SIXES) & HIGH_NIBBLES) == ASCII_ZEROS;
+    }
+
+    /**
+     * Turns 8 ASCII digits into the number they spell, in three multiplications instead of eight.
+     * <p>
+     * Each step folds neighbouring lanes into one twice as wide: bytes into two-digit pairs, pairs into
+     * four-digit groups, groups into the answer. A multiply by {@code 1 + (weight << shift)} adds each lane to
+     * its neighbour scaled by that weight, which is exactly what carrying a digit position means, and it does
+     * all four pairs at once.
+     * <p>
+     * The caller must have checked the bytes with {@link #allDigits}; anything else returns nonsense rather
+     * than failing. Byte 0 is the most significant digit, which is the order digits arrive in from a
+     * little-endian load of text.
+     *
+     * @param word 8 ASCII digits, the first in the least significant byte.
+     * @return the number they spell.
+     */
+    public static long parseEightDigits(long word) {
+        long digits = word - ASCII_ZEROS;
+        long pairs = ((digits * ((10L << 8) + 1)) >>> 8) & 0x00FF00FF00FF00FFL;
+        long groups = ((pairs * ((100L << 16) + 1)) >>> 16) & 0x0000FFFF0000FFFFL;
+        return ((groups * ((10_000L << 32) + 1)) >>> 32) & 0xFFFFFFFFL;
     }
 
     /**

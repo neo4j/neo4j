@@ -19,12 +19,56 @@
  */
 package org.neo4j.importing.sleipnir.csv.simd;
 
-import org.neo4j.importing.sleipnir.csv.CsvStream;
+import jdk.incubator.vector.ByteVector;
 import org.neo4j.importing.sleipnir.csv.CsvStreamProvider;
+import org.neo4j.importing.sleipnir.csv.Dialect;
+import org.neo4j.importing.sleipnir.csv.DualBitmaskCsvStream;
+import org.neo4j.importing.sleipnir.csv.OffsetCsvStream;
 
 public class SIMDCsvStreamProvider implements CsvStreamProvider {
+    enum Width {
+        SIMD512,
+        SIMD256
+    }
+
+    /**
+     * The widest vectors the JIT maps onto native instructions, rather than synthesizing from narrower ones, or
+     * null if none of them is 256 bits or more.
+     */
+    static final Width WIDTH = nativeWidth();
+
+    private static Width nativeWidth() {
+        int bits = ByteVector.SPECIES_PREFERRED.vectorBitSize();
+        if (bits >= ByteVector.SPECIES_512.vectorBitSize()) {
+            return Width.SIMD512;
+        }
+        return bits >= ByteVector.SPECIES_256.vectorBitSize() ? Width.SIMD256 : null;
+    }
+
+    public SIMDCsvStreamProvider() {
+        if (WIDTH == null) {
+            throw new UnsupportedOperationException("no native 256-bit datapath");
+        }
+    }
+
     @Override
-    public CsvStream create(int separatorCodePoint, int quoteCodePoint, boolean legacyStyleEscape) {
-        return new SIMDCsvStream(separatorCodePoint, quoteCodePoint, legacyStyleEscape);
+    public OffsetCsvStream create(Dialect dialect) {
+        return switch (WIDTH) {
+            case SIMD512 -> new SIMD512CsvStream(dialect);
+            case SIMD256 -> new SIMD256CsvStream(dialect);
+        };
+    }
+
+    @Override
+    public DualBitmaskCsvStream createDualBitmask(Dialect dialect) {
+        return switch (WIDTH) {
+            case SIMD512 -> new SIMD512DualBitmaskCsvStream(dialect);
+            case SIMD256 -> new SIMD256DualBitmaskCsvStream(dialect);
+        };
+    }
+
+    @Override
+    public String scanName() {
+        return WIDTH.name();
     }
 }

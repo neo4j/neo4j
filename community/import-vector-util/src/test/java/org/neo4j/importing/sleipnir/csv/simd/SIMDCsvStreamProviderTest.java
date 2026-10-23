@@ -24,11 +24,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.neo4j.importing.sleipnir.csv.CsvStream;
 import org.neo4j.importing.sleipnir.csv.CsvStreamFactory;
+import org.neo4j.importing.sleipnir.csv.Dialect;
+import org.neo4j.importing.sleipnir.csv.DualBitmaskCsvStream;
+import org.neo4j.importing.sleipnir.csv.SWARCsvStream;
+import org.neo4j.importing.sleipnir.csv.SWARDualBitmaskCsvStream;
 
 class SIMDCsvStreamProviderTest {
     @Test
-    void load() {
-        CsvStream csvStream = CsvStreamFactory.create(',', '"', false);
-        assertThat(csvStream).isInstanceOf(SIMDCsvStream.class);
+    void loadsTheBestAvailableOffsetStream() {
+        CsvStream csvStream = CsvStreamFactory.create(Dialect.defaults());
+
+        switch (SIMDCsvStreamProvider.WIDTH) {
+            case SIMD512 -> assertThat(csvStream).isInstanceOf(SIMD512CsvStream.class);
+            case SIMD256 -> assertThat(csvStream).isInstanceOf(SIMD256CsvStream.class);
+            case null -> assertThat(csvStream).isExactlyInstanceOf(SWARCsvStream.class);
+        }
+    }
+
+    @Test
+    void loadsTheBestAvailableDualBitmaskStream() {
+        DualBitmaskCsvStream csvStream = CsvStreamFactory.createDualBitmask(Dialect.defaults());
+
+        switch (SIMDCsvStreamProvider.WIDTH) {
+            case SIMD512 -> assertThat(csvStream).isInstanceOf(SIMD512DualBitmaskCsvStream.class);
+            case SIMD256 -> assertThat(csvStream).isInstanceOf(SIMD256DualBitmaskCsvStream.class);
+            case null -> assertThat(csvStream).isInstanceOf(SWARDualBitmaskCsvStream.class);
+        }
     }
 }
