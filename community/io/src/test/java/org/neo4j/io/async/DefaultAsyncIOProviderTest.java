@@ -42,7 +42,8 @@ class DefaultAsyncIOProviderTest {
         assertThatThrownBy(() -> asyncBlockAccessor.asyncWrite(1, 2, 3, 4, 5))
                 .isInstanceOf(UnsupportedOperationException.class);
 
-        assertThatThrownBy(() -> asyncBlockAccessor.asyncVectorRead(1, 2, new long[] {3}, new int[] {4}))
+        assertThatThrownBy(() -> asyncBlockAccessor.asyncVectorRead(
+                        1, 2, new long[] {3}, new int[] {4}, new long[] {5}, 1, null))
                 .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> asyncBlockAccessor.asyncVectorWrite(
                         1, 2, new long[] {3}, new int[] {4}, 1, new long[] {1}, new long[] {2}, 1))

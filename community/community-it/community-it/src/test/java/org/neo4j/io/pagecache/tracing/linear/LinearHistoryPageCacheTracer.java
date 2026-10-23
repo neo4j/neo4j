@@ -33,6 +33,9 @@ import org.neo4j.io.pagecache.tracing.PageCacheTracer;
 import org.neo4j.io.pagecache.tracing.PageFileSwapperTracer;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionCompletion;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionFailure;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultCompletion;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultFailure;
+import org.neo4j.io.pagecache.tracing.async.SubmitEvent;
 import org.neo4j.io.pagecache.tracing.cursor.PageCursorTracer;
 
 /**
@@ -88,6 +91,21 @@ public final class LinearHistoryPageCacheTracer implements PageCacheTracer {
     @Override
     public AsyncEvictionFailure asyncEvictionFailure() {
         return AsyncEvictionFailure.NULL;
+    }
+
+    @Override
+    public SubmitEvent asyncVectorPageFaultSubmit() {
+        return SubmitEvent.NULL;
+    }
+
+    @Override
+    public AsyncFaultCompletion asyncVectorPageFaultCompletion() {
+        return AsyncFaultCompletion.NULL;
+    }
+
+    @Override
+    public AsyncFaultFailure asyncVectorPageFaultFailure() {
+        return AsyncFaultFailure.NULL;
     }
 
     @Override

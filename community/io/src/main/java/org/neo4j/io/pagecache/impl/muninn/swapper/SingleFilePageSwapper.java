@@ -42,6 +42,7 @@ import org.neo4j.internal.nativeimpl.NativeAccessFactory;
 import org.neo4j.internal.nativeimpl.NativeCallResult;
 import org.neo4j.internal.unsafe.UnsafeUtil;
 import org.neo4j.io.async.AsyncBlockAccessor;
+import org.neo4j.io.async.AsyncReadCallback;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.StoreChannel;
 import org.neo4j.io.pagecache.IOController;
@@ -256,6 +257,29 @@ class SingleFilePageSwapper implements PageSwapper {
             } while (retry.shouldRetry());
         }
         return -1;
+    }
+
+    @Override
+    public void asyncRead(
+            AsyncBlockAccessor accessor,
+            long startFilePageId,
+            long[] bufferAddresses,
+            int[] bufferLengths,
+            long[] pageRefs,
+            int length,
+            AsyncReadCallback callback)
+            throws IOException {
+        if (length == 0) {
+            return;
+        }
+        accessor.asyncVectorRead(
+                channel.getFileDescriptor(),
+                pageIdToPosition(startFilePageId),
+                bufferAddresses,
+                bufferLengths,
+                pageRefs,
+                length,
+                callback);
     }
 
     private long readPositionedVectoredToFileChannel(

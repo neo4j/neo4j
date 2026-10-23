@@ -307,7 +307,9 @@ public class GlobalModule {
                             pageCache,
                             jobScheduler,
                             new CursorContextFactory(tracers.getPageCacheTracer(), EMPTY_CONTEXT_SUPPLIER),
-                            logService.getInternalLog(PagePrefetcher.class));
+                            logService.getInternalLog(PagePrefetcher.class),
+                            globalConfig,
+                            otherMemoryPool.getPoolMemoryTracker());
         }
         return PagePrefetcher.DISABLED;
     }

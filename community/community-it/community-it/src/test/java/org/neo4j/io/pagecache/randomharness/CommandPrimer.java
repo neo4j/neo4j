@@ -124,7 +124,11 @@ class CommandPrimer {
                     PagedFile pagedFile = fileMap.get(file);
                     if (pagedFile != null) {
                         var filePagesCount = pagedFile.getLastPageId();
-                        pagedFile.touch(rng.nextLong(filePagesCount), filePageCount / 10, NULL_CONTEXT);
+                        pagedFile.touch(
+                                rng.nextLong(filePagesCount),
+                                filePageCount / 10,
+                                NULL_CONTEXT,
+                                EMPTY_ASYNC_BLOCK_ACCESSOR);
                     }
                 }
             };

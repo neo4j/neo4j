@@ -120,8 +120,9 @@ public class DelegatingPagedFile implements PagedFile {
     }
 
     @Override
-    public int touch(long pageId, int count, CursorContext cursorContext) throws IOException {
-        return delegate.touch(pageId, count, cursorContext);
+    public int touch(long pageId, int count, CursorContext cursorContext, AsyncBlockAccessor asyncBlockAccessor)
+            throws IOException {
+        return delegate.touch(pageId, count, cursorContext, asyncBlockAccessor);
     }
 
     @Override

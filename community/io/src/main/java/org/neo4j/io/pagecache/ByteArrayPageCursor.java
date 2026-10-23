@@ -428,7 +428,7 @@ public class ByteArrayPageCursor extends PageCursor {
         public void truncate(long pagesToKeep, FileTruncateEvent truncateEvent) {}
 
         @Override
-        public int touch(long pageId, int count, CursorContext cursorContext) {
+        public int touch(long pageId, int count, CursorContext cursorContext, AsyncBlockAccessor asyncBlockAccessor) {
             return 0;
         }
 

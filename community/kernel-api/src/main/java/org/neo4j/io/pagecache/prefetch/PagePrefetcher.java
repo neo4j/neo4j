@@ -19,8 +19,8 @@
  */
 package org.neo4j.io.pagecache.prefetch;
 
-import java.io.IOException;
-import org.neo4j.io.pagecache.context.CursorContext;
+import static org.neo4j.io.pagecache.prefetch.PagesSupplier.faultSafeSupplier;
+
 import org.neo4j.io.pagecache.impl.muninn.StoreFile;
 import org.neo4j.kernel.lifecycle.Lifecycle;
 import org.neo4j.kernel.lifecycle.LifecycleAdapter;
@@ -37,7 +37,7 @@ public interface PagePrefetcher extends Lifecycle {
      * @param pages page numbers
      */
     default void submit(PrefetchSource source, StoreFile storeFile, long[] pages) {
-        submit(source, storeFile, ctx -> pages);
+        submit(source, storeFile, faultSafeSupplier(pages));
     }
 
     /**
@@ -49,11 +49,6 @@ public interface PagePrefetcher extends Lifecycle {
 
     default PrefetcherCounters counters() {
         return PrefetcherCounters.EMPTY_PAGE_PREFETCHER_COUNTERS;
-    }
-
-    @FunctionalInterface
-    interface PagesSupplier {
-        long[] pageIds(CursorContext context) throws IOException;
     }
 
     final class EmptyPagePrefetcher extends LifecycleAdapter implements PagePrefetcher {

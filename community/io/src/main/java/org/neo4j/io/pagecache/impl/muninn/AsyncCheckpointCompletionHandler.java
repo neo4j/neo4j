@@ -19,8 +19,8 @@
  */
 package org.neo4j.io.pagecache.impl.muninn;
 
-import org.neo4j.io.async.AsyncBlockAccessor;
 import org.neo4j.io.async.AsyncCompletionHandler;
+import org.neo4j.io.async.AsyncVectorIOData;
 import org.neo4j.io.pagecache.PageCache;
 import org.neo4j.io.pagecache.tracing.DatabaseFlushEvent;
 
@@ -33,9 +33,8 @@ public class AsyncCheckpointCompletionHandler implements AsyncCompletionHandler 
     }
 
     @Override
-    public void handleCompletion(AsyncBlockAccessor accessor, long data, int result) {
+    public void handleCompletion(long data, int result, AsyncVectorIOData asyncVectorIO) {
         try (var completionEvent = flushEvent.asyncFlushCompletion()) {
-            var asyncVectorIO = accessor.asyncVectorIOData(data);
             long[] ioPages = asyncVectorIO.pages();
             long[] ioFlushStamps = asyncVectorIO.flushStamps();
             for (int i = 0; i < ioPages.length; i++) {

@@ -126,7 +126,7 @@ public class StubPagedFile implements PagedFile {
     public void truncate(long pagesToKeep, FileTruncateEvent truncateEvent) throws IOException {}
 
     @Override
-    public int touch(long pageId, int count, CursorContext cursorContext) {
+    public int touch(long pageId, int count, CursorContext cursorContext, AsyncBlockAccessor asyncBlockAccessor) {
         return 0;
     }
 

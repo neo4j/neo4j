@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.neo4j.test.OtherThreadExecutor.command;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,10 +31,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.neo4j.test.OtherThreadExecutor;
 import org.neo4j.test.ThreadTestUtils;
 import org.neo4j.util.concurrent.BinaryLatch;
 import org.neo4j.util.concurrent.Futures;
@@ -194,6 +197,117 @@ class LatchMapTest {
             latches.close();
 
             Futures.getAll(readers);
+        }
+    }
+
+    @ValueSource(ints = {LatchMap.DEFAULT_FAULT_LOCK_STRIPING, 1 << 10, 1 << 11})
+    @ParameterizedTest
+    void tryTakeLatchMustReturnLatchIfAvailable(int size) {
+        LatchMap latches = new LatchMap(size);
+        LatchMap.Latch latch = latches.tryTakeLatch(0);
+        assertThat(latch).isNotNull();
+        latch.release();
+        assertThat(latches.isEmpty()).isTrue();
+    }
+
+    @ValueSource(ints = {LatchMap.DEFAULT_FAULT_LOCK_STRIPING, 1 << 10, 1 << 11})
+    @ParameterizedTest
+    void tryTakeLatchMustReturnNullWithoutWaitingWhenLatchIsHeld(int size) {
+        LatchMap latches = new LatchMap(size);
+        LatchMap.Latch held = latches.takeOrAwaitLatch(42);
+        assertThat(held).isNotNull();
+
+        assertThat(latches.tryTakeLatch(42)).isNull();
+
+        held.release();
+        LatchMap.Latch latch = latches.tryTakeLatch(42);
+        assertThat(latch).isNotNull();
+        latch.release();
+    }
+
+    @ValueSource(ints = {LatchMap.DEFAULT_FAULT_LOCK_STRIPING, 1 << 10, 1 << 11})
+    @ParameterizedTest
+    void tryTakeLatchMustReturnNullForCollidingIdentifierOnly(int size) {
+        LatchMap latches = new LatchMap(size);
+        LatchMap.Latch held = latches.tryTakeLatch(42);
+        assertThat(held).isNotNull();
+
+        assertThat(latches.tryTakeLatch(42 + size)).isNull();
+        LatchMap.Latch unrelated = latches.tryTakeLatch(33);
+        assertThat(unrelated).isNotNull();
+
+        unrelated.release();
+        held.release();
+        assertThat(latches.isEmpty()).isTrue();
+    }
+
+    @ValueSource(ints = {LatchMap.DEFAULT_FAULT_LOCK_STRIPING, 1 << 10, 1 << 11})
+    @ParameterizedTest
+    void takeOrAwaitLatchMustAwaitLatchTakenByTryTakeLatch(int size) throws Exception {
+        LatchMap latches = new LatchMap(size);
+        LatchMap.Latch held = latches.tryTakeLatch(42);
+        assertThat(held).isNotNull();
+        try (var executor = new OtherThreadExecutor("awaiter")) {
+            Future<LatchMap.Latch> future = executor.executeDontWait(() -> latches.takeOrAwaitLatch(42));
+            executor.waitUntilWaiting(details -> details.isAt(BinaryLatch.class, "await"));
+            held.release();
+            assertThat(future.get(1, TimeUnit.SECONDS)).isNull();
+        }
+    }
+
+    @Test
+    void tryTakeLatchMustReturnNullAfterClose() {
+        LatchMap latches = new LatchMap(8);
+        latches.close();
+        assertThat(latches.tryTakeLatch(0)).isNull();
+        assertThat(latches.tryTakeLatch(3)).isNull();
+        assertThat(latches.tryTakeLatch(7)).isNull();
+    }
+
+    @Test
+    void closeMustWaitForLatchTakenByTryTakeLatchToBeReleased() throws Exception {
+        LatchMap latches = new LatchMap(8);
+        LatchMap.Latch held = latches.tryTakeLatch(0);
+        assertThat(held).isNotNull();
+        try (var executor = new OtherThreadExecutor("closer")) {
+            Future<Object> closeFuture = executor.executeDontWait(command(latches::close));
+            executor.waitUntilWaiting(details -> details.isAt(LatchMap.class, "close"));
+            assertThat(closeFuture.isDone()).isFalse();
+            held.release();
+            assertThatCode(closeFuture::get).doesNotThrowAnyException();
+        }
+        assertThat(latches.tryTakeLatch(0)).isNull();
+    }
+
+    @Test
+    void concurrentTryTakersAndCloseMustNotLock() throws Exception {
+        int numTakers = 8;
+        LatchMap latches = new LatchMap(16);
+        AtomicBoolean closed = new AtomicBoolean();
+        CountDownLatch allStarted = new CountDownLatch(numTakers);
+        try (var executor = Executors.newFixedThreadPool(numTakers)) {
+            List<Future<?>> takers = new ArrayList<>();
+            for (int i = 0; i < numTakers; i++) {
+                int latchId = i;
+                takers.add(executor.submit(() -> {
+                    allStarted.countDown();
+                    while (!closed.get()) {
+                        LatchMap.Latch latch = latches.tryTakeLatch(latchId);
+                        if (latch != null) {
+                            latch.release();
+                        }
+                    }
+                }));
+            }
+
+            allStarted.await();
+            latches.close();
+            closed.set(true);
+
+            Futures.getAll(takers);
+        }
+        for (int i = 0; i < numTakers; i++) {
+            assertThat(latches.tryTakeLatch(i)).isNull();
         }
     }
 }

@@ -29,6 +29,8 @@ import org.neo4j.io.pagecache.impl.muninn.swapper.PageSwapper;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionCompletion;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionEvent;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionFailure;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultCompletion;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultFailure;
 import org.neo4j.io.pagecache.tracing.async.AsyncFlushCompletion;
 import org.neo4j.io.pagecache.tracing.async.AsyncFlushFailure;
 import org.neo4j.io.pagecache.tracing.async.SubmitEvent;
@@ -89,6 +91,8 @@ public class DefaultPageCacheTracer implements PageCacheTracer {
     private final AsyncEvictionEvent asyncEvictionEvent = new AsyncPageCacheEvictionEvent();
     private final AsyncEvictionCompletionEvent asyncEvictionCompletion = new AsyncEvictionCompletionEvent();
     private final AsyncEvictionFailure asyncEvictionFailure = new AsyncEvictionFailureEvent();
+    private final AsyncFaultCompletion asyncFaultCompletion = new AsyncFaultCompletionEvent();
+    private final AsyncFaultFailure asyncFaultFailure = new AsyncFaultFailureEvent();
     private final AsyncPageCacheSubmitEvent asyncPageCacheSubmitEvent = new AsyncPageCacheSubmitEvent();
     private final DatabaseFlushEvent databaseFlushEvent = new DatabaseFlushEvent(
             new DefaultPageCacheFileFlushEvent(), new DefaultAsyncFlushCompletion(), new DefaultAsyncFlushFailure());
@@ -139,6 +143,21 @@ public class DefaultPageCacheTracer implements PageCacheTracer {
     @Override
     public AsyncEvictionFailure asyncEvictionFailure() {
         return asyncEvictionFailure;
+    }
+
+    @Override
+    public SubmitEvent asyncVectorPageFaultSubmit() {
+        return asyncPageCacheSubmitEvent;
+    }
+
+    @Override
+    public AsyncFaultCompletion asyncVectorPageFaultCompletion() {
+        return asyncFaultCompletion;
+    }
+
+    @Override
+    public AsyncFaultFailure asyncVectorPageFaultFailure() {
+        return asyncFaultFailure;
     }
 
     @Override
@@ -570,6 +589,42 @@ public class DefaultPageCacheTracer implements PageCacheTracer {
 
         @Override
         public void freeListSize(int size) {}
+    }
+
+    private class AsyncFaultCompletionEvent implements AsyncFaultCompletion {
+
+        @Override
+        public void addBytesRead(long bytes, PageFileSwapperTracer swapperTracer) {
+            bytesRead.add(bytes);
+            swapperTracer.bytesRead(bytes);
+        }
+
+        @Override
+        public void addPagesCompleted(int pageCount, PageFileSwapperTracer swapperTracer) {
+            asyncIoCompleted.add(pageCount);
+            faults.add(pageCount);
+            noPinFaults.add(pageCount);
+            prefetchedPagesWithFaults.add(pageCount);
+            swapperTracer.faults(pageCount);
+            swapperTracer.noPinFaults(pageCount);
+            swapperTracer.pagesPrefetchedWithFaults(pageCount);
+        }
+
+        @Override
+        public void close() {}
+    }
+
+    private class AsyncFaultFailureEvent implements AsyncFaultFailure {
+
+        @Override
+        public void addPagesFailed(int pageCount, PageFileSwapperTracer swapperTracer) {
+            asyncIoFailed.add(pageCount);
+            failedVectoredFaults.increment();
+            swapperTracer.failedVectoredFaults(1);
+        }
+
+        @Override
+        public void close() {}
     }
 
     private class AsyncEvictionFailureEvent implements AsyncEvictionFailure {

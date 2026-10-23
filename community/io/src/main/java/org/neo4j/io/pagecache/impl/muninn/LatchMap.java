@@ -100,6 +100,22 @@ final class LatchMap {
         return null;
     }
 
+    Latch tryTakeLatch(long identifier) {
+        if (isClosed()) {
+            return null;
+        }
+        int index = index(identifier);
+        Latch latch = new Latch(this, index);
+        if (!tryInsertLatch(index, latch)) {
+            return null;
+        }
+        if (isClosed()) {
+            latch.release();
+            return null;
+        }
+        return latch;
+    }
+
     // prevent any more latches to be acquired
 
     void close() {

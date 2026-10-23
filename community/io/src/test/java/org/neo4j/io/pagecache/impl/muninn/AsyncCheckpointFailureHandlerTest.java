@@ -48,11 +48,7 @@ class AsyncCheckpointFailureHandlerTest {
             assertThat(flushLock).isNotZero();
 
             var failureHandler = new AsyncCheckpointFailureHandler(DatabaseFlushEvent.NULL);
-            failureHandler.handleFailure(
-                    new AsyncBlockAccessorWithResult(new AsyncVectorIOData(pageRef, flushLock)),
-                    4,
-                    0,
-                    "bad news everyone");
+            failureHandler.handleFailure(4, 0, "bad news everyone", new AsyncVectorIOData(pageRef, flushLock));
             // page is still modified since flush lock was releases with false as success
             assertThat(PageMetadata.isModified(pageRef)).isTrue();
 
@@ -100,13 +96,13 @@ class AsyncCheckpointFailureHandlerTest {
 
             var failureHandler = new AsyncCheckpointFailureHandler(DatabaseFlushEvent.NULL);
             failureHandler.handleFailure(
-                    new AsyncBlockAccessorWithResult(new AsyncVectorIOData(
-                            new long[] {pageRef1, pageRef2, pageRef3},
-                            new long[] {flushLock1, flushLock2, flushLock3},
-                            3)),
                     4,
                     0,
-                    "bad news everyone");
+                    "bad news everyone",
+                    new AsyncVectorIOData(
+                            new long[] {pageRef1, pageRef2, pageRef3},
+                            new long[] {flushLock1, flushLock2, flushLock3},
+                            3));
 
             // pages are still modified anymore since flush lock was releases with false as success flag
             assertThat(PageMetadata.isModified(pageRef1)).isTrue();
@@ -160,17 +156,15 @@ class AsyncCheckpointFailureHandlerTest {
 
                 var failureHandler = new AsyncCheckpointFailureHandler(databaseFlush);
                 failureHandler.handleFailure(
-                        new AsyncBlockAccessorWithResult(new AsyncVectorIOData(
-                                new long[] {pageRef1, pageRef2}, new long[] {flushLock1, flushLock2}, 1)),
                         4,
                         0,
-                        "bad news everyone");
+                        "bad news everyone",
+                        new AsyncVectorIOData(new long[] {pageRef1, pageRef2}, new long[] {flushLock1, flushLock2}, 1));
                 failureHandler.handleFailure(
-                        new AsyncBlockAccessorWithResult(
-                                new AsyncVectorIOData(new long[] {pageRef3}, new long[] {flushLock3}, 1)),
                         4,
                         0,
-                        "bad news everyone");
+                        "bad news everyone",
+                        new AsyncVectorIOData(new long[] {pageRef3}, new long[] {flushLock3}, 1));
 
                 try (AsyncFlushFailure asyncFlushFailure = databaseFlush.asyncFlushFailure()) {
                     assertThat(asyncFlushFailure.ioPerformed()).isEqualTo(2);

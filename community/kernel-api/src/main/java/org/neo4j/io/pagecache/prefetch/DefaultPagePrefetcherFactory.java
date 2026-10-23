@@ -20,9 +20,11 @@
 package org.neo4j.io.pagecache.prefetch;
 
 import org.neo4j.annotations.service.ServiceProvider;
+import org.neo4j.configuration.Config;
 import org.neo4j.io.pagecache.PageCache;
 import org.neo4j.io.pagecache.context.CursorContextFactory;
 import org.neo4j.logging.InternalLog;
+import org.neo4j.memory.MemoryTracker;
 import org.neo4j.scheduler.JobScheduler;
 
 @ServiceProvider
@@ -33,7 +35,9 @@ public class DefaultPagePrefetcherFactory implements PagePrefetcherFactory {
             PageCache pageCache,
             JobScheduler jobScheduler,
             CursorContextFactory contextFactory,
-            InternalLog internalLog) {
+            InternalLog internalLog,
+            Config config,
+            MemoryTracker memoryTracker) {
         return PagePrefetcher.DISABLED;
     }
 

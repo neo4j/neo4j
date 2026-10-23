@@ -27,7 +27,7 @@ public final class IllegalStateExceptionFailureHandler implements AsyncFailureHa
     private IllegalStateExceptionFailureHandler() {}
 
     @Override
-    public void handleFailure(AsyncBlockAccessor asyncBlockAccessor, long data, int result, String failureMessage) {
+    public void handleFailure(long data, int result, String failureMessage, AsyncVectorIOData vectorIOData) {
         throw new IllegalStateException(failureMessage);
     }
 }

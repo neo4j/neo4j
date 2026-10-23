@@ -264,9 +264,11 @@ public interface PagedFile extends AutoCloseable {
      *
      * @param pageId - start page id
      * @param count  - number of pages to touch
+     * @param asyncBlockAccessor - available async block accessor
      * @return number of pages touched, value that is less than requested means end of file reached
      */
-    int touch(long pageId, int count, CursorContext cursorContext) throws IOException;
+    int touch(long pageId, int count, CursorContext cursorContext, AsyncBlockAccessor asyncBlockAccessor)
+            throws IOException;
 
     /**
      * Returns {@code true} when a pre-allocation request is supported for this concrete file.

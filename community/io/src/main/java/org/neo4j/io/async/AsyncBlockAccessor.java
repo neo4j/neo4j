@@ -44,15 +44,21 @@ public interface AsyncBlockAccessor extends AutoCloseable {
             int pagesToFlush)
             throws IOException;
 
-    void asyncVectorRead(int fileDescriptor, long offset, long[] bufferAddress, int[] bufferSize) throws IOException;
+    void asyncVectorRead(
+            int fileDescriptor,
+            long offset,
+            long[] bufferAddresses,
+            int[] bufferSizes,
+            long[] pageRefs,
+            int length,
+            AsyncReadCallback readCallback)
+            throws IOException;
 
     void completeSubmitted();
 
     default void completeAvailable() {
         completeSubmitted();
     }
-
-    AsyncVectorIOData asyncVectorIOData(long key);
 
     @Override
     void close();
@@ -90,17 +96,19 @@ public interface AsyncBlockAccessor extends AutoCloseable {
         }
 
         @Override
-        public void asyncVectorRead(int fileDescriptor, long offset, long[] bufferAddress, int[] bufferSize) {
+        public void asyncVectorRead(
+                int fileDescriptor,
+                long offset,
+                long[] bufferAddresses,
+                int[] bufferSizes,
+                long[] pageRefs,
+                int length,
+                AsyncReadCallback readCallback) {
             throw new UnsupportedOperationException();
         }
 
         @Override
         public void completeSubmitted() {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public AsyncVectorIOData asyncVectorIOData(long key) {
             throw new UnsupportedOperationException();
         }
 

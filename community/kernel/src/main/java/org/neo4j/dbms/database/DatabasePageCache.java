@@ -353,8 +353,9 @@ public class DatabasePageCache implements PageCache {
         }
 
         @Override
-        public int touch(long pageId, int count, CursorContext cursorContext) throws IOException {
-            return delegate.touch(pageId, count, cursorContext);
+        public int touch(long pageId, int count, CursorContext cursorContext, AsyncBlockAccessor asyncBlockAccessor)
+                throws IOException {
+            return delegate.touch(pageId, count, cursorContext, asyncBlockAccessor);
         }
 
         @Override

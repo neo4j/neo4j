@@ -21,8 +21,8 @@ package org.neo4j.io.pagecache.impl.muninn;
 
 import static org.neo4j.io.pagecache.impl.muninn.PageMetadata.unlockFlush;
 
-import org.neo4j.io.async.AsyncBlockAccessor;
 import org.neo4j.io.async.AsyncFailureHandler;
+import org.neo4j.io.async.AsyncVectorIOData;
 import org.neo4j.io.pagecache.tracing.DatabaseFlushEvent;
 
 public class AsyncCheckpointFailureHandler implements AsyncFailureHandler {
@@ -33,9 +33,8 @@ public class AsyncCheckpointFailureHandler implements AsyncFailureHandler {
     }
 
     @Override
-    public void handleFailure(AsyncBlockAccessor accessor, long data, int result, String failureMessage) {
+    public void handleFailure(long data, int result, String failureMessage, AsyncVectorIOData asyncVectorIO) {
         try (var asyncEvictionFailure = flushEvent.asyncFlushFailure()) {
-            var asyncVectorIO = accessor.asyncVectorIOData(data);
             long[] pages = asyncVectorIO.pages();
             long[] flushStamps = asyncVectorIO.flushStamps();
             for (int i = 0; i < pages.length; i++) {

@@ -23,6 +23,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Path;
 import org.neo4j.io.async.AsyncBlockAccessor;
+import org.neo4j.io.async.AsyncReadCallback;
 import org.neo4j.io.pagecache.tracing.PageFileSwapperTracer;
 
 /**
@@ -143,6 +144,23 @@ public interface PageSwapper extends Closeable {
             long[] pageRefs,
             long[] flushStamps,
             int pagesToFlush)
+            throws IOException;
+
+    /**
+     * Read the contents of the given pages, from the concrete file on the file system,
+     * starting at the location of the given startFilePageId.
+     * <p>
+     * Exceptions thrown by this method are only related to the moment of submit and do not have correlations
+     * wit actual result of IOs.
+     */
+    void asyncRead(
+            AsyncBlockAccessor accessor,
+            long startFilePageId,
+            long[] bufferAddresses,
+            int[] bufferLengths,
+            long[] pageRefs,
+            int length,
+            AsyncReadCallback callback)
             throws IOException;
 
     /**

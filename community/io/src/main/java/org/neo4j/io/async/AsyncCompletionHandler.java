@@ -21,7 +21,7 @@ package org.neo4j.io.async;
 
 @FunctionalInterface
 public interface AsyncCompletionHandler {
-    AsyncCompletionHandler EMPTY_COMPLETION_HANDLER = (asyncBlockAccessor, pageRef, result) -> {};
+    AsyncCompletionHandler EMPTY_COMPLETION_HANDLER = (pageRef, result, vectorIOData) -> {};
 
-    void handleCompletion(AsyncBlockAccessor asyncBlockAccessor, long data, int result);
+    void handleCompletion(long data, int result, AsyncVectorIOData vectorIOData);
 }

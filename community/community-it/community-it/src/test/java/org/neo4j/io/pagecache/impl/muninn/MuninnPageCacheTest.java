@@ -3179,7 +3179,7 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
         generateFile(file, fileSize);
 
         try (var pf = map(file, filePageSize)) {
-            pf.touch(0, toTouch, NULL_CONTEXT);
+            pf.touch(0, toTouch, NULL_CONTEXT, EMPTY_ASYNC_BLOCK_ACCESSOR);
 
             var faultsAfterTouch = tracer.faults();
             try (var context = contextFactory.create("testTouch");
@@ -3217,7 +3217,7 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
 
         assertThatThrownBy(() -> {
                     try (var pf = map(file, filePageSize)) {
-                        pf.touch(0, toTouch, testContextFactory.create(pageCursorTracer));
+                        pf.touch(0, toTouch, testContextFactory.create(pageCursorTracer), EMPTY_ASYNC_BLOCK_ACCESSOR);
                     }
                 })
                 .hasMessageContaining("Exception on vectored page fault.");
@@ -3234,7 +3234,8 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
 
         var sizeBefore = fs.getFileSize(file);
         try (var pf = map(file, filePageSize)) {
-            assertThat(pf.touch(fileSize - 1, toTouch, NULL_CONTEXT)).isEqualTo(1);
+            assertThat(pf.touch(fileSize - 1, toTouch, NULL_CONTEXT, EMPTY_ASYNC_BLOCK_ACCESSOR))
+                    .isEqualTo(1);
 
             try (var cursor = pf.io(fileSize, PF_SHARED_WRITE_LOCK, NULL_CONTEXT)) {
                 cursor.next();
@@ -3259,7 +3260,7 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
                 // isn't enlarged yet
                 assertThatThrownBy(() -> cursor.next(fileSize + 1)).isInstanceOf(RuntimeException.class);
             }
-            assertThat(pf.vectoredPageFault(fileSize + 1, 1, VectoredPageFaultEvent.NULL))
+            assertThat(pf.vectoredPageFault(fileSize + 1, 1, EMPTY_ASYNC_BLOCK_ACCESSOR, VectoredPageFaultEvent.NULL))
                     .isZero();
             assertThat(pf.pageFaultLatches.isEmpty()).isTrue();
         }
@@ -3280,7 +3281,7 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
                 // isn't enlarged yet
                 assertThatThrownBy(() -> cursor.next(fileSize + 1)).isInstanceOf(RuntimeException.class);
             }
-            assertThat(pf.vectoredPageFault(fileSize - 10, 20, VectoredPageFaultEvent.NULL))
+            assertThat(pf.vectoredPageFault(fileSize - 10, 20, EMPTY_ASYNC_BLOCK_ACCESSOR, VectoredPageFaultEvent.NULL))
                     .isEqualTo(10);
             assertThat(pf.pageFaultLatches.isEmpty()).isTrue();
         }
@@ -3305,8 +3306,10 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
             assertThat(latch512).isNotNull();
 
             var race = new Race();
-            race.addContestant(throwing(() -> pf.vectoredPageFault(0, 1024, VectoredPageFaultEvent.NULL)));
-            race.addContestant(throwing(() -> pf.vectoredPageFault(otherGuyStart, 1024, VectoredPageFaultEvent.NULL)));
+            race.addContestant(throwing(
+                    () -> pf.vectoredPageFault(0, 1024, EMPTY_ASYNC_BLOCK_ACCESSOR, VectoredPageFaultEvent.NULL)));
+            race.addContestant(throwing(() -> pf.vectoredPageFault(
+                    otherGuyStart, 1024, EMPTY_ASYNC_BLOCK_ACCESSOR, VectoredPageFaultEvent.NULL)));
 
             var async = race.goAsync();
             latch0.release();
@@ -3327,7 +3330,8 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
         var swapperFactory = new FailingVectoredReadSwapperFactory(pageCacheTracer);
         try (MuninnPageCache pageCache = createPageCache(fs, pageCount, pageCacheTracer, swapperFactory);
                 var pf = (MuninnPagedFile) map(pageCache, file, filePageSize)) {
-            assertThatThrownBy(() -> pf.vectoredPageFault(0, pageCount, VectoredPageFaultEvent.NULL))
+            assertThatThrownBy(() ->
+                            pf.vectoredPageFault(0, pageCount, EMPTY_ASYNC_BLOCK_ACCESSOR, VectoredPageFaultEvent.NULL))
                     .isInstanceOf(IOException.class);
 
             assertThat(pf.pageFaultLatches.isEmpty()).isTrue();
@@ -3418,28 +3422,32 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
 
         try (var pf = map(file, filePageSize)) {
             try (var context = contextFactory.create("testTouch")) {
-                assertThat(pf.touch(0, toTouch, context)).isEqualTo(toTouch);
+                assertThat(pf.touch(0, toTouch, context, EMPTY_ASYNC_BLOCK_ACCESSOR))
+                        .isEqualTo(toTouch);
             }
             assertThat(tracer.faults()).isEqualTo(initialFaults + toTouch);
             assertThat(tracer.vectoredFaults()).isEqualTo(1);
 
             // touched the same pages, no more faults
             try (var context = contextFactory.create("testTouch")) {
-                assertThat(pf.touch(0, toTouch, context)).isEqualTo(toTouch);
+                assertThat(pf.touch(0, toTouch, context, EMPTY_ASYNC_BLOCK_ACCESSOR))
+                        .isEqualTo(toTouch);
             }
             assertThat(tracer.faults()).isEqualTo(initialFaults + toTouch);
             assertThat(tracer.vectoredFaults()).isEqualTo(2);
 
             // touched new pages
             try (var context = contextFactory.create("testTouch")) {
-                assertThat(pf.touch(toTouch, toTouch, context)).isEqualTo(toTouch);
+                assertThat(pf.touch(toTouch, toTouch, context, EMPTY_ASYNC_BLOCK_ACCESSOR))
+                        .isEqualTo(toTouch);
             }
             assertThat(tracer.faults()).isEqualTo(initialFaults + toTouch * 2);
             assertThat(tracer.vectoredFaults()).isEqualTo(3);
 
             // touched pages at the end
             try (var context = contextFactory.create("testTouch")) {
-                assertThat(pf.touch(fileSize - toTouch / 2, toTouch, context)).isEqualTo(toTouch / 2);
+                assertThat(pf.touch(fileSize - toTouch / 2, toTouch, context, EMPTY_ASYNC_BLOCK_ACCESSOR))
+                        .isEqualTo(toTouch / 2);
             }
             assertThat(tracer.faults()).isEqualTo(initialFaults + toTouch * 2 + toTouch / 2);
             assertThat(tracer.vectoredFaults()).isEqualTo(4);
@@ -3467,7 +3475,8 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
             }
 
             try (var context = contextFactory.create("testTouch")) {
-                assertThat(pf.touch(0, toTouch, context)).isEqualTo(toTouch);
+                assertThat(pf.touch(0, toTouch, context, EMPTY_ASYNC_BLOCK_ACCESSOR))
+                        .isEqualTo(toTouch);
             }
             assertThat(tracer.faults()).isEqualTo(initialFaults + toTouch - 3);
         }
@@ -3489,7 +3498,8 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
 
             try (var pf = map(file, filePageSize)) {
                 try (var context = contextFactory.create("testTouch")) {
-                    assertThat(pf.touch(0, toTouch, context)).isEqualTo(toTouch);
+                    assertThat(pf.touch(0, toTouch, context, EMPTY_ASYNC_BLOCK_ACCESSOR))
+                            .isEqualTo(toTouch);
                 }
                 assertThat(tracer.faults()).isEqualTo(initialFaults + toTouch);
             }
@@ -3506,7 +3516,8 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
             var fileSize = toTouch * 4;
             generateFile(file, fileSize);
             try (var pf = map(file, filePageSize)) {
-                assertThatThrownBy(() -> pf.touch(0, toTouch, NULL_CONTEXT)).isInstanceOf(CacheLiveLockException.class);
+                assertThatThrownBy(() -> pf.touch(0, toTouch, NULL_CONTEXT, EMPTY_ASYNC_BLOCK_ACCESSOR))
+                        .isInstanceOf(CacheLiveLockException.class);
                 // after that we should be able to pin pages, i.e. locks and latches are released
                 try (var cursor = pf.io(0, PF_SHARED_READ_LOCK, NULL_CONTEXT)) {
                     for (int i = fileSize; i > 0; i--) {
@@ -3536,7 +3547,7 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
                             while (!stopFlag.get()) {
                                 try {
                                     try (var pagedFile = map(localPageCache, file, pageSize)) {
-                                        pagedFile.touch(0, 8, NULL_CONTEXT);
+                                        pagedFile.touch(0, 8, NULL_CONTEXT, EMPTY_ASYNC_BLOCK_ACCESSOR);
                                     }
                                 } catch (CacheLiveLockException ignore) {
                                 }
@@ -3582,7 +3593,7 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
                             try {
                                 boolean firstPart = true;
                                 for (int i = 0; i < 10000; i++) {
-                                    pagedFile.touch(firstPart ? 0 : 8, 8, NULL_CONTEXT);
+                                    pagedFile.touch(firstPart ? 0 : 8, 8, NULL_CONTEXT, EMPTY_ASYNC_BLOCK_ACCESSOR);
                                     firstPart = !firstPart;
                                 }
                             } catch (CacheLiveLockException

@@ -33,6 +33,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import org.neo4j.internal.unsafe.UnsafeUtil;
 import org.neo4j.io.async.AsyncBlockAccessor;
+import org.neo4j.io.async.AsyncReadCallback;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.pagecache.IOController;
 import org.neo4j.io.pagecache.PageCursor;
@@ -346,6 +347,82 @@ public final class SegmentedPageSwapper implements PageSwapper {
                             pageRefs,
                             flushStamps,
                             pagesToFlush);
+        }
+    }
+
+    @Override
+    public void asyncRead(
+            AsyncBlockAccessor accessor,
+            long startFilePageId,
+            long[] bufferAddresses,
+            int[] bufferLengths,
+            long[] pageRefs,
+            int length,
+            AsyncReadCallback callback)
+            throws IOException {
+        long pageId = startFilePageId;
+        int submitted = 0;
+        try {
+            int segment = segmentIndexFor(pageId);
+            long bytesLeft = bytesLeftInSegment(pageId);
+            long bytesToRead = 0;
+            int buffersToRead = 0;
+            for (int i = 0; i < length; i++) {
+                buffersToRead++;
+                if (bytesToRead + bufferLengths[i] < bytesLeft) {
+                    bytesToRead += bufferLengths[i];
+                } else {
+                    PageSwapper segmentSwapper = segmentAt(segment, true);
+                    if (segmentSwapper == null) {
+                        callback.completed(copyOfRange(pageRefs, 0, length), 0);
+                        return;
+                    }
+                    submitted = buffersToRead;
+                    segmentSwapper.asyncRead(
+                            accessor,
+                            pageWithinSegment(pageId),
+                            bufferAddresses,
+                            bufferLengths,
+                            pageRefs,
+                            buffersToRead,
+                            callback);
+
+                    segment++;
+                    pageId = logicalPageOf(segment, 0);
+                    bytesLeft = bytesLeftInSegment(pageId);
+                    bufferAddresses =
+                            copyOfRange(bufferAddresses, buffersToRead, Math.min(length, bufferAddresses.length));
+                    bufferLengths = copyOfRange(bufferLengths, buffersToRead, Math.min(length, bufferLengths.length));
+                    pageRefs = copyOfRange(pageRefs, buffersToRead, Math.min(length, pageRefs.length));
+                    length = bufferLengths.length;
+                    submitted = 0;
+
+                    i = -1;
+                    buffersToRead = 0;
+                    bytesToRead = 0;
+                }
+            }
+            if (bytesToRead > 0) {
+                PageSwapper segmentSwapper = segmentAt(segment, true);
+                if (segmentSwapper == null) {
+                    callback.completed(copyOfRange(pageRefs, 0, buffersToRead), 0);
+                    return;
+                }
+                submitted = buffersToRead;
+                segmentSwapper.asyncRead(
+                        accessor,
+                        pageWithinSegment(pageId),
+                        bufferAddresses,
+                        bufferLengths,
+                        pageRefs,
+                        buffersToRead,
+                        callback);
+            }
+        } catch (Exception e) {
+            if (submitted < length) {
+                callback.failed(copyOfRange(pageRefs, submitted, length));
+            }
+            throw e;
         }
     }
 

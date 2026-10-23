@@ -23,6 +23,9 @@ import org.neo4j.io.pagecache.PagedFile;
 import org.neo4j.io.pagecache.impl.muninn.swapper.PageSwapper;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionCompletion;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionFailure;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultCompletion;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultFailure;
+import org.neo4j.io.pagecache.tracing.async.SubmitEvent;
 import org.neo4j.io.pagecache.tracing.cursor.PageCursorTracer;
 
 /**
@@ -79,6 +82,21 @@ public class DelegatingPageCacheTracer implements PageCacheTracer {
     @Override
     public AsyncEvictionFailure asyncEvictionFailure() {
         return delegate.asyncEvictionFailure();
+    }
+
+    @Override
+    public SubmitEvent asyncVectorPageFaultSubmit() {
+        return delegate.asyncVectorPageFaultSubmit();
+    }
+
+    @Override
+    public AsyncFaultCompletion asyncVectorPageFaultCompletion() {
+        return delegate.asyncVectorPageFaultCompletion();
+    }
+
+    @Override
+    public AsyncFaultFailure asyncVectorPageFaultFailure() {
+        return delegate.asyncVectorPageFaultFailure();
     }
 
     @Override

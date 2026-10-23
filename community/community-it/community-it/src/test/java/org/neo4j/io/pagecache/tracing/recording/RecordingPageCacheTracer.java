@@ -34,6 +34,8 @@ import org.neo4j.io.pagecache.tracing.PageReferenceTranslator;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionCompletion;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionEvent;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionFailure;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultCompletion;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultFailure;
 import org.neo4j.io.pagecache.tracing.async.SubmitEvent;
 import org.neo4j.io.pagecache.tracing.cursor.PageCursorTracer;
 
@@ -84,6 +86,21 @@ public class RecordingPageCacheTracer extends RecordingTracer implements PageCac
     @Override
     public AsyncEvictionFailure asyncEvictionFailure() {
         return AsyncEvictionFailure.NULL;
+    }
+
+    @Override
+    public SubmitEvent asyncVectorPageFaultSubmit() {
+        return SubmitEvent.NULL;
+    }
+
+    @Override
+    public AsyncFaultCompletion asyncVectorPageFaultCompletion() {
+        return AsyncFaultCompletion.NULL;
+    }
+
+    @Override
+    public AsyncFaultFailure asyncVectorPageFaultFailure() {
+        return AsyncFaultFailure.NULL;
     }
 
     private EvictionRunEvent getEvictionRunEvent() {

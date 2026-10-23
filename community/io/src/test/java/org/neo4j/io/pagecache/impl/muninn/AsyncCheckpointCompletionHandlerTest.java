@@ -49,8 +49,7 @@ class AsyncCheckpointCompletionHandlerTest {
             assertThat(flushLock).isNotZero();
 
             var completionHandler = new AsyncCheckpointCompletionHandler(DatabaseFlushEvent.NULL);
-            completionHandler.handleCompletion(
-                    new AsyncBlockAccessorWithResult(new AsyncVectorIOData(pageRef, flushLock)), 4, 0);
+            completionHandler.handleCompletion(4, 0, new AsyncVectorIOData(pageRef, flushLock));
             // page is not modified anymore since flush lock was releases with success flag
             assertThat(PageMetadata.isModified(pageRef)).isFalse();
             // can flush lock again
@@ -97,12 +96,12 @@ class AsyncCheckpointCompletionHandlerTest {
 
             var completionHandler = new AsyncCheckpointCompletionHandler(DatabaseFlushEvent.NULL);
             completionHandler.handleCompletion(
-                    new AsyncBlockAccessorWithResult(new AsyncVectorIOData(
+                    4,
+                    0,
+                    new AsyncVectorIOData(
                             new long[] {pageRef1, pageRef2, pageRef3},
                             new long[] {flushLock1, flushLock2, flushLock3},
-                            3)),
-                    4,
-                    0);
+                            3));
 
             // pages are not modified anymore since flush lock was releases with success flag
             assertThat(PageMetadata.isModified(pageRef1)).isFalse();
@@ -146,16 +145,12 @@ class AsyncCheckpointCompletionHandlerTest {
 
                 var completionHandler = new AsyncCheckpointCompletionHandler(databaseFlush);
                 completionHandler.handleCompletion(
-                        new AsyncBlockAccessorWithResult(new AsyncVectorIOData(
-                                new long[] {pageRef1, pageRef2}, new long[] {flushLock1, flushLock2}, 1)),
                         4,
-                        0);
+                        0,
+                        new AsyncVectorIOData(new long[] {pageRef1, pageRef2}, new long[] {flushLock1, flushLock2}, 1));
 
                 completionHandler.handleCompletion(
-                        new AsyncBlockAccessorWithResult(
-                                new AsyncVectorIOData(new long[] {pageRef3}, new long[] {flushLock3}, 1)),
-                        4,
-                        0);
+                        4, 0, new AsyncVectorIOData(new long[] {pageRef3}, new long[] {flushLock3}, 1));
 
                 try (AsyncFlushCompletion asyncFlushCompletion = databaseFlush.asyncFlushCompletion()) {
                     assertThat(asyncFlushCompletion.ioPerformed()).isEqualTo(2);

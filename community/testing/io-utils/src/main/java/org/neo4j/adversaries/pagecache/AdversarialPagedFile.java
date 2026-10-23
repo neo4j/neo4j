@@ -89,9 +89,10 @@ public class AdversarialPagedFile extends DelegatingPagedFile {
     }
 
     @Override
-    public int touch(long pageId, int count, CursorContext cursorContext) throws IOException {
+    public int touch(long pageId, int count, CursorContext cursorContext, AsyncBlockAccessor asyncBlockAccessor)
+            throws IOException {
         adversary.injectFailure(IOException.class);
-        return delegate.touch(pageId, count, cursorContext);
+        return delegate.touch(pageId, count, cursorContext, asyncBlockAccessor);
     }
 
     @Override

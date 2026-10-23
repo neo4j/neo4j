@@ -20,9 +20,11 @@
 package org.neo4j.io.pagecache.prefetch;
 
 import org.neo4j.annotations.service.Service;
+import org.neo4j.configuration.Config;
 import org.neo4j.io.pagecache.PageCache;
 import org.neo4j.io.pagecache.context.CursorContextFactory;
 import org.neo4j.logging.InternalLog;
+import org.neo4j.memory.MemoryTracker;
 import org.neo4j.scheduler.JobScheduler;
 import org.neo4j.service.PrioritizedService;
 import org.neo4j.service.Services;
@@ -34,7 +36,9 @@ public interface PagePrefetcherFactory extends PrioritizedService {
             PageCache pageCache,
             JobScheduler jobScheduler,
             CursorContextFactory contextFactory,
-            InternalLog internalLog);
+            InternalLog internalLog,
+            Config config,
+            MemoryTracker memoryTracker);
 
     static PagePrefetcherFactory getInstance() {
         return PagePrefetcherFactoryHolder.PAGE_PREFETCHER_FACTORY;

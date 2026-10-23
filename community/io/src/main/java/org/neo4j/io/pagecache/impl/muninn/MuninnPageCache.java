@@ -58,6 +58,7 @@ import org.eclipse.collections.api.set.ImmutableSet;
 import org.neo4j.internal.unsafe.UnsafeUtil;
 import org.neo4j.io.async.AsyncBlockAccessor;
 import org.neo4j.io.async.AsyncIOProvider;
+import org.neo4j.io.async.AsyncVectorIOData;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.pagecache.IOController;
 import org.neo4j.io.pagecache.PageCache;
@@ -1140,7 +1141,7 @@ public class MuninnPageCache implements PageCache {
         return "Page ref: " + metadata + " swapper: " + swapperId;
     }
 
-    private void onPageEvictionComplete(AsyncBlockAccessor asyncBlockAccessor, long data, int resultBytes) {
+    private void onPageEvictionComplete(long data, int resultBytes, AsyncVectorIOData vectorIOData) {
         // data on single page write is a pageRef
         try (var evictionCompletion = pageCacheTracer.asyncEvictionCompletion()) {
             // in write completed case result is the number of written bytes
@@ -1150,7 +1151,7 @@ public class MuninnPageCache implements PageCache {
         }
     }
 
-    private void onPageEvictionFailure(AsyncBlockAccessor asyncBlockAccessor, long data, int result, String message) {
+    private void onPageEvictionFailure(long data, int result, String message, AsyncVectorIOData vectorIOData) {
         // data on single page write is a pageRef
         try (var evictionFailure = pageCacheTracer.asyncEvictionFailure()) {
             EvictionLogic.onPageEvictionFailure(data);

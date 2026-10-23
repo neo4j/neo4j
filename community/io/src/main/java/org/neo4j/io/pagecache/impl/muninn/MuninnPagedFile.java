@@ -1170,7 +1170,8 @@ final class MuninnPagedFile implements PagedFile, Flushable {
      * Grab page fault latches for unmapped pages starting from pageId up to count, latches will be put into the latches array.
      * Returns number of grabbed latches
      */
-    private int grabPageFaultLatches(long pageId, int count, LatchMap.Latch[] latches) throws FileIsNotMappedException {
+    private int grabPageFaultLatches(long pageId, int count, LatchMap.Latch[] latches, boolean awaitLatches)
+            throws FileIsNotMappedException {
         int latchesToGrab = pageFaultLatches.maxContinuousLatches(pageId, count);
 
         int index = 0;
@@ -1188,7 +1189,9 @@ final class MuninnPagedFile implements PagedFile, Flushable {
             for (; ; ) {
                 int mappedPageId = translationTableGetVolatile(chunk, chunkIndex);
                 if (mappedPageId == UNMAPPED_TTE) {
-                    var latch = pageFaultLatches.takeOrAwaitLatch(pageId + index);
+                    var latch = awaitLatches
+                            ? pageFaultLatches.takeOrAwaitLatch(pageId + index)
+                            : pageFaultLatches.tryTakeLatch(pageId + index);
                     if (latch != null) {
                         // double check that no race with other page fault
                         if (translationTableGetVolatile(chunk, chunkIndex) == UNMAPPED_TTE) {
@@ -1200,6 +1203,8 @@ final class MuninnPagedFile implements PagedFile, Flushable {
                             latch.release();
                             return index;
                         }
+                    } else if (!awaitLatches) {
+                        return index;
                     } else {
                         // check that we are still mapped
                         getLastPageId();
@@ -1222,16 +1227,21 @@ final class MuninnPagedFile implements PagedFile, Flushable {
     }
 
     @Override
-    public int touch(long pageId, int count, CursorContext cursorContext) throws IOException {
+    public int touch(long pageId, int count, CursorContext cursorContext, AsyncBlockAccessor asyncBlockAccessor)
+            throws IOException {
         var lastPageId = getLastPageId();
         if (pageId < 0 || pageId > lastPageId) {
             return 0;
         }
         count = Math.min(count, (int) (lastPageId - pageId + 1));
+        if (asyncBlockAccessor.isAvailable()) {
+            return asyncVectorPageFault(pageId, count, cursorContext, asyncBlockAccessor);
+        }
+
         int touched = 0;
         if (USE_VECTORIZED_TOUCH) {
             try (var faultEvent = cursorContext.getCursorTracer().beginVectoredPageFault(swapper)) {
-                touched = vectoredPageFault(pageId, count, faultEvent);
+                touched = vectoredPageFault(pageId, count, EMPTY_ASYNC_BLOCK_ACCESSOR, faultEvent);
             }
         }
         if (touched < count) {
@@ -1243,6 +1253,85 @@ final class MuninnPagedFile implements PagedFile, Flushable {
             }
         }
         return touched;
+    }
+
+    private int asyncVectorPageFault(
+            long pageId, int count, CursorContext cursorContext, AsyncBlockAccessor asyncBlockAccessor)
+            throws IOException {
+        try (var faultEvent = cursorContext.getCursorTracer().beginVectoredPageFault(swapper)) {
+            int submitted = 0;
+            int progress = 0;
+            while (progress < count) {
+                int pages = vectoredPageFault(pageId + progress, count - progress, asyncBlockAccessor, faultEvent);
+                progress += pages == 0 ? 1 : pages;
+                submitted += pages;
+            }
+            return submitted;
+        }
+    }
+
+    void completeAsyncFault(AsyncVectorPageFaultCallback fault, long[] pageRefs, int bytesRead) {
+        zeroUnreadTail(pageRefs, bytesRead);
+        var swapperTracer = swapper.fileSwapperTracer();
+        try (var completion = pageCacheTracer.asyncVectorPageFaultCompletion()) {
+            for (long pageRef : pageRefs) {
+                LatchMap.Latch latch = fault.latchFor(getFilePageId(pageRef));
+                publishFaultedPage(pageRef);
+                unlockExclusive(pageRef);
+                latch.release();
+            }
+            completion.addBytesRead(Math.max(bytesRead, 0), swapperTracer);
+            completion.addPagesCompleted(pageRefs.length, swapperTracer);
+        }
+    }
+
+    void failAsyncFault(AsyncVectorPageFaultCallback fault, long[] pageRefs) {
+        var swapperTracer = swapper.fileSwapperTracer();
+        try (var failure = pageCacheTracer.asyncVectorPageFaultFailure()) {
+            try (EvictionRunEvent evictionEvent = pageCacheTracer.beginEviction()) {
+                for (long pageRef : pageRefs) {
+                    long filePageId = getFilePageId(pageRef);
+                    unmapFailedPageFault(filePageId, pageRef, evictionEvent);
+                    fault.latchFor(filePageId).release();
+                }
+            }
+            failure.addPagesFailed(pageRefs.length, swapperTracer);
+        }
+    }
+
+    private void publishFaultedPage(long pageRef) {
+        long filePageId = getFilePageId(pageRef);
+        setSwapperId(pageRef, swapperId);
+        // Page now considered isBoundTo( swapper, filePageId )
+        // Put the page in the translation table before we undo the exclusive lock, as we could otherwise race
+        // with
+        // eviction, and the onEvict callback expects to find a MuninnPage object in the table.
+        translationTableSetVolatile(
+                translationTable[computeChunkId(filePageId)],
+                computeChunkIndex(filePageId),
+                pageMetadata.toId(pageRef));
+    }
+
+    private void zeroUnreadTail(long[] pageRefs, int bytesRead) {
+        if (bytesRead >= (long) pageRefs.length * filePageSize) {
+            return;
+        }
+        long bytesKept = Math.max(bytesRead, 0);
+        for (long pageRef : pageRefs) {
+            if (bytesKept >= filePageSize) {
+                bytesKept = Math.subtractExact(bytesKept, filePageSize);
+            } else {
+                UnsafeUtil.setMemory(
+                        getAddress(pageRef) + bytesKept, filePageSize - bytesKept, MuninnPageCache.ZERO_BYTE);
+                bytesKept = 0;
+            }
+        }
+    }
+
+    private void unmapFailedPageFault(long filePageId, long pageRef, EvictionRunEvent evictionEvent) {
+        translationTableSetVolatile(
+                translationTable[computeChunkId(filePageId)], computeChunkIndex(filePageId), UNMAPPED_TTE);
+        releaseFailedPageFault(pageRef, evictionEvent);
     }
 
     @Override
@@ -1279,12 +1368,14 @@ final class MuninnPagedFile implements PagedFile, Flushable {
     }
 
     @VisibleForTesting
-    int vectoredPageFault(long filePageId, int count, VectoredPageFaultEvent faultEvent) throws IOException {
+    int vectoredPageFault(long filePageId, int count, AsyncBlockAccessor accessor, VectoredPageFaultEvent faultEvent)
+            throws IOException {
         var latches = new LatchMap.Latch[count];
         long[] pageRefs = new long[count];
         boolean unlockExclusive = true;
+        boolean asyncPageFault = false;
         try {
-            int numberOfPages = grabPageFaultLatches(filePageId, count, latches);
+            int numberOfPages = grabPageFaultLatches(filePageId, count, latches, !accessor.isAvailable());
             // Note: It is important that we assign the filePageId after we grabbed it.
             // Because we don't assign the swapper until the swapping-in has succeeded, the page will not be
             // considered bound to the file page, so any subsequent thread that finds the page in their
@@ -1301,49 +1392,65 @@ final class MuninnPagedFile implements PagedFile, Flushable {
                 bufferLengths[i] = filePageSize;
             }
 
-            long bytesRead = swapper.read(filePageId, bufferAddresses, bufferLengths, numberOfPages);
+            asyncPageFault = accessor.isAvailable();
+            if (asyncPageFault) {
+                return asyncVectorPageFault(
+                        filePageId, accessor, latches, bufferAddresses, bufferLengths, pageRefs, numberOfPages);
+            }
 
+            long bytesRead = swapper.read(filePageId, bufferAddresses, bufferLengths, numberOfPages);
             faultEvent.addBytesRead(bytesRead);
             for (int i = 0; i < numberOfPages; i++) {
-                setSwapperId(pageRefs[i], swapperId);
-                // Page now considered isBoundTo( swapper, filePageId )
-                // Put the page in the translation table before we undo the exclusive lock, as we could otherwise race
-                // with
-                // eviction, and the onEvict callback expects to find a MuninnPage object in the table.
-                int pageCachePageId = this.pageMetadata.toId(pageRefs[i]);
-                int chunkId = computeChunkId(filePageId + i);
-                int chunkIndex = computeChunkIndex(filePageId + i);
-                translationTableSetVolatile(translationTable[chunkId], chunkIndex, pageCachePageId);
+                publishFaultedPage(pageRefs[i]);
             }
             faultEvent.addPagesFaulted(numberOfPages, pageRefs, this.pageMetadata);
             return numberOfPages;
         } catch (Throwable throwable) {
             faultEvent.setException(throwable);
-            // mark pages as unmapped
-            try (EvictionRunEvent evictionEvent = pageCacheTracer.beginEviction()) {
-                for (int i = 0; i < pageRefs.length && pageRefs[i] != 0; i++) {
-                    int chunkId = computeChunkId(filePageId + i);
-                    int chunkIndex = computeChunkIndex(filePageId + i);
-                    translationTableSetVolatile(translationTable[chunkId], chunkIndex, UNMAPPED_TTE);
-
-                    releaseFailedPageFault(pageRefs[i], evictionEvent);
+            if (!asyncPageFault) {
+                try (EvictionRunEvent evictionEvent = pageCacheTracer.beginEviction()) {
+                    for (int i = 0; i < pageRefs.length && pageRefs[i] != 0; i++) {
+                        unmapFailedPageFault(filePageId + i, pageRefs[i], evictionEvent);
+                    }
                 }
-                unlockExclusive = false;
             }
+            unlockExclusive = false;
             throw throwable;
         } finally {
-            if (unlockExclusive) {
-                for (int i = 0; i < pageRefs.length && pageRefs[i] != 0; i++) {
-                    unlockExclusive(pageRefs[i]);
+            if (!asyncPageFault) {
+                if (unlockExclusive) {
+                    for (int i = 0; i < pageRefs.length && pageRefs[i] != 0; i++) {
+                        unlockExclusive(pageRefs[i]);
+                    }
                 }
-            }
-            //noinspection ForLoopReplaceableByForEach
-            for (int i = 0; i < latches.length; i++) {
-                if (latches[i] != null) {
-                    latches[i].release();
+                //noinspection ForLoopReplaceableByForEach
+                for (int i = 0; i < latches.length; i++) {
+                    if (latches[i] != null) {
+                        latches[i].release();
+                    }
                 }
             }
         }
+    }
+
+    private int asyncVectorPageFault(
+            long filePageId,
+            AsyncBlockAccessor accessor,
+            LatchMap.Latch[] latches,
+            long[] bufferAddresses,
+            int[] bufferLengths,
+            long[] pageRefs,
+            int numberOfPages)
+            throws IOException {
+        var fault = new AsyncVectorPageFaultCallback(this, filePageId, latches);
+        try (var submitEvent = pageCacheTracer.asyncVectorPageFaultSubmit()) {
+            swapper.asyncRead(accessor, filePageId, bufferAddresses, bufferLengths, pageRefs, numberOfPages, fault);
+            submitEvent.addSubmittedPages(numberOfPages);
+        } catch (Exception e) {
+            accessor.completeSubmitted();
+            throw new RuntimeException(e);
+        }
+        return numberOfPages;
     }
 
     void releaseFailedPageFault(long pageRef) {

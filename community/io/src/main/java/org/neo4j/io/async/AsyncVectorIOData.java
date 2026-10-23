@@ -19,9 +19,13 @@
  */
 package org.neo4j.io.async;
 
-public record AsyncVectorIOData(long[] pages, long[] flushStamps, int numberOfBuffers) {
+public record AsyncVectorIOData(long[] pages, long[] flushStamps, int numberOfBuffers, AsyncReadCallback readCallback) {
 
     public AsyncVectorIOData(long page, long flushStamp) {
-        this(new long[] {page}, new long[] {flushStamp}, 1);
+        this(new long[] {page}, new long[] {flushStamp}, 1, null);
+    }
+
+    public AsyncVectorIOData(long[] pages, long[] flushStamps, int numberOfBuffers) {
+        this(pages, flushStamps, numberOfBuffers, null);
     }
 }

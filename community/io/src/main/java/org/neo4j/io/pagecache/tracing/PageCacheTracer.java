@@ -26,6 +26,9 @@ import org.neo4j.io.pagecache.monitoring.PageCacheCounters;
 import org.neo4j.io.pagecache.tracing.FileFlushEvent.FileFlushEventProvider;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionCompletion;
 import org.neo4j.io.pagecache.tracing.async.AsyncEvictionFailure;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultCompletion;
+import org.neo4j.io.pagecache.tracing.async.AsyncFaultFailure;
+import org.neo4j.io.pagecache.tracing.async.SubmitEvent;
 import org.neo4j.io.pagecache.tracing.cursor.PageCursorTracer;
 
 /**
@@ -72,6 +75,21 @@ public interface PageCacheTracer extends PageCacheCounters, FileFlushEventProvid
         @Override
         public AsyncEvictionFailure asyncEvictionFailure() {
             return AsyncEvictionFailure.NULL;
+        }
+
+        @Override
+        public SubmitEvent asyncVectorPageFaultSubmit() {
+            return SubmitEvent.NULL;
+        }
+
+        @Override
+        public AsyncFaultCompletion asyncVectorPageFaultCompletion() {
+            return AsyncFaultCompletion.NULL;
+        }
+
+        @Override
+        public AsyncFaultFailure asyncVectorPageFaultFailure() {
+            return AsyncFaultFailure.NULL;
         }
 
         @Override
@@ -402,6 +420,21 @@ public interface PageCacheTracer extends PageCacheCounters, FileFlushEventProvid
      * Async page eviction failure event.
      */
     AsyncEvictionFailure asyncEvictionFailure();
+
+    /**
+     * Async vector page fault submit event.
+     */
+    SubmitEvent asyncVectorPageFaultSubmit();
+
+    /**
+     * Async vector page fault completion event.
+     */
+    AsyncFaultCompletion asyncVectorPageFaultCompletion();
+
+    /**
+     * Async vector page fault failure event.
+     */
+    AsyncFaultFailure asyncVectorPageFaultFailure();
 
     /**
      * Start database flush event

@@ -22,6 +22,7 @@ package org.neo4j.io.pagecache.tracing;
 import java.io.IOException;
 import java.nio.file.Path;
 import org.neo4j.io.async.AsyncBlockAccessor;
+import org.neo4j.io.async.AsyncReadCallback;
 import org.neo4j.io.pagecache.impl.muninn.swapper.PageSwapper;
 
 public class DummyPageSwapper implements PageSwapper {
@@ -131,4 +132,14 @@ public class DummyPageSwapper implements PageSwapper {
             long[] pageRefs,
             long[] flushStamps,
             int pagesToFlush) {}
+
+    @Override
+    public void asyncRead(
+            AsyncBlockAccessor accessor,
+            long startFilePageId,
+            long[] bufferAddresses,
+            int[] bufferLengths,
+            long[] pageRefs,
+            int length,
+            AsyncReadCallback callback) {}
 }
