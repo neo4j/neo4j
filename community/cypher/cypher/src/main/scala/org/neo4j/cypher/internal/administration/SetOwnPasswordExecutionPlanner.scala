@@ -44,6 +44,7 @@ import org.neo4j.exceptions.InternalException
 import org.neo4j.exceptions.InvalidArgumentException
 import org.neo4j.exceptions.Neo4jException
 import org.neo4j.exceptions.SecurityAdministrationException
+import org.neo4j.internal.helpers.NameUtil.escapeBackticks
 import org.neo4j.internal.kernel.api.security.AbstractSecurityLog
 import org.neo4j.internal.kernel.api.security.SecurityAuthorizationHandler
 import org.neo4j.internal.kernel.api.security.SecurityExceptionLogger
@@ -73,13 +74,14 @@ case class SetOwnPasswordExecutionPlanner(
     sourcePlan: Option[ExecutionPlan]
   ): ExecutionPlan = {
     val usernameKey = internalKey("username")
-    val newPw = getPasswordExpression(newPassword, isEncryptedPassword = false, Array(usernameKey))(config)
     val (currentKeyBytes, currentValueBytes, currentConverterBytes) = getPasswordFieldsCurrent(currentPassword)
+    val newPw =
+      getPasswordExpression(newPassword, isEncryptedPassword = false, Array(usernameKey, currentKeyBytes))(config)
     def currentUser(p: MapValue): String = p.get(usernameKey).asInstanceOf[TextValue].stringValue()
     val query =
       s"""MATCH (user:$USER {name: $$`$usernameKey`})
          |WITH user, user.$USER_CREDENTIALS_PROPERTY AS oldCredentials
-         |SET user.$USER_CREDENTIALS_PROPERTY = $$`${newPw.key}`
+         |SET user.$USER_CREDENTIALS_PROPERTY = $$`${escapeBackticks(newPw.key)}`
          |SET user.$USER_CREDENTIALS_EXPIRED_PROPERTY = false
          |RETURN oldCredentials""".stripMargin
 
@@ -159,7 +161,7 @@ case class SetOwnPasswordExecutionPlanner(
       case parameterPassword: Parameter =>
         validateStringParameterType(parameterPassword)
         val passwordParameter = parameterPassword.name
-        val renamedParameter = s"__current_${passwordParameter}_bytes"
+        val renamedParameter = internalKey("current_password") + "_bytes"
         def convertPasswordParameters(params: MapValue): MapValue = {
           val encodedPassword = getValidPasswordParameter(params, passwordParameter)
           params.updatedWith(renamedParameter, Values.byteArray(encodedPassword))

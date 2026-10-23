@@ -214,4 +214,24 @@ class AdministrationCommandRuntimeTest extends CommunityCypherTestSuite {
     )
   }
 
+  test("ensureUniqueParamName should leave a name that does not collide untouched") {
+    AdministrationCommandRuntime.ensureUniqueParamName(
+      "__internal_password_hashed",
+      Array("__internal_username", "__internal_uuid")
+    ) shouldBe "__internal_password_hashed"
+  }
+
+  test("ensureUniqueParamName should append an underscore per colliding name") {
+    AdministrationCommandRuntime.ensureUniqueParamName("key", Array("key")) shouldBe "key_"
+    AdministrationCommandRuntime.ensureUniqueParamName("key", Array("key", "key_")) shouldBe "key__"
+  }
+
+  test("ensureUniqueParamName should resolve collisions regardless of the order given") {
+    AdministrationCommandRuntime.ensureUniqueParamName("key", Array("key_", "key")) shouldBe "key__"
+  }
+
+  test("ensureUniqueParamName should ignore duplicate collisions") {
+    AdministrationCommandRuntime.ensureUniqueParamName("key", Array("key", "key")) shouldBe "key_"
+  }
+
 }

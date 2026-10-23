@@ -87,6 +87,7 @@ import org.neo4j.exceptions.ParameterWrongTypeException
 import org.neo4j.gqlstatus.PrivilegeGqlCodeEntity
 import org.neo4j.graphdb.Direction
 import org.neo4j.graphdb.Transaction
+import org.neo4j.internal.helpers.NameUtil.escapeBackticks
 import org.neo4j.internal.helpers.collection.Iterators
 import org.neo4j.internal.kernel.api.security.SecurityAuthorizationHandler
 import org.neo4j.kernel.api.exceptions.Status
@@ -174,9 +175,11 @@ object AdministrationCommandRuntime {
       case parameterPassword: Parameter =>
         validateStringParameterType(parameterPassword)
 
+        // Derived from a fixed name, never the client-chosen one: these keys reach generated query text,
+        // where a crafted name could break out of the quoted reference.
         // make sure we get a unique parameter name so we don't overwrite other parameters
-        val hashedPwKey = ensureUniqueParamName(internalKey(parameterPassword.name) + "_hashed", otherParams)
-        val passwordByteKey = ensureUniqueParamName(internalKey(parameterPassword.name) + "_bytes", otherParams)
+        val hashedPwKey = ensureUniqueParamName(internalKey("password") + "_hashed", otherParams)
+        val passwordByteKey = ensureUniqueParamName(internalKey("password") + "_bytes", otherParams)
 
         def convertPasswordParameters(params: MapValue): MapValue = {
           val encodedPassword = getValidPasswordParameter(params, parameterPassword.name)
@@ -293,7 +296,7 @@ object AdministrationCommandRuntime {
       s", $USER_HOME_DB_PROPERTY: $$`${ddf.displayNameKey}`"
     ).getOrElse("")
     val nativeAuthCypher = credentialsOption.map(credentials =>
-      s", $USER_CREDENTIALS_PROPERTY: $$`${credentials.key}`, $USER_CREDENTIALS_EXPIRED_PROPERTY: $$`$passwordChangeRequiredKey`"
+      s", $USER_CREDENTIALS_PROPERTY: $$`${escapeBackticks(credentials.key)}`, $USER_CREDENTIALS_EXPIRED_PROPERTY: $$`$passwordChangeRequiredKey`"
     ).getOrElse("")
 
     def authMapGenerator: ParameterGenerationFunction = (_, _, params) => {
@@ -455,7 +458,7 @@ object AdministrationCommandRuntime {
       val propertyName: String = param._1
       val key: String = param._2
       val value: Value = param._3
-      (acc._1 + s" SET user.$propertyName = $$`$key`", acc._2 :+ key, acc._3 :+ value)
+      (acc._1 + s" SET user.$propertyName = $$`${escapeBackticks(key)}`", acc._2 :+ key, acc._3 :+ value)
     }
     val parameterKeys: Array[String] =
       ((keys ++ maybePw.map(_.bytesKey).toSeq) :+ userNameFields.nameKey).toArray ++ Array(
