@@ -118,6 +118,7 @@ class SingleRootLayer<KEY, VALUE> extends RootLayer<SingleRoot, KEY, VALUE> {
             int numThreads)
             throws IOException {
         long generation = support.generation();
+        @SuppressWarnings("resource")
         var pagedFile = support.pagedFile();
         new GBPTreeConsistencyChecker<>(
                         leafNode,
@@ -251,12 +252,26 @@ class SingleRootLayer<KEY, VALUE> extends RootLayer<SingleRoot, KEY, VALUE> {
 
         @Override
         public Writer<KEY, VALUE> writer(int flags, CursorContext cursorContext) throws IOException {
+            if ((flags & DataTree.W_SORTED_LOAD) != 0) {
+                Preconditions.checkArgument(
+                        (flags & DataTree.W_BATCHED_SINGLE_THREADED) != 0,
+                        "W_SORTED_LOAD requires W_BATCHED_SINGLE_THREADED");
+                return support.newInitializedSortedLoadWriter(
+                        layout, SingleRootLayer.this, leafNode, internalNode, cursorContext);
+            }
             if ((flags & DataTree.W_BATCHED_SINGLE_THREADED) != 0) {
                 return support.initializeWriter(batchedWriter, flags, cursorContext);
             } else {
                 return support.newInitializedWriter(
                         layout, SingleRootLayer.this, leafNode, internalNode, cursorContext, flags, DATA_LAYER_FLAG);
             }
+        }
+
+        @Override
+        public SortedLoad<KEY, VALUE> sortedLoad(int numberOfRanges, CursorContext cursorContext) throws IOException {
+            Preconditions.checkArgument(numberOfRanges > 0, "A sorted load needs at least one range");
+            return support.newInitializedSortedLoad(
+                    layout, SingleRootLayer.this, leafNode, internalNode, numberOfRanges, cursorContext);
         }
 
         @Override

@@ -35,11 +35,13 @@ import org.eclipse.collections.impl.factory.Lists;
 import org.neo4j.index.internal.gbptree.Layout;
 import org.neo4j.io.IOUtils;
 import org.neo4j.io.fs.FileSystemAbstraction;
+import org.neo4j.io.fs.ReadAheadChannel;
 import org.neo4j.io.fs.StoreChannel;
 import org.neo4j.io.memory.ByteBufferFactory;
 import org.neo4j.io.memory.ByteBufferFactory.Allocator;
 import org.neo4j.io.memory.ScopedBuffer;
 import org.neo4j.io.pagecache.ByteArrayPageCursor;
+import org.neo4j.io.pagecache.PageCursor;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.util.Preconditions;
 
@@ -70,6 +72,9 @@ class BlockStorage<KEY, VALUE> implements Closeable {
     private final Path blockFile;
     private final boolean legacyMerge;
     private final int minMergeReadBufferSize;
+    private final boolean sampleFinalBlock;
+    // The samples of the last block written, which are those of the final block once merged into one
+    private BlockEntrySamples<KEY> samples;
     private long numberOfBlocksInCurrentFile;
     private int maxEntrySize;
     private int currentBufferSize;
@@ -86,7 +91,26 @@ class BlockStorage<KEY, VALUE> implements Closeable {
             boolean legacyMerge,
             int minMergeReadBufferSize)
             throws IOException {
+        this(layout, bufferFactory, fs, blockFile, monitor, memoryTracker, legacyMerge, minMergeReadBufferSize, false);
+    }
+
+    /**
+     * @param sampleFinalBlock whether to keep {@link BlockEntrySamples} of the single block the entries end up in, so that
+     * it can be read in key ranges, see {@link #rangeReader(ByteBuffer, Object, Object)}.
+     */
+    BlockStorage(
+            Layout<KEY, VALUE> layout,
+            ByteBufferFactory bufferFactory,
+            FileSystemAbstraction fs,
+            Path blockFile,
+            Monitor monitor,
+            MemoryTracker memoryTracker,
+            boolean legacyMerge,
+            int minMergeReadBufferSize,
+            boolean sampleFinalBlock)
+            throws IOException {
         this.layout = layout;
+        this.sampleFinalBlock = sampleFinalBlock;
         this.minMergeReadBufferSize = minMergeReadBufferSize;
         this.legacyMerge = legacyMerge;
         this.fs = fs;
@@ -117,7 +141,7 @@ class BlockStorage<KEY, VALUE> implements Closeable {
         int entrySize = BlockEntry.entrySize(layout, key, value);
 
         if (currentBufferSize + entrySize > blockSize) {
-            flushAndResetBuffer();
+            flushAndResetBufferWithoutSamples();
         }
 
         bufferedEntries.add(new BlockEntry<>(key, value));
@@ -132,7 +156,7 @@ class BlockStorage<KEY, VALUE> implements Closeable {
         }
 
         if (!bufferedEntries.isEmpty()) {
-            flushAndResetBuffer();
+            flushAndResetBufferWithoutSamples();
         }
         doneAdding = true;
         storeChannel.close();
@@ -143,7 +167,7 @@ class BlockStorage<KEY, VALUE> implements Closeable {
         currentBufferSize = BLOCK_HEADER_SIZE;
     }
 
-    private void flushAndResetBuffer() throws IOException {
+    private void flushAndResetBufferWithoutSamples() throws IOException {
         bufferedEntries.sortThis(comparator);
 
         ListBasedBlockEntryCursor<KEY, VALUE> entries = new ListBasedBlockEntryCursor<>(bufferedEntries);
@@ -156,7 +180,8 @@ class BlockStorage<KEY, VALUE> implements Closeable {
                     bufferedEntries.size(),
                     NOT_CANCELLABLE,
                     count -> entryCount += count,
-                    byteBuffer);
+                    byteBuffer,
+                    null);
         } finally {
             bufferFactory.releaseThreadLocalBuffer();
         }
@@ -173,8 +198,8 @@ class BlockStorage<KEY, VALUE> implements Closeable {
      * As long as source contain more than a single block more merge iterations are needed and we start over again.
      * When source only contain a single block we are finished and the extra file is deleted and {@link #blockFile} contains the result with a single sorted
      * block.
-     *
-     * See {@link #performSingleMerge(int, BlockReader, StoreChannel, Cancellation, ByteBuffer[], ByteBuffer)} for further details.
+     * <p>
+     * See {@link #performSingleMerge(int, BlockReader, StoreChannel, Cancellation, ByteBuffer[], ByteBuffer, BlockEntrySamples)} for further details.
      *
      * @param mergeFactor number of read buffers of the block size to merge with, which is what bounds the memory used by a merge.
      * With fewer blocks than this every block gets a whole buffer.
@@ -203,6 +228,7 @@ class BlockStorage<KEY, VALUE> implements Closeable {
                 // After this step, target will contain fewer blocks than source, but may need another merge iteration.
                 MergePlan plan = planMerge(numberOfBlocksInCurrentFile, mergeFactor, bufferSize, minReadBufferSize);
                 ByteBuffer[] blockBuffers = readBuffers.slice(plan.readBufferSize());
+                boolean finalIteration = plan.fanIn() >= numberOfBlocksInCurrentFile;
                 try (BlockReader<KEY, VALUE> reader = reader(sourceFile, false);
                         StoreChannel targetChannel = fs.write(targetFile)) {
                     long blocksMergedSoFar = 0;
@@ -214,7 +240,8 @@ class BlockStorage<KEY, VALUE> implements Closeable {
                                 targetChannel,
                                 cancellation,
                                 blockBuffers,
-                                writeBuffer.getBuffer());
+                                writeBuffer.getBuffer(),
+                                newSamples(finalIteration));
                         blocksInMergedFile++;
                     }
                     numberOfBlocksInCurrentFile = blocksInMergedFile;
@@ -228,13 +255,43 @@ class BlockStorage<KEY, VALUE> implements Closeable {
             }
         } finally {
             if (sourceFile == blockFile) {
-                if (fs.fileExists(tempFile)) {
-                    fs.deleteFile(tempFile);
-                }
+                fs.deleteFile(tempFile);
             } else {
                 fs.deleteFile(blockFile);
                 fs.renameFile(tempFile, blockFile);
             }
+        }
+        //noinspection resource
+        if (sampleFinalBlock
+                && numberOfBlocksInCurrentFile == 1
+                && finalBlockSamples() == null
+                && !cancellation.cancelled()) {
+            sampleSingleBlock();
+        }
+    }
+
+    /**
+     * Samples the block of a storage which never needed merging, which is no larger than the block size.
+     */
+    private void sampleSingleBlock() throws IOException {
+        @SuppressWarnings("resource")
+        BlockEntrySamples<KEY> blockSamples = newSamples(true);
+        if (blockSamples == null) {
+            return;
+        }
+
+        try (Allocator allocator = bufferFactory.newLocalAllocator();
+                ScopedBuffer buffer = allocator.allocate(minMergeReadBufferSize(), memoryTracker);
+                BlockReader<KEY, VALUE> reader = reader(false);
+                BlockEntryReader<KEY, VALUE> block = reader.nextBlock(buffer)) {
+            blockSamples.expectEntries(block.entryCount());
+            long position = BLOCK_HEADER_SIZE;
+            long ordinal = 0;
+            while (block.next()) {
+                blockSamples.offer(block.key(), ordinal++, position);
+                position += BlockEntry.entrySize(layout, block.key(), block.value());
+            }
+            blockSamples.completed(block.entryCount());
         }
     }
 
@@ -268,14 +325,6 @@ class BlockStorage<KEY, VALUE> implements Closeable {
     }
 
     /**
-     * Calculates number of entries that will be written, given an entry count, number of blocks and a merge factor,
-     * when every merged block gets a whole read buffer, i.e. at most {@code mergeFactor} blocks are merged at a time.
-     */
-    static long calculateNumberOfEntriesWrittenDuringMerges(long entryCount, long numberOfBlocks, int mergeFactor) {
-        return calculateNumberOfEntriesWrittenDuringMerges(entryCount, numberOfBlocks, mergeFactor, 1, 1);
-    }
-
-    /**
      * Calculates number of entries that will be written, given an entry count, number of blocks and how they are merged, see
      * {@link #planMerge(long, int, int, int)}.
      * During merge entries are merged and written, potentially multiple times depending on number of blocks and merge factor.
@@ -303,12 +352,12 @@ class BlockStorage<KEY, VALUE> implements Closeable {
      * Merge some number of blocks, how many is decided by fanIn, into a single sorted block. This is done by opening {@link BlockEntryReader} on each
      * block that we want to merge and give them to a {@link MergingBlockEntryReader}. The {@link BlockEntryReader}s are pulled from a {@link BlockReader}
      * that iterate over Blocks in file in sequential order.
-     *
+     * <p>
      * {@link MergingBlockEntryReader} pull head from each {@link BlockEntryReader} and hand them out in sorted order, making the multiple entry readers look
      * like a single large and sorted entry reader.
-     *
+     * <p>
      * The large block resulting from the merge is written down to targetChannel by calling
-     * {@link #writeBlock(StoreChannel, BlockEntryCursor, long, long, Cancellation, IntConsumer, ByteBuffer)}.
+     * {@link #writeBlock(StoreChannel, BlockEntryCursor, long, long, Cancellation, IntConsumer, ByteBuffer, BlockEntrySamples)}.
      *
      * @param fanIn How many blocks to merge at the same time, at most the number of read buffers.
      * @param reader The {@link BlockReader} to pull blocks / {@link BlockEntryReader}s from.
@@ -325,7 +374,8 @@ class BlockStorage<KEY, VALUE> implements Closeable {
             StoreChannel targetChannel,
             Cancellation cancellation,
             ByteBuffer[] readBuffers,
-            ByteBuffer writeBuffer)
+            ByteBuffer writeBuffer,
+            BlockEntrySamples<KEY> samples)
             throws IOException {
         try (BlockEntryMerger<KEY, VALUE> merger = newBlockEntryMerger()) {
             long blockSize = 0;
@@ -345,7 +395,15 @@ class BlockStorage<KEY, VALUE> implements Closeable {
             }
 
             writeBuffer.clear();
-            writeBlock(targetChannel, merger, blockSize, entryCount, cancellation, monitor::entriesMerged, writeBuffer);
+            writeBlock(
+                    targetChannel,
+                    merger,
+                    blockSize,
+                    entryCount,
+                    cancellation,
+                    monitor::entriesMerged,
+                    writeBuffer,
+                    samples);
             monitor.mergedBlocks(blockSize, entryCount, blocksMerged);
             return blocksMerged;
         }
@@ -362,12 +420,75 @@ class BlockStorage<KEY, VALUE> implements Closeable {
             long entryCount,
             Cancellation cancellation,
             IntConsumer entryCountReporter,
-            ByteBuffer byteBuffer)
+            ByteBuffer byteBuffer,
+            BlockEntrySamples<KEY> samples)
             throws IOException {
         writeHeader(byteBuffer, blockSize, entryCount);
-        long actualDataSize =
-                writeEntries(targetChannel, byteBuffer, layout, blockEntryCursor, cancellation, entryCountReporter);
+        if (samples != null) {
+            samples.expectEntries(entryCount);
+        }
+        long actualDataSize = writeEntries(
+                targetChannel, byteBuffer, layout, blockEntryCursor, cancellation, entryCountReporter, samples);
         writeLastEntriesWithPadding(targetChannel, byteBuffer, blockSize - actualDataSize);
+        if (samples != null && !cancellation.cancelled()) {
+            samples.completed(entryCount);
+        }
+    }
+
+    /**
+     * @return samples to record while writing a block, which replace those of the block written before, or {@code null}
+     * if blocks are not sampled or this one will not be the final block.
+     */
+    private BlockEntrySamples<KEY> newSamples(boolean mayBeFinalBlock) {
+        if (!sampleFinalBlock || !mayBeFinalBlock) {
+            return null;
+        }
+        if (samples != null) {
+            samples.close();
+        }
+        samples = new BlockEntrySamples<>(layout, memoryTracker);
+        return samples;
+    }
+
+    /**
+     * @return the samples of the single sorted block this storage has after {@link #merge(int, Cancellation) merging},
+     * or {@code null} if it was not sampled or does not have a single complete block.
+     */
+    BlockEntrySamples<KEY> finalBlockSamples() {
+        return numberOfBlocksInCurrentFile == 1 && samples != null && samples.isCompleted() ? samples : null;
+    }
+
+    /**
+     * Reads the entries of the single sorted block, see {@link #finalBlockSamples()}, which are within a key range. The reading
+     * starts at the last sample before the range, from which it skips to the first entry in the range.
+     *
+     * @param readBuffer the buffer to read the block through.
+     * @param fromInclusive the lowest key to read, or {@code null} to read from the first entry.
+     * @param toExclusive the key to stop reading before, or {@code null} to read to the last entry.
+     */
+    BlockEntryCursor<KEY, VALUE> rangeReader(ByteBuffer readBuffer, KEY fromInclusive, KEY toExclusive)
+            throws IOException {
+        BlockEntrySamples<KEY> finalSamples = finalBlockSamples();
+        Preconditions.checkState(finalSamples != null, "Only a sampled single block can be read in ranges");
+        long position = BLOCK_HEADER_SIZE;
+        long entries = finalSamples.entryCount();
+        if (fromInclusive != null) {
+            int sample = finalSamples.lastSampleBefore(fromInclusive, layout.newKey());
+            if (sample >= 0) {
+                position = finalSamples.position(sample);
+                entries -= finalSamples.ordinal(sample);
+            }
+        }
+        StoreChannel channel = fs.read(blockFile);
+        try {
+            channel.position(position);
+            PageCursor pageCursor = new ReadableChannelPageCursor(new ReadAheadChannel<>(channel, readBuffer.clear()));
+            BlockEntryReader<KEY, VALUE> reader = new BlockEntryReader<>(pageCursor, layout, false, entries);
+            return new RangeBlockEntryCursor<>(reader, layout, fromInclusive, toExclusive);
+        } catch (Throwable t) {
+            IOUtils.closeAllSilently(channel);
+            throw t;
+        }
     }
 
     private static void writeHeader(ByteBuffer byteBuffer, long blockSize, long entryCount) {
@@ -381,16 +502,21 @@ class BlockStorage<KEY, VALUE> implements Closeable {
             Layout<KEY, VALUE> layout,
             BlockEntryCursor<KEY, VALUE> blockEntryCursor,
             Cancellation cancellation,
-            IntConsumer entryCountReporter)
+            IntConsumer entryCountReporter,
+            BlockEntrySamples<KEY> samples)
             throws IOException {
         // Loop over block entries
         long actualDataSize = BLOCK_HEADER_SIZE;
         ByteArrayPageCursor pageCursor = new ByteArrayPageCursor(byteBuffer);
         int entryCountToReport = 0;
+        long ordinal = 0;
         while (blockEntryCursor.next()) {
             KEY key = blockEntryCursor.key();
             VALUE value = blockEntryCursor.value();
             int entrySize = BlockEntry.entrySize(layout, key, value);
+            if (samples != null) {
+                samples.offer(key, ordinal++, actualDataSize);
+            }
             actualDataSize += entrySize;
             entryCountToReport++;
 
@@ -435,10 +561,15 @@ class BlockStorage<KEY, VALUE> implements Closeable {
 
     @Override
     public void close() throws IOException {
-        IOUtils.closeAll(storeChannel);
-        if (fs.fileExists(blockFile)) {
-            fs.deleteFile(blockFile);
-        }
+        IOUtils.closeAll(
+                storeChannel,
+                () -> {
+                    if (samples != null) {
+                        samples.close();
+                        samples = null;
+                    }
+                },
+                () -> fs.deleteFile(blockFile));
     }
 
     BlockReader<KEY, VALUE> reader(boolean produceNewKeyAndValueInstances) throws IOException {
@@ -543,6 +674,59 @@ class BlockStorage<KEY, VALUE> implements Closeable {
         Cancellation NOT_CANCELLABLE = () -> false;
 
         boolean cancelled();
+    }
+
+    /**
+     * The entries of a sorted cursor which are within a key range, where the cursor may start before the range.
+     */
+    private static class RangeBlockEntryCursor<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE> {
+        private final BlockEntryCursor<KEY, VALUE> entries;
+        private final Comparator<KEY> comparator;
+        private final KEY toExclusive;
+        private KEY fromInclusive;
+        private boolean done;
+
+        RangeBlockEntryCursor(
+                BlockEntryCursor<KEY, VALUE> entries, Comparator<KEY> comparator, KEY fromInclusive, KEY toExclusive) {
+            this.entries = entries;
+            this.comparator = comparator;
+            this.fromInclusive = fromInclusive;
+            this.toExclusive = toExclusive;
+        }
+
+        @Override
+        public boolean next() throws IOException {
+            while (!done && entries.next()) {
+                KEY key = entries.key();
+                if (fromInclusive != null) {
+                    if (comparator.compare(key, fromInclusive) < 0) {
+                        continue;
+                    }
+                    fromInclusive = null;
+                }
+                if (toExclusive != null && comparator.compare(key, toExclusive) >= 0) {
+                    break;
+                }
+                return true;
+            }
+            done = true;
+            return false;
+        }
+
+        @Override
+        public KEY key() {
+            return entries.key();
+        }
+
+        @Override
+        public VALUE value() {
+            return entries.value();
+        }
+
+        @Override
+        public void close() throws IOException {
+            entries.close();
+        }
     }
 
     private static class CompositeScopedBuffer implements AutoCloseable {

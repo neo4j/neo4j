@@ -177,6 +177,11 @@ public class GBPTree<KEY, VALUE> extends MultiRootGBPTree<SingleRoot, KEY, VALUE
     }
 
     @Override
+    public SortedLoad<KEY, VALUE> sortedLoad(int numberOfRanges, CursorContext cursorContext) throws IOException {
+        return access.sortedLoad(numberOfRanges, cursorContext);
+    }
+
+    @Override
     public long estimateNumberOfEntriesInTree(CursorContext cursorContext) throws IOException {
         return access.estimateNumberOfEntriesInTree(cursorContext);
     }

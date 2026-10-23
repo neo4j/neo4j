@@ -229,12 +229,12 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
     public enum StatefulShortestPlanningMode {
         /**
          * Only plan StatefulShortestPath(Into).
-         *
+         * <p>
          * Warning: when a selective path pattern is placed between two disconnected patterns, e.g.:
-         *
+         * <p>
          * MATCH ()-->(x), (y)-->()
          * MATCH p = ANY SHORTEST (x)-->+(y)
-         *
+         * <p>
          * the planner will produce a CartesianProduct of boundary nodes, followed by a StatefulShortestPath(Into),
          * before solving other patterns. If cardinality of such CartesianProduct is high, you might want to put
          * your selective path pattern into a CALL {} subquery to solve the other patterns first.
@@ -1295,6 +1295,34 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .build();
 
     @Internal
+    @Description("Build the index tree bottom-up from the merged, sorted scan entries during index population, "
+            + "filling each node in turn instead of inserting every entry from the root. "
+            + "Disabling it falls back to inserting the entries with the regular tree writer.")
+    public static final Setting<Boolean> index_populator_sorted_load =
+            newBuilder("internal.dbms.index.populator_sorted_load", BOOL, true).build();
+
+    @Internal
+    @Description("The number of key ranges the index tree is built in concurrently during index population, when "
+            + "internal.dbms.index.populator_sorted_load is enabled. Each range merges its part of every sorted scan "
+            + "part and builds its run of leaves on a thread of its own, after which the runs are joined into one tree. "
+            + "Fewer ranges are used when there are not enough entries for this many, see "
+            + "internal.dbms.index.populator_sorted_load_min_range_size. One builds the tree in a single range.")
+    public static final Setting<Integer> index_populator_sorted_load_ranges = newBuilder(
+                    "internal.dbms.index.populator_sorted_load_ranges",
+                    INT,
+                    Math.min(16, Runtime.getRuntime().availableProcessors()))
+            .addConstraint(min(1))
+            .build();
+
+    @Internal
+    @Description("The smallest number of scanned entries per key range which makes building the index tree in "
+            + "several ranges worth it, see internal.dbms.index.populator_sorted_load_ranges.")
+    public static final Setting<Long> index_populator_sorted_load_min_range_size = newBuilder(
+                    "internal.dbms.index.populator_sorted_load_min_range_size", LONG, 1_000_000L)
+            .addConstraint(min(1L))
+            .build();
+
+    @Internal
     @Description("Enable/disable logging for the id generator")
     public static final Setting<Boolean> id_generator_log_enabled =
             newBuilder("internal.dbms.idgenerator.log.enabled", BOOL, false).build();
@@ -1613,15 +1641,15 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
      * Specify a bucket using key-value pairs separated by semicolons: key1=value1;key2=value2;key3=value3
      * Each bucket should have the following keys: entityType, labelOrType, property, min, max, selectivity
      * Combine the buckets using commas: bucket1,bucket2,bucket3
-     *
+     * <p>
      * All buckets with the same values for entityType, labelOrType and property will become a single histogram.
      * Different values for EntityType, labelOrType and property will lead to the construction of multiple histograms.
      * If you want the histograms to be used during planning, you will have to disable literal extraction completely for
      * now.
-     *
+     * <p>
      * Example:
-     *  internal.cypher.extract_literals=NEVER
-     *  internal.cypher.histograms_standard_type_buckets= \
+     * internal.cypher.extract_literals=NEVER
+     * internal.cypher.histograms_standard_type_buckets= \
      *    labelOrType=Person;property=prop;min=10;max=20;selectivity=0.28;entityType=node, \
      *    labelOrType=Person;property=prop;min=20;max=30;selectivity=0.48;entityType=node, \
      *    labelOrType=Person;property=prop;min=30;max=40;selectivity=0.05;entityType=node, \
@@ -1803,10 +1831,10 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
 
     @Internal
     @Description("""
-                    Ask page cache to close memory allocator on shutdown to clear native memory allocated for page cache pages.
-                    WARNING: This setting is dangerous and must only be enabled if you completely confident that there are no leaked page cursors.
-                    Otherwise it can result in VM crashes
-                    """)
+            Ask page cache to close memory allocator on shutdown to clear native memory allocated for page cache pages.
+            WARNING: This setting is dangerous and must only be enabled if you completely confident that there are no leaked page cursors.
+            Otherwise it can result in VM crashes
+            """)
     public static final Setting<Boolean> close_allocator_on_shutdown = newBuilder(
                     "internal.dbms.page_cache_close_allocator_on_shutdown", BOOL, false)
             .build();

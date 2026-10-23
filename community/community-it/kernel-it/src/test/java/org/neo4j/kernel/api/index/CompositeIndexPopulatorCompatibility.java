@@ -168,7 +168,6 @@ abstract class CompositeIndexPopulatorCompatibility extends PropertyIndexProvide
                                         add(NODE_ID_1, descriptor, VALUE_1, VALUE_2),
                                         add(NODE_ID_2, descriptor, VALUE_1, VALUE_3)),
                                 CursorContext.NULL_CONTEXT);
-                        p.scanCompleted(PhaseTracker.nullInstance, populationWorkScheduler, CursorContext.NULL_CONTEXT);
                     });
         }
     }

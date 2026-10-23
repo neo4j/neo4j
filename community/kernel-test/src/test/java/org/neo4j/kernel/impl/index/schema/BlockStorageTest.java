@@ -75,6 +75,9 @@ import org.neo4j.test.utils.TestDirectory;
 @TestDirectoryExtension
 @RandomSupportExtension
 class BlockStorageTest {
+
+    private static final int ENTRY_COUNT = 4;
+
     @Inject
     TestDirectory directory;
 
@@ -234,7 +237,7 @@ class BlockStorageTest {
                 INSTANCE,
                 false,
                 MIN_MERGE_READ_BUFFER_SIZE)) {
-            List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks = singletonList(addEntries(storage, 4));
+            List<List<BlockEntry<MutableLong, MutableLong>>> expectedBlocks = singletonList(addEntries(storage));
             storage.doneAdding();
 
             // when
@@ -389,12 +392,12 @@ class BlockStorageTest {
     @Test
     void shouldCalculateCorrectNumberOfEntriesToWriteDuringMerge() {
         // when
-        long entryCountForOneBlock = BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(100, 1, 2);
-        long entryCountForMergeFactorBlocks = BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(100, 4, 4);
+        long entryCountForOneBlock = BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(100, 1, 2, 1, 1);
+        long entryCountForMergeFactorBlocks = BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(100, 4, 4, 1, 1);
         long entryCountForMoreThanMergeFactorBlocks =
-                BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(100, 5, 4);
+                BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(100, 5, 4, 1, 1);
         long entryCountForThreeFactorsMergeFactorBlocks =
-                BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(100, 4 * 4 * 4 - 3, 4);
+                BlockStorage.calculateNumberOfEntriesWrittenDuringMerges(100, 4 * 4 * 4 - 3, 4, 1, 1);
 
         // then
         assertEquals(0, entryCountForOneBlock);
@@ -703,11 +706,11 @@ class BlockStorageTest {
         return random.nextInt(2, 8);
     }
 
-    private List<BlockEntry<MutableLong, MutableLong>> addEntries(
-            BlockStorage<MutableLong, MutableLong> storage, int numberOfEntries) throws IOException {
+    private List<BlockEntry<MutableLong, MutableLong>> addEntries(BlockStorage<MutableLong, MutableLong> storage)
+            throws IOException {
         MutableLongSet uniqueKeys = LongSets.mutable.empty();
         List<BlockEntry<MutableLong, MutableLong>> entries = new ArrayList<>();
-        for (int i = 0; i < numberOfEntries; i++) {
+        for (int i = 0; i < ENTRY_COUNT; i++) {
             MutableLong key = uniqueKey(uniqueKeys);
             MutableLong value = new MutableLong(random.nextLong(10_000_000));
             storage.add(key, value);

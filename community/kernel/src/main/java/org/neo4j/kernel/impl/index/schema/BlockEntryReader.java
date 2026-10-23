@@ -51,6 +51,20 @@ public class BlockEntryReader<KEY, VALUE> implements BlockEntryCursor<KEY, VALUE
         this.produceNewKeyAndValueInstances = produceNewKeyAndValueInstances;
     }
 
+    /**
+     * Reads {@code entryCount} entries from wherever the cursor is within a block, rather than from its header.
+     */
+    BlockEntryReader(
+            PageCursor pageCursor, Layout<KEY, VALUE> layout, boolean produceNewKeyAndValueInstances, long entryCount) {
+        this.pageCursor = pageCursor;
+        this.blockSize = -1;
+        this.entryCount = entryCount;
+        this.layout = layout;
+        this.key = produceNewKeyAndValueInstances ? null : layout.newKey();
+        this.value = produceNewKeyAndValueInstances ? null : layout.newValue();
+        this.produceNewKeyAndValueInstances = produceNewKeyAndValueInstances;
+    }
+
     @Override
     public boolean next() {
         if (readEntries >= entryCount) {

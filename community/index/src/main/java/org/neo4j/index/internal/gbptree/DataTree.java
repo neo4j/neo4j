@@ -33,6 +33,12 @@ public interface DataTree<KEY, VALUE> extends Seeker.Factory<KEY, VALUE> {
     int W_SPLIT_KEEP_ALL_LEFT = 0b0010;
     int W_SPLIT_KEEP_ALL_RIGHT = 0b0100;
     int W_ESCALATING_COORDINATION = 0b1000;
+    /**
+     * Together with {@link #W_BATCHED_SINGLE_THREADED}, builds the tree bottom-up from keys written in ascending order.
+     * The tree must be empty when the writer is opened and the written entries become visible when it is closed.
+     * Only adding entries is supported, where a key comparing equal to the previous one is merged with it.
+     */
+    int W_SORTED_LOAD = 0b10000;
 
     /**
      * Defaults to parallel writer, i.e. no special flags set.
@@ -55,6 +61,19 @@ public interface DataTree<KEY, VALUE> extends Seeker.Factory<KEY, VALUE> {
      * returned writer, iff {@link #W_BATCHED_SINGLE_THREADED} flag was provided and the implementation supports such a writer.
      */
     Writer<KEY, VALUE> writer(int flags, CursorContext cursorContext) throws IOException;
+
+    /**
+     * Opens a load of this tree, which must be empty, from {@code numberOfRanges} contiguous key ranges which can be written
+     * concurrently, see {@link SortedLoad}. The load is the only writer until it is closed.
+     *
+     * @param numberOfRanges the number of ranges the key space is split into.
+     * @param cursorContext underlying page cursor context of the thread opening, publishing and closing the load.
+     * @return the load, which must be closed by the thread which opened it.
+     * @throws IllegalStateException if the tree is not empty or another writer is active.
+     */
+    default SortedLoad<KEY, VALUE> sortedLoad(int numberOfRanges, CursorContext cursorContext) throws IOException {
+        throw new UnsupportedOperationException("A sorted load is only supported by a single-data-tree GBPTree");
+    }
 
     /**
      * Calculates an estimate of number of keys in this tree in O(log(n)) time. The number is only an estimate and may make its decision on a

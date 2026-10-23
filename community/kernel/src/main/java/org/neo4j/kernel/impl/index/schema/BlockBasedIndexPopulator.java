@@ -20,6 +20,7 @@
 package org.neo4j.kernel.impl.index.schema;
 
 import static org.neo4j.index.internal.gbptree.DataTree.W_BATCHED_SINGLE_THREADED;
+import static org.neo4j.index.internal.gbptree.DataTree.W_SORTED_LOAD;
 import static org.neo4j.index.internal.gbptree.DataTree.W_SPLIT_KEEP_ALL_LEFT;
 import static org.neo4j.internal.helpers.collection.Iterables.first;
 import static org.neo4j.io.ByteUnit.kibiBytes;
@@ -31,6 +32,7 @@ import static org.neo4j.util.concurrent.Runnables.runAll;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -49,6 +51,7 @@ import org.neo4j.common.TokenNameLookup;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.index.internal.gbptree.Seeker;
+import org.neo4j.index.internal.gbptree.SortedLoad;
 import org.neo4j.index.internal.gbptree.Writer;
 import org.neo4j.internal.helpers.Exceptions;
 import org.neo4j.internal.kernel.api.PopulationProgress;
@@ -100,6 +103,12 @@ import org.neo4j.values.storable.Value;
  * </pre>
  * <p>
  * where {@link GraphDatabaseInternalSettings#index_population_workers} controls the number of population workers.
+ * <p>
+ * With {@link GraphDatabaseInternalSettings#index_populator_sorted_load} the tree is built bottom-up from the merged entries. When there are
+ * enough of them it is built in contiguous key ranges, see {@link GraphDatabaseInternalSettings#index_populator_sorted_load_ranges}:
+ * the final block of every part is sampled while it is written, splitters between values are picked from the samples, and each range
+ * merges its slice of every part and builds its run of the tree in a job of its own, see {@link org.neo4j.index.internal.gbptree.SortedLoad}.
+ * The read buffers of the parts are then split between the ranges.
  *
  * @param <KEY>
  */
@@ -111,6 +120,9 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
     public static final int SCAN_PROGRESS_WEIGHT = 4;
     public static final int MERGE_PROGRESS_WEIGHT = 1;
     public static final int TREE_BUILD_PROGRESS_WEIGHT = 2;
+    static final String SORTED_LOAD_RANGE_TAG = "BlockBasedIndexPopulator.sortedLoadRange";
+    private static final int MIN_RANGE_READ_BUFFER_SIZE = (int) kibiBytes(32);
+    private static final int RANGE_PROGRESS_BATCH = 1024;
 
     private final boolean archiveFailedIndex;
     private final MemoryTracker memoryTracker;
@@ -122,6 +134,9 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
     private final int mergeFactor;
 
     private final boolean legacyPartMerge;
+    private final boolean sortedLoad;
+    private final int sortedLoadRanges;
+    private final long sortedLoadMinRangeSize;
     private final Monitor monitor;
     // written to in a synchronized method when creating new thread-local instances, read from when population completes
     private final List<ThreadLocalBlockStorage> allScanUpdates = new CopyOnWriteArrayList<>();
@@ -174,6 +189,12 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
         this.memoryTracker = memoryTracker;
         this.mergeFactor = config.get(GraphDatabaseInternalSettings.index_populator_merge_factor);
         this.legacyPartMerge = config.get(GraphDatabaseInternalSettings.index_populator_legacy_part_merge);
+        this.sortedLoad = config.get(GraphDatabaseInternalSettings.index_populator_sorted_load);
+        this.sortedLoadRanges = Math.min(
+                config.get(GraphDatabaseInternalSettings.index_populator_sorted_load_ranges),
+                Runtime.getRuntime().availableProcessors());
+        this.sortedLoadMinRangeSize =
+                config.get(GraphDatabaseInternalSettings.index_populator_sorted_load_min_range_size);
         this.monitor = monitor;
         this.threadSharingFactor = configuration.threadSharingFactor();
         this.scanUpdates = ThreadLocal.withInitial(this::newThreadLocalBlockStorage);
@@ -311,11 +332,17 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
             int readBufferSize = smallerBufferSize();
             try (Allocator allocator = bufferFactory.newLocalAllocator();
                     IndexKeyStorage<KEY> indexKeyStorage = new IndexKeyStorage<>(
-                            fileSystem, duplicatesFile, allocator, readBufferSize, layout, memoryTracker)) {
+                            fileSystem, duplicatesFile, allocator, readBufferSize, layout, memoryTracker);
+                    ConflictDetectors<KEY> rangeConflictDetectors = new ConflictDetectors<>()) {
                 RecordingConflictDetector<KEY> recordingConflictDetector =
                         new RecordingConflictDetector<>(!descriptor.isUnique(), indexKeyStorage, numberOfEntries);
                 nonUniqueIndexSample = writeScanUpdatesToTree(
-                        populationWorkScheduler, recordingConflictDetector, allocator, readBufferSize, cursorContext);
+                        populationWorkScheduler,
+                        recordingConflictDetector,
+                        rangeConflictDetectors,
+                        allocator,
+                        readBufferSize,
+                        cursorContext);
 
                 // Apply the external updates
                 phaseTracker.enterPhase(PhaseTracker.Phase.APPLY_EXTERNAL);
@@ -323,10 +350,10 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
 
                 // Verify uniqueness
                 if (descriptor.isUnique()) {
-                    try (IndexKeyStorage.KeyEntryCursor<KEY> allConflictingKeys =
-                            recordingConflictDetector.allConflicts()) {
-                        verifyUniqueKeys(allConflictingKeys, conflictHandler, cursorContext);
-                    }
+                    // The ranges are in key order, so their conflicts are too, and before those of the external updates
+                    List<RecordingConflictDetector<KEY>> detectors = new ArrayList<>(rangeConflictDetectors.detectors);
+                    detectors.add(recordingConflictDetector);
+                    verifyUniqueKeys(detectors, conflictHandler, cursorContext);
                 }
             }
 
@@ -401,11 +428,34 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
     }
 
     private void verifyUniqueKeys(
+            List<RecordingConflictDetector<KEY>> conflictDetectors,
+            IndexEntryConflictHandler conflictHandler,
+            CursorContext cursorContext)
+            throws IOException, IndexEntryConflictException {
+        KEY previous = null;
+        for (RecordingConflictDetector<KEY> conflictDetector : conflictDetectors) {
+            try (IndexKeyStorage.KeyEntryCursor<KEY> allConflictingKeys = conflictDetector.allConflicts()) {
+                previous = verifyUniqueKeys(allConflictingKeys, previous, conflictHandler, cursorContext);
+            }
+        }
+    }
+
+    /**
+     * @return the last conflicting key verified, which is {@code previous} if there were none.
+     */
+    private KEY verifyUniqueKeys(
             IndexKeyStorage.KeyEntryCursor<KEY> allConflictingKeys,
+            KEY previous,
             IndexEntryConflictHandler conflictHandler,
             CursorContext cursorContext)
             throws IOException, IndexEntryConflictException {
         while (allConflictingKeys.next() && !cancellation.cancelled()) {
+            // A value on k entries is recorded k - 1 times, one after the other since the tree is written in key
+            // order, and every one of those seeks all k. Once is enough.
+            if (previous != null && layout.compareValue(previous, allConflictingKeys.key()) == 0) {
+                continue;
+            }
+            previous = layout.copyKey(allConflictingKeys.key());
             // An "exact" seek, while ignoring entity IDs has to be done like this,
             // i.e. a small range seek, with the same value, but with entity ID from
             // Long.MIN to Long.MAX.
@@ -420,6 +470,7 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
                 verifyUniqueSeek(seeker, conflictHandler, cursorContext);
             }
         }
+        return previous;
     }
 
     private void verifyUniqueSeek(
@@ -453,12 +504,19 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
     private IndexSample writeScanUpdatesToTree(
             PopulationWorkScheduler populationWorkScheduler,
             RecordingConflictDetector<KEY> recordingConflictDetector,
+            ConflictDetectors<KEY> rangeConflictDetectors,
             Allocator allocator,
             int bufferSize,
             CursorContext cursorContext)
-            throws IOException, IndexEntryConflictException {
+            throws IOException, IndexEntryConflictException, InterruptedException, ExecutionException {
         if (allScanUpdates.isEmpty()) {
             return new IndexSample(0, 0, 0);
+        }
+
+        List<KEY> splitters = sortedLoadSplitters();
+        if (!splitters.isEmpty()) {
+            return writeScanUpdatesToTreeInRanges(
+                    populationWorkScheduler, splitters, rangeConflictDetectors, allocator, bufferSize, cursorContext);
         }
 
         // Merge the (sorted) scan updates from all the different threads in pairs until only one stream remain,
@@ -510,14 +568,207 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
         }
     }
 
+    /**
+     * @return the keys to split the scan updates at, to build the tree from each range between them concurrently, or none
+     * to build it from all scan updates at once.
+     */
+    private List<KEY> sortedLoadSplitters() {
+        if (!sampleScanUpdates()) {
+            return List.of();
+        }
+        List<BlockEntrySamples<KEY>> samples = new ArrayList<>();
+        long entries = 0;
+        for (ThreadLocalBlockStorage part : allScanUpdates) {
+            BlockEntrySamples<KEY> partSamples = part.blockStorage.finalBlockSamples();
+            if (partSamples == null) {
+                return List.of();
+            }
+            samples.add(partSamples);
+            entries += partSamples.entryCount();
+        }
+        int ranges = (int) Math.min(sortedLoadRanges, entries / sortedLoadMinRangeSize);
+        return SortedLoadRanges.splitters(layout, samples, ranges);
+    }
+
+    private boolean sampleScanUpdates() {
+        return sortedLoad && !legacyPartMerge && sortedLoadRanges > 1;
+    }
+
+    /**
+     * Builds the tree from contiguous key ranges of the scan updates, one job each, which each merges its range of every
+     * part and writes it to its range of the tree. The jobs only wait for their own merge, so they make progress however few
+     * threads the scheduler runs them on.
+     */
+    private IndexSample writeScanUpdatesToTreeInRanges(
+            PopulationWorkScheduler populationWorkScheduler,
+            List<KEY> splitters,
+            ConflictDetectors<KEY> rangeConflictDetectors,
+            Allocator allocator,
+            int bufferSize,
+            CursorContext cursorContext)
+            throws IOException, InterruptedException, ExecutionException {
+        int ranges = splitters.size() + 1;
+        // Each part is read by every range, so the read buffers are split between them
+        @SuppressWarnings("MathClampMigration")
+        int partBufferSize = Math.max(bufferSize / ranges, Math.min(bufferSize, MIN_RANGE_READ_BUFFER_SIZE));
+        Path storeFile = indexFiles.getStoreFile().baseSegment();
+        RangeCancellation rangeCancellation = new RangeCancellation(cancellation);
+        List<JobHandle<IndexSample>> jobs = new ArrayList<>();
+        try (CompositeBuffer readBuffers = new CompositeBuffer();
+                SortedLoad<KEY, NullValue> load = tree.sortedLoad(ranges, cursorContext)) {
+            try {
+                for (int range = 0; range < ranges; range++) {
+                    KEY fromInclusive = range == 0 ? null : splitters.get(range - 1);
+                    KEY toExclusive = range == ranges - 1 ? null : splitters.get(range);
+                    List<ByteBuffer> partBuffers = new ArrayList<>();
+                    for (int part = 0; part < allScanUpdates.size(); part++) {
+                        ScopedBuffer readBuffer = allocator.allocate(partBufferSize, memoryTracker);
+                        readBuffers.addBuffer(readBuffer);
+                        partBuffers.add(readBuffer.getBuffer());
+                    }
+                    Path duplicatesFile = storeFile.resolveSibling(storeFile.getFileName() + ".dup-" + range);
+                    RecordingConflictDetector<KEY> conflictDetector =
+                            rangeConflictDetectors.add(new RecordingConflictDetector<>(
+                                    !descriptor.isUnique(),
+                                    new IndexKeyStorage<>(
+                                            fileSystem, duplicatesFile, allocator, bufferSize, layout, memoryTracker),
+                                    numberOfEntries));
+                    int rangeIndex = range;
+                    jobs.add(populationWorkScheduler.schedule(
+                            indexName ->
+                                    "Building key range " + rangeIndex + " of " + ranges + " of '" + indexName + "'",
+                            () -> writeRangeToTree(
+                                    load,
+                                    rangeIndex,
+                                    fromInclusive,
+                                    toExclusive,
+                                    partBuffers,
+                                    conflictDetector,
+                                    rangeCancellation,
+                                    cursorContext)));
+                }
+            } catch (Throwable t) {
+                rangeCancellation.fail();
+                throw t;
+            } finally {
+                // The jobs use the load and the buffers, so all of them have to be done before those are closed
+                awaitAll(jobs, rangeCancellation);
+            }
+
+            if (!cancellation.cancelled()) {
+                load.publish();
+            }
+            if (descriptor.isUnique()) {
+                return null;
+            }
+            long indexSize = 0;
+            long uniqueValues = 0;
+            long sampleSize = 0;
+            for (JobHandle<IndexSample> job : jobs) {
+                IndexSample sample = job.get();
+                indexSize += sample.indexSize();
+                uniqueValues += sample.uniqueValues();
+                sampleSize += sample.sampleSize();
+            }
+            return new IndexSample(indexSize, uniqueValues, sampleSize);
+        }
+    }
+
+    /**
+     * Waits for all jobs to finish, also after one of them has failed, which cancels the others, or this thread is
+     * interrupted.
+     *
+     * @throws ExecutionException with the first failure, if any job failed.
+     */
+    private static void awaitAll(List<JobHandle<IndexSample>> jobs, RangeCancellation rangeCancellation)
+            throws ExecutionException, InterruptedException {
+        Throwable failure = null;
+        boolean interrupted = false;
+        for (JobHandle<IndexSample> job : jobs) {
+            while (true) {
+                try {
+                    job.get();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                    rangeCancellation.fail();
+                } catch (ExecutionException e) {
+                    rangeCancellation.fail();
+                    failure = Exceptions.chain(failure, e.getCause());
+                    break;
+                }
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedException("Interrupted while building the tree in key ranges");
+        }
+        if (failure != null) {
+            throw new ExecutionException(failure);
+        }
+    }
+
+    private IndexSample writeRangeToTree(
+            SortedLoad<KEY, NullValue> load,
+            int range,
+            KEY fromInclusive,
+            KEY toExclusive,
+            List<ByteBuffer> partBuffers,
+            RecordingConflictDetector<KEY> conflictDetector,
+            RangeCancellation rangeCancellation,
+            CursorContext cursorContext)
+            throws IOException, IndexEntryConflictException {
+        try (CursorContext rangeContext = cursorContext.createUnboundedReadRelatedContext(SORTED_LOAD_RANGE_TAG);
+                MergingBlockEntryReader<KEY, NullValue> entries = new MergingBlockEntryReader<>(layout);
+                Writer<KEY, NullValue> writer = load.rangeWriter(range, rangeContext)) {
+            for (int part = 0; part < allScanUpdates.size(); part++) {
+                entries.addSource(allScanUpdates
+                        .get(part)
+                        .blockStorage
+                        .rangeReader(partBuffers.get(part), fromInclusive, toExclusive));
+            }
+            boolean sampling = !descriptor.isUnique();
+            // The key is copied since the conflict detection changes how it compares, which the merge relies on
+            KEY key = layout.newKey();
+            KEY previous = layout.newKey();
+            boolean hasPrevious = false;
+            long sampledValues = 0;
+            long uniqueValues = 0;
+            int unreported = 0;
+            while (!rangeCancellation.cancelled() && entries.next()) {
+                layout.copyKey(entries.key(), key);
+                if (sampling) {
+                    if (!hasPrevious || layout.compareValue(key, previous) != 0) {
+                        uniqueValues++;
+                    }
+                    sampledValues++;
+                }
+                writeToTree(writer, conflictDetector, key);
+                KEY written = key;
+                key = previous;
+                previous = written;
+                hasPrevious = true;
+                if (++unreported == RANGE_PROGRESS_BATCH) {
+                    numberOfAppliedScanUpdates.addAndGet(unreported);
+                    unreported = 0;
+                }
+            }
+            numberOfAppliedScanUpdates.addAndGet(unreported);
+            return sampling ? new IndexSample(sampledValues, uniqueValues, sampledValues) : null;
+        } catch (Throwable t) {
+            rangeCancellation.fail();
+            throw t;
+        }
+    }
+
     private IndexSample writeMergedEntriesToTree(
             BlockEntryCursor<KEY, NullValue> allEntries,
             Supplier<IndexSample> sampleBuilder,
             RecordingConflictDetector<KEY> recordingConflictDetector,
             CursorContext cursorContext)
             throws IOException, IndexEntryConflictException {
-        try (Writer<KEY, NullValue> writer =
-                tree.writer(W_BATCHED_SINGLE_THREADED | W_SPLIT_KEEP_ALL_LEFT, cursorContext)) {
+        int flags = W_BATCHED_SINGLE_THREADED | (sortedLoad ? W_SORTED_LOAD : W_SPLIT_KEEP_ALL_LEFT);
+        try (Writer<KEY, NullValue> writer = tree.writer(flags, cursorContext)) {
             while (allEntries.next() && !cancellation.cancelled()) {
                 writeToTree(writer, recordingConflictDetector, allEntries.key());
                 numberOfAppliedScanUpdates.incrementAndGet();
@@ -708,7 +959,8 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
                     this,
                     memoryTracker,
                     legacyPartMerge,
-                    BlockStorage.MIN_MERGE_READ_BUFFER_SIZE);
+                    BlockStorage.MIN_MERGE_READ_BUFFER_SIZE,
+                    sampleScanUpdates());
         }
 
         @Override
@@ -765,6 +1017,43 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
 
         void relaxUniqueness(KEY key) {
             key.setCompareId(true);
+        }
+    }
+
+    /**
+     * Cancels the jobs building the key ranges when the population is cancelled, or one of them failed.
+     */
+    private static class RangeCancellation implements BlockStorage.Cancellation {
+        private final BlockStorage.Cancellation populationCancellation;
+        private volatile boolean failed;
+
+        RangeCancellation(BlockStorage.Cancellation populationCancellation) {
+            this.populationCancellation = populationCancellation;
+        }
+
+        void fail() {
+            failed = true;
+        }
+
+        @Override
+        public boolean cancelled() {
+            return failed || populationCancellation.cancelled();
+        }
+    }
+
+    private static class ConflictDetectors<KEY extends NativeIndexKey<KEY>> implements AutoCloseable {
+        private final List<RecordingConflictDetector<KEY>> detectors = new ArrayList<>();
+
+        RecordingConflictDetector<KEY> add(RecordingConflictDetector<KEY> detector) {
+            detectors.add(detector);
+            return detector;
+        }
+
+        @Override
+        public void close() {
+            closeAllUnchecked(detectors.stream()
+                    .map(detector -> detector.allConflictingKeys)
+                    .toList());
         }
     }
 

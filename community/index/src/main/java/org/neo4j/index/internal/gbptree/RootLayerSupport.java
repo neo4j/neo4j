@@ -24,6 +24,7 @@ import static org.neo4j.index.internal.gbptree.Generation.unstableGeneration;
 import static org.neo4j.index.internal.gbptree.PointerChecking.checkOutOfBounds;
 import static org.neo4j.index.internal.gbptree.SeekCursor.DEFAULT_MAX_READ_AHEAD;
 import static org.neo4j.index.internal.gbptree.SeekCursor.LEAF_LEVEL;
+import static org.neo4j.index.internal.gbptree.TreeNodeUtil.DATA_LAYER_FLAG;
 import static org.neo4j.io.pagecache.PagedFile.PF_SHARED_READ_LOCK;
 import static org.neo4j.util.Preconditions.checkArgument;
 
@@ -230,6 +231,9 @@ class RootLayerSupport {
             int flags,
             byte layerType)
             throws IOException {
+        if ((flags & DataTree.W_SORTED_LOAD) != 0) {
+            throw new UnsupportedOperationException("W_SORTED_LOAD is only supported by a single-data-tree GBPTree");
+        }
         boolean singleThreaded = (flags & DataTree.W_BATCHED_SINGLE_THREADED) != 0;
         boolean escalating = (flags & DataTree.W_ESCALATING_COORDINATION) != 0;
         var traversalMonitor = selectCoordination(leafNode, internalNode, singleThreaded, escalating);
@@ -287,12 +291,70 @@ class RootLayerSupport {
                 structureWriteLog.newSession());
     }
 
-    <K, V> GBPTreeWriter<K, V> initializeWriter(GBPTreeWriter<K, V> writer, int flags, CursorContext cursorContext)
+    <K, V> Writer<K, V> newInitializedSortedLoadWriter(
+            Layout<K, V> layout,
+            TreeRootExchange rootExchange,
+            LeafNodeBehaviour<K, V> leafNode,
+            InternalNodeBehaviour<K> internalNode,
+            CursorContext cursorContext)
             throws IOException {
+        checkWritable();
+        var writer = new GBPTreeSortedLoadWriter<>(
+                layout,
+                pagedFile,
+                leafNode,
+                internalNode,
+                DATA_LAYER_FLAG,
+                rootExchange,
+                checkpointLock,
+                writerLock,
+                freeList,
+                monitor,
+                exceptionDecorator,
+                structureWriteLog);
+        writer.initialize(generationSupplier, writersMustEagerlyFlushSupplier, cursorContext);
+        changesSinceLastCheckpoint.set(true);
+        return writer;
+    }
+
+    <K, V> SortedLoad<K, V> newInitializedSortedLoad(
+            Layout<K, V> layout,
+            TreeRootExchange rootExchange,
+            LeafNodeBehaviour<K, V> leafNode,
+            InternalNodeBehaviour<K> internalNode,
+            int numberOfRanges,
+            CursorContext cursorContext)
+            throws IOException {
+        checkWritable();
+        var load = new GBPTreeSortedLoad<>(
+                layout,
+                pagedFile,
+                leafNode,
+                internalNode,
+                DATA_LAYER_FLAG,
+                rootExchange,
+                checkpointLock,
+                writerLock,
+                freeList,
+                monitor,
+                exceptionDecorator,
+                structureWriteLog,
+                numberOfRanges);
+        load.initialize(generationSupplier, writersMustEagerlyFlushSupplier, cursorContext);
+        changesSinceLastCheckpoint.set(true);
+        return load;
+    }
+
+    private void checkWritable() throws IOException {
         if (readOnly) {
             throw new IllegalStateException(String.format("'%s' is read-only", pagedFile.path()));
         }
         cleanCheck.apply();
+    }
+
+    <K, V> GBPTreeWriter<K, V> initializeWriter(GBPTreeWriter<K, V> writer, int flags, CursorContext cursorContext)
+            throws IOException {
+        checkWritable();
         writer.initialize(RootLayer.splitRatio(flags), cursorContext);
         changesSinceLastCheckpoint.set(true);
         return writer;

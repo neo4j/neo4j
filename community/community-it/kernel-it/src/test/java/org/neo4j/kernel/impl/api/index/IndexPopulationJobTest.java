@@ -71,7 +71,6 @@ import org.mockito.ArgumentMatchers;
 import org.neo4j.common.EntityType;
 import org.neo4j.common.TokenNameLookup;
 import org.neo4j.configuration.Config;
-import org.neo4j.dbms.api.DatabaseManagementService;
 import org.neo4j.exceptions.KernelException;
 import org.neo4j.graphdb.Label;
 import org.neo4j.graphdb.Node;
@@ -133,9 +132,6 @@ class IndexPopulationJobTest {
             new CursorContextFactory(PageCacheTracer.NULL, EMPTY_CONTEXT_SUPPLIER);
 
     @Inject
-    private DatabaseManagementService managementService;
-
-    @Inject
     private GraphDatabaseAPI db;
 
     private static final Label FIRST = Label.label("FIRST");
@@ -151,7 +147,6 @@ class IndexPopulationJobTest {
     private TokenHolders tokenHolders;
     private IndexStoreView indexStoreView;
     private DatabaseSchemaState stateHolder;
-    private int labelId;
     private IndexStatisticsStore indexStatisticsStore;
     private JobScheduler jobScheduler;
     private StorageEngine storageEngine;
@@ -171,7 +166,7 @@ class IndexPopulationJobTest {
         storageEngine = db.getDependencyResolver().resolveDependency(StorageEngine.class);
 
         try (KernelTransaction tx = kernel.beginTransaction(IMPLICIT, LoginContext.AUTH_DISABLED)) {
-            labelId = tx.tokenWrite().labelGetOrCreateForName(FIRST.name());
+            tx.tokenWrite().labelGetOrCreateForName(FIRST.name());
             tx.tokenWrite().labelGetOrCreateForName(SECOND.name());
             tx.commit();
         }
@@ -232,9 +227,8 @@ class IndexPopulationJobTest {
         assertTrue(populator.closeCall);
 
         assertThatTracing(db)
-                .record(pins(15).faults(2))
-                .block(pins(14).faults(2))
-                .spd(pins(13).faults(2))
+                .record(pins(18).faults(3))
+                .block(pins(17).faults(3))
                 .matches(pageCacheTracer);
     }
 
@@ -293,9 +287,8 @@ class IndexPopulationJobTest {
         assertTrue(populator.closeCall);
 
         assertThatTracing(db)
-                .record(pins(15).faults(2))
-                .block(pins(14).faults(2))
-                .spd(pins(13).faults(2))
+                .record(pins(18).faults(3))
+                .block(pins(17).faults(3))
                 .matches(pageCacheTracer);
     }
 
