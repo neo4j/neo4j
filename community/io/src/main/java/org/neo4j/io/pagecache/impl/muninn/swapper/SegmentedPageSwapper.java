@@ -423,6 +423,21 @@ public final class SegmentedPageSwapper implements PageSwapper {
     }
 
     @Override
+    public void notifyFileGrewTo(long fileSizeInBytes) throws IOException {
+        long segmentBytes = pagesPerSegment * filePageSize;
+        int lastSegment = Math.toIntExact((fileSizeInBytes - 1) / segmentBytes);
+        for (int segment = 0; segment <= lastSegment; segment++) {
+            long bytesInSegment = segment < lastSegment ? segmentBytes : fileSizeInBytes - segment * segmentBytes;
+            PageSwapper swapper = segmentAt(segment, false);
+            long lastPageIdBefore = swapper.getLastPageId();
+            swapper.notifyFileGrewTo(bytesInSegment);
+            if (swapper.getLastPageId() != lastPageIdBefore) {
+                segmentTracker.segmentChanged(segment);
+            }
+        }
+    }
+
+    @Override
     public void truncate() throws IOException {
         PageSwapper[] segments = (PageSwapper[]) SEGMENTS.getAcquire(this);
         if (segments.length == 0) {

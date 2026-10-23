@@ -84,6 +84,11 @@ public class DelegatingPageSwapper implements PageSwapper {
     }
 
     @Override
+    public void notifyFileGrewTo(long fileSizeInBytes) throws IOException {
+        delegate.notifyFileGrewTo(fileSizeInBytes);
+    }
+
+    @Override
     public void truncate() throws IOException {
         delegate.truncate();
     }

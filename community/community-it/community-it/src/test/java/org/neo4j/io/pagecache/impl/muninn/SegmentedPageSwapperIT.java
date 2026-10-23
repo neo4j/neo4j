@@ -22,6 +22,7 @@ package org.neo4j.io.pagecache.impl.muninn;
 import static java.nio.file.StandardOpenOption.CREATE;
 import static java.nio.file.StandardOpenOption.TRUNCATE_EXISTING;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.neo4j.configuration.GraphDatabaseSettings.DEFAULT_DATABASE_NAME;
@@ -34,10 +35,12 @@ import static org.neo4j.io.pagecache.segment.FileSegmentTracker.EMPTY_FILE_TRACK
 import static org.neo4j.io.pagecache.tracing.FileFlushEvent.NULL;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -53,6 +56,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.neo4j.internal.unsafe.UnsafeUtil;
 import org.neo4j.io.fs.FileSystemAbstraction;
+import org.neo4j.io.fs.StoreChannel;
 import org.neo4j.io.pagecache.IOController;
 import org.neo4j.io.pagecache.PageCache;
 import org.neo4j.io.pagecache.PageCacheOpenOptions.SegmentedOpenOption;
@@ -261,6 +265,56 @@ class SegmentedPageSwapperIT {
         try (PageCache pageCache = newPageCache();
                 PagedFile pagedFile = mapSegmented(pageCache, baseFile)) {
             assertThat(pagedFile.getLastPageId()).isEqualTo(targetPage);
+        }
+    }
+
+    @Test
+    void pageWrittenBehindIntoLaterSegmentReadsBackOnceToldTheFileGrew() throws IOException {
+        Path baseFile = directory.file("behind");
+        int targetPage = PAGES_PER_SEGMENT + 1;
+
+        try (PageCache pageCache = newPageCache();
+                PagedFile pagedFile = mapSegmented(pageCache, baseFile, CREATE)) {
+            int pageSize = pagedFile.pageSize();
+            byte[] page = new byte[pageSize];
+            Arrays.fill(page, (byte) 42);
+            try (StoreChannel channel = fs.write(segment(baseFile, 1))) {
+                channel.writeAll(ByteBuffer.wrap(page), (long) (targetPage - PAGES_PER_SEGMENT) * pageSize);
+            }
+
+            pagedFile.notifyFileGrewTo((targetPage + 1L) * pageSize);
+
+            assertThat(pagedFile.getLastPageId()).isEqualTo(targetPage);
+            try (PageCursor cursor = pagedFile.io(0, PF_SHARED_READ_LOCK, NULL_CONTEXT)) {
+                assertTrue(cursor.next(targetPage));
+                assertThat(cursor.getByte(0)).isEqualTo((byte) 42);
+                assertTrue(cursor.next(0));
+                assertThat(cursor.getByte(0)).isEqualTo((byte) 0);
+            }
+        }
+    }
+
+    @Test
+    void invalidFileGrewNotificationShouldReportError() throws IOException {
+        Path baseFile = directory.file("behind");
+        int segments = 3;
+        int targetPage = (segments * PAGES_PER_SEGMENT) + 1;
+
+        try (PageCache pageCache = newPageCache();
+                PagedFile pagedFile = mapSegmented(pageCache, baseFile, CREATE)) {
+            int pageSize = pagedFile.pageSize();
+            try (PageCursor cursor = pagedFile.io(0, PF_SHARED_WRITE_LOCK, NULL_CONTEXT)) {
+                cursor.next(targetPage);
+                cursor.putLong(1L);
+            }
+
+            for (int i = 1; i <= segments; i++) {
+                long grownBy = (long) pageSize * i;
+                assertThatThrownBy(() -> pagedFile.notifyFileGrewTo(grownBy))
+                        .isInstanceOf(IOException.class)
+                        .hasMessageContainingAll(
+                                "Size increase notification of", String.valueOf(grownBy), "use truncate instead");
+            }
         }
     }
 

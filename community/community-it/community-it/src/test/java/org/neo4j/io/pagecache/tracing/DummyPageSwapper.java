@@ -77,6 +77,9 @@ public class DummyPageSwapper implements PageSwapper {
     }
 
     @Override
+    public void notifyFileGrewTo(long fileSizeInBytes) {}
+
+    @Override
     public void truncate() {}
 
     @Override

@@ -197,6 +197,17 @@ public interface PagedFile extends AutoCloseable {
     void increaseLastPageIdTo(long newLastPageId);
 
     /**
+     * Tells this paged file that its file now holds at least {@code fileSizeInBytes} bytes, written to it by
+     * something other than this page cache.
+     * <p>
+     * No page in the range written that way may have been touched through this paged file before the call: such a
+     * page stays cached as it was, and if it was write-locked, flushing it overwrites what was written.
+     *
+     * @param fileSizeInBytes the size the file has been written to.
+     */
+    void notifyFileGrewTo(long fileSizeInBytes) throws IOException;
+
+    /**
      * Release a handle to a paged file.
      * <p>
      * If this is the last handle to the file, it will be flushed and closed.

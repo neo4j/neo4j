@@ -396,6 +396,9 @@ public class ByteArrayPageCursor extends PageCursor {
         public void increaseLastPageIdTo(long newLastPageId) {}
 
         @Override
+        public void notifyFileGrewTo(long fileSizeInBytes) {}
+
+        @Override
         public void close() {}
 
         @Override

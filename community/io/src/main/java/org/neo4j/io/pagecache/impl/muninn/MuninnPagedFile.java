@@ -920,6 +920,22 @@ final class MuninnPagedFile implements PagedFile, Flushable {
     }
 
     @Override
+    public void notifyFileGrewTo(long fileSizeInBytes) throws IOException {
+        long pages = Math.ceilDiv(fileSizeInBytes, filePageSize);
+        long lastPageId = getLastPageId();
+        if (pages < lastPageId) {
+            throw new IOException(
+                    "Size increase notification of %d is smaller than the current size - use truncate instead"
+                            .formatted(fileSizeInBytes));
+        }
+
+        swapper.notifyFileGrewTo(fileSizeInBytes);
+        if (pages > 0) {
+            increaseLastPageIdTo(pages - 1);
+        }
+    }
+
+    @Override
     public void increaseLastPageIdTo(long newLastPageId) {
         long current;
         long update;

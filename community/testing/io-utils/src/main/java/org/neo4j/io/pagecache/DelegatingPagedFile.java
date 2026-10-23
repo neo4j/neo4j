@@ -55,6 +55,11 @@ public class DelegatingPagedFile implements PagedFile {
     }
 
     @Override
+    public void notifyFileGrewTo(long fileSizeInBytes) throws IOException {
+        delegate.notifyFileGrewTo(fileSizeInBytes);
+    }
+
+    @Override
     public int pageSize() {
         return delegate.pageSize();
     }

@@ -20,6 +20,7 @@
 package org.neo4j.io.pagecache.impl.muninn;
 
 import static java.time.Duration.ofMillis;
+import static java.util.Arrays.fill;
 import static org.apache.commons.lang3.ArrayUtils.EMPTY_LONG_ARRAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -223,6 +224,61 @@ public class MuninnPageCacheTest extends PageCacheTest<MuninnPageCache> {
             long pageSize = pageCache.pageSize();
             assertThat(memoryTracker.usedNativeMemory()).isLessThanOrEqualTo(budget);
             assertThat(memoryTracker.usedNativeMemory()).isGreaterThan(budget - 4L * pageSize);
+        }
+    }
+
+    @Test
+    void pagesWrittenBehindThePageCacheReadBackOnceItIsToldTheFileGrew() throws IOException {
+        try (var pageCache = createPageCache(fs, 1024, new DefaultPageCacheTracer());
+                var pageFile = map(pageCache, file("a"), pageCache.pageSize())) {
+            writeBehind(file("a"), pageFile.pageSize(), 2, (byte) 42);
+            pageFile.notifyFileGrewTo(3L * pageFile.pageSize());
+
+            assertEquals(2, pageFile.getLastPageId());
+            try (var cursor = pageFile.io(0, PF_SHARED_READ_LOCK, NULL_CONTEXT)) {
+                assertTrue(cursor.next(2));
+                assertEquals(42, cursor.getByte(0));
+                assertEquals(42, cursor.getByte(pageFile.payloadSize() - 1));
+            }
+        }
+    }
+
+    @Test
+    void invalidFileGrewNotificationShouldReportError() throws IOException {
+        try (var pageCache = createPageCache(fs, 1024, new DefaultPageCacheTracer());
+                var pageFile = map(pageCache, file("a"), pageCache.pageSize())) {
+            try (var cursor = pageFile.io(2, PF_SHARED_WRITE_LOCK, NULL_CONTEXT)) {
+                cursor.next();
+                cursor.putLong(13);
+            }
+
+            assertThatThrownBy(() -> pageFile.notifyFileGrewTo(pageFile.pageSize()))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContainingAll(
+                            "Size increase notification of",
+                            String.valueOf(pageFile.pageSize()),
+                            "use truncate instead");
+        }
+    }
+
+    @Test
+    void pagesWrittenBehindThePageCacheReadBackEmptyUntilItIsTold() throws IOException {
+        try (var pageCache = createPageCache(fs, 1024, new DefaultPageCacheTracer());
+                var pageFile = map(pageCache, file("a"), pageCache.pageSize())) {
+            writeBehind(file("a"), pageFile.pageSize(), 2, (byte) 42);
+
+            try (var cursor = pageFile.io(0, PF_SHARED_WRITE_LOCK, NULL_CONTEXT)) {
+                assertTrue(cursor.next(2));
+                assertEquals(0, cursor.getByte(0));
+            }
+        }
+    }
+
+    private void writeBehind(Path file, int pageSize, long pageId, byte value) throws IOException {
+        byte[] page = new byte[pageSize];
+        fill(page, value);
+        try (StoreChannel channel = fs.write(file)) {
+            channel.writeAll(ByteBuffer.wrap(page), pageId * pageSize);
         }
     }
 

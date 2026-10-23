@@ -157,6 +157,11 @@ class SingleFilePageSwapper implements PageSwapper {
         }
     }
 
+    @Override
+    public void notifyFileGrewTo(long fileSizeInBytes) {
+        increaseFileSizeTo(fileSizeInBytes);
+    }
+
     private void increaseFileSizeTo(long newFileSize) {
         long currentFileSize;
         do {

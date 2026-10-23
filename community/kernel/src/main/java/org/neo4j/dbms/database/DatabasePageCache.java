@@ -310,6 +310,11 @@ public class DatabasePageCache implements PageCache {
         }
 
         @Override
+        public void notifyFileGrewTo(long fileSizeInBytes) throws IOException {
+            delegate.notifyFileGrewTo(fileSizeInBytes);
+        }
+
+        @Override
         public void close() {
             // Just like MuninnPagedFile#close() this method on a specific instance can be called multiple times,
             // or rather as many times as this file has been mapped (and not yet unmapped) in this database.

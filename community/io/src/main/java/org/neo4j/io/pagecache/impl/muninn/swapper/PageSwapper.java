@@ -175,6 +175,12 @@ public interface PageSwapper extends Closeable {
     long getLastPageId() throws IOException;
 
     /**
+     * Raises the file size this swapper believes the file has to at least {@code fileSizeInBytes}, for bytes
+     * written to the file other than through it. See {@code PagedFile#notifyFileGrewTo}.
+     */
+    void notifyFileGrewTo(long fileSizeInBytes) throws IOException;
+
+    /**
      * Truncate the file represented by this PageSwapper, so the size of the file is zero and
      * {@link #getLastPageId()} returns -1.
      * <p>
