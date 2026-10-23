@@ -40,13 +40,13 @@ import org.neo4j.kernel.database.NormalizedDatabaseName;
 
 public interface TopologyGraphDbmsModel extends TopologyGraphDbmsModelConstants {
     enum HostedOnMode {
-        RAFT(1, "raft"),
-        REPLICA(2, "replica"),
+        PRIMARY(1, "primary"),
+        SECONDARY(2, "secondary"),
         SINGLE(0, "single"),
         VIRTUAL(3, "virtual");
 
-        private final String modeName;
         private final byte code;
+        private final String modeName;
 
         HostedOnMode(int code, String modeName) {
             this.code = (byte) code;
@@ -63,11 +63,16 @@ public interface TopologyGraphDbmsModel extends TopologyGraphDbmsModelConstants 
 
         public static HostedOnMode from(String modeName) {
             requireNonNull(modeName);
-
             for (HostedOnMode mode : values()) {
                 if (modeName.equals(mode.modeName)) {
                     return mode;
                 }
+            }
+            if (modeName.equals("raft")) {
+                return PRIMARY;
+            }
+            if (modeName.equals("replica")) {
+                return SECONDARY;
             }
             throw new IllegalArgumentException("Enum value not found for requested modeName: " + modeName);
         }

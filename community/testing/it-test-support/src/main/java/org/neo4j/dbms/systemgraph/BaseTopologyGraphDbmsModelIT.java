@@ -205,7 +205,13 @@ public abstract class BaseTopologyGraphDbmsModelIT {
             TopologyGraphDbmsModel.HostedOnMode mode,
             boolean initial,
             boolean wasHostedOn) {
-        connect(databaseId, serverId, mode, initial, wasHostedOn, mode == HostedOnMode.RAFT ? UUID.randomUUID() : null);
+        connect(
+                databaseId,
+                serverId,
+                mode,
+                initial,
+                wasHostedOn,
+                mode == HostedOnMode.PRIMARY ? UUID.randomUUID() : null);
     }
 
     protected void connect(
@@ -223,7 +229,7 @@ public abstract class BaseTopologyGraphDbmsModelIT {
             if (initial) {
                 relationship.setProperty(HOSTED_ON_INITIAL_PROPERTY, true);
             }
-            if (mode == HostedOnMode.RAFT && raftMemberId != null) {
+            if (mode == HostedOnMode.PRIMARY && raftMemberId != null) {
                 relationship.setProperty(HOSTED_ON_RAFT_MEMBER_ID_PROPERTY, raftMemberId.toString());
             }
             tx.commit();

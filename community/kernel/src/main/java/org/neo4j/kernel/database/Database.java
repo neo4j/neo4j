@@ -605,7 +605,7 @@ public class Database extends AbstractDatabase {
                 OperationMode.DEFAULT,
                 vectorStoreCreator,
                 databaseCreationOptions,
-                mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA);
+                mode == HostedOnMode.PRIMARY || mode == HostedOnMode.SECONDARY);
         // Satisfy the StoreIdProvider needed by logFiles. Logfiles doesn't need it until started by lifecycle.
         databaseDependencies.satisfyDependency(storageEngine.metadataProvider());
 
@@ -1099,7 +1099,7 @@ public class Database extends AbstractDatabase {
                 databaseDependencies.resolveDependency(BinarySupportedKernelVersions.class);
         Lock pruneLock = new ReentrantLock();
         final LogPruning logPruning =
-                mergedLogs.getAsBoolean() && (mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA)
+                mergedLogs.getAsBoolean() && (mode == HostedOnMode.PRIMARY || mode == HostedOnMode.SECONDARY)
                         ? new CheckpointOnlyLogPruning(fs, walService, logProvider, databaseConfig, pruneLock)
                         : new LogPruningImpl(
                                 fs,
@@ -1125,7 +1125,7 @@ public class Database extends AbstractDatabase {
                 transactionMetadataCache,
                 namedDatabaseId.name(),
                 storageEngineFactory.multiVersioned(),
-                mergedLogs.getAsBoolean() && (mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA));
+                mergedLogs.getAsBoolean() && (mode == HostedOnMode.PRIMARY || mode == HostedOnMode.SECONDARY));
         life.add(transactionAppender);
 
         final LogicalTransactionStore logicalTransactionStore = new PhysicalLogicalTransactionStore(
@@ -1225,7 +1225,7 @@ public class Database extends AbstractDatabase {
         TransactionExecutionMonitor transactionExecutionMonitor =
                 getMonitors().newMonitor(TransactionExecutionMonitor.class);
         var transactionIdGenerator =
-                mergedLogs.getAsBoolean() && (mode == HostedOnMode.RAFT || mode == HostedOnMode.REPLICA)
+                mergedLogs.getAsBoolean() && (mode == HostedOnMode.PRIMARY || mode == HostedOnMode.SECONDARY)
                         ? TransactionIdGenerator.EXTERNAL_ID
                         : new IdStoreTransactionIdGenerator(logMetadataProvider);
         databaseDependencies.satisfyDependency(transactionIdGenerator);
