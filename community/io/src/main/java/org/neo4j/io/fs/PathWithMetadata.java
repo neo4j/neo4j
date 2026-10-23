@@ -22,14 +22,19 @@ package org.neo4j.io.fs;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalLong;
 
-public record PathWithMetadata(Path path, Optional<Instant> lastModifiedTime) {
+public record PathWithMetadata(Path path, Optional<Instant> lastModifiedTime, OptionalLong size) {
 
     public static PathWithMetadata withoutMetadata(Path path) {
-        return new PathWithMetadata(path, Optional.empty());
+        return new PathWithMetadata(path, Optional.empty(), OptionalLong.empty());
     }
 
     public static PathWithMetadata withMetadata(Path path, Instant lastModifiedTime) {
-        return new PathWithMetadata(path, Optional.of(lastModifiedTime));
+        return new PathWithMetadata(path, Optional.of(lastModifiedTime), OptionalLong.empty());
+    }
+
+    public PathWithMetadata withSize(long size) {
+        return new PathWithMetadata(path, lastModifiedTime, OptionalLong.of(size));
     }
 }

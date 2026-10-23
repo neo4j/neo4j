@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import org.neo4j.cloud.storage.PathRepresentation;
 import org.neo4j.cloud.storage.SchemeFileSystemAbstraction;
 import org.neo4j.cloud.storage.StoragePath;
@@ -230,6 +231,12 @@ public final class Validators {
 
         abstract Path[] listDirectory(FileSystemAbstraction fs, Path directory) throws IOException;
 
+        /**
+         * @return the size of the given path as reported by a cached directory listing, if the listing included it.
+         * This saves a request per file compared to asking the file system for the size of each file.
+         */
+        public abstract OptionalLong listedSize(Path path);
+
         @Override
         public abstract void close();
 
@@ -241,6 +248,11 @@ public final class Validators {
             }
 
             @Override
+            public OptionalLong listedSize(Path path) {
+                return OptionalLong.empty();
+            }
+
+            @Override
             public void close() {
                 // no resources to release
             }
@@ -249,6 +261,7 @@ public final class Validators {
         private static final class DirectoryListingImpl extends DirectoryListing {
 
             private final Map<Path, Path[]> directoryListings = new HashMap<>();
+            private final Map<Path, Long> listedSizes = new HashMap<>();
             private boolean closed;
 
             @Override
@@ -263,15 +276,31 @@ public final class Validators {
                 if (cached != null) {
                     return cached;
                 }
-                var paths = listPaths(fs, directory);
+                var listing = fs.listFilesWithMetadata(directory, ignored -> true);
+                var paths = new Path[listing.size()];
+                for (int i = 0; i < paths.length; i++) {
+                    var entry = listing.get(i);
+                    paths[i] = entry.path();
+                    entry.size().ifPresent(size -> listedSizes.put(entry.path(), size));
+                }
                 directoryListings.putIfAbsent(directory, paths);
                 return paths;
+            }
+
+            @Override
+            public OptionalLong listedSize(Path path) {
+                if (closed) {
+                    throw new IllegalStateException("Directory listing cache is closed");
+                }
+                var size = listedSizes.get(path);
+                return size == null ? OptionalLong.empty() : OptionalLong.of(size);
             }
 
             @Override
             public void close() {
                 closed = true;
                 directoryListings.clear();
+                listedSizes.clear();
             }
         }
 

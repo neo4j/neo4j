@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -43,6 +44,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,6 +52,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.neo4j.cloud.storage.SchemeFileSystemAbstraction;
 import org.neo4j.cloud.storage.StoragePath;
 import org.neo4j.cloud.storage.StorageSystem;
+import org.neo4j.io.fs.PathWithMetadata;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
@@ -217,15 +220,27 @@ class ConvertersTest {
         when(storageSystem.getPathMatcher(anyString()))
                 .thenAnswer(call -> FileSystems.getDefault().getPathMatcher(call.getArgument(0)));
         when(fs.fileExists(storageDir)).thenReturn(true);
-        when(fs.listFiles(storageDir)).thenReturn(new Path[] {fileA, fileAX, fileB, fileBX});
+        when(fs.listFilesWithMetadata(eq(storageDir), any()))
+                .thenReturn(List.of(
+                        PathWithMetadata.withoutMetadata(fileA).withSize(10),
+                        PathWithMetadata.withoutMetadata(fileAX).withSize(20),
+                        PathWithMetadata.withoutMetadata(fileB).withSize(30),
+                        PathWithMetadata.withoutMetadata(fileBX)));
+        var cache = Validators.DirectoryListing.caching();
 
         // when
-        var result = toFiles(",", patternMatchFiles(fs, true, REGEX, Validators.DirectoryListing.caching()))
+        var result = toFiles(",", patternMatchFiles(fs, true, REGEX, cache))
                 .apply("s3://bucket/dir/a.csv,s3://bucket/dir/b.csv");
 
         // then both patterns matched against a single cached listing of the storage directory
         assertThat(result).containsExactlyInAnyOrder(fileA, fileAX, fileB, fileBX);
-        verify(fs, times(1)).listFiles(storageDir);
+        verify(fs, times(1)).listFilesWithMetadata(eq(storageDir), any());
+
+        // and the sizes of the listed files are available from the cache, where the listing reported them
+        assertThat(cache.listedSize(fileA)).hasValue(10);
+        assertThat(cache.listedSize(fileAX)).hasValue(20);
+        assertThat(cache.listedSize(fileB)).hasValue(30);
+        assertThat(cache.listedSize(fileBX)).isEmpty();
     }
 
     @Test
