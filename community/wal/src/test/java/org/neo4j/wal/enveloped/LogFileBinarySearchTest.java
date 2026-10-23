@@ -120,7 +120,7 @@ class LogFileBinarySearchTest {
      */
     @Test
     void shouldFindFirstFileIfJustInitialized() throws IOException {
-        walService.initialise();
+        walService.recoverLogTail();
         try (var readChannel = walService.openReadChannel(0)) {
             var currentLogHeader = readChannel.logHeader();
             assertThat(currentLogHeader.getLogVersion()).isZero();
@@ -137,7 +137,7 @@ class LogFileBinarySearchTest {
     void shouldFindCorrectFileWithFullEnvelopes() throws IOException {
         var baseData = new byte[segmentBlockSize - HEADER_SIZE];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -174,7 +174,7 @@ class LogFileBinarySearchTest {
         var smallBaseData = new byte[segmentBlockSize / 3];
         var largeBaseData = new byte[segmentBlockSize * 7];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -212,7 +212,7 @@ class LogFileBinarySearchTest {
         var smallBaseData = new byte[segmentBlockSize / 3];
         var largeBaseData = new byte[segmentBlockSize * 7];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -250,7 +250,7 @@ class LogFileBinarySearchTest {
     void shouldFindCorrectFileWhenThereMiddleEnvelopes() throws IOException {
         var largeBaseData = new byte[segmentBlockSize * 5];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -291,7 +291,7 @@ class LogFileBinarySearchTest {
         var largeBaseData = new byte[segmentBlockSize * 3];
         var verLargeBaseData = new byte[segmentBlockSize * 5];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -329,7 +329,7 @@ class LogFileBinarySearchTest {
     void shouldFindFileCorrectlyEvenAfterPrune() throws IOException {
         var baseData = new byte[segmentBlockSize / 2];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -363,7 +363,7 @@ class LogFileBinarySearchTest {
      */
     @Test
     void shouldReturnNullIfIndexHasPruned() throws IOException {
-        walService.initialise();
+        walService.recoverLogTail();
 
         var data = EIGHT_BYTES_MESSAGE.getBytes();
         var totalFileDataSize = segmentBlockSize * (totalSegments - 1);

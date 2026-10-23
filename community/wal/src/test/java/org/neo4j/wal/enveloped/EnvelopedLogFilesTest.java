@@ -196,6 +196,83 @@ class EnvelopedLogFilesTest {
     }
 
     @Test
+    void shouldFailOnLogFileStateBeforeInitialise() {
+        var logFile = envelopedLogFiles.getLogFile();
+        assertThatExceptionOfType(IllegalStateException.class).isThrownBy(logFile::getCurrentLogVersion);
+        assertThatExceptionOfType(IllegalStateException.class).isThrownBy(logFile::getLastEntryAppendIndexInLogFiles);
+    }
+
+    @Test
+    void shouldListLogFilesInVersionOrder() throws IOException {
+        envelopedLogFiles.initialise();
+        var logFile = envelopedLogFiles.getLogFile();
+        logFile.forceRotate();
+        logFile.forceRotate();
+
+        var expected = new Path[] {
+            mirroringRepository.pathFor(0), mirroringRepository.pathFor(1), mirroringRepository.pathFor(2)
+        };
+        assertThat(envelopedLogFiles.logFiles()).containsExactly(expected);
+        assertThat(logFile.getMatchedFiles()).containsExactly(expected);
+        assertThat(envelopedLogFiles.logFilesDirectory()).isEqualTo(testDirectory.directory("logsFolder"));
+    }
+
+    @Test
+    void shouldRecogniseOnlyLogFilesAsLogFiles() throws IOException {
+        envelopedLogFiles.initialise();
+
+        assertThat(envelopedLogFiles.isLogFile(mirroringRepository.pathFor(0))).isTrue();
+        assertThat(envelopedLogFiles.isLogFile(mirroringRepository.pathFor(17))).isTrue();
+        assertThat(envelopedLogFiles.isLogFile(mirroringRepository.tempPath())).isFalse();
+        assertThat(envelopedLogFiles.isLogFile(testDirectory.file("other.log.0")))
+                .isFalse();
+    }
+
+    @Test
+    void shouldMapBetweenVersionsAndFiles() throws IOException {
+        envelopedLogFiles.initialise();
+        var logFile = envelopedLogFiles.getLogFile();
+        logFile.forceRotate();
+
+        assertThat(logFile.getLogFileForVersion(1)).isEqualTo(mirroringRepository.pathFor(1));
+        assertThat(logFile.getLogVersion(logFile.getLogFileForVersion(1))).isOne();
+        assertThat(logFile.versionExists(0)).isTrue();
+        assertThat(logFile.versionExists(1)).isTrue();
+        assertThat(logFile.versionExists(2)).isFalse();
+    }
+
+    @Test
+    void shouldTrackCurrentLogVersionAcrossRotations() throws IOException {
+        envelopedLogFiles.initialise();
+        var logFile = envelopedLogFiles.getLogFile();
+        assertThat(logFile.getCurrentLogVersion()).isEqualTo(BASE_VERSION);
+
+        logFile.forceRotate();
+        assertThat(logFile.getCurrentLogVersion()).isEqualTo(BASE_VERSION + 1);
+    }
+
+    @Test
+    void shouldReportLastAppendIndexMatchingInitialise() throws IOException {
+        long initialIndex = envelopedLogFiles.initialise();
+        var logFile = envelopedLogFiles.getLogFile();
+        assertThat(logFile.getLastEntryAppendIndexInLogFiles()).isEqualTo(initialIndex);
+
+        var data = EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8);
+        writeData(logFile.currentWriteChannel(), data);
+        writeData(logFile.currentWriteChannel(), data);
+        logFile.currentWriteChannel().prepareForFlush().flush();
+        assertThat(logFile.getLastEntryAppendIndexInLogFiles()).isEqualTo(initialIndex + 2);
+
+        envelopedLogFiles.close();
+        recreateEnvelopedLogFiles(LatestVersions.LATEST_KERNEL_VERSION);
+        long recoveredIndex = envelopedLogFiles.initialise();
+
+        assertThat(recoveredIndex).isEqualTo(initialIndex + 2);
+        assertThat(envelopedLogFiles.getLogFile().getLastEntryAppendIndexInLogFiles())
+                .isEqualTo(recoveredIndex);
+    }
+
+    @Test
     void shouldCreateNewFileWhenInitialising() throws IOException {
         assertThat(mirroringRepository.isEmpty()).isTrue();
 
@@ -287,7 +364,7 @@ class EnvelopedLogFilesTest {
         writeData(writeChannel, data); // index 1
         writeChannel.prepareForFlush().flush();
 
-        envelopedLogFiles.forceRotate();
+        envelopedLogFiles.getLogFile().forceRotate();
         writeData(writeChannel, data); // index 2
         writeData(writeChannel, data); // index 3
         writeChannel.prepareForFlush().flush();
@@ -311,7 +388,7 @@ class EnvelopedLogFilesTest {
         writeData(writeChannel, data); // index 1
         writeChannel.prepareForFlush().flush();
 
-        envelopedLogFiles.forceRotate();
+        envelopedLogFiles.getLogFile().forceRotate();
         writeChannel.prepareForFlush().flush();
 
         // when
@@ -1139,7 +1216,7 @@ class EnvelopedLogFilesTest {
 
     private void rotateForUpgradeTo(KernelVersion version) throws IOException {
         logHeaderFactory.setVersion(version);
-        envelopedLogFiles.forceRotate();
+        envelopedLogFiles.getLogFile().forceRotate();
     }
 
     private KernelVersion headerVersion(long fileVersion) throws IOException {
@@ -2039,7 +2116,7 @@ class EnvelopedLogFilesTest {
         writeData(writeChannel, new byte[13]);
         writeChannel.prepareForFlush().flush();
         // As at a version upgrade: the file is cut mid-segment, right after entry 1
-        envelopedLogFiles.forceRotate();
+        envelopedLogFiles.getLogFile().forceRotate();
         writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(writeChannel, new byte[13]);
         writeChannel.prepareForFlush().flush();
@@ -2667,7 +2744,7 @@ class EnvelopedLogFilesTest {
         for (int file = 0; file < 4; file++) {
             writeData(writeChannel, data);
             appendIndex++;
-            envelopedLogFiles.forceRotate();
+            envelopedLogFiles.getLogFile().forceRotate();
         }
         writeData(writeChannel, data);
         appendIndex++;
@@ -2704,7 +2781,7 @@ class EnvelopedLogFilesTest {
         var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(writeChannel, data); // index 0
         writeData(writeChannel, data); // index 1
-        envelopedLogFiles.forceRotate();
+        envelopedLogFiles.getLogFile().forceRotate();
         writeData(writeChannel, data); // index 2
         writeChannel.prepareForFlush().flush();
         var endOffset = writeChannel.position();
@@ -2753,9 +2830,9 @@ class EnvelopedLogFilesTest {
         var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(writeChannel, data); // index 0
         writeData(writeChannel, data); // index 1
-        envelopedLogFiles.forceRotate();
+        envelopedLogFiles.getLogFile().forceRotate();
         // rotate again to leave a header only file
-        envelopedLogFiles.forceRotate();
+        envelopedLogFiles.getLogFile().forceRotate();
         writeData(writeChannel, data); // index 2
         writeChannel.prepareForFlush().flush();
         envelopedLogFiles.close();
@@ -2837,7 +2914,7 @@ class EnvelopedLogFilesTest {
         writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(writeChannel, data); // index 2, appended to file 0
         writeChannel.prepareForFlush().flush();
-        assertThatThrownBy(envelopedLogFiles::forceRotate);
+        assertThatThrownBy(envelopedLogFiles.getLogFile()::forceRotate);
         assertThat(crashOnPublish.getLastAdversaryException()).isPresent();
         envelopedLogFiles.close();
 
@@ -2950,7 +3027,7 @@ class EnvelopedLogFilesTest {
         writer.write(ByteBuffer.wrap(data));
         writer.putChecksum();
         // rotate into new file
-        envelopedLogFiles.forceRotate();
+        envelopedLogFiles.getLogFile().forceRotate();
         writer = envelopedLogFiles.getLogFile().currentWriteChannel();
         writer.beginChecksumForWriting();
         writer.putContentType(LogEnvelopeHeader.KERNEL_CONTENT_TYPE);
@@ -3163,7 +3240,7 @@ class EnvelopedLogFilesTest {
 
         // the entry this id belonged to never gets written
         channel.putTxId(2);
-        envelopedLogFiles.forceRotate();
+        envelopedLogFiles.getLogFile().forceRotate();
 
         channel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));

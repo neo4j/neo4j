@@ -87,7 +87,7 @@ public class EnvelopedConcurrentLogFilesBinarySearchIT {
     @BeforeEach
     void setUp() throws IOException {
         walService = createLogFiles();
-        walService.initialise();
+        walService.recoverLogTail();
     }
 
     @AfterEach

@@ -125,7 +125,7 @@ class SegmentBinarySearchTest {
     void shouldFindCorrectSegmentWithFullEnvelopes() throws IOException {
         var baseData = new byte[segmentBlockSize - HEADER_SIZE];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -165,7 +165,7 @@ class SegmentBinarySearchTest {
         var smallBaseData = new byte[segmentBlockSize / 3];
         var largeBaseData = new byte[segmentBlockSize * 7];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -202,7 +202,7 @@ class SegmentBinarySearchTest {
         var smallBaseData = new byte[segmentBlockSize / 3];
         var largeBaseData = new byte[segmentBlockSize * 7];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -241,7 +241,7 @@ class SegmentBinarySearchTest {
     void shouldFindCorrectFileWhenThereMiddleEnvelopes() throws IOException {
         var largeBaseData = new byte[segmentBlockSize * 5];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -283,7 +283,7 @@ class SegmentBinarySearchTest {
         var largeBaseData = new byte[segmentBlockSize * 3];
         var verLargeBaseData = new byte[segmentBlockSize * 5];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -327,7 +327,7 @@ class SegmentBinarySearchTest {
     void shouldThrowIfEntryDoesNotExist() throws IOException {
         var baseData = new byte[segmentBlockSize - HEADER_SIZE];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -347,7 +347,7 @@ class SegmentBinarySearchTest {
     void shouldHandlePreAllocatedFile() throws IOException {
         var baseData = "this is an entry".getBytes(StandardCharsets.UTF_8);
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -376,7 +376,7 @@ class SegmentBinarySearchTest {
     void shouldHandleFileWithOffset() throws IOException {
         var baseData = "the entry".getBytes(StandardCharsets.UTF_8);
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -404,7 +404,7 @@ class SegmentBinarySearchTest {
     void shouldFindEntryThatIsBehind() throws IOException {
         var baseData = "base data".getBytes(StandardCharsets.UTF_8);
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -435,7 +435,7 @@ class SegmentBinarySearchTest {
     void shouldThrowIfEntryIsInPreviousFile() throws IOException {
         var baseData = new byte[segmentBlockSize - HEADER_SIZE];
 
-        walService.initialise();
+        walService.recoverLogTail();
 
         var writeChannel = walService.getLogFile().currentWriteChannel();
 
@@ -452,7 +452,7 @@ class SegmentBinarySearchTest {
 
     @Test
     void shouldThrowReadPastEndIfEmpty() throws IOException {
-        walService.initialise();
+        walService.recoverLogTail();
         try (var readChannel = walService.openReadChannel()) {
             assertThat(readChannel.logHeader().getLastAppendIndex()).isEqualTo(-1);
             assertThatExceptionOfType(ReadPastEndException.class).isThrownBy(() -> readChannel.goToEntry(0));

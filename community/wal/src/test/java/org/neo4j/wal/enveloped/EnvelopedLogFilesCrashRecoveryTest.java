@@ -164,7 +164,7 @@ class EnvelopedLogFilesCrashRecoveryTest {
             log.adopt(recovered);
             log.append(Write.INT, Write.LONG);
             log.flush();
-            log.files.forceRotate();
+            log.files.getLogFile().forceRotate();
             log.append(Write.INT, Write.bytes(SEGMENT_SIZE), Write.LONG);
             log.flush();
         }
@@ -282,7 +282,7 @@ class EnvelopedLogFilesCrashRecoveryTest {
             restart();
             append(Write.INT, Write.LONG);
             flush();
-            files.forceRotate();
+            files.getLogFile().forceRotate();
             acknowledge();
             append(Write.INT, Write.bytes(SEGMENT_SIZE), Write.LONG);
             flush();

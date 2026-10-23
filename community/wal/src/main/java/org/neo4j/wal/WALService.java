@@ -73,9 +73,13 @@ public interface WALService extends Lifecycle {
 
     void setPruneThreshold(LogPruneThreshold logPruneThreshold);
 
-    long initialise() throws IOException;
-
-    void forceRotate() throws IOException;
+    /**
+     * Recovers the log tail from what is currently on disk and repositions the writer after the last complete entry.
+     * Unlike {@link #init()} this may be called again, e.g. after seeding has replaced the log files.
+     *
+     * @return the append index of the last complete entry in the log.
+     */
+    long recoverLogTail() throws IOException;
 
     LogHeaderFactory headerFactory();
 }

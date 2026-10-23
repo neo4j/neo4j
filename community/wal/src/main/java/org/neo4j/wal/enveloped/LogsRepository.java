@@ -117,6 +117,22 @@ public class LogsRepository {
         return listLogFiles(false).length == 0;
     }
 
+    Path directory() {
+        return sequentialFilesHelper.directory();
+    }
+
+    Path[] logFiles() throws IOException {
+        return listLogFiles(false);
+    }
+
+    boolean isLogFile(Path path) {
+        return sequentialFilesHelper.isSequentialFile(path);
+    }
+
+    boolean versionExists(long version) {
+        return fs.fileExists(pathFor(version));
+    }
+
     private Path[] listLogFiles(boolean reverse) throws IOException {
         Comparator<Path> comparator = Comparator.comparingLong(SequentialFileNameHelper::getVersion);
         if (reverse) {

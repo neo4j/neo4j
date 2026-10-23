@@ -78,7 +78,7 @@ class EnvelopeLogRangeFuzzerIT {
     @BeforeEach
     void setUp() throws IOException {
         walService = logFiles();
-        walService.initialise();
+        walService.recoverLogTail();
         envelopeLogFilesRangeReader = new EnvelopeLogFilesRangeReader(walService, NullLogProvider.getInstance());
     }
 

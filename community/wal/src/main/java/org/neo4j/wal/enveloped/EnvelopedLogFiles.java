@@ -37,6 +37,7 @@ import org.neo4j.io.IOUtils;
 import org.neo4j.io.fs.ChannelNativeAccessor;
 import org.neo4j.io.fs.ReadPastEndException;
 import org.neo4j.io.fs.StoreChannel;
+import org.neo4j.io.fs.filename.SequentialFileNameHelper;
 import org.neo4j.io.memory.HeapScopedBuffer;
 import org.neo4j.io.memory.NativeScopedBuffer;
 import org.neo4j.kernel.KernelVersionProvider;
@@ -185,10 +186,6 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         return recoverLogTail(0, true);
     }
 
-    public void forceRotate() throws IOException {
-        logFile.forceRotate();
-    }
-
     public void populateCache() throws IOException {
         try (var metadata = new LogFilesMetadata(logsRepository)) {
             while (metadata.next()) {
@@ -306,6 +303,18 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
     public LogFile getLogFile() {
         return logFile;
+    }
+
+    public Path logFilesDirectory() {
+        return logsRepository.directory();
+    }
+
+    public Path[] logFiles() throws IOException {
+        return logsRepository.logFiles();
+    }
+
+    public boolean isLogFile(Path path) {
+        return logsRepository.isLogFile(path);
     }
 
     /**
@@ -1103,7 +1112,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
         @Override
         public boolean versionExists(long version) {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return logsRepository.versionExists(version);
         }
 
         @Override
@@ -1196,7 +1205,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
         @Override
         public long getLastEntryAppendIndexInLogFiles() {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return currentWriteChannel().currentIndex();
         }
 
         @Override
@@ -1226,22 +1235,25 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
         @Override
         public Path[] getMatchedFiles() throws IOException {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return logsRepository.logFiles();
         }
 
         @Override
         public long getLogVersion(Path file) {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return SequentialFileNameHelper.getVersion(file);
         }
 
         @Override
         public Path getLogFileForVersion(long version) {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return logsRepository.pathFor(version);
         }
 
         @Override
         public long getCurrentLogVersion() {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            if (currentWriteChannel == null) {
+                throw new IllegalStateException("Writer channel has not been initialised");
+            }
+            return currentWriteChannel.version();
         }
 
         @Override

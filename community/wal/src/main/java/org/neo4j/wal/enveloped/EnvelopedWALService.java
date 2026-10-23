@@ -122,7 +122,7 @@ public class EnvelopedWALService implements WALService {
 
     @Override
     public Path logFilesDirectory() {
-        throw new UnsupportedOperationException("Not for enveloped log files");
+        return delegate.logFilesDirectory();
     }
 
     @Override
@@ -132,12 +132,12 @@ public class EnvelopedWALService implements WALService {
 
     @Override
     public Path[] logFiles() throws IOException {
-        throw new UnsupportedOperationException("Not for enveloped log files");
+        return delegate.logFiles();
     }
 
     @Override
     public boolean isLogFile(Path path) {
-        throw new UnsupportedOperationException("Not for enveloped log files");
+        return delegate.isLogFile(path);
     }
 
     @Override
@@ -208,13 +208,8 @@ public class EnvelopedWALService implements WALService {
     }
 
     @Override
-    public long initialise() throws IOException {
+    public long recoverLogTail() throws IOException {
         return delegate.initialise();
-    }
-
-    @Override
-    public void forceRotate() throws IOException {
-        delegate.forceRotate();
     }
 
     @Override
@@ -223,7 +218,7 @@ public class EnvelopedWALService implements WALService {
     }
 
     @Override
-    public void init() throws Exception {
+    public void init() throws IOException {
         delegate.initialise();
     }
 

@@ -181,12 +181,7 @@ public class TransactionLogFiles extends LifecycleAdapter implements WALService 
     }
 
     @Override
-    public long initialise() {
-        throw new UnsupportedOperationException("Not for transaction log files");
-    }
-
-    @Override
-    public void forceRotate() {
+    public long recoverLogTail() {
         throw new UnsupportedOperationException("Not for transaction log files");
     }
 
