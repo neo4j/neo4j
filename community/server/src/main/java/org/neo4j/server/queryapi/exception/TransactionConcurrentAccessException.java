@@ -29,8 +29,7 @@ public class TransactionConcurrentAccessException extends QueryApiException {
     public TransactionConcurrentAccessException() {
         super(
                 "Another request is currently accessing this transaction.",
-                // todo: create a card for add the correct gql code here
-                ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_50N42)
+                ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_25N03)
                         .build(),
                 Status.Transaction.TransactionAccessedConcurrently,
                 Response.Status.BAD_REQUEST);

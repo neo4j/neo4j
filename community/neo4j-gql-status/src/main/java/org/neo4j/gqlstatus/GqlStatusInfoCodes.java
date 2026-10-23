@@ -1548,6 +1548,14 @@ public enum GqlStatusInfoCodes implements GqlStatusInfo {
             "The attempted operation requires an implicit transaction.",
             "implicit transaction required",
             ErrorClassification.CLIENT_ERROR),
+    STATUS_25N18(
+            "A duplicate transaction ID error is detected while processing your transaction."
+                    + " Try again. If the issue continues, try increasing the value of { %s }.",
+            new GqlParams.GqlParam[] {
+                new NonSensitiveGqlParam(GqlParams.StringParam.cfgSetting, List.of(CONFIG_SETTING))
+            },
+            "duplicate transaction identifier",
+            ErrorClassification.TRANSIENT_ERROR),
     STATUS_2D000("", "", ErrorClassification.UNKNOWN),
     STATUS_2DN01("Failed to commit transaction.", "commit failed", ErrorClassification.DATABASE_ERROR),
     STATUS_2DN02(

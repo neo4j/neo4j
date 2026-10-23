@@ -23,6 +23,7 @@ import static java.lang.String.format;
 
 import javax.ws.rs.core.Response;
 import org.neo4j.gqlstatus.ErrorGqlStatusObjectImplementation;
+import org.neo4j.gqlstatus.GqlParams;
 import org.neo4j.gqlstatus.GqlStatusInfoCodes;
 import org.neo4j.kernel.api.exceptions.Status;
 
@@ -33,8 +34,8 @@ public class TransactionNotFoundException extends QueryApiException {
                         "Transaction with Id: \"%s\" was not found. It may have timed out and therefore"
                                 + " rolled back or the routing header \'neo4j-cluster-affinity\' was not provided.",
                         transactionId),
-                // todo: create a card for add the correct gql code here
-                ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_50N42)
+                ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_25N04)
+                        .withParam(GqlParams.StringParam.transactionId, transactionId)
                         .build(),
                 Status.Request.Invalid,
                 Response.Status.NOT_FOUND);
