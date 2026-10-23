@@ -39,15 +39,20 @@ import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectoryFactory;
+import org.neo4j.kernel.api.impl.index.lucene.VmMapCountGuard;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 
 public class Lucene10DirectoryFactory implements LuceneDirectoryFactory {
     public static final LuceneDirectoryFactory INSTANCE = new Lucene10DirectoryFactory();
 
     @Override
-    public LuceneDirectory openPersistent(Path dir) throws IOException {
+    public LuceneDirectory openPersistent(Path dir, VmMapCountGuard mapCountGuard) throws IOException {
+        return openPersistent(dir, VmMapCountGuard.useNIOFS(mapCountGuard));
+    }
+
+    private LuceneDirectory openPersistent(Path dir, boolean useNIOFS) throws IOException {
         Files.createDirectories(dir);
-        FSDirectory directory = USE_DEFAULT_DIRECTORY_FACTORY ? FSDirectory.open(dir) : new NIOFSDirectory(dir);
+        FSDirectory directory = useNIOFS ? new NIOFSDirectory(dir) : FSDirectory.open(dir);
         NRTCachingDirectory nrtCachingDirectory = new NRTCachingDirectory(directory, MAX_MERGE_SIZE_MB, MAX_CACHED_MB);
         return new Lucene10Directory(nrtCachingDirectory);
     }

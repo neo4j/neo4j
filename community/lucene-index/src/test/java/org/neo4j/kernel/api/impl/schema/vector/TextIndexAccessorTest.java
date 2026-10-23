@@ -88,7 +88,7 @@ class TextIndexAccessorTest {
         samplingConfig = new IndexSamplingConfig(config);
         provider = new TextIndexProvider(
                 fs,
-                DirectoryFactory.persistent(luceneContext),
+                DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()),
                 directoriesByProvider(directory.homePath()),
                 new Monitors(),
                 config,

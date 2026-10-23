@@ -39,6 +39,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.neo4j.function.ThrowingConsumer;
 import org.neo4j.logging.AssertableLogProvider;
 import org.neo4j.logging.AssertableLogProvider.Level;
+import org.neo4j.logging.NullLogProvider;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 
 @TestDirectoryExtension
@@ -70,7 +71,8 @@ public class LuceneDirectoryTest {
         AssertableLogProvider logProvider = new AssertableLogProvider();
 
         LuceneDirectoryFactory directoryFactory = luceneContext.directoryFactory();
-        try (LuceneDirectory directory = directoryFactory.openPersistent(tmpDir)) {
+        try (LuceneDirectory directory = directoryFactory.openPersistent(
+                tmpDir, new VmMapCountGuard(VmMapCountGuard.DEFAULT_THRESHOLD, NullLogProvider.getInstance()))) {
 
             assertThatThrownBy(() -> runTest(logProvider, luceneContext, directory, iw -> {
                         // remove some index files so that merging will fail

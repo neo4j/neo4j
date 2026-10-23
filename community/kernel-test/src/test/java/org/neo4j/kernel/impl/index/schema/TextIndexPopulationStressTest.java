@@ -67,7 +67,8 @@ class TextIndexPopulationStressTest {
                                 .build();
                         return new TextIndexProvider(
                                 context.fileSystem,
-                                directoryFactory(luceneContext, context.fileSystem),
+                                directoryFactory(
+                                        luceneContext, context.fileSystem, defaults(), NullLogProvider.getInstance()),
                                 test.directory(),
                                 new Monitors(),
                                 defaults(),

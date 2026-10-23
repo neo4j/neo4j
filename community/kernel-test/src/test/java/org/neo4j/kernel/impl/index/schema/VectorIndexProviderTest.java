@@ -295,7 +295,7 @@ class VectorIndexProviderTest {
                     version,
                     luceneContext,
                     fs,
-                    directoryFactory(luceneContext, fs),
+                    directoryFactory(luceneContext, fs, Config.defaults(), NullLogProvider.getInstance()),
                     dir,
                     monitors,
                     Config.defaults(),

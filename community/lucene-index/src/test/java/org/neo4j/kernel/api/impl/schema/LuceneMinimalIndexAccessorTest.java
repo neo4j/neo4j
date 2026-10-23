@@ -63,7 +63,10 @@ class LuceneMinimalIndexAccessorTest {
                 .withName("failure")
                 .materialise(5);
         PartitionedIndexStorage storage = new PartitionedIndexStorage(
-                luceneContext, DirectoryFactory.persistent(luceneContext), fs, directory.directory("root"));
+                luceneContext,
+                DirectoryFactory.persistent(luceneContext, Config.defaults(), NullLogProvider.getInstance()),
+                fs,
+                directory.directory("root"));
 
         DatabaseReadOnlyChecker readOnlyChecker = DatabaseReadOnlyChecker.writable();
         try (DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
@@ -89,7 +92,10 @@ class LuceneMinimalIndexAccessorTest {
                 .withName("failure")
                 .materialise(5);
         PartitionedIndexStorage storage = new PartitionedIndexStorage(
-                luceneContext, DirectoryFactory.persistent(luceneContext), fs, directory.directory("root"));
+                luceneContext,
+                DirectoryFactory.persistent(luceneContext, Config.defaults(), NullLogProvider.getInstance()),
+                fs,
+                directory.directory("root"));
 
         DatabaseReadOnlyChecker readOnlyChecker = DatabaseReadOnlyChecker.writable();
         try (DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(

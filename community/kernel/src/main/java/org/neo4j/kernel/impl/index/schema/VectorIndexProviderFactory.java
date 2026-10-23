@@ -84,7 +84,7 @@ public class VectorIndexProviderFactory extends AbstractIndexProviderFactory<Vec
                 version,
                 luceneContext,
                 fs,
-                directoryFactory(luceneContext, fs),
+                directoryFactory(luceneContext, fs, config, logProvider),
                 directoriesByProvider(databaseLayout.databaseDirectory()),
                 monitors,
                 config,

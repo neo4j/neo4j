@@ -266,6 +266,18 @@ public class LuceneSettings implements SettingsDeclaration {
             .addConstraint(min(1))
             .build();
 
+    @Internal
+    @Description("Fraction of the Linux `vm.max_map_count` limit at which newly opened Lucene index "
+            + "directories switch from mmap to NIO access. Every memory-mapped file holds a mapping "
+            + "against this budget, once the current map count "
+            + "reaches this fraction of the limit, new directories are opened with NIOFSDirectory "
+            + "instead. Already opened mmap directories are unaffected. On platforms without the "
+            + "limit (anything but Linux) this setting is ignored.")
+    public static final Setting<Double> lucene_map_count_threshold = newBuilder(
+                    "internal.dbms.index.lucene.map_count_threshold", DOUBLE, 0.8)
+            .addConstraint(range(0.0, 1.0))
+            .build();
+
     /**
      * Controls how aggressively a vector index is consolidated after population finishes,
      * mapping to a specific Lucene IndexWriter operation.

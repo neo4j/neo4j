@@ -73,7 +73,7 @@ public class TextV1IndexProviderFactory extends AbstractIndexProviderFactory<Tex
         IndexDirectoryStructure.Factory directoryStructure = directoriesByProvider(databaseLayout.databaseDirectory());
         return new TextIndexProvider(
                 fs,
-                directoryFactory(LuceneContext.LUCENE_9, fs),
+                directoryFactory(LuceneContext.LUCENE_9, fs, config, logProvider),
                 directoryStructure,
                 monitors,
                 config,

@@ -117,7 +117,8 @@ class LuceneIndexProviderTest {
     @ParameterizedTest
     @EnumSource
     void shouldCreateReadOnlyAccessorInReadOnlyMode(LuceneContext luceneContext) throws Exception {
-        DirectoryFactory directoryFactory = DirectoryFactory.persistent(luceneContext);
+        DirectoryFactory directoryFactory =
+                DirectoryFactory.persistent(luceneContext, Config.defaults(), NullLogProvider.getInstance());
         createEmptySchemaIndex(directoryFactory);
 
         Config readOnlyConfig = Config.defaults(read_only_database_default, true);

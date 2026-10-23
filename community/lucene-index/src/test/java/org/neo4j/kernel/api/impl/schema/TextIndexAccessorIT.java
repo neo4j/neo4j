@@ -138,7 +138,7 @@ public class TextIndexAccessorIT {
         DatabaseReadOnlyChecker readOnlyChecker = globalChecker.forDatabase(defaultDatabaseId);
         indexProvider = new TextIndexProvider(
                 directory.getFileSystem(),
-                DirectoryFactory.persistent(luceneContext),
+                DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()),
                 directoriesByProvider(path),
                 new Monitors(),
                 config,

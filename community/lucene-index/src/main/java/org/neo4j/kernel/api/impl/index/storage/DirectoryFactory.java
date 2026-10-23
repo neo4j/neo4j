@@ -21,11 +21,15 @@ package org.neo4j.kernel.api.impl.index.storage;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import org.neo4j.configuration.Config;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectoryFactory;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings;
+import org.neo4j.kernel.api.impl.index.lucene.VmMapCountGuard;
 import org.neo4j.kernel.api.impl.index.lucene.v10.Lucene10DirectoryFactory;
+import org.neo4j.logging.InternalLogProvider;
 
 public interface DirectoryFactory extends AutoCloseable {
     LuceneDirectoryFactory CURRENT = Lucene10DirectoryFactory.INSTANCE;
@@ -34,12 +38,14 @@ public interface DirectoryFactory extends AutoCloseable {
 
     LuceneContext getContext();
 
-    static DirectoryFactory directoryFactory(LuceneContext luceneContext, FileSystemAbstraction fs) {
-        return fs.isPersistent() ? persistent(luceneContext) : inMemory(luceneContext, fs);
+    static DirectoryFactory directoryFactory(
+            LuceneContext luceneContext, FileSystemAbstraction fs, Config config, InternalLogProvider logProvider) {
+        return fs.isPersistent() ? persistent(luceneContext, config, logProvider) : inMemory(luceneContext, fs);
     }
 
-    static DirectoryFactory persistent(LuceneContext luceneContext) {
-        return new PersistentDirectoryFactory(luceneContext);
+    static DirectoryFactory persistent(LuceneContext luceneContext, Config config, InternalLogProvider logProvider) {
+        return new PersistentDirectoryFactory(
+                luceneContext, new VmMapCountGuard(config.get(LuceneSettings.lucene_map_count_threshold), logProvider));
     }
 
     static DirectoryFactory inMemory(LuceneContext luceneContext) {
@@ -52,14 +58,16 @@ public interface DirectoryFactory extends AutoCloseable {
 
     class PersistentDirectoryFactory implements DirectoryFactory {
         private final LuceneContext luceneContext;
+        private final VmMapCountGuard mapCountGuard;
 
-        private PersistentDirectoryFactory(LuceneContext luceneContext) {
+        private PersistentDirectoryFactory(LuceneContext luceneContext, VmMapCountGuard mapCountGuard) {
             this.luceneContext = luceneContext;
+            this.mapCountGuard = mapCountGuard;
         }
 
         @Override
         public LuceneDirectory open(Path dir) throws IOException {
-            return luceneContext.directoryFactory().openPersistent(dir);
+            return luceneContext.directoryFactory().openPersistent(dir, mapCountGuard);
         }
 
         @Override

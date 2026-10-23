@@ -57,9 +57,10 @@ public class LuceneIndexStorageBuilder {
     public PartitionedIndexStorage build() {
         if (indexStorage == null) {
             Objects.requireNonNull(luceneContext);
-            if (directoryFactory == null) {
-                directoryFactory = DirectoryFactory.persistent(luceneContext);
-            }
+            Objects.requireNonNull(
+                    directoryFactory,
+                    "directory factory is required, call " + LuceneIndexStorageBuilder.class.getSimpleName()
+                            + "#withDirectoryFactory first");
             Objects.requireNonNull(fileSystem);
             Objects.requireNonNull(indexRootFolder);
             indexStorage = new PartitionedIndexStorage(luceneContext, directoryFactory, fileSystem, indexRootFolder);

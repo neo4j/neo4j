@@ -74,7 +74,7 @@ public class FulltextV1IndexProviderFactory extends AbstractIndexProviderFactory
             CursorContextFactory contextFactory,
             PageCacheTracer pageCacheTracer,
             DependencyResolver dependencyResolver) {
-        DirectoryFactory directoryFactory = directoryFactory(LuceneContext.LUCENE_9, fs);
+        DirectoryFactory directoryFactory = directoryFactory(LuceneContext.LUCENE_9, fs, config, logProvider);
         IndexDirectoryStructure.Factory directoryStructureFactory =
                 subProviderDirectoryStructure(databaseLayout.databaseDirectory());
         return new FulltextIndexProvider(

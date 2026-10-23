@@ -33,6 +33,8 @@ import org.neo4j.kernel.api.impl.index.SearcherReference;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
+import org.neo4j.kernel.api.impl.index.lucene.VmMapCountGuard;
+import org.neo4j.logging.NullLogProvider;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
@@ -45,7 +47,7 @@ class IndexPartitionFactoryTest {
     @ParameterizedTest
     @EnumSource
     void createReadOnlyPartition(LuceneContext luceneContext) throws Exception {
-        try (LuceneDirectory directory = luceneContext.directoryFactory().openPersistent(testDirectory.homePath())) {
+        try (LuceneDirectory directory = openPersistent(luceneContext, testDirectory.homePath())) {
             prepareIndex(luceneContext);
             try (AbstractIndexPartition indexPartition =
                     new ReadOnlyIndexPartitionFactory().createPartition(testDirectory.homePath(), directory)) {
@@ -57,7 +59,7 @@ class IndexPartitionFactoryTest {
     @ParameterizedTest
     @EnumSource
     void createWritablePartition(LuceneContext luceneContext) throws Exception {
-        try (LuceneDirectory directory = luceneContext.directoryFactory().openPersistent(testDirectory.homePath());
+        try (LuceneDirectory directory = openPersistent(luceneContext, testDirectory.homePath());
                 AbstractIndexPartition indexPartition = new WritableIndexPartitionFactory(() -> {
                             Config config = Config.defaults();
                             return new IndexWriterConfigBuilder(IndexWriterConfigMode.TEXT, config).build();
@@ -82,8 +84,15 @@ class IndexPartitionFactoryTest {
                     Config config = Config.defaults();
                     return new IndexWriterConfigBuilder(IndexWriterConfigMode.TEXT, config).build();
                 })
-                .createPartition(location, luceneContext.directoryFactory().openPersistent(location))) {
+                .createPartition(location, openPersistent(luceneContext, location))) {
             // empty
         }
+    }
+
+    private static LuceneDirectory openPersistent(LuceneContext luceneContext, Path dir) throws IOException {
+        return luceneContext
+                .directoryFactory()
+                .openPersistent(
+                        dir, new VmMapCountGuard(VmMapCountGuard.DEFAULT_THRESHOLD, NullLogProvider.getInstance()));
     }
 }

@@ -28,10 +28,8 @@ import org.neo4j.util.FeatureToggles;
 public interface LuceneDirectoryFactory {
     int MAX_MERGE_SIZE_MB = FeatureToggles.getInteger(DirectoryFactory.class, "max_merge_size_mb", 5);
     int MAX_CACHED_MB = FeatureToggles.getInteger(DirectoryFactory.class, "max_cached_mb", 50);
-    boolean USE_DEFAULT_DIRECTORY_FACTORY =
-            FeatureToggles.flag(DirectoryFactory.class, "default_directory_factory", true);
 
-    LuceneDirectory openPersistent(Path dir) throws IOException;
+    LuceneDirectory openPersistent(Path dir, VmMapCountGuard mapCountGuard) throws IOException;
 
     LuceneDirectory inMemoryDirectory();
 

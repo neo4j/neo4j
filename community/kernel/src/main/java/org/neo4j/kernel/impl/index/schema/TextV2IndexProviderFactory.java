@@ -75,7 +75,7 @@ public class TextV2IndexProviderFactory extends AbstractIndexProviderFactory<Tri
         IndexDirectoryStructure.Factory directoryStructure = directoriesByProvider(databaseLayout.databaseDirectory());
         return new TrigramIndexProvider(
                 fs,
-                directoryFactory(LuceneContext.LUCENE_9, fs),
+                directoryFactory(LuceneContext.LUCENE_9, fs, config, logProvider),
                 directoryStructure,
                 monitors,
                 config,

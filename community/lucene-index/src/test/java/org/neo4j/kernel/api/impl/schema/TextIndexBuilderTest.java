@@ -35,6 +35,7 @@ import org.neo4j.internal.schema.SchemaDescriptors;
 import org.neo4j.io.fs.DefaultFileSystemAbstraction;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
+import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 import org.neo4j.kernel.api.impl.schema.text.TextIndexBuilder;
 import org.neo4j.kernel.api.index.ValueIndexReader;
 import org.neo4j.logging.NullLogProvider;
@@ -61,6 +62,8 @@ class TextIndexBuilderTest {
     void readOnlyIndexCreation(LuceneContext luceneContext) throws Exception {
         try (DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         DESCRIPTOR, readOnly(), getDefaultConfig(), NullLogProvider.getInstance())
+                .withDirectoryFactory(
+                        DirectoryFactory.persistent(luceneContext, getDefaultConfig(), NullLogProvider.getInstance()))
                 .withFileSystem(fileSystemRule)
                 .withIndexRootFolder(testDir.directory("a"))
                 .withLuceneContext(luceneContext)
@@ -74,6 +77,8 @@ class TextIndexBuilderTest {
     void writableIndexCreation(LuceneContext luceneContext) throws Exception {
         try (DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         DESCRIPTOR, writable(), getDefaultConfig(), NullLogProvider.getInstance())
+                .withDirectoryFactory(
+                        DirectoryFactory.persistent(luceneContext, getDefaultConfig(), NullLogProvider.getInstance()))
                 .withFileSystem(fileSystemRule)
                 .withIndexRootFolder(testDir.directory("b"))
                 .withLuceneContext(luceneContext)

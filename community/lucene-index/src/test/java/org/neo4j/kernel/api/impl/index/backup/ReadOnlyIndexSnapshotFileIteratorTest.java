@@ -41,6 +41,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriterConfig;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
+import org.neo4j.logging.NullLogProvider;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
@@ -62,7 +63,8 @@ public class ReadOnlyIndexSnapshotFileIteratorTest {
     @EnumSource
     void shouldReturnRealSnapshotIfIndexAllowsIt(LuceneContext luceneContext) throws IOException {
         indexDir = testDir.homePath();
-        dir = DirectoryFactory.persistent(luceneContext).open(indexDir);
+        dir = DirectoryFactory.persistent(luceneContext, Config.defaults(), NullLogProvider.getInstance())
+                .open(indexDir);
         prepareIndex();
 
         Set<String> files = listDir(dir);
@@ -79,7 +81,8 @@ public class ReadOnlyIndexSnapshotFileIteratorTest {
     @EnumSource
     void shouldReturnEmptyIteratorWhenNoCommitsHaveBeenMade(LuceneContext luceneContext) throws IOException {
         indexDir = testDir.homePath();
-        dir = DirectoryFactory.persistent(luceneContext).open(indexDir);
+        dir = DirectoryFactory.persistent(luceneContext, Config.defaults(), NullLogProvider.getInstance())
+                .open(indexDir);
         try (ResourceIterator<Path> snapshot = makeSnapshot()) {
             assertFalse(snapshot.hasNext());
         }

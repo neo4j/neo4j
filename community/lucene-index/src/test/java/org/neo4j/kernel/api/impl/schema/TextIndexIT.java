@@ -57,6 +57,7 @@ import org.neo4j.kernel.api.impl.index.LucenePartitionsAllDocumentsReader;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings;
+import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 import org.neo4j.kernel.api.impl.schema.text.TextIndexAccessor;
 import org.neo4j.kernel.api.impl.schema.text.TextIndexBuilder;
 import org.neo4j.kernel.api.index.IndexUpdater;
@@ -129,6 +130,7 @@ class TextIndexIT {
     void updateMultiplePartitionedIndex(LuceneContext luceneContext) throws IOException {
         try (DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
+                .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(testDir.directory("partitionedIndexForUpdates"))
@@ -155,6 +157,7 @@ class TextIndexIT {
         Path crudOperation = testDir.directory("indexCRUDOperation");
         try (DatabaseIndex<ValueIndexReader> crudIndex = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
+                .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(crudOperation.resolve("crudIndex"))
@@ -179,6 +182,7 @@ class TextIndexIT {
     void createFailPartitionedIndex(LuceneContext luceneContext) throws Exception {
         try (DatabaseIndex<ValueIndexReader> failedIndex = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
+                .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(testDir.directory("failedIndexFolder").resolve("failedIndex"))
@@ -202,6 +206,7 @@ class TextIndexIT {
         Path indexRootFolder = testDir.directory("reopenIndexFolder").resolve("reopenIndex");
         TextIndexBuilder textIndexBuilder = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
+                .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(indexRootFolder);
@@ -247,6 +252,7 @@ class TextIndexIT {
     private TextIndexAccessor createDefaultIndexAccessor(LuceneContext luceneContext) throws IOException {
         DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
+                .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(testDir.directory("testIndex"))

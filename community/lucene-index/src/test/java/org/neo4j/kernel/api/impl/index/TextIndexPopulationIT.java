@@ -50,6 +50,7 @@ import org.neo4j.io.pagecache.tracing.FileFlushEvent;
 import org.neo4j.kernel.api.exceptions.index.IndexEntryConflictException;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings;
+import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 import org.neo4j.kernel.api.impl.schema.text.TextIndexAccessor;
 import org.neo4j.kernel.api.impl.schema.text.TextIndexBuilder;
 import org.neo4j.kernel.api.impl.schema.text.TextIndexProvider;
@@ -107,6 +108,7 @@ class TextIndexPopulationIT {
         Path rootFolder = testDir.directory("partitionIndex" + affectedNodes).resolve("uniqueIndex" + affectedNodes);
         try (DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         DESCRIPTOR, writable(), CONFIG, NullLogProvider.getInstance())
+                .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, CONFIG, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(rootFolder)
