@@ -20,8 +20,13 @@
 package org.neo4j.shell.terminal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -29,8 +34,10 @@ import java.io.OutputStream;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
 import org.jline.reader.impl.history.DefaultHistory;
 import org.jline.terminal.Terminal;
@@ -40,6 +47,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.neo4j.shell.completions.DbInfo;
 import org.neo4j.shell.exception.UserInterruptException;
 import org.neo4j.shell.parser.ShellStatementParser;
+import org.neo4j.shell.printer.AnsiFormattedText;
 import org.neo4j.shell.printer.Printer;
 
 /**
@@ -86,7 +94,8 @@ class JlineTerminalTest {
                     Duration.ZERO,
                     Duration.ZERO,
                     mock(DbInfo.class),
-                    new ActivityListener());
+                    new ActivityListener(),
+                    () -> fail("exit must not be called without an idle timeout"));
             var reader = terminal.read();
 
             var result = new AtomicReference<Object>();
@@ -123,5 +132,112 @@ class JlineTerminalTest {
             }
             in.close();
         }
+    }
+
+    @Test
+    void closedTerminalErrorIsNotReportedOnceIdleTimeoutStartsExit() throws Exception {
+        assertReadLoopParksOnExit(() -> {
+            throw new IllegalStateException("Terminal has been closed");
+        });
+    }
+
+    @Test
+    void lineReadBeforeIdleTimeoutClosesTerminalIsNotReported() throws Exception {
+        assertReadLoopParksOnExit(() -> "RETURN 1;");
+    }
+
+    @Test
+    void closedTerminalErrorIsStillReportedWithoutIdleTimeoutExit() throws Exception {
+        var lineReader = mockLineReader();
+        var closed = new IllegalStateException("Terminal has been closed");
+        when(lineReader.readLine(anyString(), any(), any())).thenThrow(closed);
+
+        var terminal = new JlineTerminal(
+                lineReader,
+                true,
+                mock(Printer.class),
+                SimplePrompt::defaultPrompt,
+                Duration.ZERO,
+                Duration.ZERO,
+                mock(DbInfo.class),
+                new ActivityListener(),
+                () -> fail("exit must not be called without an idle timeout"));
+        try {
+            assertThat(catchThrowable(() -> terminal.read().readStatement(prompt())))
+                    .isSameAs(closed);
+        } finally {
+            terminal.close();
+        }
+    }
+
+    private interface ReadOutcome {
+        String read() throws Exception;
+    }
+
+    /**
+     * A read that finishes after the idle timeout has started the exit must neither return nor throw: the process
+     * is going away and the read loop would otherwise print a closed-terminal error to the user.
+     */
+    private static void assertReadLoopParksOnExit(ReadOutcome outcome) throws Exception {
+        var lineReader = mockLineReader();
+        var readStarted = new CountDownLatch(1);
+        var exitStarted = new CountDownLatch(1);
+        when(lineReader.readLine(anyString(), any(), any())).thenAnswer(invocation -> {
+            readStarted.countDown();
+            if (!exitStarted.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("Idle timeout never fired");
+            }
+            return outcome.read();
+        });
+
+        var terminal = new JlineTerminal(
+                lineReader,
+                true,
+                mock(Printer.class),
+                SimplePrompt::defaultPrompt,
+                Duration.ofMillis(200),
+                Duration.ofMillis(100),
+                mock(DbInfo.class),
+                new ActivityListener(),
+                exitStarted::countDown);
+        var reported = new AtomicReference<Object>();
+        var readingThread = new Thread(() -> {
+            try {
+                reported.set(terminal.read().readStatement(prompt()));
+            } catch (Throwable t) {
+                reported.set(t);
+            }
+        });
+        readingThread.setDaemon(true);
+        readingThread.start();
+
+        try {
+            assertThat(readStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(exitStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+            var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (readingThread.getState() != Thread.State.WAITING) {
+                assertThat(readingThread.isAlive()).isTrue();
+                assertThat(System.nanoTime()).isLessThan(deadline);
+                Thread.sleep(10);
+            }
+
+            assertThat(reported.get()).isNull();
+        } finally {
+            readingThread.interrupt();
+            readingThread.join(5000);
+            terminal.close();
+        }
+    }
+
+    private static LineReader mockLineReader() {
+        var lineReader = mock(LineReader.class);
+        when(lineReader.getTerminal()).thenReturn(mock(Terminal.class));
+        when(lineReader.getParser()).thenReturn(new StatementJlineParser(new ShellStatementParser()));
+        return lineReader;
+    }
+
+    private static AnsiFormattedText prompt() {
+        return AnsiFormattedText.s().append("neo4j@neo4j> ");
     }
 }

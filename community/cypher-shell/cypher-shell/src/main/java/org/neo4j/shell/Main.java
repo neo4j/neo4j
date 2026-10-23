@@ -52,6 +52,7 @@ public class Main implements AutoCloseable {
     private static final Logger log = Logger.create();
     public static final int EXIT_FAILURE = 1;
     public static final int EXIT_SUCCESS = 0;
+    public static final int EXIT_TIMEOUT = 124;
     static final String NEO_CLIENT_ERROR_SECURITY_UNAUTHORIZED = "Neo.ClientError.Security.Unauthorized";
     private final CliArgs args;
     private final Printer printer;

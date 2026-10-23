@@ -34,6 +34,7 @@ import org.jline.reader.impl.history.DefaultHistory;
 import org.jline.terminal.Attributes;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
+import org.neo4j.shell.Main;
 import org.neo4j.shell.commands.CommandHelper.CommandFactoryHelper;
 import org.neo4j.shell.completions.CompletionEngine;
 import org.neo4j.shell.completions.DbInfo;
@@ -167,7 +168,15 @@ public class CypherShellTerminalBuilder {
         bindKeyPadKeys(reader);
 
         return new JlineTerminal(
-                reader, isInteractive, printer, simplePromptSupplier, idleTimeout, idleDelay, dbInfo, activityListener);
+                reader,
+                isInteractive,
+                printer,
+                simplePromptSupplier,
+                idleTimeout,
+                idleDelay,
+                dbInfo,
+                activityListener,
+                () -> System.exit(Main.EXIT_TIMEOUT));
     }
 
     public static CypherShellTerminalBuilder terminalBuilder() {

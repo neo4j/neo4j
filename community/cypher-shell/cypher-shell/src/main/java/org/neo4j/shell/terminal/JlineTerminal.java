@@ -31,6 +31,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.jline.reader.Expander;
 import org.jline.reader.History;
@@ -57,6 +58,8 @@ public class JlineTerminal implements CypherShellTerminal {
     private static final Logger log = Logger.create();
     static final String NO_CONTINUATION_PROMPT_PATTERN = "  ";
     private static final char MASK_CHAR = '*';
+    private static final String IDLE_TIMEOUT_EXIT_MESSAGE =
+            "Timeout after idling, avoid this by increasing --idle-timeout or omitting it completely.";
 
     private final LineReader jLineReader;
     private final Printer printer;
@@ -67,6 +70,7 @@ public class JlineTerminal implements CypherShellTerminal {
     private final Supplier<SimplePrompt> simplePromptSupplier;
     private final IdleTimeoutService exitOnIdleTimeoutService;
     private final IdleTimeoutService stopPollingWhenIdleService;
+    private final AtomicBoolean exitingOnIdleTimeout = new AtomicBoolean(false);
 
     public JlineTerminal(
             LineReader jLineReader,
@@ -76,7 +80,8 @@ public class JlineTerminal implements CypherShellTerminal {
             Duration idleTimeout,
             Duration idleDelay,
             DbInfo dbInfo,
-            ActivityListener activityListener) {
+            ActivityListener activityListener,
+            Runnable exit) {
         assert jLineReader.getParser() instanceof StatementJlineParser;
         this.jLineReader = jLineReader;
         this.printer = printer;
@@ -86,9 +91,11 @@ public class JlineTerminal implements CypherShellTerminal {
         this.writer = new JLineWriter();
         this.dbInfo = dbInfo;
         this.exitOnIdleTimeoutService = IdleTimeoutService.create(idleTimeout, idleDelay, () -> {
-            System.err.println(
-                    "Timeout after idling, avoid this by increasing --idle-timeout or omitting it completely.");
-            System.exit(124);
+            // The flag must be set before exiting: the JVM shutdown hooks close the terminal that the reading
+            // thread is blocked on, and that thread must not report the resulting error as if it were one.
+            exitingOnIdleTimeout.set(true);
+            System.err.println(IDLE_TIMEOUT_EXIT_MESSAGE);
+            exit.run();
         });
         this.stopPollingWhenIdleService = IdleTimeoutService.create(
                 Duration.of(1, ChronoUnit.MINUTES),
@@ -242,10 +249,33 @@ public class JlineTerminal implements CypherShellTerminal {
             try {
                 stopPollingWhenIdleService.resume();
                 exitOnIdleTimeoutService.resume();
-                return read.get();
+                var result = read.get();
+                if (exitingOnIdleTimeout.get()) {
+                    awaitJvmExit();
+                }
+                return result;
+            } catch (RuntimeException | Error | NoMoreInputException | UserInterruptException e) {
+                if (exitingOnIdleTimeout.get()) {
+                    awaitJvmExit();
+                }
+                throw e;
             } finally {
                 stopPollingWhenIdleService.pause();
                 exitOnIdleTimeoutService.pause();
+            }
+        }
+
+        /*
+         * The idle timeout has already started the exit, and jline's shutdown hook closes the terminal that this
+         * thread reads from. Whatever the read produced (a closed-terminal error, EOF, or a line) must not be
+         * reported: the process is going away and this thread may still be running for a moment. Park until the
+         * JVM halts.
+         */
+        private void awaitJvmExit() {
+            try {
+                Thread.currentThread().join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         }
 
