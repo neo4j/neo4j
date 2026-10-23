@@ -5465,6 +5465,245 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
     alterUser.semanticCheck.run(initialStateWithFeatureFlags, versionedSemanticContext(version)).errors shouldBe empty
   }
 
+  // Secret command tests
+
+  private val initialStateWithSecretManager =
+    initialStateWithFeatureFlags.withFeature(SemanticFeature.SecretManager)
+
+  private def awsFields(
+    accessKeyId: SecretField = SecretFieldReference("access_key_id", literalString("id"))(p),
+    secretAccessKey: SecretField = SecretFieldReference("secret_access_key", literalString("key"))(p)
+  ): List[SecretField] = List(accessKeyId, secretAccessKey)
+
+  testVersionsExcept5("Create secret without feature flag") { version =>
+    val createSecret = CreateSecret(
+      literalString("secret"),
+      "aws",
+      awsFields(),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck.run(initialState, versionedSemanticContext(version)).errors shouldBe
+      SemanticCheckResult.error(
+        initialState,
+        FeatureError.notAvailableInThisImplementation(SemanticFeature.SecretManager, "The `CREATE SECRET` clause", p)
+      ).errors
+  }
+
+  testVersionsExcept5("CREATE SECRET foo OF TYPE aws with all required fields passes") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      awsFields(),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck.run(
+      initialStateWithSecretManager,
+      versionedSemanticContext(version)
+    ).errors shouldBe empty
+  }
+
+  testVersionsExcept5("CREATE SECRET with fields in any order passes") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      awsFields().reverse,
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck.run(
+      initialStateWithSecretManager,
+      versionedSemanticContext(version)
+    ).errors shouldBe empty
+  }
+
+  testVersionsExcept5("CREATE SECRET with an invalid type fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "invalid",
+      awsFields(),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.head.msg shouldBe
+      "Invalid input 'invalid' for secret type. Expected 'aws', 'gcp', 'azure', 'basic' or 'string'."
+  }
+
+  testVersionsExcept5("CREATE SECRET with a missing field fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      awsFields().take(1),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.head.msg shouldBe
+      "Missing required secret field 'secret_access_key' for secret type 'aws'."
+  }
+
+  testVersionsExcept5("CREATE SECRET with an unknown field fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      awsFields() :+ SecretFieldReference("extra", literalString("value"))(p),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.head.msg shouldBe
+      "Unknown secret field 'extra' for secret type 'aws'."
+  }
+
+  // Unlike the type, a field name is matched case sensitively: it is an identifier, and its exact
+  // spelling is what gets stored on the field relationship in the system database.
+  // A field name is matched case insensitively, like the type: the canonical spelling is what the
+  // semantic check compares against, and what the runtime stores on the field relationship.
+  testVersionsExcept5("CREATE SECRET with wrongly cased field names passes") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      List(
+        SecretFieldReference("ACCESS_KEY_ID", literalString("id"))(p),
+        SecretFieldReference("SECRET_ACCESS_KEY", literalString("key"))(p)
+      ),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors shouldBe empty
+  }
+
+  testVersionsExcept5("CREATE SECRET with a duplicate field in different cases fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "basic",
+      List(
+        SecretFieldValue("username", literalString("bob"))(p),
+        SecretFieldReference("PASSWORD", literalString("secret"))(p),
+        SecretFieldReference("password", literalString("other"))(p)
+      ),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.map(_.msg) shouldBe
+      List("Duplicate secret field 'PASSWORD'.")
+  }
+
+  testVersionsExcept5("CREATE SECRET with a duplicate field fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      awsFields() :+ SecretFieldReference("access_key_id", literalString("other"))(p),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.head.msg shouldBe
+      "Duplicate secret field 'access_key_id'."
+  }
+
+  testVersionsExcept5("CREATE SECRET with a field of the wrong kind fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      awsFields(accessKeyId = SecretFieldValue("access_key_id", literalString("id"))(p)),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.head.msg shouldBe
+      "Secret field 'access_key_id' of secret type 'aws' must be set to a reference to an external secret."
+  }
+
+  testVersionsExcept5("CREATE SECRET with a wrongly cased field of the wrong kind fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      awsFields(accessKeyId = SecretFieldValue("ACCESS_KEY_ID", literalString("id"))(p)),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.head.msg shouldBe
+      "Secret field 'ACCESS_KEY_ID' of secret type 'aws' must be set to a reference to an external secret."
+  }
+
+  testVersionsExcept5("CREATE SECRET with a non-string name fails") { version =>
+    val createSecret = CreateSecret(
+      literalInt(1),
+      "aws",
+      awsFields(),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.head.msg shouldBe
+      "secret name must be a String, or a String parameter."
+  }
+
+  testVersionsExcept5("CREATE SECRET with string parameters for field values passes") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "basic",
+      List(
+        SecretFieldValue("username", parameter("user", CTString))(p),
+        SecretFieldReference("password", parameter("ref", CTString))(p)
+      ),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors shouldBe empty
+  }
+
+  testVersionsExcept5("CREATE SECRET with a non-string field value fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "basic",
+      List(
+        SecretFieldValue("username", literalInt(1))(p),
+        SecretFieldReference("password", literalString("secret"))(p)
+      ),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.map(_.msg) shouldBe
+      List("secret field value must be a String, or a String parameter.")
+  }
+
+  testVersionsExcept5("CREATE SECRET with a non-string external secret reference fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "basic",
+      List(
+        SecretFieldValue("username", literalString("bob"))(p),
+        SecretFieldReference("password", literalInt(1))(p)
+      ),
+      IfExistsThrowError
+    )(p)
+
+    createSecret.semanticCheck
+      .run(initialStateWithSecretManager, versionedSemanticContext(version))
+      .errors.map(_.msg) shouldBe
+      List("external secret reference must be a String, or a String parameter.")
+  }
+
   testVersionsExcept5("CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies IF NOT EXISTS") { version =>
     val specification = VirtualGraph.Specification(
       datasource = mapOf("type" -> literal("duckdb")),

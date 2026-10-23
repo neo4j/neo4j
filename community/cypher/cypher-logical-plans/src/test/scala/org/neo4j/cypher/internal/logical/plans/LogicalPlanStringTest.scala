@@ -199,6 +199,7 @@ object LogicalPlanStringTest {
       classOf[expressions.FilteringExpression] -> "name",
       classOf[expressions.ShortestPathsPatternPart] -> "name",
       classOf[plans.CopyRolePrivileges] -> "grantDeny",
+      classOf[plans.CreateSecret] -> "secretType",
       classOf[plans.DoNothingIfDatabaseNotExists] -> "operation",
       classOf[plans.DoNothingIfNotExists] -> "operation",
       classOf[plans.AdministrationCommandLogicalPlan] -> "command",

@@ -75,6 +75,23 @@ object NameValidator {
     true
   }
 
+  def assertValidSecretName(name: String): Boolean = {
+    if (name == null || name.isEmpty) {
+      throw InvalidArgumentException.providedStringEmpty("Secret name")
+    }
+    // TODO: consider also validating the name against a character pattern, like usernames do with
+    //  usernamePattern, so that whitespace and other characters that are awkward in commands, output
+    //  and logs are rejected. Kept permissive until the accepted character set has been decided.
+    true
+  }
+
+  def assertValidExternalSecretReference(name: String): Boolean = {
+    if (name == null || name.isEmpty) {
+      throw InvalidArgumentException.providedStringEmpty("External secret reference")
+    }
+    true
+  }
+
   def assertValidAliasName(name: String): Boolean = {
     if (name == null || name.isEmpty) {
       throw InvalidArgumentException.providedStringEmpty("Alias name", "Alias")

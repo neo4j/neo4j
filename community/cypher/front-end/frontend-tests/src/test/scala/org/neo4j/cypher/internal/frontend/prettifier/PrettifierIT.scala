@@ -3551,6 +3551,31 @@ class PrettifierIT extends AbstractPrettifierTest {
     FailsInCypher5("drop auth rule $abc", "DROP AUTH RULE $abc"),
     FailsInCypher5("drop auth rule abc if exists", "DROP AUTH RULE abc IF EXISTS"),
     FailsInCypher5("drop auth rule `ab%$c`", "DROP AUTH RULE `ab%$c`"),
+    // CREATE SECRET
+    FailsInCypher5(
+      "create secret abc of type aws set access_key_id from external secret 'id' set secret_access_key from external secret 'key'",
+      """CREATE SECRET abc OF TYPE aws SET access_key_id FROM EXTERNAL SECRET "id" SET secret_access_key FROM EXTERNAL SECRET "key""""
+    ),
+    FailsInCypher5(
+      "create secret abc of type azure set client_id $`` set tenant_id '' set client_secret from external secret $``",
+      """CREATE SECRET abc OF TYPE azure SET client_id $`` SET tenant_id "" SET client_secret FROM EXTERNAL SECRET $``"""
+    ),
+    FailsInCypher5(
+      "create secret abc of type azure set  tenant_id '' set client_id $`` set client_secret from external secret $``",
+      """CREATE SECRET abc OF TYPE azure SET tenant_id "" SET client_id $`` SET client_secret FROM EXTERNAL SECRET $``"""
+    ),
+    FailsInCypher5(
+      "create or replace secret abc of type basic set username 'bob' set password from external secret 'secret'",
+      """CREATE OR REPLACE SECRET abc OF TYPE basic SET username "bob" SET password FROM EXTERNAL SECRET "secret""""
+    ),
+    FailsInCypher5(
+      "create secret $abc of type string set secret_string from external secret $ref",
+      "CREATE SECRET $abc OF TYPE string SET secret_string FROM EXTERNAL SECRET $ref"
+    ),
+    FailsInCypher5(
+      "create secret `ab%$c` of type string set secret_string from external secret 'secret'",
+      """CREATE SECRET `ab%$c` OF TYPE string SET secret_string FROM EXTERNAL SECRET "secret""""
+    ),
     // GRANT ROLE TO AUTH RULE
     FailsInCypher5("grant role abc to auth rule xyz", "GRANT ROLE abc TO AUTH RULE xyz"),
     FailsInCypher5("grant roles abc to auth rule xyz", "GRANT ROLE abc TO AUTH RULE xyz"),

@@ -692,6 +692,22 @@ class CollectSyntaxUsageMetricsTest extends CypherFunSuite with CypherVersionTes
     stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CREATE_AUTH_RULE) should be(1)
   }
 
+  testVersionsExcept5("should find CREATE SECRET command") { version =>
+    val stats = runPipeline(
+      version,
+      "CREATE SECRET secret OF TYPE string SET secret_string FROM EXTERNAL SECRET 'ref'"
+    )
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CREATE_SECRET) should be(1)
+  }
+
+  testVersionsExcept5("should find CREATE OR REPLACE SECRET command") { version =>
+    val stats = runPipeline(
+      version,
+      "CREATE OR REPLACE SECRET secret OF TYPE string SET secret_string FROM EXTERNAL SECRET 'ref'"
+    )
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CREATE_SECRET) should be(1)
+  }
+
   testVersionsExcept5("should find RENAME AUTH RULE command") { version =>
     val stats = runPipeline(
       version,

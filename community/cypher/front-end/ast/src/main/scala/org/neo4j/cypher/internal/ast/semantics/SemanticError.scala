@@ -18,6 +18,8 @@ package org.neo4j.cypher.internal.ast.semantics
 
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.LocalFieldSignature
+import org.neo4j.cypher.internal.ast.SecretFieldKind
+import org.neo4j.cypher.internal.ast.SecretType
 import org.neo4j.cypher.internal.ast.UsingJoinHint
 import org.neo4j.cypher.internal.ast.prettifier.ExpressionStringifier
 import org.neo4j.cypher.internal.expressions.And
@@ -2623,6 +2625,85 @@ object SemanticError {
       s"Duplicate parameter $parameter in local callable signature",
       pos
     )
+  }
+
+  def invalidSecretType(secretType: String, pos: InputPosition): SemanticError = {
+    val gql = GqlHelper.getGql42001_22N04(
+      secretType,
+      "secret type",
+      SecretType.values.map(_.name).asJava,
+      pos.offset,
+      pos.line,
+      pos.column
+    )
+    SemanticError(
+      gql,
+      s"Invalid input '$secretType' for secret type. Expected ${stringifyWithOr(SecretType.values.map(t =>
+          s"'${t.name}'"
+        ))}.",
+      pos
+    )
+  }
+
+  private def stringifyWithOr(items: Seq[String]): String = items match {
+    case Seq(single) => single
+    case _           => items.init.mkString(", ") + " or " + items.last
+  }
+
+  def duplicateSecretField(field: String, pos: InputPosition): SemanticError = {
+    val gql = GqlHelper.getGql42001_withCause(
+      ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22N05)
+        .withParam(GqlParams.StringParam.input, field)
+        .withParam(GqlParams.StringParam.context, "secret field"),
+      pos.offset,
+      pos.line,
+      pos.column
+    )
+    SemanticError(gql, s"Duplicate secret field '$field'.", pos)
+  }
+
+  def unknownSecretField(field: String, secretType: String, pos: InputPosition): SemanticError = {
+    val gql = GqlHelper.getGql42001_22N04(
+      field,
+      "secret field",
+      SecretType.fromName(secretType).map(_.fields.map(_.name).asJava).getOrElse(java.util.List.of()),
+      pos.offset,
+      pos.line,
+      pos.column
+    )
+    SemanticError(gql, s"Unknown secret field '$field' for secret type '$secretType'.", pos)
+  }
+
+  def missingSecretField(field: String, secretType: String, pos: InputPosition): SemanticError = {
+    val gql = GqlHelper.getGql42001_withCause(
+      ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22N06)
+        .withParam(GqlParams.ListParam.inputList, List(field).asJava),
+      pos.offset,
+      pos.line,
+      pos.column
+    )
+    SemanticError(gql, s"Missing required secret field '$field' for secret type '$secretType'.", pos)
+  }
+
+  def invalidSecretFieldKind(field: String, secretType: String, pos: InputPosition): SemanticError = {
+    val kind = SecretType.fromName(secretType)
+      .flatMap(_.fields.find(_.name.equalsIgnoreCase(field)))
+      .map(spec =>
+        spec.kind match {
+          case SecretFieldKind.Value     => "a value"
+          case SecretFieldKind.Reference => "a reference to an external secret"
+        }
+      )
+      .getOrElse("a value")
+    val gql = GqlHelper.getGql42001_withCause(
+      ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22N05)
+        .withParam(GqlParams.StringParam.input, field)
+        .withParam(GqlParams.StringParam.context, "secret field"),
+      pos.offset,
+      pos.line,
+      pos.column
+    )
+    SemanticError(gql, s"Secret field '$field' of secret type '$secretType' must be set to $kind.", pos)
   }
 }
 

@@ -32,6 +32,7 @@ import org.neo4j.cypher.internal.ast.CreateLocalDatabaseAlias
 import org.neo4j.cypher.internal.ast.CreateRemoteDatabaseAlias
 import org.neo4j.cypher.internal.ast.CreateReplicaDatabase
 import org.neo4j.cypher.internal.ast.CreateRole
+import org.neo4j.cypher.internal.ast.CreateSecret
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.DatabaseName
 import org.neo4j.cypher.internal.ast.HomeDatabaseAction
@@ -43,6 +44,9 @@ import org.neo4j.cypher.internal.ast.Password
 import org.neo4j.cypher.internal.ast.PasswordChange
 import org.neo4j.cypher.internal.ast.RemoteAliasCredentials
 import org.neo4j.cypher.internal.ast.RemoteAliasStoredCredentials
+import org.neo4j.cypher.internal.ast.SecretField
+import org.neo4j.cypher.internal.ast.SecretFieldReference
+import org.neo4j.cypher.internal.ast.SecretFieldValue
 import org.neo4j.cypher.internal.ast.SetTags
 import org.neo4j.cypher.internal.ast.ShardDefinition
 import org.neo4j.cypher.internal.ast.Topology
@@ -496,6 +500,26 @@ trait DdlCreateBuilder extends Cypher25ParserListener {
       ifExistsDo(parent.REPLACE() != null, ctx.EXISTS() != null),
       setClauses
     )(pos(parent))
+  }
+
+  final override def exitCreateSecret(ctx: Cypher25Parser.CreateSecretContext): Unit = {
+    val parent = ctx.getParent.asInstanceOf[CreateCommandContext]
+    ctx.ast = CreateSecret(
+      ctx.commandNameExpression().ast(),
+      ctx.symbolicNameString().ast[String](),
+      ctx.secretSetClause().asScala.toList.map(_.ast[SecretField]),
+      ifExistsDo(parent.REPLACE() != null, false)
+    )(pos(parent))
+  }
+
+  final override def exitSecretSetClause(ctx: Cypher25Parser.SecretSetClauseContext): Unit = {
+    val fieldName = ctx.symbolicNameString().ast[String]()
+    val value: Expression =
+      if (ctx.stringLiteral() != null) ctx.stringLiteral().ast[Expression]()
+      else ctx.parameter().ast[Expression]()
+    ctx.ast =
+      if (ctx.FROM() != null) SecretFieldReference(fieldName, value)(pos(ctx))
+      else SecretFieldValue(fieldName, value)(pos(ctx))
   }
 
   final override def exitCreateCompositeDatabase(

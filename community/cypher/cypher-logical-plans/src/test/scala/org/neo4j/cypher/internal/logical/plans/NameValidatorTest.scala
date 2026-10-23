@@ -140,4 +140,76 @@ class NameValidatorTest extends CypherFunSuite {
         )
     }
   }
+
+  // secret name tests
+
+  test("Should not get an error for a valid secret name") {
+    NameValidator.assertValidSecretName("my_valid.secret-name")
+  }
+
+  // external secret reference tests
+
+  test("Should not get an error for a valid external secret reference") {
+    NameValidator.assertValidExternalSecretReference("my/external.secret-name")
+  }
+
+  test("Should get an error for an empty external secret reference") {
+    try {
+      NameValidator.assertValidExternalSecretReference("")
+
+      fail("Expected exception \"The provided external secret reference is empty.\" but succeeded.")
+    } catch {
+      case e: InvalidArgumentException => e should (
+          have message "The provided external secret reference is empty."
+            and be(gqlStatus(
+              GqlStatusInfoCodes.STATUS_22NB6,
+              "error: data exception - input empty. Invalid input. External secret reference is not allowed to be an empty string."
+            ))
+        )
+    }
+
+    try {
+      NameValidator.assertValidExternalSecretReference(null)
+
+      fail("Expected exception \"The provided external secret reference is empty.\" but succeeded.")
+    } catch {
+      case e: InvalidArgumentException => e should (
+          have message "The provided external secret reference is empty."
+            and be(gqlStatus(
+              GqlStatusInfoCodes.STATUS_22NB6,
+              "error: data exception - input empty. Invalid input. External secret reference is not allowed to be an empty string."
+            ))
+        )
+    }
+  }
+
+  test("Should get an error for an empty secret name") {
+    try {
+      NameValidator.assertValidSecretName("")
+
+      fail("Expected exception \"The provided secret name is empty.\" but succeeded.")
+    } catch {
+      case e: InvalidArgumentException => e should (
+          have message "The provided secret name is empty."
+            and be(gqlStatus(
+              GqlStatusInfoCodes.STATUS_22NB6,
+              "error: data exception - input empty. Invalid input. Secret name is not allowed to be an empty string."
+            ))
+        )
+    }
+
+    try {
+      NameValidator.assertValidSecretName(null)
+
+      fail("Expected exception \"The provided secret name is empty.\" but succeeded.")
+    } catch {
+      case e: InvalidArgumentException => e should (
+          have message "The provided secret name is empty."
+            and be(gqlStatus(
+              GqlStatusInfoCodes.STATUS_22NB6,
+              "error: data exception - input empty. Invalid input. Secret name is not allowed to be an empty string."
+            ))
+        )
+    }
+  }
 }

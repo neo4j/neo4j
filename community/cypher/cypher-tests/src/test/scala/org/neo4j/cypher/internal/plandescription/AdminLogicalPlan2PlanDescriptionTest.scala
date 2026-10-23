@@ -105,6 +105,7 @@ import org.neo4j.cypher.internal.logical.plans.CreateDatabase
 import org.neo4j.cypher.internal.logical.plans.CreateLocalDatabaseAlias
 import org.neo4j.cypher.internal.logical.plans.CreateRemoteDatabaseAlias
 import org.neo4j.cypher.internal.logical.plans.CreateRole
+import org.neo4j.cypher.internal.logical.plans.CreateSecret
 import org.neo4j.cypher.internal.logical.plans.CreateUser
 import org.neo4j.cypher.internal.logical.plans.DeallocateServer
 import org.neo4j.cypher.internal.logical.plans.DenyDatabaseAction
@@ -117,6 +118,7 @@ import org.neo4j.cypher.internal.logical.plans.DropAuthRule
 import org.neo4j.cypher.internal.logical.plans.DropDatabase
 import org.neo4j.cypher.internal.logical.plans.DropDatabaseAlias
 import org.neo4j.cypher.internal.logical.plans.DropRole
+import org.neo4j.cypher.internal.logical.plans.DropSecret
 import org.neo4j.cypher.internal.logical.plans.DropServer
 import org.neo4j.cypher.internal.logical.plans.DropUser
 import org.neo4j.cypher.internal.logical.plans.EnableServer
@@ -539,6 +541,29 @@ class AdminLogicalPlan2PlanDescriptionTest extends LogicalPlan2PlanDescriptionTe
 
     assertGood(
       attach(DropAuthRule(privLhsLP, util.Left("authRule")), 1.0),
+      adminPlanDescription
+    )
+  }
+
+  test("Secret commands") {
+    assertGood(
+      attach(
+        CreateSecret(
+          privLhsLP,
+          util.Left("secret"),
+          "basic",
+          List(
+            CreateSecret.Field("username", util.Left("bob"), isReference = false),
+            CreateSecret.Field("password", util.Left("externalSecret"), isReference = true)
+          )
+        ),
+        1.0
+      ),
+      adminPlanDescription
+    )
+
+    assertGood(
+      attach(DropSecret(privLhsLP, util.Left("secret")), 1.0),
       adminPlanDescription
     )
   }

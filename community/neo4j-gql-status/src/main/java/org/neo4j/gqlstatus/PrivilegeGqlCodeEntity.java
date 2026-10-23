@@ -41,6 +41,8 @@ public enum PrivilegeGqlCodeEntity {
     // DB, ALIAS and COMPOSITE produce the exact same GQL status codes, but with different legacy messages.
     DATABASE("Database"),
     DATABASE_ALIAS("Database alias");
+    // TODO: add a SECRET entity (with a dedicated "secret already exists" GQL status) once the secret error
+    //  codes are defined, and use it from CREATE SECRET like the entities above.
 
     public final String description;
 

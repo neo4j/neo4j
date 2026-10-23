@@ -256,6 +256,27 @@ case class DropAuthRule(
   authRuleName: Either[String, Parameter]
 )(implicit idGen: IdGen) extends SecurityAdministrationLogicalPlan(Some(source))
 
+case class CreateSecret(
+  source: SecurityAdministrationLogicalPlan,
+  secretName: Either[String, Parameter],
+  secretType: String,
+  fields: List[CreateSecret.Field]
+)(implicit idGen: IdGen) extends SecurityAdministrationLogicalPlan(Some(source))
+
+object CreateSecret {
+
+  /**
+   * A field of a secret in planner form: its name, the literal or parameter holding its content, and whether that
+   * content is a reference to an external secret rather than a plain value.
+   */
+  case class Field(fieldName: String, value: Either[String, Parameter], isReference: Boolean)
+}
+
+case class DropSecret(
+  source: SecurityAdministrationLogicalPlan,
+  secretName: Either[String, Parameter]
+)(implicit idGen: IdGen) extends SecurityAdministrationLogicalPlan(Some(source))
+
 case class GrantRoleToUser(
   source: SecurityAdministrationLogicalPlan,
   roleName: Either[String, Parameter],

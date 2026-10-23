@@ -1016,6 +1016,7 @@ createCommand
       | createRole
       | createUser
       | createAuthRule
+      | createSecret
    )
    ;
 
@@ -1998,6 +1999,16 @@ dropAuthRule
 
 showAuthRules
     : authRuleKeywords (AS commandToken)? showCommandYield?
+    ;
+
+// Secret commands
+
+createSecret
+    : SECRET commandNameExpression OF TYPE symbolicNameString secretSetClause+
+    ;
+
+secretSetClause
+    : SET symbolicNameString (FROM EXTERNAL SECRET)? (stringLiteral | parameter["STRING"])
     ;
 
 // Database commands

@@ -593,6 +593,9 @@ public abstract class AbstractCypher25AstBuilder implements Cypher25ParserListen
             case Cypher25Parser.RULE_alterAuthRule -> exitAlterAuthRule((Cypher25Parser.AlterAuthRuleContext) ctx);
             case Cypher25Parser.RULE_dropAuthRule -> exitDropAuthRule((Cypher25Parser.DropAuthRuleContext) ctx);
             case Cypher25Parser.RULE_showAuthRules -> exitShowAuthRules((Cypher25Parser.ShowAuthRulesContext) ctx);
+            case Cypher25Parser.RULE_createSecret -> exitCreateSecret((Cypher25Parser.CreateSecretContext) ctx);
+            case Cypher25Parser.RULE_secretSetClause ->
+                exitSecretSetClause((Cypher25Parser.SecretSetClauseContext) ctx);
             case Cypher25Parser.RULE_createCompositeDatabase ->
                 exitCreateCompositeDatabase((Cypher25Parser.CreateCompositeDatabaseContext) ctx);
             case Cypher25Parser.RULE_createDatabase -> exitCreateDatabase((Cypher25Parser.CreateDatabaseContext) ctx);

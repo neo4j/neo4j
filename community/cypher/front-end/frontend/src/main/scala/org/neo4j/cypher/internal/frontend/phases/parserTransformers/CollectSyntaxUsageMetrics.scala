@@ -27,6 +27,7 @@ import org.neo4j.cypher.internal.ast.CombinedSource
 import org.neo4j.cypher.internal.ast.ConditionalQueryWhen
 import org.neo4j.cypher.internal.ast.CountExpression
 import org.neo4j.cypher.internal.ast.CreateAuthRule
+import org.neo4j.cypher.internal.ast.CreateSecret
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.DropAuthRule
 import org.neo4j.cypher.internal.ast.ExistsExpression
@@ -215,6 +216,8 @@ case object CollectSyntaxUsageMetrics
         increaseMetric(SyntaxUsageMetricKey.DROP_AUTH_RULE)
       case _: ShowAuthRules =>
         increaseMetric(SyntaxUsageMetricKey.SHOW_AUTH_RULES)
+      case _: CreateSecret =>
+        increaseMetric(SyntaxUsageMetricKey.CREATE_SECRET)
       case c: CreateUser if c.tags.isDefined =>
         increaseMetric(SyntaxUsageMetricKey.CREATE_USER_TAGS)
       case a: AlterUser if a.tags.nonEmpty =>

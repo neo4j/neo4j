@@ -61,6 +61,7 @@ import org.neo4j.cypher.internal.ast.CreateLookupIndex
 import org.neo4j.cypher.internal.ast.CreateRemoteDatabaseAlias
 import org.neo4j.cypher.internal.ast.CreateReplicaDatabase
 import org.neo4j.cypher.internal.ast.CreateRole
+import org.neo4j.cypher.internal.ast.CreateSecret
 import org.neo4j.cypher.internal.ast.CreateSingleLabelPropertyIndex
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.CreateVectorIndex
@@ -205,6 +206,9 @@ import org.neo4j.cypher.internal.ast.Search
 import org.neo4j.cypher.internal.ast.SearchSource
 import org.neo4j.cypher.internal.ast.SearchSource.WRRF
 import org.neo4j.cypher.internal.ast.SecretAllQualifier
+import org.neo4j.cypher.internal.ast.SecretField
+import org.neo4j.cypher.internal.ast.SecretFieldReference
+import org.neo4j.cypher.internal.ast.SecretFieldValue
 import org.neo4j.cypher.internal.ast.SecretQualifier
 import org.neo4j.cypher.internal.ast.SetClause
 import org.neo4j.cypher.internal.ast.SetDynamicPropertyItem
@@ -295,6 +299,7 @@ import org.neo4j.cypher.internal.ast.prettifier.Prettifier.BASE_INDENT
 import org.neo4j.cypher.internal.ast.prettifier.Prettifier.NL
 import org.neo4j.cypher.internal.ast.prettifier.Prettifier.authRuleSetClausesToString
 import org.neo4j.cypher.internal.ast.prettifier.Prettifier.escapeDatabaseName
+import org.neo4j.cypher.internal.ast.prettifier.Prettifier.secretFieldsToString
 import org.neo4j.cypher.internal.ast.prettifier.Prettifier.stringifyOptions
 import org.neo4j.cypher.internal.ast.prettifier.Prettifier.userTagsActionAsString
 import org.neo4j.cypher.internal.expressions.CoerceTo
@@ -730,6 +735,11 @@ case class Prettifier(
       case x @ DropAuthRule(ruleName, ifExists) =>
         val ifExistsString = if (ifExists) " IF EXISTS" else ""
         s"${x.name} ${Prettifier.escapeName(ruleName)}$ifExistsString"
+
+      // Secret commands
+
+      case x @ CreateSecret(secretName, secretType, fields, _) =>
+        s"${x.name} ${Prettifier.escapeName(secretName)} OF TYPE $secretType ${secretFieldsToString(fields)(expr)}"
 
       // Role commands
 
@@ -2105,6 +2115,14 @@ object Prettifier {
     }
 
   def maybeImmutable(immutable: Boolean): String = if (immutable) " IMMUTABLE" else ""
+
+  private def secretFieldsToString(fields: List[SecretField])(implicit expr: ExpressionStringifier): String =
+    fields
+      .map {
+        case SecretFieldValue(fieldName, value)     => s"SET $fieldName ${expr(value)}"
+        case SecretFieldReference(fieldName, value) => s"SET $fieldName FROM EXTERNAL SECRET ${expr(value)}"
+      }
+      .mkString(" ")
 
   private def authRuleSetClausesToString(setClauses: List[AuthRuleSetClause])(implicit
     expr: ExpressionStringifier): String =

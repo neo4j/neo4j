@@ -108,6 +108,7 @@ import org.neo4j.cypher.internal.ast.CreateRemoteDatabaseAlias
 import org.neo4j.cypher.internal.ast.CreateReplicaDatabase
 import org.neo4j.cypher.internal.ast.CreateRole
 import org.neo4j.cypher.internal.ast.CreateRoleAction
+import org.neo4j.cypher.internal.ast.CreateSecret
 import org.neo4j.cypher.internal.ast.CreateSecretAction
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.CreateUserAction
@@ -339,7 +340,13 @@ import org.neo4j.cypher.internal.ast.SearchSource
 import org.neo4j.cypher.internal.ast.SearchSource.FusionMethod
 import org.neo4j.cypher.internal.ast.SearchSource.WRRF
 import org.neo4j.cypher.internal.ast.SecretAllQualifier
+import org.neo4j.cypher.internal.ast.SecretField
+import org.neo4j.cypher.internal.ast.SecretFieldKind
+import org.neo4j.cypher.internal.ast.SecretFieldReference
+import org.neo4j.cypher.internal.ast.SecretFieldSpec
+import org.neo4j.cypher.internal.ast.SecretFieldValue
 import org.neo4j.cypher.internal.ast.SecretQualifier
+import org.neo4j.cypher.internal.ast.SecretType
 import org.neo4j.cypher.internal.ast.ServerManagementAction
 import org.neo4j.cypher.internal.ast.SetAuthAction
 import org.neo4j.cypher.internal.ast.SetClause
@@ -682,6 +689,7 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicLong
 
 import scala.collection.immutable.ArraySeq
+import scala.jdk.CollectionConverters.ListHasAsScala
 import scala.jdk.CollectionConverters.SetHasAsScala
 import scala.util.Random
 
@@ -3701,6 +3709,25 @@ class AstGenerator(
       _dropAuthRule.filterNot(_ => usesCypher5)
     )
 
+  // Secret commands
+
+  def _createSecret: Gen[CreateSecret] = for {
+    secretName <- _stringLiteralOrParameter
+    ifExistsDo <- oneOf(IfExistsReplace, IfExistsThrowError)
+    secretType <- oneOf(SecretType.values)
+    fields <- sequence(secretType.fields.map(_secretField))
+  } yield CreateSecret(secretName, secretType.name, fields.asScala.toList, ifExistsDo)(pos)
+
+  def _secretField(spec: SecretFieldSpec): Gen[SecretField] = for {
+    value <- _stringLiteralOrParameter
+  } yield spec.kind match {
+    case SecretFieldKind.Value     => SecretFieldValue(spec.name, value)(pos)
+    case SecretFieldKind.Reference => SecretFieldReference(spec.name, value)(pos)
+  }
+
+  def _secretCommand: Gen[AdministrationCommand] =
+    _createSecret.filterNot(_ => usesCypher5)
+
   // Role commands
 
   def _showRoles: Gen[ShowRoles] = for {
@@ -4616,6 +4643,7 @@ class AstGenerator(
       oneOf(
         _userCommand,
         _authRuleCommand,
+        _secretCommand,
         _roleCommand,
         _privilegeCommand,
         _multiDatabaseCommand,

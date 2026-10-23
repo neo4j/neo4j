@@ -23,6 +23,7 @@ import org.neo4j.configuration.GraphDatabaseSettings.SYSTEM_DATABASE_NAME
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.AddedInRewriteProcCall
 import org.neo4j.cypher.internal.ast.AddedInRewriteShowCommands
+import org.neo4j.cypher.internal.ast.AdministrationCommand
 import org.neo4j.cypher.internal.ast.AllDatabasesScope
 import org.neo4j.cypher.internal.ast.AllGraphsScope
 import org.neo4j.cypher.internal.ast.AlterAliasAction
@@ -59,6 +60,8 @@ import org.neo4j.cypher.internal.ast.CreateRemoteDatabaseAlias
 import org.neo4j.cypher.internal.ast.CreateReplicaDatabase
 import org.neo4j.cypher.internal.ast.CreateRole
 import org.neo4j.cypher.internal.ast.CreateRoleAction
+import org.neo4j.cypher.internal.ast.CreateSecret
+import org.neo4j.cypher.internal.ast.CreateSecretAction
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.CreateUserAction
 import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabase
@@ -79,6 +82,7 @@ import org.neo4j.cypher.internal.ast.DropDatabaseAction
 import org.neo4j.cypher.internal.ast.DropDatabaseAlias
 import org.neo4j.cypher.internal.ast.DropRole
 import org.neo4j.cypher.internal.ast.DropRoleAction
+import org.neo4j.cypher.internal.ast.DropSecretAction
 import org.neo4j.cypher.internal.ast.DropServer
 import org.neo4j.cypher.internal.ast.DropUser
 import org.neo4j.cypher.internal.ast.DropUserAction
@@ -120,6 +124,8 @@ import org.neo4j.cypher.internal.ast.RevokePrivilege
 import org.neo4j.cypher.internal.ast.RevokeRolesFromAuthRules
 import org.neo4j.cypher.internal.ast.RevokeRolesFromUsers
 import org.neo4j.cypher.internal.ast.RevokeType
+import org.neo4j.cypher.internal.ast.SecretFieldReference
+import org.neo4j.cypher.internal.ast.SecretFieldValue
 import org.neo4j.cypher.internal.ast.ServerManagementAction
 import org.neo4j.cypher.internal.ast.SetAuthAction
 import org.neo4j.cypher.internal.ast.SetDatabaseAccessAction
@@ -170,7 +176,6 @@ import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.Parameter
 import org.neo4j.cypher.internal.expressions.PatternComprehension
 import org.neo4j.cypher.internal.expressions.PatternExpression
-import org.neo4j.cypher.internal.expressions.StringLiteral
 import org.neo4j.cypher.internal.expressions.SubqueryExpression
 import org.neo4j.cypher.internal.expressions.UnPositionedVariable.varFor
 import org.neo4j.cypher.internal.frontend.phases.BaseState
@@ -227,12 +232,8 @@ case object AdministrationCommandPlanBuilder extends Phase[PlannerContext, BaseS
   override def postConditions: Set[StepSequencer.Condition] = Set.empty
 
   // Automatically convert AST form into Planner form
-  implicit private def expressionToEitherStringParam(expression: Expression): Either[String, Parameter] = {
-    expression match {
-      case StringLiteral(str) => Left(str)
-      case p: Parameter       => Right(p)
-    }
-  }
+  implicit private def expressionToEitherStringParam(expression: Expression): Either[String, Parameter] =
+    AdministrationCommand.expressionToEitherStringParam(expression)
 
   override def process(from: BaseState, context: PlannerContext): LogicalPlanState = {
     implicit val idGen: SequentialIdGen = new SequentialIdGen()
@@ -311,6 +312,23 @@ case object AdministrationCommandPlanBuilder extends Phase[PlannerContext, BaseS
         case _ => plans.AssertAllowedDbmsActions(
             None,
             Seq(CreateAuthRuleAction)
+          )
+      }
+    }
+
+    def getSourceForCreateSecret(
+      secretName: Either[String, Parameter],
+      ifExistsDo: IfExistsDo
+    ): plans.SecurityAdministrationLogicalPlan = {
+      ifExistsDo match {
+        case IfExistsReplace =>
+          plans.DropSecret(
+            plans.AssertAllowedDbmsActions(None, Seq(DropSecretAction, CreateSecretAction)),
+            secretName
+          )
+        case _ => plans.AssertAllowedDbmsActions(
+            None,
+            Seq(CreateSecretAction)
           )
       }
     }
@@ -647,6 +665,24 @@ case object AdministrationCommandPlanBuilder extends Phase[PlannerContext, BaseS
         val source = getSourceForCreateAuthRule(authRuleName, ifExistsDo)
         Some(plans.LogSystemCommand(
           plans.CreateAuthRule(source, authRuleName, c.condition.map(_.expression).get, c.enabled.map(_.enabled)),
+          prettifier.asString(c)
+        ))
+
+      // CREATE [OR REPLACE] SECRET foo OF TYPE <type> SET <field> <value> | SET <field> FROM EXTERNAL SECRET <ref>
+      case c @ CreateSecret(secretName, secretType, fields, ifExistsDo) =>
+        val source = getSourceForCreateSecret(secretName, ifExistsDo)
+        Some(plans.LogSystemCommand(
+          plans.CreateSecret(
+            source,
+            secretName,
+            secretType,
+            fields.map {
+              case SecretFieldValue(fieldName, value) =>
+                plans.CreateSecret.Field(fieldName, value, isReference = false)
+              case SecretFieldReference(fieldName, value) =>
+                plans.CreateSecret.Field(fieldName, value, isReference = true)
+            }
+          ),
           prettifier.asString(c)
         ))
 

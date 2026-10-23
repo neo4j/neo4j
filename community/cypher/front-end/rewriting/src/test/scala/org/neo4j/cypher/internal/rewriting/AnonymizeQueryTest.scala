@@ -551,6 +551,16 @@ class AnonymizeQueryTest extends AnonymizerTestBase {
       "ALTER AUTH RULE foo SET CONDITION true",
       "ALTER AUTH RULE `string[foo]` SET CONDITION true"
     )
+    assertRewrite(
+      CypherVersion.Cypher25,
+      "CREATE SECRET foo OF TYPE aws SET access_key_id FROM EXTERNAL SECRET 'id' SET secret_access_key FROM EXTERNAL SECRET 'key'",
+      "CREATE SECRET `string[foo]` OF TYPE aws SET access_key_id FROM EXTERNAL SECRET 'string[id]' SET secret_access_key FROM EXTERNAL SECRET 'string[key]'"
+    )
+    assertRewrite(
+      CypherVersion.Cypher25,
+      "CREATE SECRET $param OF TYPE string SET secret_string FROM EXTERNAL SECRET $ref",
+      "CREATE SECRET $Xparam OF TYPE string SET secret_string FROM EXTERNAL SECRET $Xref"
+    )
   }
 
   test("administration privilege commands") {

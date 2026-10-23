@@ -238,6 +238,15 @@ object AdministrationCommand extends SemanticAnalysisTooling {
     "time.truncate"
   ).map(_.toLowerCase)
 
+  /**
+   * The planner and runtime form of a name that is either a string literal or a parameter: the literal's text as a
+   * `Left`, or the parameter as a `Right`.
+   */
+  def expressionToEitherStringParam(expression: Expression): Either[String, Parameter] = expression match {
+    case StringLiteral(str) => Left(str)
+    case p: Parameter       => Right(p)
+  }
+
   private[ast] def checkIsStringLiteralOrParameter(value: String, expression: Expression): SemanticCheck =
     expression match {
       case _: StringLiteral                            => success
@@ -1404,6 +1413,111 @@ final case class AlterAuthRule(
   def condition: Option[AuthRuleCondition] = setClauses.collectFirst { case condition: AuthRuleCondition => condition }
 
   def enabled: Option[AuthRuleEnabled] = setClauses.collectFirst { case enabled: AuthRuleEnabled => enabled }
+}
+
+// Secret commands
+
+sealed trait Secrets extends SemanticAnalysisTooling {
+
+  protected def featureCheck(name: String, position: InputPosition): SemanticCheck =
+    requireFeatureSupport(
+      s"The `$name` clause",
+      SemanticFeature.SecretManager,
+      position
+    )
+
+  protected def checkSecretFields(
+    secretType: String,
+    fields: List[SecretField],
+    position: InputPosition
+  ): SemanticCheck = {
+    SecretType.fromName(secretType) match {
+      case None =>
+        SemanticCheck.error(SemanticError.invalidSecretType(secretType, position))
+      case Some(t) =>
+        val expectedNames = t.fields.map(_.name)
+        val duplicates =
+          fields.groupBy(field => SecretType.canonicalFieldName(secretType, field.fieldName)).collect {
+            case (name, occurrences) if occurrences.size > 1 => occurrences.head.fieldName
+          }
+        val unknown = fields.map(_.fieldName).filterNot(f => t.fields.exists(_.name.equalsIgnoreCase(f))).distinct
+        val missing = expectedNames.filterNot(name => fields.exists(_.fieldName.equalsIgnoreCase(name)))
+        val wrongKind = fields
+          .filter(field =>
+            t.fields.exists(spec => spec.name.equalsIgnoreCase(field.fieldName) && spec.kind != field.kind)
+          )
+          .map(_.fieldName)
+          .distinct
+
+        semanticCheckFold(duplicates)(name =>
+          SemanticCheck.error(SemanticError.duplicateSecretField(name, position))
+        ) chain
+          semanticCheckFold(unknown)(name =>
+            SemanticCheck.error(SemanticError.unknownSecretField(name, secretType, position))
+          ) chain
+          semanticCheckFold(missing)(name =>
+            SemanticCheck.error(SemanticError.missingSecretField(name, secretType, position))
+          ) chain
+          // we expect certain fields to be of a certain kind, value or external reference
+          semanticCheckFold(wrongKind)(name =>
+            SemanticCheck.error(SemanticError.invalidSecretFieldKind(name, secretType, position))
+          )
+    }
+  }
+}
+
+final case class CreateSecret(
+  secretName: Expression,
+  secretType: String,
+  fields: List[SecretField],
+  ifExistsDo: IfExistsDo
+)(val position: InputPosition) extends WriteAdministrationCommand with Secrets {
+
+  override def name: String = ifExistsDo match {
+    case IfExistsReplace => "CREATE OR REPLACE SECRET"
+    case _               => "CREATE SECRET"
+  }
+
+  override def semanticCheck: SemanticCheck =
+    ifExistsDo match {
+      case IfExistsInvalidSyntax =>
+        val escapedName = Prettifier.escapeName(secretName)
+        SemanticCheck.error(SemanticError.bothOrReplaceAndIfNotExists("secret", escapedName, position))
+      case _ =>
+        super.semanticCheck chain
+          featureCheck(name, position) chain
+          checkIsStringLiteralOrParameter("secret name", secretName) chain
+          checkSecretFields(secretType, fields, position) chain
+          checkSecretFieldValues chain
+          SemanticState.recordCurrentScope(this)
+    }
+
+  // Lives here rather than in checkSecretFields because checkIsStringLiteralOrParameter is defined
+  // on AdministrationCommand, which the Secrets trait does not extend.
+  private def checkSecretFieldValues: SemanticCheck =
+    semanticCheckFold(fields) {
+      case SecretFieldValue(_, value)     => checkIsStringLiteralOrParameter("secret field value", value)
+      case SecretFieldReference(_, value) => checkIsStringLiteralOrParameter("external secret reference", value)
+    }
+}
+
+sealed trait SecretField extends ASTNode {
+  def fieldName: String
+  def kind: SecretFieldKind
+}
+
+final case class SecretFieldValue(
+  fieldName: String,
+  value: Expression
+)(val position: InputPosition) extends SecretField {
+  override def kind: SecretFieldKind = SecretFieldKind.Value
+}
+
+final case class SecretFieldReference(
+  fieldName: String,
+  value: Expression
+)(val position: InputPosition) extends SecretField {
+  override def kind: SecretFieldKind = SecretFieldKind.Reference
 }
 
 // Privilege commands

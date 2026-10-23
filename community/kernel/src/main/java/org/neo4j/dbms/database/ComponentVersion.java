@@ -36,6 +36,7 @@ public interface ComponentVersion {
     SystemGraphComponent.Name DISCOVERY_COMPONENT = new SystemGraphComponent.Name("cluster-discovery");
     SystemGraphComponent.Name SEED_SYNCING_COMPONENT = new SystemGraphComponent.Name("seed-syncing");
     SystemGraphComponent.Name FLEET_MANAGEMENT_COMPONENT = new SystemGraphComponent.Name("fleet-management");
+    SystemGraphComponent.Name SECRET_MANAGER_COMPONENT = new SystemGraphComponent.Name("secret-manager");
 
     /**
      * Get the version of the component. Component versions are expected to be ordered and the oldest version is 0.
