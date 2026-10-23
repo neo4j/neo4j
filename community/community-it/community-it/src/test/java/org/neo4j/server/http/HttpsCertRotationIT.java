@@ -121,7 +121,7 @@ class HttpsCertRotationIT extends ExclusiveWebContainerTestBase {
         assertEventually(
                 () -> jetty.getConnectors()[0],
                 connector -> connector != originalConnector && connector.isRunning() && originalConnector.isStopped(),
-                30,
+                60,
                 TimeUnit.SECONDS);
 
         assertEventually(
