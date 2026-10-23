@@ -125,6 +125,13 @@ public interface CountsStore extends AutoCloseable, ConsistencyCheckable, Checkp
      */
     void accept(CountsVisitor visitor, CursorContext cursorContext);
 
+    /**
+     * @return the number of counters held in memory and not yet written to the store, for monitoring.
+     */
+    default long pendingKeys() {
+        return 0;
+    }
+
     @Override
     void close();
 }
