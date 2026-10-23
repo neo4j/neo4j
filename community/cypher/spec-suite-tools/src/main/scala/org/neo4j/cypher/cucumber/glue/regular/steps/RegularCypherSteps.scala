@@ -56,6 +56,7 @@ import org.neo4j.cypher.cucumber.user.function.ScopedFunctionCypher25
 import org.neo4j.cypher.cucumber.user.function.ScopedFunctionCypher5
 import org.neo4j.cypher.cucumber.user.function.SeededRandFunction
 import org.neo4j.cypher.cucumber.user.function.TailFunction
+import org.neo4j.cypher.cucumber.user.function.TestEmbeddingFunction
 import org.neo4j.cypher.cucumber.user.function.TestFailNTimesFunction
 import org.neo4j.cypher.cucumber.value.CypherCucumberValueParser
 import org.neo4j.cypher.cucumber.value.CypherCucumberValueParser.parse
@@ -185,6 +186,18 @@ final class RegularCypherSteps @Inject() (
         )
         db.unregisterProcedures(Seq(TestFailNTimesFunction.name))
         db.registerFunction(classOf[TestFailNTimesFunction])
+      case "test.nextEmbedding" =>
+        val state = new TestEmbeddingFunction.State
+        db.registerComponent[TestEmbeddingFunction.State](
+          classOf[TestEmbeddingFunction.State],
+          (_: Context) => state,
+          safe = true
+        )
+        registeredProcedures = registeredProcedures ++ Seq(
+          new QualifiedName("test", "nextEmbedding"),
+          new QualifiedName("test", "embeddingEvaluationCount")
+        )
+        db.registerFunction(classOf[TestEmbeddingFunction])
       case "test.seededRand" =>
         registeredProcedures =
           registeredProcedures ++ Seq(new QualifiedName("test", "seededRand"), new QualifiedName("test", "setSeed"))

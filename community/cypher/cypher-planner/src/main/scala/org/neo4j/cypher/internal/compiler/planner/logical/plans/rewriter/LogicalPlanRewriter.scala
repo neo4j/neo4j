@@ -118,6 +118,7 @@ case object PlanRewriter extends LogicalPlanRewriter with StepSequencer.Step wit
       ),
       Some(trailToVarExpandRewriter),
       Some(fuseSelections),
+      Some(VectorSearchApplyRewriter(solveds, providedOrders, context.expressionEvaluator)),
       Some(UnnestApply(
         solveds,
         cardinalities,

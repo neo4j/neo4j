@@ -24,6 +24,7 @@ import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.VectorSearchWithComplexPattern
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport
+import org.neo4j.cypher.internal.compiler.planner.AttributeComparisonStrategy
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningAttributesTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
@@ -31,18 +32,30 @@ import org.neo4j.cypher.internal.compiler.planner.StatisticsBackedLogicalPlannin
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.SemanticDirection.OUTGOING
 import org.neo4j.cypher.internal.expressions.Variable
+import org.neo4j.cypher.internal.ir.EagernessReason.Conflict
+import org.neo4j.cypher.internal.ir.EagernessReason.ReadCreateConflict
+import org.neo4j.cypher.internal.ir.EagernessReason.ReadDeleteConflict
+import org.neo4j.cypher.internal.ir.EagernessReason.TypeReadSetConflict
 import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.TrailParameters
 import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.andsReorderable
+import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.createNodeFull
+import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.createRelationship
 import org.neo4j.cypher.internal.logical.plans.AllQueryExpression
 import org.neo4j.cypher.internal.logical.plans.DoNotGetValue
 import org.neo4j.cypher.internal.logical.plans.ExistenceQueryExpression
 import org.neo4j.cypher.internal.logical.plans.Expand.ExpandAll
+import org.neo4j.cypher.internal.logical.plans.GetValue
+import org.neo4j.cypher.internal.logical.plans.IndexOrderAscending
+import org.neo4j.cypher.internal.logical.plans.IndexOrderNone
 import org.neo4j.cypher.internal.logical.plans.NonExistenceQueryExpression
 import org.neo4j.cypher.internal.logical.plans.QueryExpression
 import org.neo4j.cypher.internal.logical.plans.Selection
+import org.neo4j.cypher.internal.logical.plans.ordering.DefaultProvidedOrderFactory
 import org.neo4j.cypher.internal.util.AnonymousVariableNameGenerator
 import org.neo4j.cypher.internal.util.Selectivity
 import org.neo4j.cypher.internal.util.UpperBound
+import org.neo4j.cypher.internal.util.attribution.Id
+import org.neo4j.cypher.internal.util.collection.immutable.ListSet
 import org.neo4j.cypher.internal.util.symbols.CTAny
 import org.neo4j.exceptions.IndexSearchException
 
@@ -1215,11 +1228,8 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
         .build()
   }
 
-  // TODO update apply to join after PLAN-3088
-  test("plan node vector index search for previously bound nodes") {
-    val planner = plannerBuilder()
-      .enableDeduplicateNames(false)
-      .build()
+  test("rewrite Apply to NodeHashJoin if query result equals previously bound - node vector index search") {
+    val planner = plannerBuilder().build()
 
     val query =
       """
@@ -1239,72 +1249,580 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
       planner.planBuilder()
         .produceResults("title")
         .projection("movie.title AS title")
-        .filter("`  movie@0` = movie", assertIsNode("movie"))
-        .apply()
+        .filter(assertIsNode("movie"))
+        .nodeHashJoin("movie")
         .|.nodeVectorIndexSearch(
-          node = "  movie@0",
-          labelNames = Seq("Movie"),
-          properties = moviePlotsProperties,
-          indexName = "moviePlots",
-          vector = "$embedding",
-          limit = "5",
-          argumentIds = Set("d", "movie", "  UNNAMED0")
-        )
-        .filter("movie:Movie")
-        .expandAll("(d)-[`  UNNAMED0`:DIRECTED]->(movie)")
-        .filter("d.name = 'Pakula, Alan'")
-        .nodeByLabelScan("d", "Person")
-        .build()
-  }
-
-  // TODO update apply to Cartesian product after PLAN-3088
-  test("plan multiple node vector index searches in different horizons") {
-    val planner = plannerBuilder().build()
-
-    val query =
-      """MATCH (movie:Movie) WHERE movie.plot IS NOT NULL
-        |  SEARCH movie IN (
-        |    VECTOR INDEX moviePlots
-        |    FOR $embedding
-        |    LIMIT 10
-        |  )
-        |MATCH (movie2:Movie) WHERE movie2.plot IS NOT NULL
-        |  SEARCH movie2 IN (
-        |    VECTOR INDEX moviePlots
-        |    FOR $embedding
-        |    LIMIT 10
-        |  )
-        |RETURN movie.plot, movie2.plot""".stripMargin
-
-    val plan = planner.plan(CypherVersion.Cypher25, query)
-
-    plan shouldEqual
-      planner.planBuilder()
-        .produceResults("`movie.plot`", "`movie2.plot`")
-        .projection("cacheN[movie.plot] AS `movie.plot`", "movie2.plot AS `movie2.plot`")
-        .apply()
-        .|.nodeVectorIndexSearch(
-          node = "movie2",
-          labelNames = Seq("Movie"),
-          properties = moviePlotsProperties,
-          indexName = "moviePlots",
-          vector = "$embedding",
-          limit = "10",
-          argumentIds = Set("movie")
-        )
-        .cacheProperties("cacheNFromStore[movie.plot]")
-        .nodeVectorIndexSearch(
           node = "movie",
           labelNames = Seq("Movie"),
           properties = moviePlotsProperties,
           indexName = "moviePlots",
           vector = "$embedding",
-          limit = "10"
+          limit = "5"
+        )
+        .filter("movie:Movie")
+        .expandAll("(d)-[:DIRECTED]->(movie)")
+        .filter("d.name = 'Pakula, Alan'")
+        .nodeByLabelScan("d", "Person")
+        .build()
+  }
+
+  test("do not rewrite Apply to NodeHashJoin when the search variable is used above the Selection") {
+    val planner = plannerBuilder().build()
+
+    // `other` is a fresh search node the user equates to the bound `movie`, and it is also read in the
+    // RETURN. Folding the equijoin into a NodeHashJoin would rename `other` away and leave the projection
+    // referencing a variable no operator produces, so the rewrite must decline and keep the search behind
+    // a CartesianProduct.
+    val query =
+      """
+        |MATCH (d:Person {name: "Pakula, Alan"})-[:DIRECTED]->(movie:Movie)
+        |MATCH (other:Movie)
+        | SEARCH other IN (
+        |   VECTOR INDEX moviePlots
+        |   FOR $embedding
+        |   LIMIT 5
+        | )
+        |WHERE other = movie AND other.releaseYear > d.birthYear
+        |RETURN other.title AS title
+        |""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .projection("other.title AS title")
+        .filter("other = movie", "other.releaseYear > cacheN[d.birthYear]")
+        .cartesianProduct()
+        .|.filter("movie:Movie")
+        .|.expandAll("(d)-[:DIRECTED]->(movie)")
+        .|.cacheProperties("cacheNFromStore[d.birthYear]")
+        .|.filter("d.name = 'Pakula, Alan'")
+        .|.nodeByLabelScan("d", "Person")
+        .nodeVectorIndexSearch(
+          node = "other",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "5",
+          getValueFromIndex = _ => DoNotGetValue
         )
         .build()
   }
 
-  // TODO update apply to Cartesian product after PLAN-3088
+  test("rewrite Apply to NodeHashJoin and rename a residual predicate referencing the search variable") {
+    val planner = plannerBuilder().build()
+
+    // Same user equijoin, but `other` is not used above the Selection (the RETURN uses `movie`). The
+    // rewrite fires, and the residual predicate `other.releaseYear > d.birthYear` must be renamed to refer
+    // to `movie`, which the join now produces.
+    val query =
+      """
+        |MATCH (d:Person {name: "Pakula, Alan"})-[:DIRECTED]->(movie:Movie)
+        |MATCH (other:Movie)
+        | SEARCH other IN (
+        |   VECTOR INDEX moviePlots
+        |   FOR $embedding
+        |   LIMIT 5
+        | )
+        |WHERE other = movie AND other.releaseYear > d.birthYear
+        |RETURN movie.title AS title
+        |""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .projection("movie.title AS title")
+        .filter("cacheN[movie.releaseYear] > cacheN[d.birthYear]")
+        .nodeHashJoin("movie")
+        .|.nodeVectorIndexSearch(
+          node = "movie",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "5",
+          getValueFromIndex = _ => DoNotGetValue
+        )
+        .cacheProperties("cacheNFromStore[movie.releaseYear]")
+        .filter("movie:Movie")
+        .expandAll("(d)-[:DIRECTED]->(movie)")
+        .cacheProperties("cacheNFromStore[d.birthYear]")
+        .filter("d.name = 'Pakula, Alan'")
+        .nodeByLabelScan("d", "Person")
+        .build()
+  }
+
+  test("rewrite Apply to CartesianProduct when the search variable is equated to two bound nodes") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """
+        |MATCH (d:Person {name: "Pakula, Alan"})-[:DIRECTED]->(movie:Movie)
+        |MATCH (remake:Movie)<-[:DIRECTED]-(d)
+        |MATCH (other:Movie)
+        | SEARCH other IN (
+        |   VECTOR INDEX moviePlots
+        |   FOR $embedding
+        |   LIMIT 5
+        | )
+        |WHERE other = movie AND other = remake
+        |RETURN movie.title AS title
+        |""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .projection("movie.title AS title")
+        .filter("other = movie", "other = remake")
+        .cartesianProduct()
+        .|.filter("movie:Movie")
+        .|.expandAll("(d)-[:DIRECTED]->(movie)")
+        .|.filter("remake:Movie")
+        .|.expandAll("(d)-[:DIRECTED]->(remake)")
+        .|.filter("d.name = 'Pakula, Alan'")
+        .|.nodeByLabelScan("d", "Person")
+        .nodeVectorIndexSearch(
+          node = "other",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "5",
+          getValueFromIndex = _ => DoNotGetValue
+        )
+        .build()
+  }
+
+  test("do not rewrite Apply if query vector dependency on args - node vector index search") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """
+        |MATCH (d:Person {name: "Pakula, Alan"})-[:DIRECTED]->(movie:Movie)
+        |MATCH (movie:Movie)
+        | SEARCH movie IN (
+        |   VECTOR INDEX moviePlots
+        |   FOR d.embedding
+        |   LIMIT 5
+        | )
+        |RETURN movie.title AS title
+        |""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .projection("movie.title AS title")
+        .filter("movie = movie", assertIsNode("movie"))
+        .apply()
+        .|.nodeVectorIndexSearch(
+          node = "movie",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = cachedNodeProp("d", "embedding"),
+          limit = "5",
+          argumentIds = Set("d", "movie", "anon_0")
+        )
+        .filter("movie:Movie")
+        .expandAll("(d)-[anon_0:DIRECTED]->(movie)")
+        .cacheProperties("cacheNFromStore[d.embedding]")
+        .filter("d.name = 'Pakula, Alan'")
+        .nodeByLabelScan("d", "Person")
+        .build()
+  }
+
+  test("do not rewrite Apply if SEARCH-WHERE depends on args - node vector index search") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """
+        |MATCH (d:Person {name: "Pakula, Alan"})-[:DIRECTED]->(movie:Movie)
+        |MATCH (movie:Movie)
+        | SEARCH movie IN (
+        |   VECTOR INDEX moviePlots
+        |   FOR $vector
+        |   WHERE d.birthYear + 20 <= movie.releaseYear <= d.birthYear + 40
+        |   LIMIT 5
+        | )
+        |RETURN movie.title AS title
+        |""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .projection("movie.title AS title")
+        .filter("movie = movie", assertIsNode("movie"))
+        .apply()
+        .|.nodeVectorIndexSearch(
+          node = "movie",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$vector",
+          limit = "5",
+          argumentIds = Set("d", "movie", "anon_0"),
+          propertyFilter =
+            Some(
+              composite(
+                AllQueryExpression,
+                between(
+                  gte(add(cachedNodeProp("d", "birthYear"), literalInt(20))),
+                  lte(add(cachedNodeProp("d", "birthYear"), literalInt(40)))
+                )
+              )
+            )
+        )
+        .filter("movie:Movie")
+        .expandAll("(d)-[anon_0:DIRECTED]->(movie)")
+        .cacheProperties("cacheNFromStore[d.birthYear]")
+        .filter("d.name = 'Pakula, Alan'")
+        .nodeByLabelScan("d", "Person")
+        .build()
+  }
+
+  // The index supplies a.title order, allowing the planner to omit Sort. Apply preserves that order by
+  // completing the search for each lhs row before moving to the next. Rewriting it to CartesianProduct
+  // puts the search on the left and loses the index order. Keeping the index on the left would not suffice:
+  // pipelined CartesianProduct processes its right input in morsels and can interleave lhs rows when the
+  // right input spans multiple morsels.
+  test("keep Apply when its lhs provides the order that removed a Sort") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (a:Movie) WHERE a.title IS NOT NULL
+        |MATCH (m:Movie) WHERE m.plot IS NOT NULL
+        |  SEARCH m IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 10
+        |  )
+        |RETURN a.title, m.plot ORDER BY a.title""".stripMargin
+
+    val planState = planner.planState(CypherVersion.Cypher25, query)
+
+    val po_title = DefaultProvidedOrderFactory.asc(prop("a", "title"))
+    val po_titleFromLeft = po_title.fromLeft(DefaultProvidedOrderFactory, None)
+    val expected = planner.planBuilder()
+      .produceResults("`a.title`", "`m.plot`")
+      .projection("cacheN[a.title] AS `a.title`", "m.plot AS `m.plot`")
+      .apply().withProvidedOrder(po_titleFromLeft)
+      .|.nodeVectorIndexSearch(
+        node = "m",
+        labelNames = Seq("Movie"),
+        properties = moviePlotsProperties,
+        indexName = "moviePlots",
+        vector = "$embedding",
+        limit = "10",
+        argumentIds = Set("a")
+      )
+      .nodeIndexOperator(
+        "a:Movie(title)",
+        indexOrder = IndexOrderAscending,
+        getValue = _ => GetValue
+      ).withProvidedOrder(po_title)
+
+    planState should haveSamePlanAndProvidedOrdersAsBuilder(
+      expected,
+      AttributeComparisonStrategy.ComparingProvidedAttributesOnly
+    )
+  }
+
+  test("rewrite Apply to CartesianProduct when the search variable is equated to a CALL { UNION } result") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """CALL {
+        |  MATCH (a:Movie) RETURN a
+        |  UNION
+        |  MATCH (a:Director) RETURN a
+        |}
+        |MATCH (m:Movie)
+        |  SEARCH m IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 5
+        |  )
+        |WHERE m = a
+        |RETURN m.title AS title""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .projection("cacheN[m.title] AS title")
+        .filter("m = a")
+        .cartesianProduct()
+        .|.distinct("a AS a")
+        .|.union()
+        .|.|.projection("a AS a")
+        .|.|.nodeByLabelScan("a", "Director")
+        .|.projection("a AS a")
+        .|.nodeByLabelScan("a", "Movie")
+        .cacheProperties("cacheNFromStore[m.title]")
+        .nodeVectorIndexSearch(
+          node = "m",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "5"
+        )
+        .build()
+  }
+
+  test("rewrite Apply to CartesianProduct when a CALL { UNION } result is equated to the search variable") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """CALL {
+        |  MATCH (a:Movie) RETURN a
+        |  UNION
+        |  MATCH (a:Director) RETURN a
+        |}
+        |MATCH (m:Movie)
+        |  SEARCH m IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 5
+        |  )
+        |WHERE a = m
+        |RETURN m.title AS title""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .projection("cacheN[m.title] AS title")
+        .filter("a = m")
+        .cartesianProduct()
+        .|.distinct("a AS a")
+        .|.union()
+        .|.|.projection("a AS a")
+        .|.|.nodeByLabelScan("a", "Director")
+        .|.projection("a AS a")
+        .|.nodeByLabelScan("a", "Movie")
+        .cacheProperties("cacheNFromStore[m.title]")
+        .nodeVectorIndexSearch(
+          node = "m",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "5"
+        )
+        .build()
+  }
+
+  test("keep Apply when the query vector depends on a CALL { UNION } result") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """CALL { 
+        |  MATCH (a:Movie) RETURN a 
+        |  UNION 
+        |  MATCH (a:Director) RETURN a 
+        |}
+        |MATCH (m:Movie)
+        |  SEARCH m IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR a.embedding
+        |    LIMIT 5
+        |  )
+        |WHERE m = a
+        |RETURN m.title AS title""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .projection("m.title AS title")
+        .filter("m = a")
+        .apply()
+        .|.nodeVectorIndexSearch(
+          node = "m",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "a.embedding",
+          limit = "5",
+          argumentIds = Set("a")
+        )
+        .distinct("a AS a")
+        .union()
+        .|.projection("a AS a")
+        .|.nodeByLabelScan("a", "Director")
+        .projection("a AS a")
+        .nodeByLabelScan("a", "Movie")
+        .build()
+  }
+
+  test("rewrite Apply to CartesianProduct when the search variable is pre-bound by a CALL { UNION } subquery") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """CALL { 
+        |  MATCH (a:Movie) RETURN a 
+        |  UNION 
+        |  MATCH (a:Director) RETURN a 
+        |}
+        |MATCH (a:Movie)
+        |  SEARCH a IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 5
+        |  )
+        |RETURN a.title AS title""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .projection("a.title AS title")
+        .filter("a = a", assertIsNode("a"))
+        .cartesianProduct()
+        .|.distinct("a AS a")
+        .|.union()
+        .|.|.projection("a AS a")
+        .|.|.nodeByLabelScan("a", "Director")
+        .|.projection("a AS a")
+        .|.nodeByLabelScan("a", "Movie")
+        .nodeVectorIndexSearch(
+          node = "a",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "5"
+        )
+        .build()
+  }
+
+  test("rewrite Apply to NodeHashJoin in each branch of a UNION") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (d:Person)-[:DIRECTED]->(movie:Movie)
+        |MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 5
+        |  )
+        |RETURN movie.title AS title
+        |UNION
+        |MATCH (d:Person)-[:DIRECTED]->(movie:Movie)
+        |MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 5
+        |  )
+        |RETURN movie.title AS title""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("title")
+        .distinct("title AS title")
+        .union()
+        .|.projection("title AS title")
+        .|.projection("cacheN[movie.title] AS title")
+        .|.filter(assertIsNode("movie"))
+        .|.nodeHashJoin("movie")
+        .|.|.cacheProperties("cacheNFromStore[movie.title]")
+        .|.|.nodeVectorIndexSearch(
+          node = "movie",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "5"
+        )
+        .|.filter("movie:Movie")
+        .|.expandAll("(d)-[:DIRECTED]->(movie)")
+        .|.nodeByLabelScan("d", "Person")
+        .projection("title AS title")
+        .projection("cacheN[movie.title] AS title")
+        .filter(assertIsNode("movie"))
+        .nodeHashJoin("movie")
+        .|.cacheProperties("cacheNFromStore[movie.title]")
+        .|.nodeVectorIndexSearch(
+          node = "movie",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "5"
+        )
+        .filter("movie:Movie")
+        .expandAll("(d)-[:DIRECTED]->(movie)")
+        .nodeByLabelScan("d", "Person")
+        .build()
+  }
+
+  test("plan multiple node vector index searches in different horizons") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (movie1:Movie) WHERE movie1.plot IS NOT NULL
+        |  SEARCH movie1 IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $vector1
+        |    LIMIT 10
+        |  )
+        |MATCH (movie2:Movie) WHERE movie2.plot IS NOT NULL
+        |  SEARCH movie2 IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $vector2
+        |    LIMIT 10
+        |  )
+        |RETURN movie1.plot, movie2.plot""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("`movie1.plot`", "`movie2.plot`")
+        .projection("cacheN[movie1.plot] AS `movie1.plot`", "cacheN[movie2.plot] AS `movie2.plot`")
+        .cartesianProduct()
+        .|.cacheProperties("cacheNFromStore[movie1.plot]")
+        .|.nodeVectorIndexSearch(
+          node = "movie1",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$vector1",
+          limit = "10",
+          getValueFromIndex = _ => DoNotGetValue
+        )
+        .cacheProperties("cacheNFromStore[movie2.plot]")
+        .nodeVectorIndexSearch(
+          node = "movie2",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$vector2",
+          limit = "10",
+          getValueFromIndex = _ => DoNotGetValue
+        )
+        .build()
+  }
+
   test("plan a MATCH-SEARCH with another MATCH with no overlapping entities") {
     val planner = plannerBuilder().build()
 
@@ -1323,23 +1841,23 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
     plan shouldEqual
       planner.planBuilder()
         .produceResults("`person.name`", "`movie.plot`")
-        .projection("cacheN[person.name] AS `person.name`", "movie.plot AS `movie.plot`")
-        .apply()
-        .|.nodeVectorIndexSearch(
+        .projection("cacheN[person.name] AS `person.name`", "cacheN[movie.plot] AS `movie.plot`")
+        .cartesianProduct()
+        .|.cacheProperties("cacheNFromStore[person.name]")
+        .|.nodeByLabelScan("person", "Person")
+        .cacheProperties("cacheNFromStore[movie.plot]")
+        .nodeVectorIndexSearch(
           node = "movie",
           labelNames = Seq("Movie"),
           properties = moviePlotsProperties,
           indexName = "moviePlots",
           vector = "$embedding",
           limit = "10",
-          argumentIds = Set("person")
+          getValueFromIndex = _ => DoNotGetValue
         )
-        .cacheProperties("cacheNFromStore[person.name]")
-        .nodeByLabelScan("person", "Person")
         .build()
   }
 
-  // TODO update apply to join after PLAN-3088
   test("plan multiple node vector index searches where the first match supplies the embedding for the second") {
     val planner = plannerBuilder().build()
 
@@ -1411,8 +1929,12 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
         .produceResults("p", "similarity")
         .projection("a.p AS p")
         .filter("`  a@0` = a")
-        .apply()
-        .|.relationshipVectorIndexSearch(
+        .cartesianProduct()
+        .|.filter("movie:Movie")
+        .|.expandAll("(d)-[a:ACTS_IN]->(movie)")
+        .|.filter("d.name = 'Beatty, Warren'")
+        .|.nodeByLabelScan("d", "Person")
+        .relationshipVectorIndexSearch(
           pattern = "()-[`  a@0`]->()",
           typeNames = Seq("ACTS_IN"),
           properties = Seq("script", "workingDays"),
@@ -1420,13 +1942,267 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
           vector = "$embedding",
           limit = "10",
           score = "similarity",
-          argumentIds = Set("d", "movie", "a"),
           getValueFromIndex = Map("script" -> DoNotGetValue, "workingDays" -> DoNotGetValue)
         )
-        .filter("movie:Movie")
-        .expandAll("(d)-[a:ACTS_IN]->(movie)")
-        .filter("d.name = 'Beatty, Warren'")
-        .nodeByLabelScan("d", "Person")
+        .build()
+  }
+
+  test("plan undirected relationship vector index search with previously bound relationship") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+
+    val query =
+      """MATCH ()-[a:ACTS_IN]-()
+        |MATCH ()-[a]-()
+        |  SEARCH a IN (VECTOR INDEX actsInScript FOR $embedding LIMIT 10)
+        |RETURN a.p AS p""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual
+      planner.planBuilder()
+        .produceResults("p")
+        .projection("a.p AS p")
+        .filter("`  a@0` = a")
+        .cartesianProduct()
+        .|.relationshipTypeScan("()-[a:ACTS_IN]-()")
+        .relationshipVectorIndexSearch(
+          pattern = "()-[`  a@0`]-()",
+          typeNames = Seq("ACTS_IN"),
+          properties = actsInScriptProperties,
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "10"
+        )
+        .build()
+  }
+
+  test("plan relationship vector index search with previously bound relationship inside a CALL subquery") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+
+    val query =
+      """MATCH ()-[a:ACTS_IN]->()
+        |CALL (a) {
+        |  MATCH ()-[a]->()
+        |    SEARCH a IN (VECTOR INDEX actsInScript FOR $embedding LIMIT 10)
+        |  RETURN a.p AS p
+        |}
+        |RETURN p""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual
+      planner.planBuilder()
+        .produceResults("p")
+        .projection("a.p AS p")
+        .filter("`  a@0` = a")
+        .cartesianProduct()
+        .|.relationshipTypeScan("()-[a:ACTS_IN]->()")
+        .relationshipVectorIndexSearch(
+          pattern = "()-[`  a@0`]->()",
+          typeNames = Seq("ACTS_IN"),
+          properties = actsInScriptProperties,
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "10"
+        )
+        .build()
+  }
+
+  test("plan relationship vector index search with relationship previously bound by OPTIONAL MATCH") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+
+    val query =
+      """OPTIONAL MATCH ()-[a:ACTS_IN]->()
+        |MATCH ()-[a]->()
+        |  SEARCH a IN (VECTOR INDEX actsInScript FOR $embedding LIMIT 10)
+        |RETURN a.p AS p""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual
+      planner.planBuilder()
+        .produceResults("p")
+        .projection("a.p AS p")
+        .filter("`  a@0` = a")
+        .cartesianProduct()
+        .|.optional()
+        .|.relationshipTypeScan("()-[a:ACTS_IN]->()")
+        .relationshipVectorIndexSearch(
+          pattern = "()-[`  a@0`]->()",
+          typeNames = Seq("ACTS_IN"),
+          properties = actsInScriptProperties,
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "10"
+        )
+        .build()
+  }
+
+  // The search is the leftmost leaf after the rewrite, so the SET of an indexed property needs no Eager.
+  test("plan relationship vector index search with previously bound relationship followed by SET of indexed property") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+
+    val query =
+      """MATCH ()-[a:ACTS_IN]->()
+        |MATCH ()-[a]->()
+        |  SEARCH a IN (VECTOR INDEX actsInScript FOR $embedding LIMIT 10)
+        |SET a.script = $other""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual
+      planner.planBuilder()
+        .produceResults()
+        .emptyResult()
+        .setRelationshipProperty("a", "script", "$other")
+        .filter("`  a@0` = a")
+        .cartesianProduct()
+        .|.relationshipTypeScan("()-[a:ACTS_IN]->()")
+        .relationshipVectorIndexSearch(
+          pattern = "()-[`  a@0`]->()",
+          typeNames = Seq("ACTS_IN"),
+          properties = actsInScriptProperties,
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "10"
+        )
+        .build()
+  }
+
+  test("plan relationship vector index search with previously bound relationship followed by DELETE") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+
+    val query =
+      """MATCH ()-[a:ACTS_IN]->()
+        |MATCH ()-[a]->()
+        |  SEARCH a IN (VECTOR INDEX actsInScript FOR $embedding LIMIT 10)
+        |DELETE a""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual
+      planner.planBuilder()
+        .produceResults()
+        .emptyResult()
+        .deleteRelationship("a")
+        .eager(ListSet(
+          ReadDeleteConflict("a").withConflict(Conflict(Id(2), Id(4))),
+          ReadDeleteConflict("  a@0").withConflict(Conflict(Id(2), Id(4))),
+          ReadDeleteConflict("a").withConflict(Conflict(Id(2), Id(6)))
+        ))
+        .filter("`  a@0` = a")
+        .cartesianProduct()
+        .|.relationshipTypeScan("()-[a:ACTS_IN]->()")
+        .relationshipVectorIndexSearch(
+          pattern = "()-[`  a@0`]->()",
+          typeNames = Seq("ACTS_IN"),
+          properties = actsInScriptProperties,
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "10"
+        )
+        .build()
+  }
+
+  test("plan relationship vector index search with previously bound relationship followed by CREATE of that type") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+
+    val query =
+      """MATCH (x)-[a:ACTS_IN]->(y)
+        |MATCH ()-[a]->()
+        |  SEARCH a IN (VECTOR INDEX actsInScript FOR $embedding LIMIT 10)
+        |CREATE (x)-[:ACTS_IN]->(y)""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual
+      planner.planBuilder()
+        .produceResults()
+        .emptyResult()
+        .create(createRelationship("  UNNAMED0", "x", "ACTS_IN", "y", OUTGOING))
+        .eager(ListSet(TypeReadSetConflict(relTypeName("ACTS_IN")).withConflict(Conflict(Id(2), Id(6)))))
+        .filter("`  a@0` = a")
+        .cartesianProduct()
+        .|.relationshipTypeScan("(x)-[a:ACTS_IN]->(y)")
+        .relationshipVectorIndexSearch(
+          pattern = "()-[`  a@0`]->()",
+          typeNames = Seq("ACTS_IN"),
+          properties = actsInScriptProperties,
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "10"
+        )
+        .build()
+  }
+
+  test("keep Apply for relationship vector index search with previously bound relationship after a CREATE") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+
+    val query =
+      """CREATE ()-[:ACTS_IN]->()
+        |WITH *
+        |MATCH ()-[a:ACTS_IN]->()
+        |MATCH ()-[a]->()
+        |  SEARCH a IN (VECTOR INDEX actsInScript FOR $embedding LIMIT 10)
+        |RETURN a.p AS p""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual
+      planner.planBuilder()
+        .produceResults("p")
+        .projection("a.p AS p")
+        .filter("`  a@0` = a")
+        .apply()
+        .|.relationshipVectorIndexSearch(
+          pattern = "()-[`  a@0`]->()",
+          typeNames = Seq("ACTS_IN"),
+          properties = actsInScriptProperties,
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "10",
+          argumentIds = Set("  UNNAMED0", "  UNNAMED1", "  UNNAMED2", "  UNNAMED3", "  UNNAMED4", "a")
+        )
+        .apply()
+        .|.relationshipTypeScan(
+          "(`  UNNAMED3`)-[a:ACTS_IN]->(`  UNNAMED4`)",
+          IndexOrderNone,
+          "  UNNAMED0",
+          "  UNNAMED2",
+          "  UNNAMED1"
+        )
+        .eager(ListSet(
+          ReadCreateConflict.withConflict(Conflict(Id(8), Id(4))),
+          ReadCreateConflict.withConflict(Conflict(Id(8), Id(6))),
+          TypeReadSetConflict(relTypeName("ACTS_IN")).withConflict(Conflict(Id(8), Id(6)))
+        ))
+        .create(
+          createNodeFull("  UNNAMED0"),
+          createNodeFull("  UNNAMED2"),
+          createRelationship("  UNNAMED1", "  UNNAMED0", "ACTS_IN", "  UNNAMED2", OUTGOING)
+        )
+        .argument()
+        .build()
+  }
+
+  test("plan relationship vector index search with another MATCH with no overlapping entities") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (person:Person)
+        |MATCH ()-[r:ACTS_IN]->()
+        |  SEARCH r IN (
+        |    VECTOR INDEX actsInScript
+        |    FOR $embedding
+        |    LIMIT 10
+        |  )
+        |RETURN person.name, r.script""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("`person.name`", "`r.script`")
+        .projection("cacheN[person.name] AS `person.name`", "cacheR[r.script] AS `r.script`")
+        .cartesianProduct()
+        .|.cacheProperties("cacheNFromStore[person.name]")
+        .|.nodeByLabelScan("person", "Person")
+        .cacheProperties("cacheRFromStore[r.script]")
+        .relationshipVectorIndexSearch(
+          pattern = "()-[r]->()",
+          typeNames = Seq("ACTS_IN"),
+          properties = actsInScriptProperties,
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "10",
+          getValueFromIndex = Map("script" -> DoNotGetValue, "workingDays" -> DoNotGetValue)
+        )
         .build()
   }
 
@@ -1801,18 +2577,17 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
         .produceResults("`r.plot`")
         .projection("r.plot AS `r.plot`")
         .filter("`  r@0` = r", "r:CONTRIBUTED")
-        .apply()
-        .|.relationshipVectorIndexSearch(
+        .cartesianProduct()
+        .|.relationshipTypeScan("()-[r:CONTRIBUTED]->()")
+        .relationshipVectorIndexSearch(
           pattern = "()-[`  r@0`]->()",
           typeNames = Seq("ACTS_IN"),
           properties = actsInScriptProperties,
           indexName = "actsInScript",
           vector = "$embedding",
           limit = "10",
-          argumentIds = Set("  UNNAMED0", "  UNNAMED1", "r"),
           getValueFromIndex = Map("script" -> DoNotGetValue, "workingDays" -> DoNotGetValue)
         )
-        .relationshipTypeScan("(`  UNNAMED0`)-[r:CONTRIBUTED]->(`  UNNAMED1`)")
         .build()
 
     val selections = planState.logicalPlan.folder.findAllByClass[Selection]
@@ -3250,4 +4025,121 @@ abstract class VectorSearchWithComplexPatternPlanningIntegrationTestBase
       .build()
   }
 
+  test("keep Apply when the searched relationship is bound on the lhs across a long pattern") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (a)-[r]->(b)<-[act:ACTS_IN]-(c)-[q]->(d)
+        |MATCH ()-[act]-()
+        |  SEARCH act IN (
+        |    VECTOR INDEX actsInScript
+        |    FOR $embedding
+        |    LIMIT 10
+        |  ) SCORE AS score
+        |RETURN DISTINCT act
+        |LIMIT 10""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+
+    plan shouldEqual planner.subPlanBuilder()
+      .limit(10)
+      .orderedDistinct(Seq("act"), "act AS act")
+      .filter("act = act")
+      .apply()
+      .|.relationshipVectorIndexSearch(
+        pattern = "()-[act]-()",
+        typeNames = Seq("ACTS_IN"),
+        properties = actsInScriptProperties,
+        indexName = "actsInScript",
+        vector = "$embedding",
+        limit = "10",
+        score = "score",
+        argumentIds = Set("d", "r", "b", "act", "q", "a", "c"),
+        getValueFromIndex = Map("script" -> DoNotGetValue, "workingDays" -> DoNotGetValue)
+      )
+      .filter("NOT q = r", "NOT act = r")
+      .expandAll("(b)<-[r]-(a)")
+      .filter("NOT q = act")
+      .expandAll("(c)-[q]->(d)")
+      .relationshipTypeScan("(c)-[act:ACTS_IN]->(b)", IndexOrderAscending)
+      .build()
+  }
+
+  test("keep Apply when a long search pattern depends on the lhs across NEXT") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (i)
+        |RETURN i
+        |NEXT
+        |MATCH (i)-[p]->(b)<-[act:ACTS_IN]-(c)-[q]->(d)
+        |  SEARCH act IN (
+        |    VECTOR INDEX actsInScript
+        |    FOR $embedding
+        |    LIMIT 10
+        |  ) SCORE AS score
+        |RETURN DISTINCT act
+        |LIMIT 10""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+
+    plan shouldEqual planner.subPlanBuilder()
+      .limit(10)
+      .distinct("act AS act")
+      .projection(
+        "record.inner_d AS d",
+        "record.inner_b AS b",
+        "record.inner_act AS act",
+        "record.inner_p AS p",
+        "record.inner_q AS q",
+        "record.inner_c AS c"
+      )
+      .apply()
+      .|.unwind("group.rows AS record")
+      .|.apply()
+      .|.|.valueHashJoin("group.inner_act = act")
+      .|.|.|.relationshipVectorIndexSearch(
+        pattern = "()-[act]->()",
+        typeNames = Seq("ACTS_IN"),
+        properties = actsInScriptProperties,
+        indexName = "actsInScript",
+        vector = "$embedding",
+        limit = "10",
+        score = "score",
+        argumentIds = Set("candidateIds", "groups", "i"),
+        getValueFromIndex = Map("script" -> DoNotGetValue, "workingDays" -> DoNotGetValue),
+        entityFilter = preparedEntityFilter("candidateIds".toVar)
+      )
+      .|.|.unwind("groups AS group")
+      .|.|.argument("candidateIds", "groups", "i")
+      .|.aggregation(
+        Map.empty,
+        Map(
+          "candidateIds" -> compileEntityFilter(id("inner_act".toVar), "actsInScript"),
+          "groups" -> collect(mapOf(
+            "inner_act" -> "inner_act".toVar,
+            "rows" -> "rows".toVar
+          ))
+        )
+      )
+      .|.aggregation(
+        Map("inner_act" -> "inner_act".toVar),
+        Map("rows" -> collect(mapOf(
+          "inner_act" -> "inner_act".toVar,
+          "inner_b" -> "inner_b".toVar,
+          "inner_c" -> "inner_c".toVar,
+          "inner_d" -> "inner_d".toVar,
+          "inner_p" -> "inner_p".toVar,
+          "inner_q" -> "inner_q".toVar
+        )))
+      )
+      .|.filter("NOT inner_q = inner_act", "NOT inner_q = inner_p")
+      .|.expandAll("(inner_c)-[inner_q]->(inner_d)")
+      .|.filter("NOT inner_act = inner_p")
+      .|.expandAll("(inner_b)<-[inner_act:ACTS_IN]-(inner_c)")
+      .|.expandAll("(i)-[inner_p]->(inner_b)")
+      .|.argument("i")
+      .allNodeScan("i")
+      .build()
+  }
 }
