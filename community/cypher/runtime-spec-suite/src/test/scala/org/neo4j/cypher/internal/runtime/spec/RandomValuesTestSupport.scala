@@ -35,11 +35,12 @@ import org.neo4j.values.storable.RandomValuesUtils
 import org.neo4j.values.storable.Value
 import org.neo4j.values.storable.ValueType
 import org.neo4j.values.storable.Values
+import org.scalatest.BeforeAndAfterEach
 
 import scala.util.Random
 import scala.util.Try
 
-trait RandomValuesTestSupport[CONTEXT <: RuntimeContext] extends WithFixtureClue {
+trait RandomValuesTestSupport[CONTEXT <: RuntimeContext] extends WithFixtureClue with BeforeAndAfterEach {
   self: RuntimeTestSuite[CONTEXT] =>
 
   private val initialSeedSeed = Random.nextLong()
@@ -50,6 +51,14 @@ trait RandomValuesTestSupport[CONTEXT <: RuntimeContext] extends WithFixtureClue
   private[this] var _initialSeed: Long = _
   private[this] var _random: Random = _
   private[this] var _randomValues: RandomValues = _
+
+  // Reset before every test, so that a setInitialSeed call in a test body takes effect.
+  override protected def beforeEach(): Unit = {
+    _initialSeed = 0L
+    _random = null
+    _randomValues = null
+    super.beforeEach()
+  }
 
   def initialSeed: Long = {
     while (_initialSeed == 0L) {

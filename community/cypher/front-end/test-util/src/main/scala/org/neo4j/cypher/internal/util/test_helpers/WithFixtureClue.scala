@@ -21,16 +21,13 @@ import org.scalatest.Outcome
 import org.scalatest.TestSuite
 import org.scalatest.TestSuiteMixin
 import org.scalatest.exceptions.ModifiableMessage
+import org.scalatest.exceptions.TestFailedException
+
+import scala.util.control.NonFatal
 
 /**
- * A [[TestSuiteMixin]] that includes [[testFailureClue]] in every test failure, also when the failure is reported
- * through an exception that cannot carry a clue (then printed to stderr instead).
- *
- * Why this exists: a Scala 3 test trait that overrides `withFixture` and calls `super.withFixture` generates a
- * super-accessor the Scala 2.13 TASTy reader cannot reconstruct, making every Scala 2.13 suite mixing it fail to
- * compile ("class needs to be abstract"). This trait is compiled by Scala 2.13 (so its `abstract override` +
- * `super` is fine); Scala 3 traits extend it and only override [[testFailureClue]] (a plain override, no
- * super-call), keeping them readable from Scala 2.13.
+ * A [[TestSuiteMixin]] that includes [[testFailureClue]] in the message of every test failure. A failure that cannot
+ * carry a clue is wrapped in a [[TestFailedException]] with the original as its cause.
  */
 trait WithFixtureClue extends TestSuiteMixin with TestSuite {
 
@@ -41,26 +38,27 @@ trait WithFixtureClue extends TestSuiteMixin with TestSuite {
   protected def testFailureClue: AnyRef
 
   abstract override def withFixture(test: NoArgTest): Outcome = {
-    val clue = testFailureClue
-    withClue(clue) {
+    withClue(testFailureClue) {
       try {
-        val outcome = super.withFixture(test)
-        outcome match {
-          case Failed(_: ModifiableMessage[_]) =>
-          // Clue will be included in the exception by the wrapping withClue
-          case Failed(_) =>
-            // Print clue to stderr since withClue won't include it
-            System.err.println(clue)
-          case _ =>
-          // Do nothing
+        super.withFixture(test) match {
+          case Failed(e) => Failed(WithFixtureClue.asModifiableMessage(e))
+          case outcome   => outcome
         }
-        outcome
       } catch {
-        case e: Throwable if !e.isInstanceOf[ModifiableMessage[_]] =>
-          // Print clue to stderr
-          System.err.println(clue)
-          throw e
+        case NonFatal(e) => throw WithFixtureClue.asModifiableMessage(e)
       }
     }
+  }
+}
+
+object WithFixtureClue {
+
+  /**
+   * Returns `e` if `withClue` can add to its message, otherwise a [[TestFailedException]] whose message starts with
+   * `e.toString` and whose cause is `e`.
+   */
+  def asModifiableMessage(e: Throwable): Throwable = e match {
+    case _: ModifiableMessage[_] => e
+    case _                       => new TestFailedException(e.toString, e, 0)
   }
 }
