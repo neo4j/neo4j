@@ -79,6 +79,7 @@
     <module>push-to-cloud-test</module>
     <module>fabric</module>
     <module>capabilities</module>
+    <module>secrets-api</module>
     <module>storage-engine-util</module>
     <module>bootcheck-base</module>
     <module>bootcheck</module>

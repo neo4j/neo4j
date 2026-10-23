@@ -95,6 +95,7 @@ import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.logging.internal.LogService;
 import org.neo4j.procedure.impl.ProcedureConfig;
 import org.neo4j.router.CommunityQueryRouterBootstrap;
+import org.neo4j.secrets.api.UnsupportedSecrets;
 import org.neo4j.server.CommunityNeoWebServer;
 import org.neo4j.server.config.AuthConfigProvider;
 import org.neo4j.server.rest.repr.CommunityAuthConfigProvider;
@@ -131,6 +132,8 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
         globalDependencies.satisfyDependency(new DatabaseStateMonitor.Counter()); // for global metrics
 
         globalDependencies.satisfyDependency(createAuthConfigProvider(globalModule));
+
+        globalDependencies.satisfyDependency(UnsupportedSecrets.INSTANCE); // secrets are an enterprise feature
 
         logProvider = globalModule.getLogService().getInternalLogProvider();
         securityLog = new CommunitySecurityLog(logProvider.getLog(CommunitySecurityModule.class));
