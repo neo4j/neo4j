@@ -23,6 +23,8 @@ import org.neo4j.cypher.internal.CypherRuntime
 import org.neo4j.cypher.internal.RuntimeContext
 import org.neo4j.cypher.internal.runtime.spec.Edition
 import org.neo4j.cypher.internal.runtime.spec.LogicalQueryBuilder
+import org.neo4j.values.AnyValue
+import org.neo4j.values.storable.Values
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -44,7 +46,7 @@ abstract class RelationshipTypeReadConcurrencyStressTestBase[CONTEXT <: RuntimeC
 
     // when
     val logicalQuery = new LogicalQueryBuilder(this)
-      .produceResults("r", "rT")
+      .produceResults("rT")
       .projection("type(r) as rT")
       .eager()
       .allRelationshipsScan("()-[r]->()")
@@ -52,6 +54,9 @@ abstract class RelationshipTypeReadConcurrencyStressTestBase[CONTEXT <: RuntimeC
 
     val deletingThreads = 4
     val latch = new CountDownLatch(deletingThreads)
+
+    // a relationship deleted after the scan has no type
+    val typeOrNull: AnyValue => Boolean = v => v == Values.stringValue("R") || v == Values.NO_VALUE
 
     val plan = buildPlan(logicalQuery, runtime)
     concurrentDelete(rels, deletingThreads, latch)
@@ -61,7 +66,8 @@ abstract class RelationshipTypeReadConcurrencyStressTestBase[CONTEXT <: RuntimeC
       if (deadline.isOverdue()) {
         fail(s"Test execution timeout after $TEST_TIMEOUT")
       }
-      consume(execute(plan))
+      // then
+      execute(plan) should beColumns("rT").withRows(disallowValues(Seq("rT" -> typeOrNull)))
     }
   }
 }

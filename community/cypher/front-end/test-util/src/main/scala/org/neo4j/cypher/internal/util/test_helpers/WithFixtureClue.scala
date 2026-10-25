@@ -57,8 +57,8 @@ object WithFixtureClue {
    * Returns `e` if `withClue` can add to its message, otherwise a [[TestFailedException]] whose message starts with
    * `e.toString` and whose cause is `e`.
    */
-  def asModifiableMessage(e: Throwable): Throwable = e match {
-    case _: ModifiableMessage[_] => e
+  def asModifiableMessage(e: Throwable): Throwable & ModifiableMessage[_] = e match {
+    case m: ModifiableMessage[_] => m
     case _                       => new TestFailedException(e.toString, e, 0)
   }
 }

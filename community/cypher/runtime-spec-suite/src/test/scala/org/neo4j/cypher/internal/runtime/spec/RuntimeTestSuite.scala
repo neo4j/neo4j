@@ -46,6 +46,7 @@ import org.neo4j.cypher.internal.runtime.spec.matcher.RuntimeResultMatchers
 import org.neo4j.cypher.internal.runtime.spec.resolver.RuntimeTestResolver
 import org.neo4j.cypher.internal.runtime.spec.rewriters.TestPlanCombinationRewriter.TestPlanCombinationRewriterHint
 import org.neo4j.cypher.internal.util.attribution.Id
+import org.neo4j.cypher.internal.util.test_helpers.WithFixtureClue
 import org.neo4j.cypher.result.RuntimeResult
 import org.neo4j.dbms.api.DatabaseManagementService
 import org.neo4j.graphdb.GraphDatabaseService
@@ -77,6 +78,8 @@ import org.scalatest.Args
 import org.scalatest.Assertion
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.BeforeAndAfterEach
+import org.scalatest.Failed
+import org.scalatest.Outcome
 import org.scalatest.Status
 import org.scalatest.SucceededStatus
 import org.scalatest.Tag
@@ -99,6 +102,7 @@ import java.util.function.Predicate
 import scala.jdk.CollectionConverters.CollectionHasAsScala
 import scala.util.Random
 import scala.util.Using
+import scala.util.control.NonFatal
 
 object BaseRuntimeTestSuite {
   private val dummyPos = new org.scalactic.source.Position("", "", -1)
@@ -202,6 +206,34 @@ abstract class BaseRuntimeTestSuite[CONTEXT <: RuntimeContext](
     if (includeTestNames.nonEmpty) {
       includeOnlyTestNames = includeTestNames
     }
+  }
+
+  private[this] val selectedVariantName: Option[String] = RuntimeSpecVariants.selectedFor(getClass).map {
+    case (name, variant) =>
+      setAdditionalConfigs(variant.additionalConfigs)
+      setRuntimeTestParameters(variant.runtimeTestParameters)
+      name
+  }
+
+  override def withFixture(test: NoArgTest): Outcome = super.withFixture(test) match {
+    case Failed(e) => Failed(namingVariant(e))
+    case outcome   => outcome
+  }
+
+  /**
+   * Runs `body`, naming the selected variant in any failure it throws.
+   */
+  final protected def withVariantClue[T](body: => T): T =
+    try body
+    catch { case NonFatal(e) => throw namingVariant(e) }
+
+  private def namingVariant(e: Throwable): Throwable = selectedVariantName match {
+    case Some(name) =>
+      val clue = s"Failed in variant $name"
+      WithFixtureClue.asModifiableMessage(e).modifyMessage(message =>
+        Some(message.fold(clue)(text => s"$clue${System.lineSeparator()}$text"))
+      )
+    case None => e
   }
 
   protected def restartDB(): Unit = {
@@ -346,7 +378,8 @@ abstract class BaseRuntimeTestSuite[CONTEXT <: RuntimeContext](
 
   override protected def runTest(testName: String, args: Args): Status = {
     if (includeOnlyTestNames == null || includeOnlyTestNames.contains(testName)) {
-      super.runTest(testName, args)
+      // also covers beforeEach and afterEach, which BeforeAndAfterEach runs outside withFixture
+      withVariantClue(super.runTest(testName, args))
     } else {
       SucceededStatus // Maybe not optimal. If we could filter before run that would be better.
     }
@@ -571,7 +604,7 @@ abstract class StaticGraphRuntimeTestSuite[CONTEXT <: RuntimeContext](
     super.afterEach()
   }
 
-  override protected def beforeAll(): Unit = {
+  override protected def beforeAll(): Unit = withVariantClue {
     if (shouldSetup) {
       restartDB()
       createRuntimeTestSupport()
@@ -584,7 +617,7 @@ abstract class StaticGraphRuntimeTestSuite[CONTEXT <: RuntimeContext](
     super.beforeAll()
   }
 
-  override protected def afterAll(): Unit = {
+  override protected def afterAll(): Unit = withVariantClue {
     if (shouldSetup) {
       shutdownDatabase()
     }
