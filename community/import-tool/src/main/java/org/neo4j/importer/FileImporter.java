@@ -68,7 +68,6 @@ import org.neo4j.configuration.Config;
 import org.neo4j.csv.reader.IllegalMultilineFieldException;
 import org.neo4j.dbms.database.readonly.DatabaseReadOnlyChecker;
 import org.neo4j.function.ThrowingSupplier;
-import org.neo4j.importer.ImportCommand.ShardingArguments;
 import org.neo4j.importer.SchemaCommandSource.ResolvedSchemaCommands;
 import org.neo4j.internal.batchimport.cache.idmapping.string.DuplicateInputIdException;
 import org.neo4j.internal.batchimport.input.BadCollector;
@@ -148,7 +147,7 @@ public class FileImporter {
     private final InternalLogProvider logProvider;
     private final SchemaCommandSource schemaCommands;
     private final FileInputType fileInputType;
-    private final ShardingArguments shardingArguments;
+    private final int numShards;
     private final Monitor monitor;
     private final ResumableStateAccessor resumableStateAccessor;
 
@@ -183,7 +182,7 @@ public class FileImporter {
         this.force = b.force;
         this.schemaCommands = b.schemaCommands;
         this.fileInputType = b.fileInputType;
-        this.shardingArguments = b.shardingArguments;
+        this.numShards = b.numShards;
         this.monitor = b.monitor;
         this.resumableStateAccessor = b.resumableStateAccessor;
     }
@@ -253,7 +252,7 @@ public class FileImporter {
                     },
                     stdOut,
                     verbose,
-                    shardingArguments,
+                    numShards,
                     monitor);
         } catch (Exception ex) {
             throw csvImportExceptionWrapped(databaseLayout.getDatabaseName(), ex, type.importType());
@@ -370,7 +369,6 @@ public class FileImporter {
                 abortIfVectorsUnsupported(input);
                 yield input;
             }
-            case NO_INPUT -> null;
         };
     }
 
@@ -419,7 +417,7 @@ public class FileImporter {
                         inputEncoding,
                         nodeFiles,
                         indexProviders,
-                        shardingArguments,
+                        numShards,
                         monitor,
                         resumableStateAccessor,
                         resume);
@@ -444,7 +442,7 @@ public class FileImporter {
                         memoryTracker,
                         input,
                         indexProviders,
-                        shardingArguments,
+                        numShards,
                         monitor);
             }
             success = true;
@@ -629,8 +627,7 @@ public class FileImporter {
 
     public enum FileInputType {
         CSV,
-        PARQUET,
-        NO_INPUT
+        PARQUET
     }
 
     @SuppressWarnings("UnusedReturnValue")
@@ -672,7 +669,7 @@ public class FileImporter {
         private InternalLogProvider logProvider = NullLogProvider.getInstance();
         private SchemaCommandSource schemaCommands = ResolvedSchemaCommands.of();
         private FileInputType fileInputType = FileInputType.CSV;
-        private ShardingArguments shardingArguments;
+        private int numShards;
         private Monitor monitor = Monitor.NO_MONITOR;
         private ResumableStateAccessor resumableStateAccessor = ResumableStateAccessor.NOOP;
         private int globalFileIdCounter = 0;
@@ -862,8 +859,8 @@ public class FileImporter {
             return this;
         }
 
-        public Builder withShardingArguments(ShardingArguments shardingArguments) {
-            this.shardingArguments = shardingArguments;
+        public Builder withNumShards(int numShards) {
+            this.numShards = numShards;
             return this;
         }
 

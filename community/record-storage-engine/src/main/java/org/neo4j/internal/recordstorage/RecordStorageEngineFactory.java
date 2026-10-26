@@ -750,7 +750,6 @@ public class RecordStorageEngineFactory implements StorageEngineFactory {
             CursorContextFactory contextFactory,
             Supplier<IndexProvidersAccess> indexProvidersAccess,
             int numShards,
-            DependencyResolver storageSpecificArguments,
             DatabaseCreationOptions databaseCreationOptions,
             HardwareValidation hardwareValidation) {
         ExecutionMonitor executionMonitor = progressOutput != null
@@ -835,8 +834,7 @@ public class RecordStorageEngineFactory implements StorageEngineFactory {
             MemoryTracker memoryTracker,
             CursorContextFactory contextFactory,
             Supplier<IndexProvidersAccess> indexProvidersAccess,
-            int numShards,
-            DependencyResolver storageSpecificArguments) {
+            int numShards) {
         return IncrementalBatchImporterFactory.withHighestPriority()
                 .instantiate(
                         databaseLayout,

@@ -311,7 +311,6 @@ public class EmptyStoreSeeder implements StoreGenerator, StoreSeeder {
                 NULL_CONTEXT_FACTORY,
                 indexProvidersAccess,
                 numShards,
-                null,
                 databaseCreationOptions,
                 HardwareValidation.NONE);
     }

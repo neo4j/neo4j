@@ -24,7 +24,6 @@ import static java.util.stream.Collectors.toSet;
 import static org.neo4j.batchimport.api.Configuration.DEFAULT;
 import static org.neo4j.configuration.GraphDatabaseSettings.DEFAULT_DATABASE_NAME;
 import static org.neo4j.csv.reader.Configuration.COMMAS;
-import static org.neo4j.importer.FileImporter.FileInputType.NO_INPUT;
 import static org.neo4j.importer.ImportConverters.parseFilesList;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_TX_ID;
 import static picocli.CommandLine.Command;
@@ -75,7 +74,6 @@ import org.neo4j.cloud.storage.SchemeFileSystemAbstraction;
 import org.neo4j.cloud.storage.StorageUtils;
 import org.neo4j.commandline.dbms.CannotWriteException;
 import org.neo4j.commandline.dbms.LockChecker;
-import org.neo4j.common.DependencyResolver;
 import org.neo4j.common.EntityType;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseSettings;
@@ -723,13 +721,8 @@ public class ImportCommand {
                             .withMonitor(decorateImportContext(importContext))
                             .withResumableStateAccessor(importContext));
 
-                    FileImporter importer;
-                    if (isDistributedPropShard()) {
-                        // faking this because input will be ignored anyway since input SHOULD come from the graph shard
-                        importer = importerBuilder.withFileInputType(NO_INPUT).build();
-                    } else {
-                        importer = addInputData(fileSystem, importerBuilder).build();
-                    }
+                    FileImporter importer =
+                            addInputData(fileSystem, importerBuilder).build();
 
                     validateInputType(importer.fileInputType());
 
@@ -989,11 +982,6 @@ public class ImportCommand {
                 }
             }
 
-            if (isDistributedGraphShard() && isDistributedPropShard()) {
-                throw new ParameterException(
-                        spec.commandLine(), "Both distributed graph and property shard options have been specified");
-            }
-
             if (threads > DEFAULT_IMPORTER_CONFIG.maxNumberOfWorkerThreads()) {
                 printf(
                         "WARNING: '%s' is set to %d but the total number of cores on this machine is only %d"
@@ -1082,14 +1070,6 @@ public class ImportCommand {
 
         public abstract boolean isIncrementalImport();
 
-        public abstract boolean isDistributedGraphShard();
-
-        public abstract boolean isDistributedPropShard();
-
-        public boolean isDistributed() {
-            return isDistributedPropShard() || isDistributedGraphShard();
-        }
-
         protected abstract boolean includeUpdatesInProgress();
 
         protected abstract boolean requiresNodeParameter();
@@ -1113,7 +1093,7 @@ public class ImportCommand {
                 Supplier<IndexProvidersAccess> indexProvidersAccess,
                 PrintStream stdOut,
                 boolean verbose,
-                ShardingArguments shardingArguments,
+                int numShards,
                 Monitor monitor)
                 throws IOException;
 
@@ -1136,7 +1116,7 @@ public class ImportCommand {
                 MemoryTracker memoryTracker,
                 Input input,
                 Supplier<IndexProvidersAccess> indexProvidersAccess,
-                ShardingArguments shardingArguments,
+                int numShards,
                 Monitor monitor)
                 throws IOException;
 
@@ -1161,7 +1141,7 @@ public class ImportCommand {
                 Charset encoding,
                 Map<Set<String>, List<FileGroup>> nodeFileGroupsByAdditionalLabels,
                 Supplier<IndexProvidersAccess> indexProvidersAccess,
-                ShardingArguments shardingArguments,
+                int numShards,
                 Monitor monitor,
                 ResumableStateAccessor resumableStateAccessor,
                 boolean resume)
@@ -1494,16 +1474,6 @@ public class ImportCommand {
         }
 
         @Override
-        public boolean isDistributedGraphShard() {
-            return false;
-        }
-
-        @Override
-        public boolean isDistributedPropShard() {
-            return false;
-        }
-
-        @Override
         protected String importFormat() {
             return format;
         }
@@ -1537,7 +1507,7 @@ public class ImportCommand {
                 Supplier<IndexProvidersAccess> indexProvidersAccess,
                 PrintStream stdOut,
                 boolean verbose,
-                ShardingArguments shardingArguments,
+                int numShards,
                 Monitor monitor)
                 throws IOException {
             var batchImporter = storageEngineFactory.batchImporter(
@@ -1560,8 +1530,7 @@ public class ImportCommand {
                     EmptyMemoryTracker.INSTANCE,
                     contextFactory,
                     indexProvidersAccess,
-                    shardingArguments == null ? 0 : shardingArguments.numShards(),
-                    shardingArguments == null ? null : shardingArguments.additionalArguments(),
+                    numShards,
                     DatabaseCreationOptions.EMPTY_CREATION_OPTIONS,
                     HardwareValidation.INFORMATION);
             batchImporter.doDryRun(input, stdOut);
@@ -1589,7 +1558,7 @@ public class ImportCommand {
                 Charset encoding,
                 Map<Set<String>, List<FileGroup>> nodeFileGroupsByAdditionalLabels,
                 Supplier<IndexProvidersAccess> indexProvidersAccess,
-                ShardingArguments shardingArguments,
+                int numShards,
                 Monitor monitor,
                 ResumableStateAccessor resumableStateAccessor,
                 boolean resume)
@@ -1615,8 +1584,7 @@ public class ImportCommand {
                             memoryTracker,
                             contextFactory,
                             indexProvidersAccess,
-                            shardingArguments == null ? 0 : shardingArguments.numShards,
-                            shardingArguments == null ? null : shardingArguments.additionalArguments,
+                            numShards,
                             DatabaseCreationOptions.EMPTY_CREATION_OPTIONS,
                             HardwareValidation.WARNING)
                     // resume is not yet supported by the batch importer itself
@@ -1643,7 +1611,7 @@ public class ImportCommand {
                 MemoryTracker memoryTracker,
                 Input input,
                 Supplier<IndexProvidersAccess> indexProvidersAccess,
-                ShardingArguments shardingArguments,
+                int numShards,
                 Monitor monitor)
                 throws IOException {
             storageEngineFactory
@@ -1667,8 +1635,7 @@ public class ImportCommand {
                             memoryTracker,
                             contextFactory,
                             indexProvidersAccess,
-                            shardingArguments == null ? 0 : shardingArguments.numShards,
-                            shardingArguments == null ? null : shardingArguments.additionalArguments,
+                            numShards,
                             DatabaseCreationOptions.EMPTY_CREATION_OPTIONS,
                             HardwareValidation.WARNING)
                     .doImport(input);
@@ -1691,8 +1658,6 @@ public class ImportCommand {
                     StorageEngineFactory.selectStorageEngine(builder.getDatabaseConfig()));
         }
     }
-
-    public record ShardingArguments(int numShards, DependencyResolver additionalArguments) {}
 
     @VisibleForTesting
     public static IndexConfig setupIndexConfigForImport(IndexConfig indexConfig) {

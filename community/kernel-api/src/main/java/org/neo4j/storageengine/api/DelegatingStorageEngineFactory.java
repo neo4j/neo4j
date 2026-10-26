@@ -398,7 +398,6 @@ public class DelegatingStorageEngineFactory implements StorageEngineFactory {
             CursorContextFactory contextFactory,
             Supplier<IndexProvidersAccess> indexProvidersAccess,
             int numShards,
-            DependencyResolver storageSpecificArguments,
             DatabaseCreationOptions databaseCreationOptions,
             HardwareValidation hardwareValidation) {
         return delegate.batchImporter(
@@ -422,7 +421,6 @@ public class DelegatingStorageEngineFactory implements StorageEngineFactory {
                 contextFactory,
                 indexProvidersAccess,
                 numShards,
-                storageSpecificArguments,
                 databaseCreationOptions,
                 hardwareValidation);
     }
@@ -471,8 +469,7 @@ public class DelegatingStorageEngineFactory implements StorageEngineFactory {
             MemoryTracker memoryTracker,
             CursorContextFactory contextFactory,
             Supplier<IndexProvidersAccess> indexProvidersAccess,
-            int numShards,
-            DependencyResolver storageSpecificArguments) {
+            int numShards) {
         return delegate.incrementalBatchImporter(
                 databaseLayout,
                 fileSystem,
@@ -491,8 +488,7 @@ public class DelegatingStorageEngineFactory implements StorageEngineFactory {
                 memoryTracker,
                 contextFactory,
                 indexProvidersAccess,
-                numShards,
-                storageSpecificArguments);
+                numShards);
     }
 
     @Override

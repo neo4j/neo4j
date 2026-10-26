@@ -209,7 +209,6 @@ public class AcrossEngineMigrationParticipant extends AbstractStoreMigrationPart
                 contextFactory,
                 indexProviders,
                 0,
-                null,
                 DatabaseCreationOptions.EMPTY_CREATION_OPTIONS,
                 HardwareValidation.NONE);
 

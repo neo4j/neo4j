@@ -382,8 +382,7 @@ public class ImportIndexBuilder implements Closeable {
                                 configuration.maxNumberOfWorkerThreads(),
                                 workScheduler.jobScheduler(),
                                 ProgressListener.NONE);
-                        // Force so that other index accessors, e.g. in `SpdPropertyShardImportServer`
-                        // see the latest changes.
+                        // Force so that other index accessors see the latest changes.
                         builder.accessor.force(FileFlushEvent.NULL, EMPTY_ASYNC_BLOCK_ACCESSOR, NULL_CONTEXT);
                     }
                 }
