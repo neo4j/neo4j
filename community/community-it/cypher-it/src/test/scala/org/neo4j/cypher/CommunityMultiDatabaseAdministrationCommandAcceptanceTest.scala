@@ -117,6 +117,28 @@ class CommunityMultiDatabaseAdministrationCommandAcceptanceTest extends Communit
 
   }
 
+  test("should alter default database to a specific cypher version not matching case") {
+    // Might need to be enabled when the next experimental version appear: GraphDatabaseInternalSettings.enable_experimental_cypher_versions -> java.lang.Boolean.TRUE
+    setup()
+
+    // WHEN
+    execute(
+      s"ALTER DATABASE ${DEFAULT_DATABASE_NAME.toUpperCase} SET DEFAULT LANGUAGE CYPHER 25"
+    ).queryStatistics().systemUpdates shouldBe 1
+
+    // THEN
+    assertDefaultCypherVersion(DEFAULT_DATABASE_NAME, CypherVersion.Cypher25)
+
+    // WHEN
+    execute(
+      s"ALTER DATABASE ${DEFAULT_DATABASE_NAME.toUpperCase} SET DEFAULT LANGUAGE CYPHER 5"
+    ).queryStatistics().systemUpdates shouldBe 1
+
+    // THEN
+    assertDefaultCypherVersion(DEFAULT_DATABASE_NAME, CypherVersion.Cypher5)
+
+  }
+
   test("should alter database quoting variations") {
     val invalidReferenceSyntax = (name: String) =>
       gqlException(

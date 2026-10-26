@@ -107,6 +107,7 @@ import org.neo4j.internal.kernel.api.security.Segment
 import org.neo4j.internal.kernel.api.security.StaticAccessMode
 import org.neo4j.kernel.api.exceptions.Status
 import org.neo4j.kernel.api.exceptions.Status.HasStatus
+import org.neo4j.kernel.database.NormalizedDatabaseName
 import org.neo4j.kernel.impl.api.security.RestrictedAccessMode
 import org.neo4j.kernel.impl.query.TransactionalContext.DatabaseMode
 import org.neo4j.server.security.systemgraph.ShowUsersOutput
@@ -246,7 +247,7 @@ case class CommunityAdministrationCommandRuntime(
                 securityContext.allowsAdminAction(
                   new AdminActionOnResource(
                     ActionMapper.asKernelAction(action),
-                    new DatabaseScope(runtimeStringValue(database, params)),
+                    new DatabaseScope(NormalizedDatabaseName.normalize(runtimeStringValue(database, params))),
                     Segment.ALL
                   )
                 )
@@ -278,7 +279,7 @@ case class CommunityAdministrationCommandRuntime(
               securityContext.allowsAdminAction(
                 new AdminActionOnResource(
                   ActionMapper.asKernelAction(action),
-                  new DatabaseScope(runtimeStringValue(database, params)),
+                  new DatabaseScope(NormalizedDatabaseName.normalize(runtimeStringValue(database, params))),
                   Segment.ALL
                 )
               )
