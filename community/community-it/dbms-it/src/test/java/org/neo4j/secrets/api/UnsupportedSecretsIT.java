@@ -21,13 +21,18 @@ package org.neo4j.secrets.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.neo4j.test.extension.SkipOnSpd.Note.irrelevant;
 
 import org.junit.jupiter.api.Test;
 import org.neo4j.kernel.internal.GraphDatabaseAPI;
 import org.neo4j.test.extension.ImpermanentDbmsExtension;
 import org.neo4j.test.extension.Inject;
+import org.neo4j.test.extension.SkipOnSpd;
 
 @ImpermanentDbmsExtension
+@SkipOnSpd(
+        notes = irrelevant,
+        reason = "SPD runs the enterprise edition, which does not register the community UnsupportedSecrets")
 class UnsupportedSecretsIT {
     @Inject
     private GraphDatabaseAPI database;
