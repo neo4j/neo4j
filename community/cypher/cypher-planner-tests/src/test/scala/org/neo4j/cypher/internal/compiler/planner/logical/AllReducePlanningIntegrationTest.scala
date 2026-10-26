@@ -27,6 +27,7 @@ import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
 import org.neo4j.cypher.internal.compiler.planner.StatisticsBackedLogicalPlanningConfiguration
 import org.neo4j.cypher.internal.compiler.planner.StatisticsBackedLogicalPlanningConfigurationBuilder
+import org.neo4j.cypher.internal.expressions.AndedPropertyInequalities
 import org.neo4j.cypher.internal.expressions.ListLiteral
 import org.neo4j.cypher.internal.expressions.SemanticDirection.OUTGOING
 import org.neo4j.cypher.internal.ir.SelectivePathPattern.CountInteger
@@ -38,6 +39,7 @@ import org.neo4j.cypher.internal.logical.plans.IndexOrderNone
 import org.neo4j.cypher.internal.logical.plans.LogicalPlanAstConstructionTestSupport
 import org.neo4j.cypher.internal.logical.plans.StatefulShortestPath
 import org.neo4j.cypher.internal.logical.plans.TraversalPathMode.Trail
+import org.neo4j.cypher.internal.util.NonEmptyList
 import org.neo4j.cypher.internal.util.UpperBound.Limited
 import org.neo4j.cypher.internal.util.UpperBound.Unlimited
 
@@ -89,7 +91,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
     plan shouldEqual planner.subPlanBuilder()
       // reduce(acc = {accumulator: 0, result: true}, ie IN ie | CASE
       //   WHEN acc.result = false THEN acc
-      //   ELSE [anon_0 IN [acc.accumulator + ie.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
+      //   ELSE [anon_0 IN [anon_1 IN [acc.accumulator] | anon_1 + ie.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
       // END).result AS `allReduce(acc = 0, acc + ie.x, acc < 12)`
       .projection(Map("result" -> allReduceFallBack(
         accumulator = v"acc",
@@ -98,7 +100,8 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
         groupVariable = v"ie",
         allReduceStepExpression = add(v"acc", prop(v"node", "x")),
         allReducePredicate = lessThan(v"acc", literalInt(12)),
-        nextAnonymousVariable = v"anon_0"
+        nextAnonymousVariable = v"anon_0",
+        previousAccumulator = v"anon_1"
       )))
       .repeatTrail(trailParameters)
       .|.filter(isRepeatTrailUnique("r"))
@@ -117,7 +120,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
     plan shouldEqual planner.subPlanBuilder()
       // reduce(acc = {accumulator: 1, result: true}, r IN r | CASE
       //   WHEN acc.result = false THEN acc
-      //   ELSE [anon_0 IN [acc.accumulator * r.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
+      //   ELSE [anon_0 IN [anon_1 IN [acc.accumulator] | anon_1 * r.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
       // END).result AS `allReduce(acc = 1, acc * r.x, acc < 12)`
       .projection(Map("allReduce(acc = 1, rel IN r | acc * rel.x, acc < 12)" -> allReduceFallBack(
         accumulator = v"acc",
@@ -126,7 +129,8 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
         groupVariable = v"r",
         allReduceStepExpression = multiply(v"acc", prop(v"rel", "x")),
         allReducePredicate = lessThan(v"acc", literalInt(12)),
-        nextAnonymousVariable = v"anon_0"
+        nextAnonymousVariable = v"anon_0",
+        previousAccumulator = v"anon_1"
       )))
       .expand("(os)-[r*1..3]->()")
       .allNodeScan("os")
@@ -142,7 +146,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
     plan shouldEqual planner.subPlanBuilder()
       // reduce(acc = {accumulator: 1, result: true}, r IN r | CASE
       //   WHEN acc.result = false THEN acc
-      //   ELSE [anon_0 IN [acc.accumulator * r.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
+      //   ELSE [anon_0 IN [anon_1 IN [acc.accumulator] | anon_1 * r.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
       // END).result AS x
       .projection("1 AS 1")
       .projection(Map("x" -> allReduceFallBack(
@@ -152,7 +156,8 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
         groupVariable = v"r",
         allReduceStepExpression = multiply(v"acc", prop(v"rel", "x")),
         allReducePredicate = lessThan(v"acc", literalInt(12)),
-        nextAnonymousVariable = v"anon_0"
+        nextAnonymousVariable = v"anon_0",
+        previousAccumulator = v"anon_1"
       )))
       .expand("(os)-[r*1..3]->()")
       .allNodeScan("os")
@@ -168,7 +173,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
     plan shouldEqual planner.subPlanBuilder()
       // reduce(acc = {accumulator: 1, result: true}, r IN r | CASE
       //   WHEN acc.result = false THEN acc
-      //   ELSE [anon_0 IN [acc.accumulator * r.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
+      //   ELSE [anon_0 IN [anon_1 IN [acc.accumulator] | anon_1 * r.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
       // END).result
       .projection("1 AS 1")
       .filter(allReduceFallBack(
@@ -178,7 +183,8 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
         groupVariable = v"r",
         allReduceStepExpression = multiply(v"acc", prop(v"rel", "x")),
         allReducePredicate = lessThan(v"acc", literalInt(12)),
-        nextAnonymousVariable = v"anon_0"
+        nextAnonymousVariable = v"anon_0",
+        previousAccumulator = v"anon_1"
       ))
       .statefulShortestPath(
         sourceNode = "os",
@@ -230,13 +236,13 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
       //     accumulator:
       //       reduce(acc = {accumulator: [], result: true}, r IN r | CASE
       //         WHEN acc.result = false THEN acc
-      //         ELSE [anon_0 IN [acc.accumulator + r] | {accumulator: anon_0, result: acc.result AND size(anon_0) < 5}][0]
+      //         ELSE [anon_0 IN [anon_1 IN [acc.accumulator] | anon_1 + r] | {accumulator: anon_0, result: acc.result AND size(anon_0) < 5}][0]
       //       END).result,
       //     result: true
       //   },
       //   r IN r | CASE
       //     WHEN acc.result = false THEN acc
-      //     ELSE [anon_1 IN [toInteger(acc.accumulator) + r.prop] | {accumulator: anon_1, result: acc.result AND toInteger(anon_1) <= 5}][0]
+      //     ELSE [anon_2 IN [anon_3 IN [acc.accumulator] | toInteger(anon_3) + r.prop] | {accumulator: anon_2, result: acc.result AND toInteger(anon_2) <= 5}][0]
       //   END).result AS `allReduce(acc = allReduce(acc = [], acc + r, size(acc) < 5), toInteger(acc) + r.prop, toInteger(acc) <= 5)`
       .projection(Map(
         "result" ->
@@ -249,13 +255,15 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
               groupVariable = v"r",
               allReduceStepExpression = add(v"acc", v"rel"),
               allReducePredicate = lessThan(size(v"acc"), literalInt(5)),
-              nextAnonymousVariable = v"anon_0"
+              nextAnonymousVariable = v"anon_0",
+              previousAccumulator = v"anon_1"
             ),
             stepVariable = v"rel",
             groupVariable = v"r",
             allReduceStepExpression = add(function("toInteger", v"acc"), prop(v"rel", "prop")),
             allReducePredicate = lessThanOrEqual(function("toInteger", v"acc"), literalInt(5)),
-            nextAnonymousVariable = v"anon_1"
+            nextAnonymousVariable = v"anon_2",
+            previousAccumulator = v"anon_3"
           )
       ))
       .expand("(a)-[r*1..]->()")
@@ -285,13 +293,15 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
               groupVariable = v"r",
               allReduceStepExpression = add(v"acc", v"rel"),
               allReducePredicate = lessThan(size(v"acc"), literalInt(5)),
-              nextAnonymousVariable = v"anon_0"
+              nextAnonymousVariable = v"anon_0",
+              previousAccumulator = v"anon_1"
             ),
             stepVariable = v"rel",
             groupVariable = v"r",
             allReduceStepExpression = add(function("toInteger", v"acc"), prop(v"rel", "prop")),
             allReducePredicate = lessThanOrEqual(function("toInteger", v"acc"), literalInt(5)),
-            nextAnonymousVariable = v"anon_1"
+            nextAnonymousVariable = v"anon_2",
+            previousAccumulator = v"anon_3"
           )
         )
         .expand("(a)-[r*1..]->(b)")
@@ -420,7 +430,8 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
               groupVariable = v"rel",
               allReduceStepExpression = add(v"sum", prop("step", "prop")),
               allReducePredicate = lessThan(v"sum", literalInt(99)),
-              nextAnonymousVariable = v"anon_0"
+              nextAnonymousVariable = v"anon_0",
+              previousAccumulator = v"anon_1"
             )
           )
         )
@@ -741,12 +752,14 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
                 groupVariable = v"r",
                 allReduceStepExpression = add(v"acc", v"rel"),
                 allReducePredicate = lessThan(size(v"acc"), literalInt(5)),
-                nextAnonymousVariable = v"anon_0"
+                nextAnonymousVariable = v"anon_0",
+                previousAccumulator = v"anon_1"
               )
             ),
             stepVariable = v"rel",
             allReducePredicate = v"acc",
-            nextAnonymousVariable = v"anon_1"
+            nextAnonymousVariable = v"anon_2",
+            previousAccumulator = v"anon_3"
           )
         )
         .expand("(a)-[r*1..]->(b)")
@@ -785,11 +798,13 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
                   allReduceStepExpression = add(v"acc", v"step"),
                   allReducePredicate = lessThan(size(v"acc"), literalInt(5)),
                   nextAnonymousVariable = v"anon_0",
+                  previousAccumulator = v"anon_1",
                   stepVariable = v"step"
                 )
               )
             ),
-            nextAnonymousVariable = v"anon_1"
+            nextAnonymousVariable = v"anon_2",
+            previousAccumulator = v"anon_3"
           )
         )
         .expand("(a)-[r*1..]->(b)")
@@ -824,7 +839,8 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
             groupVariable = v"rel",
             allReduceStepExpression = add(v"sum", prop("step", "prop")),
             allReducePredicate = greaterThan(prop("b", "prop"), v"sum"),
-            nextAnonymousVariable = v"anon_0"
+            nextAnonymousVariable = v"anon_0",
+            previousAccumulator = v"anon_1"
           )
         )
         .expand("(a)-[rel*1..]->(b)")
@@ -935,7 +951,8 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
             groupVariable = v"rel",
             allReduceStepExpression = add(v"sum", prop("step", "prop")),
             allReducePredicate = lessThan(v"sum", literalInt(99)),
-            nextAnonymousVariable = v"anon_0"
+            nextAnonymousVariable = v"anon_0",
+            previousAccumulator = v"anon_1"
           )
         )
         .expand("(a)-[rel*1..]->(b)")
@@ -980,6 +997,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
             allReduceStepExpression = add(v"sum", prop("step", "prop")),
             allReducePredicate = lessThan(v"sum", literalInt(99)),
             nextAnonymousVariable = v"anon_0",
+            previousAccumulator = v"anon_1",
             stepVariable = v"step"
           )
         )
@@ -1028,6 +1046,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
             allReduceStepExpression = add(v"sum", prop("step", "prop")),
             allReducePredicate = lessThan(v"sum", size(v"left")),
             nextAnonymousVariable = v"anon_0",
+            previousAccumulator = v"anon_1",
             stepVariable = v"step"
           )
         )
@@ -1076,6 +1095,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
             allReduceStepExpression = add(add(v"sum", prop("rel", "prop")), size(v"left")),
             allReducePredicate = greaterThan(v"sum", literalInt(0)),
             nextAnonymousVariable = v"anon_0",
+            previousAccumulator = v"anon_1",
             stepVariable = v"rel"
           )
         )
@@ -1146,6 +1166,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
             allReduceStepExpression = add(v"sum", v"step"),
             allReducePredicate = lessThan(v"sum", literalInt(99)),
             nextAnonymousVariable = v"anon_0",
+            previousAccumulator = v"anon_1",
             stepVariable = v"step"
           )
         )
@@ -1176,6 +1197,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
             allReduceStepExpression = add(add(v"sum", v"step"), size(v"rel")),
             allReducePredicate = lessThan(v"sum", literalInt(99)),
             nextAnonymousVariable = v"anon_0",
+            previousAccumulator = v"anon_1",
             stepVariable = v"step"
           )
         )
@@ -1207,6 +1229,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
             allReduceStepExpression = add(v"sum", size(v"rel")),
             allReducePredicate = lessThan(v"sum", literalInt(99)),
             nextAnonymousVariable = v"anon_0",
+            previousAccumulator = v"anon_1",
             stepVariable = v"step"
           )
         )
@@ -1291,6 +1314,7 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
             allReduceStepExpression = add(add(v"sum", prop(v"rel", "prop")), size(v"right")),
             allReducePredicate = lessThan(v"sum", literalInt(99)),
             nextAnonymousVariable = v"anon_0",
+            previousAccumulator = v"anon_1",
             stepVariable = v"rel"
           )
         )
@@ -1390,7 +1414,8 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
         groupVariable = v"rel",
         allReduceStepExpression = add(v"acc", prop(v"r", "prop")),
         allReducePredicate = greaterThan(prop(v"r", "otherProp"), v"acc"),
-        nextAnonymousVariable = v"anon_0"
+        nextAnonymousVariable = v"anon_0",
+        previousAccumulator = v"anon_1"
       )))
       .expandAll("(a)-[rel*1..]->()")
       .nodeByLabelScan("a", "N", IndexOrderNone)
@@ -1638,6 +1663,125 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
       .build()
   }
 
+  test("should handle nested-plan-expression in allReduce fallback reduction step") {
+    val query =
+      """MATCH (n)
+        |RETURN allReduce(acc = 0, step IN n.values | acc + coalesce(COUNT { RETURN acc }, 0), acc < 10) AS result
+        |""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+
+    val nestedPlan = planner.subPlanBuilder()
+      .aggregation(Seq.empty, Seq("count(*) AS anon_0"))
+      .argument("anon_2")
+      .build()
+
+    val nestedExpr = nestedGetColumnExpr(
+      plan = nestedPlan,
+      columnVarName = "anon_0",
+      solvedExpressionAsString = "COUNT { RETURN acc AS acc }"
+    )
+
+    // [anon_2 IN [acc.accumulator] | anon_2 + coalesce(COUNT { RETURN anon_2 AS acc }, 0)]
+    val reductionSteps = listComprehension(
+      variable = v"anon_2",
+      collection = listOf(prop(v"acc", "accumulator")),
+      predicate = None,
+      extractExpression = Some(add(v"anon_2", function("coalesce", nestedExpr, literalInt(0))))
+    )
+    val fallback = prop(
+      reduce(
+        accumulator = v"acc",
+        init = mapOf("accumulator" -> literalInt(0), "result" -> trueLiteral),
+        variable = v"step",
+        collection = prop(v"n", "values"),
+        expression = caseExpression(
+          expression = None,
+          default = Some(containerIndex(
+            listComprehension(
+              variable = v"anon_1",
+              collection = reductionSteps,
+              predicate = None,
+              extractExpression = Some(mapOf(
+                "accumulator" -> v"anon_1",
+                "result" -> ands(prop(v"acc", "result"), lessThan(v"anon_1", literalInt(10)))
+              ))
+            ),
+            0
+          )),
+          alternatives = equals(prop(v"acc", "result"), falseLiteral) -> v"acc"
+        )
+      ),
+      "result"
+    )
+
+    plan shouldEqual planner.subPlanBuilder()
+      .projection(Map("result" -> fallback))
+      .allNodeScan("n")
+      .build()
+  }
+
+  test("should handle grouped property inequalities in allReduce fallback reduction step") {
+    val query =
+      """MATCH (n)
+        |WHERE allReduce(acc = {x: 0}, step IN n.values |
+        |  CASE WHEN acc.x > 1 AND acc.x < 5 THEN {x: acc.x + step} ELSE {x: acc.x} END,
+        |  acc.x < 10)
+        |RETURN n""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    val inequalities = AndedPropertyInequalities(
+      v"anon_1",
+      prop(v"anon_1", "x"),
+      NonEmptyList(
+        greaterThan(prop(v"anon_1", "x"), literalInt(1)),
+        lessThan(prop(v"anon_1", "x"), literalInt(5))
+      )
+    )
+
+    // [anon_1 IN [acc.accumulator] | CASE WHEN 1 < anon_1.x < 5 THEN {x: anon_1.x + step} ELSE {x: anon_1.x} END]
+    val reductionSteps = listComprehension(
+      variable = v"anon_1",
+      collection = listOf(prop(v"acc", "accumulator")),
+      predicate = None,
+      extractExpression = Some(caseExpression(
+        expression = None,
+        default = Some(mapOf("x" -> prop(v"anon_1", "x"))),
+        alternatives = inequalities -> mapOf("x" -> add(prop(v"anon_1", "x"), v"step"))
+      ))
+    )
+    val fallback = prop(
+      reduce(
+        accumulator = v"acc",
+        init = mapOf("accumulator" -> mapOf("x" -> literalInt(0)), "result" -> trueLiteral),
+        variable = v"step",
+        collection = prop(v"n", "values"),
+        expression = caseExpression(
+          expression = None,
+          default = Some(containerIndex(
+            listComprehension(
+              variable = v"anon_0",
+              collection = reductionSteps,
+              predicate = None,
+              extractExpression = Some(mapOf(
+                "accumulator" -> v"anon_0",
+                "result" -> ands(prop(v"acc", "result"), lessThan(prop(v"anon_0", "x"), literalInt(10)))
+              ))
+            ),
+            0
+          )),
+          alternatives = equals(prop(v"acc", "result"), falseLiteral) -> v"acc"
+        )
+      ),
+      "result"
+    )
+
+    plan shouldEqual planner.subPlanBuilder()
+      .filter(fallback)
+      .allNodeScan("n")
+      .build()
+  }
+
   test("should plan Apply for components connected by AllReduce") {
     val planner = plannerBuilder()
       .setAllNodesCardinality(100)
@@ -1726,7 +1870,8 @@ class AllReducePlanningIntegrationTest extends CypherPlannerTestSuite with Logic
         groupVariable = v"rel",
         allReduceStepExpression = add(v"acc", prop(v"r", "prop")),
         allReducePredicate = lessThan(v"acc", add(prop(v"r", "otherProp"), prop(v"c", "prop2"))),
-        nextAnonymousVariable = v"anon_0"
+        nextAnonymousVariable = v"anon_0",
+        previousAccumulator = v"anon_1"
       )))
       .cartesianProduct()
       .|.expand("(a)-[rel*1..]->()")

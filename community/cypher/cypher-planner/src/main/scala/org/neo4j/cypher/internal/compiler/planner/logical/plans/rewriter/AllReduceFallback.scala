@@ -60,7 +60,7 @@ case class AllReduceFallback(
    *  step IN n |
    *    CASE
    *      WHEN acc.result = false THEN acc
-   *      ELSE [anon_0 IN [acc.accumulator + step.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
+   *      ELSE [anon_0 IN [anon_1 IN [acc.accumulator] | anon_1 + step.x] | {accumulator: anon_0, result: acc.result AND anon_0 < 12}][0]
    *    END
    * ).result
    *
@@ -91,6 +91,17 @@ case class AllReduceFallback(
     val state = allReducePredicate.accumulator
     val stateAcc = PropertyKeyName("accumulator")(pos)
     val stateResult = PropertyKeyName("result")(pos)
+    val accProperty = Property(state, stateAcc)(pos)
+
+    // Some expression nodes (e.g. NestedPlanExpression) require variables, so bind the accumulator property before rewriting the step.
+    val previousAcc = Variable(anonymousVariableNameGenerator.nextName)(pos, isIsolated = false)
+    // [previousAcc IN [state.accumulator] | reductionStepExpression(previousAcc, step)]
+    val reductionStepComprehension = ListComprehension(
+      variable = previousAcc,
+      expression = ListLiteral(Seq(accProperty))(pos),
+      innerPredicate = None,
+      extractExpression = Some(allReducePredicate.reductionStep.replaceAllOccurrencesBy(state, previousAcc))
+    )(pos)
 
     val caseExpr = CaseExpression(
       expression = None,
@@ -99,22 +110,13 @@ case class AllReduceFallback(
         Equals(Property(state, stateResult)(pos), False()(pos.zeroLength))(pos) -> state
       ),
       default = Some(
-        // [nextAcc IN [reductionStepExpression(state.accumulator, reductionStepScopeSingletonVariable)] |
+        // [nextAcc IN [previousAcc IN [state.accumulator] | reductionStepExpression(previousAcc, step)] |
         //  { accumulator: nextAcc, continue: state.continue AND predicate(nextAcc) }
         // ][0]
         ContainerIndex(
           ListComprehension(
             variable = nextAcc,
-            expression = ListLiteral(
-              Seq(
-                // reductionStepExpression(state.accumulator, reductionStepScopeSingletonVariable)
-                allReducePredicate.reductionStep
-                  .replaceAllOccurrencesBy(
-                    allReducePredicate.accumulator,
-                    Property(state, stateAcc)(pos)
-                  )
-              )
-            )(pos),
+            expression = reductionStepComprehension,
             innerPredicate = None,
             extractExpression = Some(
               // { accumulator: nextAcc, result: state.continue AND predicate(nextAcc) }

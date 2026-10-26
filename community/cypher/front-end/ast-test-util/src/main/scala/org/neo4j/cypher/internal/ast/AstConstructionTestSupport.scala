@@ -825,15 +825,19 @@ trait AstConstructionTestSupport {
     groupVariable: LogicalVariable,
     allReduceStepExpression: Expression,
     allReducePredicate: Expression,
-    nextAnonymousVariable: LogicalVariable
+    nextAnonymousVariable: LogicalVariable,
+    previousAccumulator: LogicalVariable
   ): Expression = {
-    val state = accumulator
-    val stateAcc = "accumulator"
-    val stateResult = "result"
-    Property(
+    val reductionStepComprehension = listComprehension(
+      variable = previousAccumulator,
+      collection = listOf(prop(accumulator, "accumulator")),
+      predicate = None,
+      extractExpression = Some(allReduceStepExpression.replaceAllOccurrencesBy(accumulator, previousAccumulator))
+    )
+    prop(
       reduce(
-        accumulator = state,
-        init = mapOf(stateAcc -> init, stateResult -> trueLiteral),
+        accumulator = accumulator,
+        init = mapOf("accumulator" -> init, "result" -> trueLiteral),
         variable = stepVariable,
         collection = groupVariable,
         expression = caseExpression(
@@ -841,22 +845,13 @@ trait AstConstructionTestSupport {
           default = Some(containerIndex(
             listComprehension(
               variable = nextAnonymousVariable,
-              collection = listOf(allReduceStepExpression.replaceAllOccurrencesBy(
-                accumulator,
-                prop(state, stateAcc)
-              )),
+              collection = reductionStepComprehension,
               predicate = None,
               extractExpression = Some(mapOf(
-                (stateAcc, nextAnonymousVariable),
-                (
-                  stateResult,
-                  ands(
-                    prop(state, stateResult),
-                    allReducePredicate.replaceAllOccurrencesBy(
-                      accumulator,
-                      nextAnonymousVariable
-                    )
-                  )
+                "accumulator" -> nextAnonymousVariable,
+                "result" -> ands(
+                  prop(accumulator, "result"),
+                  allReducePredicate.replaceAllOccurrencesBy(accumulator, nextAnonymousVariable)
                 )
               ))
             ),
@@ -865,8 +860,8 @@ trait AstConstructionTestSupport {
           alternatives = equals(prop(accumulator, "result"), falseLiteral) -> accumulator
         )
       ),
-      propName(stateResult)
-    )(pos)
+      "result"
+    )
   }
 
   def listComprehension(
