@@ -31,6 +31,7 @@ import org.neo4j.cypher.internal.runtime.spec.LogicalQueryBuilder
 import org.neo4j.cypher.internal.runtime.spec.RandomValuesTestSupport
 import org.neo4j.cypher.internal.runtime.spec.RuntimeTestSuite
 import org.neo4j.cypher.internal.runtime.spec.tests.index.PropertyIndexTestSupport
+import org.neo4j.cypher.internal.util.symbols.CTAny
 import org.neo4j.graphdb.Label
 import org.neo4j.graphdb.Node
 import org.neo4j.graphdb.RelationshipType
@@ -1576,6 +1577,25 @@ abstract class NodeIndexSeekTestBase[CONTEXT <: RuntimeContext](
     val runtimeResult = execute(logicalQuery, runtime, input)
     val expected = values.flatMap(v => nodes.filter(propFilter(equalTo(v))))
     runtimeResult should beColumns("x").withRows(singleColumn(expected, listInAnyOrder = true))
+  }
+
+  test("should not evaluate a constant seek value when there are no input rows") {
+    nodeIndex(IndexType.RANGE, "Honey", "prop")
+
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("x")
+      .apply()
+      .|.nodeIndexOperator(
+        "x:Honey(prop = ???)",
+        paramExpr = Some(divide(literalInt(1), parameter("zero", CTAny))),
+        argumentIds = Set("value"),
+        indexType = IndexType.RANGE
+      )
+      .input(variables = Seq("value"))
+      .build()
+
+    val runtimeResult = executeQuery(logicalQuery, runtime, inputValues().stream(), Map("zero" -> 0))
+    runtimeResult should beColumns("x").withNoRows()
   }
 
   testWithIndex(

@@ -53,7 +53,7 @@ import org.neo4j.cypher.internal.util.topDown
  * counterparts.
  * [[MergeUniqueNode]] is likewise rewritten into [[RemoteMergeUniqueNode]], gated by the
  * [[RemoteNodeIndexWriteOperators.MERGE_UNIQUE_NODE]] write config, since it is always a write operator.
- * Currently supported only for read-only queries.
+ * In write queries, node seeks are rewritten only as allowed by [[remoteNodeIndexWriteOperatorsConfig]].
  * Additionally, only seeks with arguments are rewritten: the remote operators batch index queries across
  * argument rows, and a seek with no arguments is a single invocation with nothing to batch.
  * Node and relationship seeks are gated independently via [[rewriteNodes]] and [[rewriteRelationships]] so

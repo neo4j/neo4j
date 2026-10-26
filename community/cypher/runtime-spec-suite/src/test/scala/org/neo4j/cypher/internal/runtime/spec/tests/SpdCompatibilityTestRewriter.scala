@@ -30,15 +30,15 @@ import org.neo4j.cypher.internal.logical.plans.RemoteBatchProperties
 import org.neo4j.cypher.internal.logical.plans.RemoteBatchPropertiesWithFilter
 import org.neo4j.cypher.internal.logical.plans.RemoteNodeIndexSeek
 import org.neo4j.cypher.internal.logical.plans.RemoteNodeUniqueIndexSeek
+import org.neo4j.cypher.internal.runtime.spec.BaseRuntimeTestSuite
 import org.neo4j.cypher.internal.runtime.spec.RewritingRuntimeTest
-import org.neo4j.cypher.internal.runtime.spec.RuntimeTestSuite
 import org.neo4j.cypher.internal.util.Rewriter
 import org.neo4j.cypher.internal.util.RewriterStopper
 import org.neo4j.cypher.internal.util.attribution.SameId
 import org.neo4j.cypher.internal.util.bottomUp
 
 trait SpdCompatibilityTestRewriter[CONTEXT <: RuntimeContext] extends RewritingRuntimeTest[CONTEXT] {
-  self: RuntimeTestSuite[CONTEXT] =>
+  self: BaseRuntimeTestSuite[CONTEXT] =>
 
   override def rewriter(logicalQuery: LogicalQuery): Rewriter = {
     val idGen = logicalQuery.idGen

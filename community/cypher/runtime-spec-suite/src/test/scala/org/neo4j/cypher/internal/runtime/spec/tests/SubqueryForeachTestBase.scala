@@ -39,14 +39,16 @@ abstract class SubqueryForeachTestBase[CONTEXT <: RuntimeContext](
   edition: Edition[CONTEXT],
   runtime: CypherRuntime[CONTEXT],
   sizeHint: Int
-) extends RuntimeTestSuite[CONTEXT](edition, runtime) {
+) extends RuntimeTestSuite[CONTEXT](edition, runtime)
+    with IndexedTransactionInput[CONTEXT] {
 
   test("subqueryForeach should forward the table from the LHS") {
+    seedArgumentOrSeek("TransactionInput", "key", 0)
     val query = new LogicalQueryBuilder(this)
       .produceResults("x")
       .subqueryForeach()
       .|.create(createNode("n", "N"))
-      .|.argument()
+      .|.planAny(b => argumentOrSeek(b, "txInput:TransactionInput(key = 0)", Set.empty))
       .unwind(s"range(1, $sizeHint) AS x")
       .argument()
       .build(readOnly = false)
@@ -55,7 +57,7 @@ abstract class SubqueryForeachTestBase[CONTEXT <: RuntimeContext](
     consume(runtimeResult)
 
     // then
-    val nodes = Iterables.asList(tx.getAllNodes)
+    val nodes = tx.findNodes(Label.label("N")).asScala.toList
     nodes.size
       .shouldBe(sizeHint)
 
@@ -66,14 +68,15 @@ abstract class SubqueryForeachTestBase[CONTEXT <: RuntimeContext](
   }
 
   test("subqueryForeach should forward the table from the LHS with union") {
+    seedArgumentOrSeek("TransactionInput", "key", 0)
     val query = new LogicalQueryBuilder(this)
       .produceResults("x")
       .subqueryForeach()
       .|.union()
       .|.|.create(createNode("m", "M"))
-      .|.|.argument()
+      .|.|.planAny(b => argumentOrSeek(b, "txInput:TransactionInput(key = 0)", Set.empty))
       .|.create(createNode("n", "N"))
-      .|.argument()
+      .|.planAny(b => argumentOrSeek(b, "txInput:TransactionInput(key = 0)", Set.empty))
       .unwind(s"range(1, $sizeHint) AS x")
       .argument()
       .build(readOnly = false)
@@ -82,7 +85,7 @@ abstract class SubqueryForeachTestBase[CONTEXT <: RuntimeContext](
     consume(runtimeResult)
 
     // then
-    val nodes = Iterables.asList(tx.getAllNodes)
+    val nodes = tx.findNodes(Label.label("N")).asScala.toList ++ tx.findNodes(Label.label("M")).asScala.toList
     nodes.size
       .shouldBe(sizeHint * 2)
 
@@ -182,6 +185,7 @@ abstract class SubqueryForeachTestBase[CONTEXT <: RuntimeContext](
   }
 
   test("subqueryForeach should handle nested subqueryForeach") {
+    seedArgumentOrSeek("TransactionInput", "key", 0)
     // UNWIND range(1, $sizeHint) AS x
     // CALL {
     //   WITH x
@@ -203,11 +207,11 @@ abstract class SubqueryForeachTestBase[CONTEXT <: RuntimeContext](
       .|.|.setProperty("m", "y", "y")
       .|.|.setProperty("m", "x", "x")
       .|.|.create(createNode("m", "M"))
-      .|.|.argument("x", "y")
+      .|.|.planAny(b => argumentOrSeek(b, "txInputInner:TransactionInput(key = 0)", Set("x", "y")))
       .|.unwind(s"[1, 2] AS y")
       .|.setProperty("n", "x", "x")
       .|.create(createNode("n", "N"))
-      .|.argument("x")
+      .|.planAny(b => argumentOrSeek(b, "txInput:TransactionInput(key = 0)", Set("x")))
       .unwind(s"range(1, $sizeHint) AS x")
       .argument()
       .build(readOnly = false)
@@ -293,6 +297,7 @@ abstract class SubqueryForeachTestBase[CONTEXT <: RuntimeContext](
   }
 
   test("subqueryForeach should handle being nested under apply") {
+    seedArgumentOrSeek("TransactionInput", "key", 0)
     // UNWIND range(1, $sizeHint) AS x
     // CALL {
     //   WITH x
@@ -316,7 +321,7 @@ abstract class SubqueryForeachTestBase[CONTEXT <: RuntimeContext](
       .|.|.setProperty("m", "y", "y")
       .|.|.setProperty("m", "x", "x")
       .|.|.create(createNode("m", "M"))
-      .|.|.argument("x", "y")
+      .|.|.planAny(b => argumentOrSeek(b, "txInput:TransactionInput(key = 0)", Set("x", "y")))
       .|.unwind(s"[1, 2] AS y")
       .|.create(createNode("n", "N"))
       .|.argument("x")

@@ -1333,7 +1333,7 @@ abstract class AbstractRemoteBatchPropertiesWritePlanningIntegrationTest(executi
         Set()
       )
       .|.remoteBatchProperties("cacheNFromStore[c.cnt]")
-      .|.nodeIndexOperator(
+      .|.remoteNodeIndexOperator(
         "c:City(name = cacheN[p.birthPlace])",
         argumentIds = Set("p"),
         getValue = Map("name" -> DoNotGetValue)
@@ -1397,7 +1397,7 @@ abstract class AbstractRemoteBatchPropertiesWritePlanningIntegrationTest(executi
         Seq(),
         Set()
       )
-      .|.nodeIndexOperator("c:City(name = cacheN[p.birthPlace])", argumentIds = Set("p"))
+      .|.remoteNodeIndexOperator("c:City(name = cacheN[p.birthPlace])", argumentIds = Set("p"))
       .filter("cacheN[p.age] = 25", "cacheN[p.cnt] = 0")
       .remoteBatchProperties("cacheNFromStore[p.age]", "cacheNFromStore[p.cnt]", "cacheNFromStore[p.birthPlace]")
       .nodeByLabelScan("p", "Person")
@@ -1429,7 +1429,7 @@ abstract class AbstractRemoteBatchPropertiesWritePlanningIntegrationTest(executi
         Seq(setNodeProperty("p", "cnt", "cacheN[p.cnt] + 1")),
         Set()
       )
-      .|.nodeIndexOperator("c:City(name = cacheN[p.birthPlace])", argumentIds = Set("p"))
+      .|.remoteNodeIndexOperator("c:City(name = cacheN[p.birthPlace])", argumentIds = Set("p"))
       .filter("cacheN[p.age] = 25", "cacheN[p.cnt] = 0")
       .remoteBatchProperties("cacheNFromStore[p.age]", "cacheNFromStore[p.cnt]", "cacheNFromStore[p.birthPlace]")
       .nodeByLabelScan("p", "Person")
@@ -1459,7 +1459,7 @@ abstract class AbstractRemoteBatchPropertiesWritePlanningIntegrationTest(executi
       .|.filter("cacheR[r.pr] = cacheN[p.prop]")
       .|.remoteBatchProperties("cacheRFromStore[r.pr]")
       .|.expandInto("(p)-[r:IS_LOCATED_IN]->(c)")
-      .|.nodeIndexOperator(
+      .|.remoteNodeIndexOperator(
         "c:City(name = cacheN[p.birthPlace])",
         argumentIds = Set("p"),
         getValue = Map("name" -> DoNotGetValue)

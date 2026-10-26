@@ -32,10 +32,10 @@ import org.neo4j.kernel.api.KernelTransaction.Type
 import org.neo4j.logging.InternalLogProvider
 
 /**
- * This trait can be mix-ined to [[RuntimeTestSuite]]s to enable logical plan rewrites before execution.
+ * This trait can be mix-ined to [[BaseRuntimeTestSuite]]s to enable logical plan rewrites before execution.
  */
 trait RewritingRuntimeTest[CONTEXT <: RuntimeContext] {
-  self: RuntimeTestSuite[CONTEXT] =>
+  self: BaseRuntimeTestSuite[CONTEXT] =>
 
   def rewriter(logicalQuery: LogicalQuery): Rewriter
 

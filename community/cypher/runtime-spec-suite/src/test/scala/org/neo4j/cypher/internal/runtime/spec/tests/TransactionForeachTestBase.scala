@@ -86,7 +86,8 @@ abstract class TransactionForeachTestBase[CONTEXT <: RuntimeContext](
 ) extends RuntimeTestSuite[CONTEXT](edition, runtime, testPlanCombinationRewriterHints = Set(NoRewrites))
     with SideEffectingInputStream[CONTEXT]
     with RandomValuesTestSupport[CONTEXT]
-    with RandomisedTransactionForEachTests[CONTEXT] {
+    with RandomisedTransactionForEachTests[CONTEXT]
+    with IndexedTransactionInput[CONTEXT] {
 
   override protected def defaultTransactionType: Type = Type.IMPLICIT
 
@@ -1262,6 +1263,7 @@ abstract class TransactionForeachTestBase[CONTEXT <: RuntimeContext](
         creator.assertPropertyExists("tail")
       }
     }
+    seedArgumentOrSeek("TransactionInput", "key", 0)
 
     val rows = math.max(sizeHint / 4, 50)
     val batchSize = if (random.nextBoolean()) random.nextInt(rows + 3) + 1 else random.nextInt(10) + 1
@@ -1295,9 +1297,9 @@ abstract class TransactionForeachTestBase[CONTEXT <: RuntimeContext](
         maybeReportAs = if (status) Some("status") else None
       )
       .|.create(createNodeWithProperties("d", Seq("Dog"), "props"))
-      .|.argument()
+      .|.planAny(b => argumentOrSeek(b, "txInput:TransactionInput(key = 0)", Set("props")))
       .input(variables = Seq("props"))
-      .build()
+      .build(readOnly = false)
 
     (input, batchSize, query)
   }
@@ -1412,6 +1414,40 @@ abstract class TransactionForeachTestBase[CONTEXT <: RuntimeContext](
       .withRows(inOrder(Range(0, relCount).map(_ => expectedRow)))
   }
 
+  test("transaction foreach with index seeks in both union branches") {
+    givenGraph {
+      nodeIndex("Left", "key")
+      nodeIndex("Right", "key")
+      tx.createNode(Label.label("Left")).setProperty("key", 0L)
+      tx.createNode(Label.label("Right")).setProperty("key", 0L)
+    }
+
+    val query = new LogicalQueryBuilder(this)
+      .produceResults("x")
+      .transactionForeach(3)
+      .|.union()
+      .|.|.create(createNode("w", "Written"))
+      .|.|.nodeIndexOperator("n:Right(key = 0)", argumentIds = Set("x"))
+      .|.create(createNode("w", "Written"))
+      .|.nodeIndexOperator("n:Left(key = 0)", argumentIds = Set("x"))
+      .input(variables = Seq("x"))
+      // in pipelined runtime, transactions of 3 rows and morsels of 5 rows end on different rows
+      .withMorselSize(5)
+      .build(readOnly = false)
+
+    val result = execute(query, runtime, inputValues((0 until 8).map(Array[Any](_)): _*))
+
+    result should beColumns("x")
+      .withRows(inOrder((0 until 8).map(Array[Any](_))))
+      .withStatistics(
+        nodesCreated = 16,
+        labelsAdded = 16,
+        transactionsStarted = 4,
+        transactionsCommitted = 4,
+        transactionsRolledBack = 0
+      )
+  }
+
   private def checkExternalAndRuntimeNodes(
     externalTx: InternalTransaction,
     runtimeTestSupport: RuntimeTestSupport[CONTEXT],
@@ -1480,9 +1516,13 @@ abstract class TransactionForeachTestBase[CONTEXT <: RuntimeContext](
  * - Transaction batch size
  */
 trait RandomisedTransactionForEachTests[CONTEXT <: RuntimeContext]
-    extends CypherScalaCheckDrivenPropertyChecks { self: RuntimeTestSuite[CONTEXT] =>
+    extends CypherScalaCheckDrivenPropertyChecks {
+  self: RuntimeTestSuite[CONTEXT] with IndexedTransactionInput[CONTEXT] =>
 
   def sizeHint: Int
+
+  private def rhsInputLeaf(builder: LogicalQueryBuilder): LogicalQueryBuilder =
+    argumentOrSeek(builder, "txInput:TransactionInput(key = 0)", Set("rhsRows"))
 
   test("should handle random failures with ON ERROR FAIL") {
     givenGraph {
@@ -1490,6 +1530,7 @@ trait RandomisedTransactionForEachTests[CONTEXT <: RuntimeContext]
       val node = runtimeTestSupport.tx.createNode(Label.label("N"))
       node.setProperty("p", 42)
     }
+    seedArgumentOrSeek("TransactionInput", "key", 0)
 
     forAll(genRandomTestSetup(sizeHint), minSuccessful(PosInt.from(50).get)) { setup =>
       val query = new LogicalQueryBuilder(this)
@@ -1502,7 +1543,7 @@ trait RandomisedTransactionForEachTests[CONTEXT <: RuntimeContext]
         .|.emptyResult()
         .|.create(createNodeWithProperties("n", Seq("N"), "rhs"))
         .|.unwind("rhsRows AS rhs")
-        .|.argument("rhsRows")
+        .|.planAny(rhsInputLeaf)
         .input(variables = Seq("i", "rhsRows"))
         .build(readOnly = false)
 
@@ -1552,6 +1593,7 @@ trait RandomisedTransactionForEachTests[CONTEXT <: RuntimeContext]
       val node = runtimeTestSupport.tx.createNode(Label.label("N"))
       node.setProperty("p", 42)
     }
+    seedArgumentOrSeek("TransactionInput", "key", 0)
 
     forAll(genRandomTestSetup(sizeHint), minSuccessful(PosInt.from(50).get)) { setup =>
       val query = new LogicalQueryBuilder(this)
@@ -1570,7 +1612,7 @@ trait RandomisedTransactionForEachTests[CONTEXT <: RuntimeContext]
         .|.emptyResult()
         .|.create(createNodeWithProperties("n", Seq("N"), "rhs"))
         .|.unwind("rhsRows AS rhs")
-        .|.argument("rhsRows")
+        .|.planAny(rhsInputLeaf)
         .input(variables = Seq("i", "rhsRows"))
         .build(readOnly = false)
 
@@ -1633,6 +1675,7 @@ trait RandomisedTransactionForEachTests[CONTEXT <: RuntimeContext]
       val node = runtimeTestSupport.tx.createNode(Label.label("N"))
       node.setProperty("p", 42)
     }
+    seedArgumentOrSeek("TransactionInput", "key", 0)
 
     forAll(genRandomTestSetup(sizeHint), minSuccessful(PosInt.from(50).get)) { setup =>
       val query = new LogicalQueryBuilder(this)
@@ -1651,7 +1694,7 @@ trait RandomisedTransactionForEachTests[CONTEXT <: RuntimeContext]
         .|.emptyResult()
         .|.create(createNodeWithProperties("n", Seq("N"), "rhs"))
         .|.unwind("rhsRows AS rhs")
-        .|.argument("rhsRows")
+        .|.planAny(rhsInputLeaf)
         .input(variables = Seq("i", "rhsRows"))
         .build(readOnly = false)
 

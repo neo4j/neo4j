@@ -1495,7 +1495,7 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
 
     @Internal
     @Description(
-            "Feature flag to enable planning of the remote node index seek operators (RemoteNodeIndexSeek, RemoteNodeUniqueIndexSeek) in sharded databases (currently only read-only queries).")
+            "Feature flag to enable planning of the remote node index seek operators (RemoteNodeIndexSeek, RemoteNodeUniqueIndexSeek) in sharded databases.")
     public static final Setting<Boolean> remote_node_index_seek =
             newBuilder("internal.cypher.remote_node_index_seek", BOOL, true).build();
 
@@ -1526,7 +1526,9 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
     public static final Setting<Set<RemoteNodeIndexWriteOperators>> remote_node_index_write_operators = newBuilder(
                     "internal.cypher.remote_node_index_write_operators",
                     setOf(ofEnum(RemoteNodeIndexWriteOperators.class)),
-                    Set.of())
+                    Set.of(
+                            RemoteNodeIndexWriteOperators.NON_LOCKING,
+                            RemoteNodeIndexWriteOperators.CALL_IN_TRANSACTIONS))
             .build();
 
     @Internal

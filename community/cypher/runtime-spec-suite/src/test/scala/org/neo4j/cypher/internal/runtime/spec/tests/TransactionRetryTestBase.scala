@@ -81,7 +81,8 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
   runtime: CypherRuntime[CONTEXT],
   val sizeHint: Int
 ) extends StaticGraphRuntimeTestSuite[CONTEXT](edition, runtime, testPlanCombinationRewriterHints = Set(NoRewrites))
-    with TimeLimitedCypherTest {
+    with TimeLimitedCypherTest
+    with IndexedTransactionInput[CONTEXT] {
 
   test("simple debug") {
     val input = inputValues((1 to 6).map(Array[Any](_)): _*)
@@ -331,9 +332,42 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
     ).verify(result)
   }
 
+  test("transaction apply should return the matching indexed entity after retry") {
+    val nRows = 9
+    val nodes = givenGraph {
+      nodeIndex("RetryInput", "key")
+      nodePropertyGraph(nRows, { case i => Map("key" -> i.toLong) }, "RetryInput")
+    }
+    val failOnceAtFour = new ErrorInjectionProbe(
+      nRows,
+      errorsToThrowForRow = i => if (i == 4) 1 else 0,
+      delayInNanosForRow = _ => 0L,
+      rowNumberFromCypherRow = getRowNumberByVariable(inputVarName),
+      exceptionFactory = TestTransientErrorFactory
+    )
+    val query = new LogicalQueryBuilder(this)
+      .withMorselSize(4)
+      .produceResults(inputVarName, "n")
+      .transactionApply(
+        batchSize = 3,
+        concurrency = Serial,
+        onErrorBehaviour = OnErrorRetryThenFail,
+        maybeRetryParameters = Some(InTransactionsRetryParameters(timeout = Some(literalFloat(5.0)))(pos))
+      )
+      .|.prober(failOnceAtFour)
+      .|.nodeIndexOperator(s"n:RetryInput(key = $inputVarName)", argumentIds = Set(inputVarName))
+      .input(variables = Seq(inputVarName))
+      .build(readOnly = false)
+
+    val result = execute(query, runtime, createInput(nRows))
+    result should beColumns(inputVarName, "n")
+      .withRows(nodes.zipWithIndex.map { case (node, i) => Array[Any](i, node) })
+    result.runtimeResult.queryStatistics().asInstanceOf[ExtendedQueryStatistics]
+      .getTransactionsRolledBack shouldBe 1L
+  }
+
   // StaticGraphRuntimeTestSuite
   override def shouldSetup: Boolean = true
-  override protected def createGraph(): Unit = {}
 
   // Constants
   val defaultNumberOfBatches: Int = 20 // sizeHint / 10
@@ -512,7 +546,11 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
 
     def verify(result: RecordingRuntimeResult): Unit = {
       val parametersClue =
-        s"Failed test parameters:\nval params = ${config.params.codeString}\nval nBatches = ${config.nBatches}\nval retryTimeoutSeconds = ${config.retryTimeoutSeconds}\n\n"
+        s"""|Failed test parameters:
+            |val params = ${config.params.codeString}
+            |val nBatches = ${config.nBatches}
+            |val retryTimeoutSeconds = ${config.retryTimeoutSeconds}
+            |useIndexedTransactionInput = $useIndexedTransactionInput""".stripMargin
       withClue(parametersClue) {
         expectedOuterFailure match {
           case ErrorMessageExpectation.TransientErrorWithPrefix(_) =>
@@ -871,7 +909,12 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
     batchSize <- random.shuffle(batchSizesToTest).take(nBatchSizesToTest)
     morselSize <- if (isPipelined) random.shuffle(morselSizesToTest).take(nMorselSizesToTest) else Seq(1)
     disjointBy <- if (concurrency != Serial) disjointByValuesToTest else Seq(None)
-    query <- Seq(QueryTemplate.Simple, QueryTemplate.Complex)
+    query <- Seq(QueryTemplate.Simple, QueryTemplate.Complex) ++ (
+      if (useIndexedTransactionInput && applyOrForeach == ApplyOrForeach.Apply)
+        Seq(QueryTemplate.ReducerOnRhs, QueryTemplate.ReducerOnTop)
+      else
+        Seq.empty
+    )
     params =
       TestCaseParameters(
         concurrency,
@@ -1176,7 +1219,7 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
             .|.|.aggregation(Seq.empty, Seq(s"COLLECT($inputVarName) AS u0"))
             .|.|.argument(inputVarName))
           .|.prober(config.innerProbe)
-          .|.argument(inputVarName)
+          .|.planAny(innerInputLeaf)
           .prober(config.inputProbe)
           .input(variables = inputVars)
           .build(readOnly = false)
@@ -1194,12 +1237,23 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
             effectiveDisjointBy = disjointByExprs
           )
           .|.prober(config.innerProbe)
-          .|.argument(inputVarName)
+          .|.planAny(innerInputLeaf)
           .prober(config.inputProbe)
           .input(variables = inputVars)
           .build(readOnly = false)
     }
   }
+
+  override protected def createGraph(): Unit = seedArgumentOrSeek("TransactionInput", "key", 0, 1)
+
+  // i % 2 keeps the seek value row-dependent with only the two keys seeded in createGraph
+  private def innerInputLeaf(builder: LogicalQueryBuilder): LogicalQueryBuilder =
+    argumentOrSeek(
+      builder,
+      "txInput:TransactionInput(key = ???)",
+      Set(inputVarName),
+      paramExpr = Some(modulo(varFor(inputVarName), literalInt(2)))
+    )
 
   override protected def defaultTransactionType: Type = Type.IMPLICIT
 

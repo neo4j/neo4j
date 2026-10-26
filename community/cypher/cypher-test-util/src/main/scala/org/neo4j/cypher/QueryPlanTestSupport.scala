@@ -48,7 +48,7 @@ trait QueryPlanTestSupport {
   def runOnSpd: Boolean
 
   /**
-   * On SPD the planner rewrites read-only `NodeIndexSeek`/`NodeUniqueIndexSeek` into their `Remote*` equivalents,
+   * On SPD the planner rewrites `NodeIndexSeek`/`NodeUniqueIndexSeek` into their `Remote*` equivalents,
    * rendered as `"Remote" + indexMode`. 
    * Under `runOnSpd`, broaden a plan-name assertion for these four names to accept either local or remote form, 
    * which avoids having to add conditional assertions to every test case. 
