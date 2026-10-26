@@ -510,7 +510,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
             // Shipped buffers arrive big-endian (ByteBuffer.wrap default), but the envelope header ints we peek were
             // written in the log's byte order; read them as such. The bulk byte copies below are order-independent.
             src.order(buffer.order());
-            padAndRotateBeforeRawEnvelope(src, index);
+            padBeforeRawEnvelope(src, index, true);
             // parse watermark: raw bytes below this buffer offset have been parsed and mirrored into channel state
             int rawParsedOffset = buffer.position();
             if (!stateSeeded) {
@@ -531,7 +531,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                 srcIndex += payloadChunk;
                 if (srcIndex != srcEnd) {
                     // the buffer window may wrap below, so this window's envelopes must be parsed while still in it
-                    var parsed = parseRawEnvelopes(rawParsedOffset);
+                    var parsed = parseRawEnvelopes(rawParsedOffset, false);
                     sawEnvelope |= parsed.sawEnvelope();
                     // the payload-length bounds keep every envelope inside its own segment, so a walk that got
                     // this far cannot stall short of the boundary it reached
@@ -540,7 +540,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                     rawParsedOffset = buffer.position();
                 }
             }
-            var parsed = parseRawEnvelopes(rawParsedOffset);
+            var parsed = parseRawEnvelopes(rawParsedOffset, false);
             rawParsedOffset = parsed.watermark();
             sawEnvelope |= parsed.sawEnvelope();
             if (rawParsedOffset != buffer.position()) {
@@ -570,13 +570,62 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     }
 
     /**
+     * Appends the next bytes of a shipped log range: a byte-for-byte copy of the sender's file from an entry start
+     * (or, for a file after the first, from its first data segment), cut into chunks without regard for envelope
+     * boundaries. Like {@link #appendRaw}, every envelope is verified and mirrored into the channel's state before
+     * its bytes can be flushed, so a corrupt or diverged range never becomes durable. Unlike it, a call may carry
+     * any number of entries or end mid-envelope; the remainder waits in the buffer for the next call. A file's
+     * leading START_OFFSET filler is accepted, and padding that is not shipped must be re-created by the caller
+     * first, see {@link #padBeforeRawRange}. Does not rotate: the caller mimics the sender's file boundaries.
+     *
+     * @throws ChecksumMismatchException when an envelope's checksum does not match its bytes, or its
+     * previous-checksum field does not continue the tracked chain.
+     * @throws IllegalStateException when the bytes are not envelopes on this log's segment grid, or the envelopes
+     * do not form consecutive entries.
+     */
+    public void appendRawRange(ByteBuffer src) throws IOException {
+        final int length = src.remaining();
+        final int srcEnd = src.position() + length;
+        int srcIndex = src.position();
+        while (srcIndex < srcEnd) {
+            int payloadChunk = min(srcEnd - srcIndex, nextSegmentOffset - buffer.position());
+            buffer.put(buffer.position(), src, srcIndex, payloadChunk);
+            buffer.position(buffer.position() + payloadChunk);
+            srcIndex += payloadChunk;
+            if (srcIndex != srcEnd) {
+                // the buffer window may wrap below, so this segment must be fully parsed while still in it
+                int watermark = parseRawEnvelopes(currentEnvelopeStart, true).watermark();
+                if (watermark != buffer.position()) {
+                    throw new IllegalStateException(
+                            ("Raw range append found an envelope at file position %s (last parsed index %s) crossing the "
+                                            + "segment boundary at file position %s.")
+                                    .formatted(filePosition(watermark), currentIndex, filePosition(buffer.position())));
+                }
+                padSegmentAndGoToNext(false);
+            }
+        }
+        currentEnvelopeStart = parseRawEnvelopes(currentEnvelopeStart, true).watermark();
+        appendedBytes += length;
+    }
+
+    /**
+     * Checks that the channel is between entries: no envelope partly written and no entry left open.
+     */
+    public void verifyAtEntryBoundary() throws IOException {
+        checkNoBufferedEnvelope("Not at an entry boundary");
+        checkState(begin, "Not at an entry boundary: entry with index %s is still open.", currentIndex);
+    }
+
+    /**
      * Parses the raw bytes appended between {@code rawParsedOffset} and the buffer position, mirroring channel
-     * state from every completed envelope and skipping segment-tail padding.
+     * state from every completed envelope and skipping segment-tail padding. A {@code range} parse spans entries
+     * and accepts a file's leading START_OFFSET filler; otherwise the envelopes must belong to the one entry
+     * {@link #appendRaw} was called with.
      *
      * @return the new watermark — the buffer offset up to which the appended bytes have been parsed — and
      * whether this walk parsed any envelope.
      */
-    private RawParse parseRawEnvelopes(int rawParsedOffset) throws IOException {
+    private RawParse parseRawEnvelopes(int rawParsedOffset, boolean range) throws IOException {
         final int parseEnd = buffer.position();
         boolean sawEnvelope = false;
         while (rawParsedOffset < parseEnd) {
@@ -606,7 +655,10 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
                 rawParsedOffset = skipRawPadding(rawParsedOffset, min(segmentEnd, parseEnd));
                 continue;
             }
-            if (!isRawEnvelopeType(type)) {
+            final boolean fileStartFiller = range
+                    && type == EnvelopeType.START_OFFSET.typeValue
+                    && filePosition(rawParsedOffset) == segmentBlockSize;
+            if (!fileStartFiller && !isRawEnvelopeType(type)) {
                 throw new IllegalStateException(
                         ("Raw append of entry with index %s expected an envelope at file position %s but found envelope "
                                         + "type %s: only FULL, BEGIN, MIDDLE and END envelopes can be raw appended.")
@@ -628,44 +680,46 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
             if (envelopeEnd > parseEnd) {
                 return new RawParse(rawParsedOffset, sawEnvelope); // incomplete envelope
             }
-            parseRawEnvelope(rawParsedOffset, envelopeEnd, type);
-            sawEnvelope = true;
+            if (fileStartFiller) {
+                verifyRawEnvelopeChecksum(rawParsedOffset, envelopeEnd);
+            } else {
+                parseRawEnvelope(rawParsedOffset, envelopeEnd, type, range);
+                sawEnvelope = true;
+            }
             rawParsedOffset = envelopeEnd;
         }
         return new RawParse(rawParsedOffset, sawEnvelope);
     }
 
-    private void parseRawEnvelope(int envelopeStart, int envelopeEnd, byte type) throws IOException {
-        final LogEnvelopeHeader.EnvelopeHeader envelopeHeader =
-                logEnvelopeHeaderSerializer.deserializeEnvelopeHeader(buffer, envelopeStart);
-        final int computedChecksum = logEnvelopeHeaderSerializer.calculateChecksum(buffer, envelopeStart, envelopeEnd);
-        if (envelopeHeader.checksum() != computedChecksum) {
-            throw new ChecksumMismatchException(
-                    "Raw appended envelope at file position " + filePosition(envelopeStart) + " (index " + currentIndex
-                            + ", term " + currentTerm + "): the stored checksum '%d' does not match the calculated "
-                            + "checksum of '%d'.",
-                    envelopeHeader.checksum(),
-                    computedChecksum);
-        }
+    private void parseRawEnvelope(int envelopeStart, int envelopeEnd, byte type, boolean range) throws IOException {
+        final LogEnvelopeHeader.EnvelopeHeader envelopeHeader = verifyRawEnvelopeChecksum(envelopeStart, envelopeEnd);
         if (envelopeHeader.previousChecksum() != previousChecksum) {
             throw new ChecksumMismatchException(
-                    "Raw appended envelope at file position " + filePosition(envelopeStart) + " (index " + currentIndex
-                            + ", term " + currentTerm
+                    "Raw appended envelope at file position " + filePosition(envelopeStart) + " (claiming index "
+                            + envelopeHeader.appendIndex() + ", term " + envelopeHeader.term()
                             + "): Envelope checksum chain is broken. Previous checksum field: %d, "
                             + "expected: %d.",
                     envelopeHeader.previousChecksum(),
                     previousChecksum);
         }
-        if (envelopeHeader.appendIndex() != currentIndex) {
-            throw new IllegalStateException(
-                    "Raw appended envelope at file position %s has index %s but the append was called with index %s"
-                            .formatted(filePosition(envelopeStart), envelopeHeader.appendIndex(), currentIndex));
-        }
-        if (envelopeHeader.term() != currentTerm) {
-            throw new IllegalStateException(
-                    ("Raw appended envelope at file position %s (index %s) has term %s but the append was called "
-                                    + "with term %s")
-                            .formatted(filePosition(envelopeStart), currentIndex, envelopeHeader.term(), currentTerm));
+        if (range) {
+            checkRangeEnvelopeContinuesEntries(
+                    envelopeStart, type, envelopeHeader.appendIndex(), envelopeHeader.term());
+            currentIndex = envelopeHeader.appendIndex();
+            currentTerm = envelopeHeader.term();
+        } else {
+            if (envelopeHeader.appendIndex() != currentIndex) {
+                throw new IllegalStateException(
+                        "Raw appended envelope at file position %s has index %s but the append was called with index %s"
+                                .formatted(filePosition(envelopeStart), envelopeHeader.appendIndex(), currentIndex));
+            }
+            if (envelopeHeader.term() != currentTerm) {
+                throw new IllegalStateException(
+                        ("Raw appended envelope at file position %s (index %s) has term %s but the append was called "
+                                        + "with term %s")
+                                .formatted(
+                                        filePosition(envelopeStart), currentIndex, envelopeHeader.term(), currentTerm));
+            }
         }
 
         previousChecksum = envelopeHeader.checksum();
@@ -673,6 +727,43 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         currentContentType = envelopeHeader.contentType();
         currentMaxTxId = envelopeHeader.txId();
         begin = type == EnvelopeType.FULL.typeValue || type == EnvelopeType.END.typeValue;
+    }
+
+    private LogEnvelopeHeader.EnvelopeHeader verifyRawEnvelopeChecksum(int envelopeStart, int envelopeEnd)
+            throws IOException {
+        final LogEnvelopeHeader.EnvelopeHeader envelopeHeader =
+                logEnvelopeHeaderSerializer.deserializeEnvelopeHeader(buffer, envelopeStart);
+        final int computedChecksum = logEnvelopeHeaderSerializer.calculateChecksum(buffer, envelopeStart, envelopeEnd);
+        if (envelopeHeader.checksum() != computedChecksum) {
+            throw new ChecksumMismatchException(
+                    "Raw appended envelope at file position " + filePosition(envelopeStart) + " (claiming index "
+                            + envelopeHeader.appendIndex() + ", term " + envelopeHeader.term()
+                            + "): the stored checksum '%d' does not match the calculated checksum of '%d'.",
+                    envelopeHeader.checksum(),
+                    computedChecksum);
+        }
+        return envelopeHeader;
+    }
+
+    private void checkRangeEnvelopeContinuesEntries(int envelopeStart, byte type, long envelopeIndex, long envelopeTerm)
+            throws IOException {
+        boolean entryStart = isRawEntryStart(type);
+        long expectedIndex = entryStart ? currentIndex + 1 : currentIndex;
+        boolean termContinues = entryStart ? envelopeTerm >= currentTerm : envelopeTerm == currentTerm;
+        if (entryStart != begin || envelopeIndex != expectedIndex || !termContinues) {
+            throw new IllegalStateException(
+                    ("Raw range envelope at file position %s (type %s, index %s, term %s) does not continue the "
+                                    + "entries: expected %s with index %s and term %s%s.")
+                            .formatted(
+                                    filePosition(envelopeStart),
+                                    type,
+                                    envelopeIndex,
+                                    envelopeTerm,
+                                    begin ? "an entry start" : "a continuation of the open entry",
+                                    begin ? currentIndex + 1 : currentIndex,
+                                    begin ? "at least " : "",
+                                    currentTerm));
+        }
     }
 
     private record RawParse(int watermark, boolean sawEnvelope) {}
@@ -690,11 +781,11 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         return paddingEnd;
     }
 
-    private void checkNoBufferedEnvelope(String action) throws IOException {
+    void checkNoBufferedEnvelope(String action) throws IOException {
         if (buffer.position() != currentEnvelopeStart) {
             throw new IllegalStateException(
-                    ("%s: an entry is still open with %s bytes pending after the last completed envelope at file "
-                                    + "position %s.")
+                    ("%s: a partly written envelope has %s bytes pending after the last completed envelope at "
+                                    + "file position %s.")
                             .formatted(
                                     action,
                                     buffer.position() - currentEnvelopeStart,
@@ -712,13 +803,25 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
     }
 
     /**
-     * Pads the current segment (and rotates on the size limit) before a shipped envelope that would not fit in the bytes left to the boundary, folding in the
-     * plain "no room for a header" check.
+     * Re-creates the segment-tail padding the source log holds before a raw range starting at {@code src}'s
+     * position. By contract a raw range starts with a whole envelope header and never carries the padding before
+     * it, so whether that padding is due must be decided by peeking the header before any of the range is written.
+     * Inside a range the padding comes with the bytes. Does not rotate: the caller mimics the source's file
+     * boundaries.
+     */
+    public void padBeforeRawRange(ByteBuffer src, long index) throws IOException {
+        checkNoBufferedEnvelope("Cannot pad before a shipped entry");
+        padBeforeRawEnvelope(src.duplicate().order(buffer.order()), index, false);
+    }
+
+    /**
+     * Pads the current segment (and, when {@code allowRotation}, rotates on the size limit) before a shipped envelope
+     * that would not fit in the bytes left to the boundary, folding in the plain "no room for a header" check.
      * <p>
      * It is not possible to know if padding is needed without peeking, this is because padding depends on what content was written after the header and
      * therefor peeking is necessary.
      */
-    private void padAndRotateBeforeRawEnvelope(ByteBuffer src, long index) throws IOException {
+    private void padBeforeRawEnvelope(ByteBuffer src, long index, boolean allowRotation) throws IOException {
         int envelopeStart = src.position();
         int tail = nextSegmentOffset - buffer.position();
         if (tail >= segmentBlockSize) {
@@ -754,7 +857,7 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
             fits = tail > headerSize;
         }
         if (!fits) {
-            padSegmentAndGoToNext();
+            padSegmentAndGoToNext(allowRotation);
         }
     }
 
@@ -829,7 +932,8 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
      * copied in, so the log starts life having to agree with a store that already has transaction ids. A raft group
      * bootstrapped onto a store restored from a backup has to continue from whatever that backup reached, and its
      * bootstrap entry can land partway into a log whose earlier entries belong to the previous group. Both are
-     * jumps no {@link #putTxId(long)} may express.
+     * jumps no {@link #putTxId(long)} may express. Log pull also mirrors such a rebase when a remote file header
+     * shows one that no envelope carried: it calls this between entries, just before it rotates.
      * <p>
      * Call it where {@link #putTxId(long)} would go, before any of the entry's content is written.
      * It must not be called part way through an entry.
@@ -913,26 +1017,6 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
         // data after a truncation could silently ship a mix of old and new data, whereas shortening a file
         // will just ship less data.
         rotateLogFile();
-    }
-
-    /**
-     * Updates the internal state (checksum, index, term, max transaction id) of the write channel without truncating.
-     * This is used for recovery after directPutAll operations.
-     *
-     * @param previousChecksum the checksum of the last written envelope
-     * @param index the index of the last written entry
-     * @param term the term of the last written entry
-     * @param maxTxId the highest transaction id in the log up to and including the last written entry
-     */
-    public void recoverState(int previousChecksum, long index, long term, long maxTxId) {
-        this.previousChecksum = previousChecksum;
-        this.currentIndex = index;
-        this.currentTerm = term;
-        this.nextTerm = term;
-        this.currentMaxTxId = maxTxId;
-        this.nextTxId = UNKNOWN_TX_ID;
-        // the reseed state describes a complete entry: no entry can be open across a recovery
-        this.begin = true;
     }
 
     @Override

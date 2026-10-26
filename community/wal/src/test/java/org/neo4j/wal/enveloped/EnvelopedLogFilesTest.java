@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.setMaxStackTraceElementsDisplayed;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
+import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_CHECKSUM;
 import static org.neo4j.wal.enveloped.LogsRepository.BASE_VERSION;
 
 import java.io.IOException;
@@ -128,6 +129,22 @@ class EnvelopedLogFilesTest {
         writeChannel.putContentType(LogEnvelopeHeader.KERNEL_CONTENT_TYPE);
         writeChannel.put(data, data.length);
         writeChannel.endCurrentEntry();
+    }
+
+    /** Flips a payload byte of the single-envelope entry at {@code [start, end)} and re-seals its checksum. */
+    private void rewriteEntryPayloadOnDisk(EnvelopeWriteChannel writeChannel, long start, long end) throws IOException {
+        var serializer = LogEnvelopeHeader.envelopeHeaderSerializer(writeChannel.logFormat());
+        var envelope = ByteBuffer.allocate((int) (end - start)).order(ByteOrder.LITTLE_ENDIAN);
+        long version = mirroringRepository.logVersionsRange().to();
+        try (var file = mirroringRepository.openReadChannel(version).channel()) {
+            file.position(start).readAll(envelope);
+        }
+        int payloadByte = serializer.envelopeHeaderSize();
+        envelope.put(payloadByte, (byte) (envelope.get(payloadByte) ^ 1));
+        envelope.putInt(OFFSET_CHECKSUM, serializer.calculateChecksum(envelope, 0, envelope.capacity()));
+        try (var file = mirroringRepository.openWriteChannel(version).channel()) {
+            file.position(start).writeAll(envelope.clear());
+        }
     }
 
     @BeforeEach
@@ -3064,76 +3081,6 @@ class EnvelopedLogFilesTest {
     }
 
     @Test
-    void shouldRecalibrateState() throws IOException {
-        envelopedLogFiles.initialise();
-
-        for (var i = 0; i < randomSupport.nextInt(1, 5); i++) {
-            writeData(
-                    envelopedLogFiles.getLogFile().currentWriteChannel(),
-                    EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
-        }
-        envelopedLogFiles.getLogFile().currentWriteChannel().prepareForFlush().flush();
-
-        var firstIndex = envelopedLogFiles.getLogFile().currentWriteChannel().currentIndex();
-        long nextIndex;
-        try (var reader = envelopedLogFiles.openReadChannel(firstIndex)) {
-            reader.goToEntry(firstIndex);
-            reader.goToEndOfEntry();
-
-            try (var scopedBuffer = new HeapScopedBuffer(
-                            segmentBlockSize, ByteOrder.LITTLE_ENDIAN, EmptyMemoryTracker.INSTANCE);
-                    var otherWriteChannel = new EnvelopeWriteChannel(
-                            mirroringRepository
-                                    .openWriteChannel(mirroringRepository
-                                            .logVersionsRange()
-                                            .to())
-                                    .channel()
-                                    .position(envelopedLogFiles
-                                            .getLogFile()
-                                            .currentWriteChannel()
-                                            .position()),
-                            scopedBuffer,
-                            LogFormat.V11,
-                            segmentBlockSize,
-                            reader.getChecksum(),
-                            firstIndex,
-                            reader.getTerm(),
-                            reader.getMaxTxId(),
-                            LogTracers.NULL,
-                            LogRotation.NO_ROTATION)) {
-                for (var i = 0; i < randomSupport.nextInt(1, 5); i++) {
-                    writeData(otherWriteChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
-                }
-                otherWriteChannel.prepareForFlush().flush();
-                nextIndex = otherWriteChannel.currentIndex();
-            }
-        }
-        assertThat(envelopedLogFiles.getLogFile().currentWriteChannel().currentIndex())
-                .isEqualTo(firstIndex)
-                .isNotEqualTo(nextIndex);
-        envelopedLogFiles.getLogFile().recalibrateWriteChannel();
-        assertThat(envelopedLogFiles.getLogFile().currentWriteChannel().currentIndex())
-                .isEqualTo(nextIndex);
-    }
-
-    @Test
-    void shouldRecalibrateStateShouldFailIfDirtyTail() throws IOException {
-        envelopedLogFiles.initialise();
-
-        for (var i = 0; i < randomSupport.nextInt(1, 5); i++) {
-            writeData(
-                    envelopedLogFiles.getLogFile().currentWriteChannel(),
-                    EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
-        }
-        envelopedLogFiles.getLogFile().currentWriteChannel().prepareForFlush().flush();
-
-        var data = randomSupport.nextBytes(16);
-        envelopedLogFiles.getLogFile().currentWriteChannel().directPutAll(ByteBuffer.wrap(data), -1);
-        assertThatThrownBy(() -> envelopedLogFiles.getLogFile().recalibrateWriteChannel())
-                .hasMessageContaining("Incomplete entry found at the end of the log");
-    }
-
-    @Test
     void shouldVerifyWriteChannelCalibration() throws IOException {
         envelopedLogFiles.initialise();
 
@@ -3181,9 +3128,6 @@ class EnvelopedLogFilesTest {
         assertThatThrownBy(() -> envelopedLogFiles.getLogFile().verifyWriteChannelCalibration())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("diverged from the on-disk tail");
-
-        envelopedLogFiles.recalibrateWriteChannel();
-        envelopedLogFiles.getLogFile().verifyWriteChannelCalibration();
     }
 
     @Test
@@ -3204,29 +3148,38 @@ class EnvelopedLogFilesTest {
     }
 
     /**
-     * One comparison arm at a time: the two skewed fields stay equal, so the named arm is the only possible
-     * rejector and deleting it survives nothing else.
+     * The checksum chains over the envelope's index, term and payload, so any on-disk change to the tail entry
+     * surfaces as a checksum divergence.
      */
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"checksum", "index", "term"})
-    void verifyWriteChannelCalibrationShouldFailOnSingleFieldDivergence(String field) throws IOException {
+    @Test
+    void verifyWriteChannelCalibrationShouldFailWhenTheTailEntryChangesOnDisk() throws IOException {
         envelopedLogFiles.initialise();
-
-        writeData(
-                envelopedLogFiles.getLogFile().currentWriteChannel(),
-                EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
-        envelopedLogFiles.getLogFile().currentWriteChannel().prepareForFlush().flush();
         var channel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        long entryStart = channel.position();
+        writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        channel.prepareForFlush().flush();
+        envelopedLogFiles.getLogFile().verifyWriteChannelCalibration();
 
-        channel.recoverState(
-                channel.currentChecksum() + (field.equals("checksum") ? 1 : 0),
-                channel.currentIndex() + (field.equals("index") ? 1 : 0),
-                channel.currentTerm() + (field.equals("term") ? 1 : 0),
-                channel.currentMaxTxId());
+        rewriteEntryPayloadOnDisk(channel, entryStart, channel.position());
 
         assertThatThrownBy(() -> envelopedLogFiles.getLogFile().verifyWriteChannelCalibration())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("diverged from the on-disk tail");
+    }
+
+    @Test
+    void forceRotateShouldRefuseWhileAnEnvelopeIsHalfWritten() throws IOException {
+        envelopedLogFiles.initialise();
+        var channel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        long version = mirroringRepository.logVersionsRange().to();
+
+        channel.beginChecksumForWriting();
+
+        assertThatThrownBy(() -> envelopedLogFiles.getLogFile().forceRotate())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Cannot force a rotation");
+        assertThat(mirroringRepository.logVersionsRange().to()).isEqualTo(version);
     }
 
     @Test
@@ -3236,11 +3189,13 @@ class EnvelopedLogFilesTest {
 
         channel.putTxId(1);
         writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        channel.prepareForFlush().flush();
         assertThat(channel.currentMaxTxId()).isEqualTo(1);
 
         // the entry this id belonged to never gets written
         channel.putTxId(2);
-        envelopedLogFiles.getLogFile().forceRotate();
+        envelopedLogFiles.truncate(channel.currentIndex());
 
         channel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
@@ -3295,6 +3250,7 @@ class EnvelopedLogFilesTest {
 
         var channel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(channel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        long lastEntryStart = channel.position();
         // a second entry sized to consume the rest of the segment exactly, landing the position on the boundary
         int untilBoundary = (int) (segmentBlockSize - (channel.position() % segmentBlockSize));
         writeData(channel, randomSupport.nextBytes(untilBoundary - channel.envelopeHeaderSize()));
@@ -3303,8 +3259,8 @@ class EnvelopedLogFilesTest {
 
         envelopedLogFiles.getLogFile().verifyWriteChannelCalibration();
 
-        channel.recoverState(
-                channel.currentChecksum(), channel.currentIndex() + 1, channel.currentTerm(), channel.currentMaxTxId());
+        // same length, so the write position stays on the boundary
+        rewriteEntryPayloadOnDisk(channel, lastEntryStart, channel.position());
         assertThatThrownBy(() -> envelopedLogFiles.getLogFile().verifyWriteChannelCalibration())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("diverged from the on-disk tail");

@@ -229,62 +229,34 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
     }
 
     @Test
-    void directPutAllThenRecoverStateHandsOffToRawWithoutReparsing() throws IOException {
+    void rawRangeHandsOffToRawAppendWithoutReparsing() throws IOException {
         int segmentSize = 256;
         int dataSize = 25;
-        // catchup: entries 1-5 arrive via directPutAll (store copy), entry 6 is then shipped raw
+        // catchup: entries 2-6 arrive as a raw range (store copy), entry 7 is then shipped raw
         var part1State = writeLogFileEntries(
                 segmentSize, 5, dataSize, new LogContinuityInfo(segmentSize, BASE_TX_ID, BASE_CHECKSUM));
-        try (var copyWriter = writeChannel(storeChannel(2L), segmentSize, buffer(segmentSize * 4))) {
-            directCopyLogData(segmentSize, BASE_TX_ID, copyWriter);
-            copyWriter.recoverState(
-                    part1State.lastChecksum(), part1State.lastAppendIndex(), TERM, copyWriter.currentMaxTxId());
+        try (var copyWriter = writeChannel(
+                storeChannel(2L),
+                segmentSize,
+                BASE_CHECKSUM,
+                buffer(segmentSize * 4),
+                NO_ROTATION,
+                LogTracers.NULL,
+                segmentSize,
+                BASE_TX_ID)) {
+            copyWriter.appendRawRange(ByteBuffer.wrap(fileBytes(1L), segmentSize, part1State.offset() - segmentSize));
+            copyWriter.verifyAtEntryBoundary();
 
             var finalState = writeLogFileEntries(segmentSize, 1, dataSize, part1State);
             var chunk = ByteBuffer.wrap(fileBytes(1L), part1State.offset(), finalState.offset() - part1State.offset());
-            // a walk reaching back over the copied bytes would hit envelopes that do not chain from the
-            // recovered state, so the append completing at all proves it started above them
+            // a walk reaching back over the range's bytes would hit envelopes that do not chain from the tracked
+            // state, so the append completing at all proves it started above them
             copyWriter.appendRaw(chunks(chunk), finalState.lastAppendIndex(), TERM);
 
             assertChecksum(copyWriter.currentChecksum(), finalState.lastChecksum());
         }
 
         assertThat(fileBytes(2L)).isEqualTo(fileBytes(1L));
-    }
-
-    @Test
-    void recoverStateAfterTornRawAppendReopensChannelForAppends() throws IOException {
-        int segmentSize = 128;
-        // entry 1 splits BEGIN+END around the second boundary; only its BEGIN envelope arrives raw
-        byte[][] payloads = {bytes(random, segmentSize - HEADER_SIZE + 20), bytes(random, 20)};
-        var source = writeSourceEntries(segmentSize, 8, payloads, new long[] {T1, T2});
-        var entry1 = source.entries().get(0);
-        var entry2 = source.entries().get(1);
-        ByteBuffer whole = entryChunk(source, 0);
-        ByteBuffer beginOnly = whole.duplicate().limit(segmentSize);
-        ByteBuffer endEnvelope = whole.duplicate().position(segmentSize);
-
-        try (var channel = writeChannel(storeChannel(0), segmentSize, buffer(segmentSize * 8))) {
-            assertThatThrownBy(() -> channel.appendRaw(chunks(beginOnly), entry1.index(), entry1.term()))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("torn");
-
-            // catchup repair: the entry's missing END envelope arrives as a copied chunk and the channel is
-            // recalibrated; a stale open-entry flag would reject the next local append
-            channel.directPutAll(endEnvelope, 2 * segmentSize);
-            channel.recoverState(entry1.checksum(), entry1.index(), entry1.term(), channel.currentMaxTxId());
-
-            channel.beginChecksumForWriting();
-            channel.putVersion(KERNEL_VERSION);
-            channel.putTerm(entry2.term());
-            channel.putContentType(CONTENT_TYPE);
-            channel.putAppendIndex(entry2.index());
-            channel.put(payloads[1], payloads[1].length);
-            assertChecksum(channel.putChecksum(), entry2.checksum());
-            assertThat(channel.currentIndex()).isEqualTo(entry2.index());
-        }
-
-        assertThat(fileBytes(0)).isEqualTo(fileBytes(SOURCE_LOG_VERSION));
     }
 
     @Test
@@ -543,7 +515,7 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
             // raw bytes would land inside the open payload and the walk would parse the unwritten header region
             assertThatThrownBy(() -> channel.appendRaw(chunks(envelope), FIRST_INDEX + 1, T2))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("still open")
+                    .hasMessageContaining("partly written envelope")
                     .hasMessageContaining((HEADER_SIZE + localPayload.length) + " bytes")
                     .hasMessageContaining("file position " + segmentSize);
 
@@ -570,7 +542,7 @@ class EnvelopeWriteChannelRawStateTrackingTest extends EnvelopeWriteChannelTestS
             // not start on top of them and flush them into the log
             assertThatThrownBy(channel::beginChecksumForWriting)
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("still open")
+                    .hasMessageContaining("partly written envelope")
                     .hasMessageContaining((HEADER_SIZE + 20) + " bytes")
                     .hasMessageContaining("file position " + segmentSize);
         }

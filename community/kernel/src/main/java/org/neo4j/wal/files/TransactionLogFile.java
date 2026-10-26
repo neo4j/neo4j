@@ -467,11 +467,6 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
     }
 
     @Override
-    public void recalibrateWriteChannel() {
-        throw new UnsupportedOperationException("Not for transaction log files");
-    }
-
-    @Override
     public void forceRotate() {
         throw new UnsupportedOperationException("Not for transaction log files");
     }

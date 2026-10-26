@@ -170,19 +170,8 @@ public interface LogFile extends VersionedFile, RotatableFile {
     EnvelopeWriteChannel currentWriteChannel();
 
     /**
-     * Recalibrates the write channel state after directPutAll operations have detached it from its state.
-     * This method reads through the entries from the last segment boundary to validate the checksum chain.
-     * If the last entry is incomplete, this method will fail.
-     *
-     * @throws InvalidLogEnvelopeReadException if incomplete entries are found at the end of the log
-     * @throws IOException if an I/O error occurs during recovery
-     */
-    void recalibrateWriteChannel() throws IOException;
-
-    /**
-     * Truncates the envelope log files after the last written entry.
-     * No written entries are truncated, this should be called only
-     * when we want to free the pre-allocated data in the log.
+     * Rotates to a new log file now, freeing the pre-allocated space after the last written byte. Nothing written is
+     * truncated, and in enveloped logs an entry that continues into the next file stays open.
      */
     void forceRotate() throws IOException;
 
@@ -225,10 +214,9 @@ public interface LogFile extends VersionedFile, RotatableFile {
     LogPosition currentWriteLogPosition() throws IOException;
 
     /**
-     * Verifies that the write channel's tracked state matches the on-disk tail, without mutating it — the
-     * read-only twin of {@link #recalibrateWriteChannel()}. Raw appends mirror channel state from the shipped
-     * envelopes they parse; a divergence here means that mirroring broke, and the next rotation or local append
-     * would seed from bad state.
+     * Verifies that the write channel's tracked state matches the on-disk tail, without mutating it. Raw appends
+     * mirror channel state from the shipped envelopes they parse; a divergence here means that mirroring broke,
+     * and the next rotation or local append would seed from bad state.
      *
      * @throws IllegalStateException if the tracked state does not match the on-disk tail
      * @throws InvalidLogEnvelopeReadException if incomplete entries are found at the end of the log

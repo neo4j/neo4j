@@ -465,25 +465,6 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         logsRepository.deleteLogFilesTo(version);
     }
 
-    /**
-     * Recalibrates the write channel state after directPutAll operations have detached it from its state.
-     * This method reads through the entries from the last segment boundary to validate the checksum chain.
-     * If the last entry is incomplete, this method will fail.
-     *
-     * @throws InvalidLogEnvelopeReadException if incomplete entries are found at the end of the log
-     * @throws IOException if an I/O error occurs during recovery
-     */
-    public void recalibrateWriteChannel() throws IOException {
-        var tail = readFlushedTailState();
-        if (tail == null) {
-            return;
-        }
-        log.info(
-                "Recalibrating write-channel checksum-chain mirrors from on-disk tail: %s (fileVersion=%d, position=%d)",
-                tail, currentWriteChannel.version(), appendingChannel.position());
-        appendingChannel.recoverState(tail.checksum(), tail.index(), tail.term(), tail.maxTxId());
-    }
-
     private record TailState(long index, int checksum, long term, long maxTxId) {}
 
     /**
@@ -899,72 +880,13 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         }
 
         @Override
-        public void recalibrateWriteChannel() throws IOException {
-            if (appendingChannel == null) {
-                throw new IllegalStateException("Writer channel has not been initialised");
-            }
-
-            long currentPosition = appendingChannel.position();
-
-            // If we're at the start (just the header), no recovery needed
-            if (currentPosition <= segmentBlockSize) {
-                return;
-            }
-
-            // Calculate the segment boundary to start reading from
-            // If we're precisely aligned with a segment boundary, we need to start from the previous segment
-            // to ensure we have entries to read for state recovery
-            long segmentBoundary = (currentPosition / segmentBlockSize) * segmentBlockSize;
-            if (segmentBoundary == currentPosition) {
-                // We're aligned with a segment boundary, go back one segment
-                segmentBoundary -= segmentBlockSize;
-            }
-
-            // Open a read channel on the current log file version directly
-            long currentVersion = currentWriteChannel.version();
-            log.info(
-                    "Recalibrating write-channel checksum-chain mirrors from on-disk tail (fileVersion=%d, segmentBoundary=%d, currentPosition=%d).",
-                    currentVersion, segmentBoundary, currentPosition);
-            try (var readChannel = envelopedReadChannel(logsRepository.openReadChannel(currentVersion))) {
-                // Position the read channel at the segment boundary
-                readChannel.position(segmentBoundary);
-
-                // Read through all entries to validate the checksum chain and recover state
-                while (true) {
-                    // Try to read the next entry (complete entry, not just envelope)
-                    try {
-                        readChannel.goToNextEntry();
-                    } catch (ReadPastEndException ignored) {
-                        break;
-                    }
-                }
-                long lastValidPosition = readChannel.position();
-                long recoveredIndex = readChannel.entryIndex();
-                int recoveredChecksum = readChannel.getChecksum();
-                long recoveredTerm = readChannel.getTerm();
-                long recoveredMaxTxId = readChannel.getMaxTxId();
-
-                // Check if there's incomplete data after the last valid position
-                if (lastValidPosition < currentPosition) {
-                    // We have data written beyond the last valid entry - this is incomplete
-                    throw new InvalidLogEnvelopeReadException(
-                            "Incomplete entry found at the end of the log. Last valid position: " + lastValidPosition
-                                    + ", current write position: " + currentPosition);
-                }
-                // Update the write channel's state with the recovered values
-                appendingChannel.recoverState(recoveredChecksum, recoveredIndex, recoveredTerm, recoveredMaxTxId);
-            }
-        }
-
-        @Override
         public void forceRotate() throws IOException {
-            appendingChannel.prepareForFlush().flush();
-            appendingChannel.truncateToPosition(
-                    appendingChannel.position(),
-                    appendingChannel.currentChecksum(),
-                    appendingChannel.currentIndex(),
-                    appendingChannel.currentTerm(),
-                    appendingChannel.currentMaxTxId());
+            // the rotation hands the buffer over to the new file, so a half-written envelope would be lost
+            appendingChannel.checkNoBufferedEnvelope("Cannot force a rotation");
+            try (var logAppendEvent = logTracers.logAppend()) {
+                logRotation.locklessRotateLogFile(logAppendEvent, NextLogHeader.builder());
+                logAppendEvent.setLogRotated(true);
+            }
         }
 
         @Override

@@ -344,7 +344,7 @@ class EnvelopeWriteChannelRawRejectionTest extends EnvelopeWriteChannelTestSuppo
             // must not start on top of them and flush them into the log
             assertThatThrownBy(channel::beginChecksumForWriting)
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("still open")
+                    .hasMessageContaining("partly written envelope")
                     .hasMessageContaining((HEADER_SIZE + 2) + " bytes");
         }
     }
