@@ -41,6 +41,7 @@ import org.neo4j.graphdb.TransactionTerminatedException
 import org.neo4j.internal.helpers.ArrayUtil
 
 import java.time.Duration
+import java.util.concurrent.TimeUnit.NANOSECONDS
 
 import scala.collection.mutable.ArrayBuffer
 
@@ -191,23 +192,36 @@ abstract class TransactionTerminationTestBase[CONTEXT <: RuntimeContext](
     try {
       testDeflaker.apply(
         () => {
+          // tx.kernelTransaction() throws once the transaction is terminated, so capture it up front
+          val ktx = tx.kernelTransaction()
+          val startNanos = System.nanoTime()
           val runtimeResult = execute(logicalQuery, runtime)
+          val startConsumeNanos = System.nanoTime()
+          a[TransactionTerminatedException] should be thrownBy consume(runtimeResult)
+          val stopNanos = System.nanoTime()
 
-          val startTimeConsume = System.currentTimeMillis()
-          a[TransactionTerminatedException] should be thrownBy {
-            consume(runtimeResult)
-            println("Finished after:" + (System.currentTimeMillis() - startTimeConsume))
+          val mark = ktx.getTerminationMark
+          mark.isPresent shouldBe true
+          val markedMs = NANOSECONDS.toMillis(mark.get.getTimestampNanos - startNanos)
+          val stoppedAfterMarkMs = NANOSECONDS.toMillis(stopNanos - mark.get.getTimestampNanos)
+          val consumeMs = NANOSECONDS.toMillis(stopNanos - startConsumeNanos)
+          val timeoutMs = TEST_TRANSACTION_TIMEOUT.toMillis
+
+          withClue(
+            s"execute took ${NANOSECONDS.toMillis(startConsumeNanos - startNanos)} ms, marked after $markedMs ms, " +
+              s"stopped $stoppedAfterMarkMs ms after mark, consume took $consumeMs ms: "
+          ) {
+            // The monitor marks at the timeout plus up to one 2 s check interval
+            withClue("kernel marked the transaction late: ") {
+              markedMs should be < timeoutMs * 3
+            }
+            // Reaction to the mark does not scale with the timeout; 2x the timeout is a generous CI margin
+            withClue("query stopped late after termination: ") {
+              stoppedAfterMarkMs should be < timeoutMs * 2
+            }
+            // Make sure the test is doing sufficient work in the consume phase (approximately)
+            consumeMs should be >= (timeoutMs * 0.6).toLong
           }
-          val stopTime = System.currentTimeMillis()
-          val responseTimeConsumeMs = stopTime - startTimeConsume
-
-          // Add a hefty margin to the expected response time to reduce flakiness
-          val maxExpectedResponseTimeLimitMs = (TEST_TRANSACTION_TIMEOUT.toMillis * 3.0).toLong
-          responseTimeConsumeMs should be < maxExpectedResponseTimeLimitMs
-
-          // Make sure the test is doing sufficient work in the consume phase (approximately)
-          val minExpectedResponseTimeLimitMs = (TEST_TRANSACTION_TIMEOUT.toMillis * 0.6).toLong
-          responseTimeConsumeMs should be >= minExpectedResponseTimeLimitMs
         },
         afterEachAttempt = () => {
           rollbackAndRestartTx()
@@ -215,7 +229,7 @@ abstract class TransactionTerminationTestBase[CONTEXT <: RuntimeContext](
       )
     } finally {
       updateDynamicSetting(transaction_timeout, transaction_timeout.defaultValue())
-      restartTx()
+      rollbackAndRestartTx()
     }
   }
 }
