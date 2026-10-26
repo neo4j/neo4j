@@ -55,7 +55,7 @@ import org.neo4j.kernel.impl.query.TransactionalContext
 import org.neo4j.values.storable.Values
 import org.neo4j.values.virtual.VirtualValues
 import org.scalatest.concurrent.Eventually
-import org.scalatest.concurrent.ScalaFutures.convertScalaFuture
+import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.time.Millis
 import org.scalatest.time.Span
 import org.scalatestplus.mockito.MockitoSugar
@@ -67,7 +67,7 @@ import scala.collection.mutable
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
-class QueryCacheTest extends CommunityCypherTestSuite with Eventually {
+class QueryCacheTest extends CommunityCypherTestSuite with Eventually with ScalaFutures {
 
   implicit override val patienceConfig: PatienceConfig =
     PatienceConfig(timeout = Span(5000, Millis), interval = Span(100, Millis))
