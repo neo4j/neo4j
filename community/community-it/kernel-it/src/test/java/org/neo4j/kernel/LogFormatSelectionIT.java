@@ -129,7 +129,7 @@ class LogFormatSelectionIT {
     @MethodSource("formatSwitchAllowedAndDbName")
     void upgradeToFuture(String dbName, boolean allowFormatSwitchOnUpgrade) throws IOException {
         LogFormat expectedFormat = allowFormatSwitchOnUpgrade
-                ? LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE)
+                ? LogFormat.V10
                 : LogFormat.fromKernelVersion(LatestVersions.LATEST_KERNEL_VERSION);
 
         createBuilder();
@@ -166,7 +166,7 @@ class LogFormatSelectionIT {
     void formatOnNewDb(String dbName, boolean allowFormatSwitchOnUpgrade) throws IOException {
         // Should only allow to use the new format if setting says okay
         LogFormat expectedFormat = allowFormatSwitchOnUpgrade
-                ? LogFormat.V11
+                ? LogFormat.V10
                 : LogFormat.fromKernelVersion(LatestVersions.LATEST_KERNEL_VERSION);
 
         createBuilder();
@@ -197,7 +197,7 @@ class LogFormatSelectionIT {
     @MethodSource("formatSwitchAllowedAndDbName")
     void startUpWithoutLogFiles(String dbName, boolean allowFormatSwitchOnUpgrade) throws IOException {
         LogFormat expectedFormat = allowFormatSwitchOnUpgrade
-                ? LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE)
+                ? LogFormat.V10
                 : LogFormat.fromKernelVersion(LatestVersions.LATEST_KERNEL_VERSION);
 
         createBuilder();
@@ -279,7 +279,7 @@ class LogFormatSelectionIT {
     @SkipOnSpd(reason = "Can't migrate spd databases")
     void migrate(boolean allowFormatSwitchOnUpgrade) throws Throwable {
         LogFormat expectedFormat = allowFormatSwitchOnUpgrade
-                ? LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE)
+                ? LogFormat.V10
                 : LogFormat.fromKernelVersion(LatestVersions.LATEST_KERNEL_VERSION);
 
         createBuilder();
@@ -311,7 +311,7 @@ class LogFormatSelectionIT {
     void importSelectsLogFormatBasedOnSetting(boolean allowNewFormat) throws Exception {
         // Should only allow to use the new format if setting says okay
         LogFormat expectedFormat =
-                allowNewFormat ? LogFormat.V11 : LogFormat.fromKernelVersion(LatestVersions.LATEST_KERNEL_VERSION);
+                allowNewFormat ? LogFormat.V10 : LogFormat.fromKernelVersion(LatestVersions.LATEST_KERNEL_VERSION);
 
         // GIVEN
         Path dbConfig = testDirectory.file("neo4j.properties");
@@ -356,7 +356,7 @@ class LogFormatSelectionIT {
 
     private static LogFormat newFormatExpected(boolean allowFormatSwitchOnUpgrade) {
         if (allowFormatSwitchOnUpgrade) {
-            return LogFormat.V11;
+            return LogFormat.V10;
         }
         return LATEST_LOG_FORMAT;
     }

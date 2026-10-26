@@ -700,11 +700,11 @@ public enum LogFormat {
         // additional test only envelope_log_format_on_future setting on to actually turn on envelopes.
         if (kernelVersion.isAtLeast(KernelVersion.VERSION_ENVELOPED_TRANSACTION_LOGS_GUARANTEED)
                 && config.get(GraphDatabaseInternalSettings.envelope_log_format_on_future)) {
-            return logFormat.getVersionByte() < V10.getVersionByte() ? V10 : logFormat;
+            return V10;
         }
 
         if (config.get(GraphDatabaseInternalSettings.allow_new_log_format_on_upgrade_or_create)) {
-            return logFormat.getVersionByte() < V10.getVersionByte() ? V10 : logFormat;
+            return V10;
         }
 
         return V9;

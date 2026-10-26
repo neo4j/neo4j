@@ -45,6 +45,7 @@ import org.neo4j.cli.Converters;
 import org.neo4j.cli.Converters.MaxOffHeapMemoryConverter;
 import org.neo4j.cli.ExecutionContext;
 import org.neo4j.configuration.Config;
+import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.configuration.GraphDatabaseSettings;
 import org.neo4j.configuration.helpers.DatabaseNamePattern;
 import org.neo4j.dbms.database.readonly.DatabaseReadOnlyChecker;
@@ -331,9 +332,10 @@ public class MigrateStoreCommand extends AbstractAdminCommand {
                         // Add the kernel store migrator
                         life.start();
 
+                        var adjustedConfig = adjustedConfig(config, dbName);
                         StoreMigrator storeMigrator = new StoreMigrator(
                                 fs,
-                                config,
+                                adjustedConfig,
                                 logService,
                                 pageCache,
                                 databaseTracers,
@@ -345,7 +347,7 @@ public class MigrateStoreCommand extends AbstractAdminCommand {
                                 memoryTracker,
                                 Suppliers.lazySingleton(() -> loadLogTail(
                                         fs,
-                                        config,
+                                        adjustedConfig,
                                         currentStorageEngineFactory,
                                         DatabaseTracers.EMPTY,
                                         databaseLayout,
@@ -395,6 +397,17 @@ public class MigrateStoreCommand extends AbstractAdminCommand {
             resultLog.error(failedDbs.toString());
             throw new CommandFailedException(failedDbs.toString(), exceptions);
         }
+    }
+
+    // TODO MERGELOG: this method is redundant once the system database can run on a merged log
+    private static Config adjustedConfig(Config config, String dbName) {
+        // The system database cannot use merged logs, so its migrated logs must not take a merged-log format
+        return SYSTEM_DATABASE_NAME.equals(dbName)
+                ? Config.newBuilder()
+                        .fromConfig(config)
+                        .set(GraphDatabaseInternalSettings.merged_log, false)
+                        .build()
+                : config;
     }
 
     private static Config withPageCacheSize(Config config, long migrationPageCacheSize) {

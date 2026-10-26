@@ -44,6 +44,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
@@ -890,9 +891,17 @@ public class Database extends AbstractDatabase {
                     .upgradeKernel(new Upgrade.KernelUpgrade(
                             fromKernelVersion,
                             toKernelVersion,
-                            pickLogFormatOnUpgrade(
-                                    fromKernelVersion, toKernelVersion, databaseConfig, currentLogFormat)));
+                            pickUpgradeLogFormat(fromKernelVersion, toKernelVersion, currentLogFormat)));
         });
+    }
+
+    private LogFormat pickUpgradeLogFormat(KernelVersion from, KernelVersion to, LogFormat currentLogFormat) {
+        // The upgrade is appended to the existing logs, so it must keep their logs mode rather than follow
+        // merged_log, which may have been changed since the logs were created.
+        // TODO MERGELOG: If we ever do online upgrade from dual logs to merged log then this will need changing
+        var upgradeConfig = new DatabaseConfig(
+                Map.of(GraphDatabaseInternalSettings.merged_log, mergedLogs.getAsBoolean()), databaseConfig);
+        return pickLogFormatOnUpgrade(from, to, upgradeConfig, currentLogFormat);
     }
 
     private void validateStoreAndTxLogs(
@@ -1516,8 +1525,7 @@ public class Database extends AbstractDatabase {
     public CompleteCommandBatch createUpgradeCommandBatch(KernelVersion to, int leaseId) {
         LogMetadataProvider logMetadataProvider = databaseDependencies.resolveDependency(LogMetadataProvider.class);
         KernelVersion from = logMetadataProvider.kernelVersion();
-        LogFormat logFormatTo =
-                pickLogFormatOnUpgrade(from, to, databaseConfig, logMetadataProvider.getCurrentLogFormat());
+        LogFormat logFormatTo = pickUpgradeLogFormat(from, to, logMetadataProvider.getCurrentLogFormat());
         long now = clock.millis();
         return new CompleteCommandBatch(
                 List.of(storageEngine.createUpgradeCommand(from, to, logFormatTo)),

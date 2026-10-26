@@ -22,6 +22,8 @@ package org.neo4j.wal.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.kernel.KernelVersion;
@@ -44,14 +46,28 @@ class LogFormatTest {
         assertThat(LogFormat.fromConfigAndKernelVersion(config, LATEST)).isEqualTo(LogFormat.V10);
     }
 
-    @Test
-    void gloriousFutureUsesV11RegardlessOfMergedLogWhenNewLogFormatAllowed() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void gloriousFutureUsesConfiguredModeWhenNewLogFormatAllowed(boolean mergedLog) {
         Config config = Config.newBuilder()
                 .set(GraphDatabaseInternalSettings.allow_new_log_format_on_upgrade_or_create, true)
+                .set(GraphDatabaseInternalSettings.merged_log, mergedLog)
                 .build();
 
         assertThat(LogFormat.fromConfigAndKernelVersion(config, KernelVersion.GLORIOUS_FUTURE))
-                .isEqualTo(LogFormat.V11);
+                .isEqualTo(mergedLog ? LogFormat.V11 : LogFormat.V10);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void gloriousFutureUsesConfiguredModeWhenEnvelopesEnabled(boolean mergedLog) {
+        Config config = Config.newBuilder()
+                .set(GraphDatabaseInternalSettings.envelope_log_format_on_future, true)
+                .set(GraphDatabaseInternalSettings.merged_log, mergedLog)
+                .build();
+
+        assertThat(LogFormat.fromConfigAndKernelVersion(config, KernelVersion.GLORIOUS_FUTURE))
+                .isEqualTo(mergedLog ? LogFormat.V11 : LogFormat.V10);
     }
 
     @Test
