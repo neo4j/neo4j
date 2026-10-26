@@ -31,6 +31,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.neo4j.bolt.protocol.common.BoltProtocol;
 import org.neo4j.collection.Dependencies;
@@ -48,6 +49,8 @@ import org.neo4j.dbms.api.DatabaseManagementServiceBuilderImplementation;
 import org.neo4j.graphdb.config.Setting;
 import org.neo4j.graphdb.facade.ExternalDependencies;
 import org.neo4j.graphdb.facade.GraphDatabaseDependencies;
+import org.neo4j.graphdb.factory.module.GlobalModule;
+import org.neo4j.graphdb.factory.module.edition.AbstractEditionModule;
 import org.neo4j.io.ByteUnit;
 import org.neo4j.io.fs.DefaultFileSystemAbstraction;
 import org.neo4j.io.fs.EphemeralFileSystemAbstraction;
@@ -83,6 +86,7 @@ public class TestDatabaseManagementServiceBuilder extends DatabaseManagementServ
     protected Config fromConfig;
     protected boolean noOpSystemGraphInitializer;
     private boolean lazyProcedures = true;
+    private Function<GlobalModule, AbstractEditionModule> editionFactoryOverride;
 
     public TestDatabaseManagementServiceBuilder() {
         super(null);
@@ -150,8 +154,9 @@ public class TestDatabaseManagementServiceBuilder extends DatabaseManagementServ
 
     @Override
     protected DatabaseManagementService newDatabaseManagementService(Config config, ExternalDependencies dependencies) {
-        var factory = testDbmsFactory()
-                .create(getDbmsInfo(config), getEditionFactory(config), fileSystem, clock, internalLogProvider);
+        var editionFactory = editionFactoryOverride != null ? editionFactoryOverride : getEditionFactory(config);
+        var factory =
+                testDbmsFactory().create(getDbmsInfo(config), editionFactory, fileSystem, clock, internalLogProvider);
 
         return factory.build(
                 augmentConfig(config), daemonMode, GraphDatabaseDependencies.newDependencies(dependencies));
@@ -324,6 +329,12 @@ public class TestDatabaseManagementServiceBuilder extends DatabaseManagementServ
 
     public <T> TestDatabaseManagementServiceBuilder overrideDefaultSetting(Setting<T> setting, T value) {
         config.setDefault(setting, value);
+        return this;
+    }
+
+    public TestDatabaseManagementServiceBuilder overrideEditionFactory(
+            Function<GlobalModule, AbstractEditionModule> editionModuleFunction) {
+        this.editionFactoryOverride = editionModuleFunction;
         return this;
     }
 }

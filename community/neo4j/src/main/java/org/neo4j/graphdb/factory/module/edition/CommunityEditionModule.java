@@ -61,6 +61,7 @@ import org.neo4j.dbms.database.readonly.SystemGraphReadOnlyListener;
 import org.neo4j.dbms.identity.DefaultIdentityModule;
 import org.neo4j.dbms.identity.ServerIdentity;
 import org.neo4j.dbms.identity.ServerIdentityFactory;
+import org.neo4j.dbms.license.LicenseService;
 import org.neo4j.dbms.routing.ClientRoutingDomainChecker;
 import org.neo4j.dbms.routing.CommunityRoutingService;
 import org.neo4j.dbms.routing.RoutingService;
@@ -245,6 +246,11 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
                 globalModule.getMemoryPools(),
                 globalModule.getGlobalMonitors(),
                 globalModule.getGlobalClock());
+    }
+
+    @Override
+    public LicenseService createLicenseService(SystemDatabaseProvider systemDatabaseProvider) {
+        return LicenseService.disabled("not supported in community");
     }
 
     @Override

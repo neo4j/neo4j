@@ -1,0 +1,69 @@
+/*
+ * Copyright (c) "Neo4j"
+ * Neo4j Sweden AB [https://neo4j.com]
+ *
+ * This file is part of Neo4j.
+ *
+ * Neo4j is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package org.neo4j.dbms.license;
+
+import org.neo4j.graphdb.Transaction;
+import org.neo4j.kernel.lifecycle.Lifecycle;
+import org.neo4j.kernel.lifecycle.LifecycleAdapter;
+
+public interface LicenseService extends Lifecycle {
+    // TODO(license): Document interface after design has settled.
+    sealed interface Result {
+        Result OK = new Ok();
+
+        record Ok() implements Result {}
+
+        record Failed(String reason) implements Result {}
+    }
+
+    Result addToken(Transaction tx, String jwt);
+
+    sealed interface Standing {
+        Standing GOOD = new Good();
+
+        record Good() implements Standing {}
+
+        record Nag(String message) implements Standing {}
+    }
+
+    Standing getCurrentStanding(Transaction tx);
+
+    static LicenseService disabled(String reason) {
+        return new DisabledLicenseService(reason);
+    }
+
+    final class DisabledLicenseService extends LifecycleAdapter implements LicenseService {
+        private final Result.Failed permanentFailure;
+
+        private DisabledLicenseService(String reason) {
+            permanentFailure = new Result.Failed(reason);
+        }
+
+        @Override
+        public Result addToken(Transaction tx, String jwt) {
+            return permanentFailure;
+        }
+
+        @Override
+        public Standing getCurrentStanding(Transaction tx) {
+            return Standing.GOOD;
+        }
+    }
+}

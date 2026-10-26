@@ -822,6 +822,17 @@ public class ProcedureException extends KernelException {
         return new ProcedureException(gql, ProcedureCallFailed, "Unable to determine license acceptance status");
     }
 
+    // TODO(license): Placeholders for discussion.
+    public static ProcedureException unableToAddLicenseToken(String reason) {
+        var gql = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_52N09)
+                .withParam(GqlParams.StringParam.proc, "???")
+                .withCause(ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_51N60)
+                        .build())
+                .build();
+
+        return new ProcedureException(gql, ProcedureCallFailed, "Unable to add license token: %s", reason);
+    }
+
     public static ProcedureException jmxError(ObjectName name, Throwable e) {
         var gql = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_52N25)
                 .withParam(GqlParams.StringParam.param, name.getCanonicalName())

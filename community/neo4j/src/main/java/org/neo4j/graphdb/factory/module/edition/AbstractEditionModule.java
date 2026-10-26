@@ -44,6 +44,7 @@ import org.neo4j.dbms.database.readonly.DefaultReadOnlyDatabases;
 import org.neo4j.dbms.database.readonly.ReadOnlyChangeListener;
 import org.neo4j.dbms.database.readonly.ReadOnlyDatabases;
 import org.neo4j.dbms.database.readonly.SystemGraphReadOnlyDatabaseLookupFactory;
+import org.neo4j.dbms.license.LicenseService;
 import org.neo4j.dbms.routing.ClientRoutingDomainChecker;
 import org.neo4j.dbms.routing.RoutingService;
 import org.neo4j.dbms.routing.SimpleClientRoutingDomainChecker;
@@ -250,6 +251,8 @@ public abstract class AbstractEditionModule {
                 .registerTransactionEventListener(SYSTEM_DATABASE_NAME, dbmsRuntimeRepository);
         return dbmsRuntimeRepository;
     }
+
+    public abstract LicenseService createLicenseService(SystemDatabaseProvider systemDatabaseProvider);
 
     public abstract TopologyInfoService createTopologyInfoService();
 

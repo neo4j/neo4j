@@ -2536,6 +2536,11 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
                     DenseRootCacheSizeSettingValueParser.clampedPercentageOfHeap(1))
             .build();
 
+    @Internal
+    @Description("Feature toggle for license service procedures")
+    public static final Setting<Boolean> license_management_enabled =
+            newBuilder("internal.dbms.license.management_enabled", BOOL, false).build();
+
     public static HeapEstimatorCacheConfig extractCustomHeapEstimatorCacheConfig(Config config) {
         return new HeapEstimatorCacheConfig(
                 config.get(GraphDatabaseInternalSettings.heap_estimator_cache_size_limit),

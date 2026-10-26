@@ -224,6 +224,10 @@ public class DatabaseManagementServiceFactory {
         globalDependencies.satisfyDependency(webServer);
         globalLife.add(webServer);
 
+        var licenseService = edition.createLicenseService(systemDatabaseProvider);
+        globalDependencies.satisfyDependency(licenseService);
+        globalLife.add(licenseService);
+
         globalLife.add(globalModule.getCapabilitiesService());
 
         startDatabaseServer(globalModule, globalLife, internalLog, databaseContextProvider, managementService);
