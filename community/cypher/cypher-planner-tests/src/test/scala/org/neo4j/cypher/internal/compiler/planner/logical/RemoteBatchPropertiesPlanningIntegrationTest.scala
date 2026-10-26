@@ -2554,6 +2554,69 @@ abstract class AbstractRemoteBatchPropertiesPlanningIntegrationTest(executionMod
       .build()
   }
 
+  test("constant function invocation predicate should be pushed down to the shards") {
+    val planner = spdPlanner.setAllNodesCardinality(10000)
+      .build()
+
+    val query =
+      """
+        |MATCH (n)
+        |  WHERE n.name = toUpper($p)
+        |RETURN n.name AS name
+        |""".stripMargin
+    val plan = planner.plan(query).stripProduceResults
+
+    plan shouldEqual planner.subPlanBuilder()
+      .projection("cacheN[n.name] AS name")
+      .remoteBatchPropertiesWithFilter("cacheNFromStore[n.name]")(
+        "n.name = toUpper($p)"
+      )
+      .allNodeScan("n")
+      .build()
+  }
+
+  test("CONTAINS predicates with constant function invocations should be pushed down to the shards") {
+    val planner = spdPlanner.setAllNodesCardinality(10000)
+      .build()
+
+    val query =
+      """
+        |MATCH (s)
+        |  WHERE s.labelLower CONTAINS toLower($a) AND s.labelLower CONTAINS toLower($b)
+        |RETURN s.labelLower AS label
+        |""".stripMargin
+    val plan = planner.plan(query).stripProduceResults
+
+    plan shouldEqual planner.subPlanBuilder()
+      .projection("cacheN[s.labelLower] AS label")
+      .remoteBatchPropertiesWithFilter("cacheNFromStore[s.labelLower]")(
+        "s.labelLower CONTAINS toLower($a)",
+        "s.labelLower CONTAINS toLower($b)"
+      )
+      .allNodeScan("s")
+      .build()
+  }
+
+  test("non-deterministic function invocation predicate should not be pushed down to the shards") {
+    val planner = spdPlanner.setAllNodesCardinality(10000)
+      .build()
+
+    val query =
+      """
+        |MATCH (n)
+        |  WHERE n.prop < rand()
+        |RETURN n.prop AS nProp
+        |""".stripMargin
+    val plan = planner.plan(query).stripProduceResults
+
+    plan shouldEqual planner.subPlanBuilder()
+      .projection("cacheN[n.prop] AS nProp")
+      .filter("cacheN[n.prop] < rand()")
+      .remoteBatchProperties("cacheNFromStore[n.prop]")
+      .allNodeScan("n")
+      .build()
+  }
+
   test("should not pushdown predicates if transaction state is not empty") {
     // remotebatchpropertieswithfilter will require at least one property to be fetched from shards
     val query =

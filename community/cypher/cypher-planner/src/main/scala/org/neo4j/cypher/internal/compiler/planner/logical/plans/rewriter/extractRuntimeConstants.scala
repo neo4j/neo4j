@@ -219,7 +219,6 @@ object ConstantExpression {
   def unapply(arg: Expression): Option[Expression] = arg match {
     case IsAggregate(_)                  => None
     case ConstantTemporalFunction(expr)  => Some(expr)
-    case param: Parameter                => Some(param)
     case expr if expr.isConstantForQuery => Some(expr)
     case _                               => None
   }

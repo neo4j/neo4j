@@ -37,6 +37,7 @@ import org.neo4j.cypher.internal.ir.SinglePlannerQuery
 import org.neo4j.cypher.internal.logical.plans.CachedProperties
 import org.neo4j.cypher.internal.logical.plans.ordering.ProvidedOrder
 import org.neo4j.cypher.internal.util.InputPosition
+import org.neo4j.cypher.internal.util.symbols.CTBoolean
 import org.neo4j.cypher.internal.util.symbols.CTInteger
 import org.neo4j.cypher.internal.util.symbols.CTMap
 import org.neo4j.cypher.internal.util.symbols.CTNode
@@ -58,6 +59,42 @@ class ShardPredicatePushdownPartitionTest extends CypherPlannerTestSuite with Lo
 
   private def fakePlanWithAvailableSymbolsForPredicates(exprs: Set[Expression]): FakeLeafPlan =
     fakeLogicalPlanFor(context.staticComponents.planningAttributes, exprs.flatMap(_.dependencies).map(_.name).toSeq: _*)
+
+  test("should allow constant function invocations") {
+    val supported: Set[Expression] = Set(
+      equals(prop("a", "name"), function("toUpper", parameter("p", CTString))),
+      contains(prop("a", "label"), function("toLower", function("trim", parameter("q", CTString)))),
+      startsWith(prop("a", "s"), add(function("toLower", parameter("r", CTString)), literalString("x"))),
+      equals(
+        prop("a", "c"),
+        caseExpression(
+          expression = None,
+          default = Some(literalString("y")),
+          alternatives = parameter("b", CTBoolean) -> literalString("x")
+        )
+      )
+    )
+    ShardPredicatePushdownPartition(
+      fakePlanWithAvailableSymbolsForPredicates(supported),
+      context,
+      supported
+    ) shouldEqual
+      ShardPredicatePushdownPartition.withPredicatesOnShards(varFor("a"), supported, Set.empty, Set.empty)
+  }
+
+  test("should not push down non-deterministic or non-constant function invocations") {
+    val unsupported: Set[Expression] = Set(
+      lessThan(prop("a", "x"), function("rand")),
+      equals(prop("a", "id"), function("randomUUID")),
+      equals(prop("a", "name"), function("toUpper", prop("b", "name")))
+    )
+    ShardPredicatePushdownPartition(
+      fakePlanWithAvailableSymbolsForPredicates(unsupported),
+      context,
+      unsupported
+    ) shouldEqual
+      ShardPredicatePushdownPartition.withFilterOnMainWithRemoteProperties(unsupported)
+  }
 
   test("should not allow expressions with multiple dependencies") {
     val predicates: Set[Expression] = Set(greaterThan(prop("var1", "prop1"), prop("var2", "prop2")))

@@ -21,7 +21,7 @@ package org.neo4j.cypher.internal.compiler.planner.logical
 
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
 import org.neo4j.cypher.internal.compiler.ExecutionModel.Volcano
-import org.neo4j.cypher.internal.compiler.planner.logical.plans.rewriter.ConstantTemporalFunction
+import org.neo4j.cypher.internal.compiler.planner.logical.plans.rewriter.ConstantExpression
 import org.neo4j.cypher.internal.compiler.planner.logical.schema.GraphSchemaOptimizations
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.IndexCompatiblePredicatesProviderContext
 import org.neo4j.cypher.internal.expressions.AndedPropertyInequalities
@@ -29,10 +29,8 @@ import org.neo4j.cypher.internal.expressions.BinaryOperatorExpression
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.LeftUnaryOperatorExpression
 import org.neo4j.cypher.internal.expressions.ListLiteral
-import org.neo4j.cypher.internal.expressions.Literal
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.MultiOperatorExpression
-import org.neo4j.cypher.internal.expressions.Parameter
 import org.neo4j.cypher.internal.expressions.Property
 import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.RightUnaryOperatorExpression
@@ -95,7 +93,7 @@ object ShardPredicatePushdownPartition {
    * Identifies how the given set of predicates must be applied. All the predicates that can be pushed down to the shard must meet the following criteria:
    * 1. Use a single variable
    * 2. Contain at least one non-cached property access for this variable
-   * 3. Only contain the supported operators (listed in predicatePushdownSupport)
+   * 3. Only contain supported operators, property accesses of that variable, and constant expressions
    *
    * If multiple variables have predicates that can be pushed down to the shard, only the variable with the most selective predicates is pushed down. The rest of the predicates will be executed on the main after fetching properties from the shard.
    * If predicates do not match the above criteria but use a non-cached property access, then these predicates will be executed on the main after fetching properties from the shard.
@@ -323,9 +321,7 @@ object ShardPredicatePushdownPartition {
             findAllSupportedPropertyAccesses(nextExpressions ++ expressions, knownUncachedPropertyAccesses)
           case AndedPropertyInequalities(_, _, inequalities) =>
             findAllSupportedPropertyAccesses(nextExpressions ++ inequalities, knownUncachedPropertyAccesses)
-          case _: Parameter => findAllSupportedPropertyAccesses(nextExpressions, knownUncachedPropertyAccesses)
-          case _: Literal   => findAllSupportedPropertyAccesses(nextExpressions, knownUncachedPropertyAccesses)
-          case ConstantTemporalFunction(_) =>
+          case ConstantExpression(_) =>
             findAllSupportedPropertyAccesses(nextExpressions, knownUncachedPropertyAccesses)
           case _ => Left(PredicatePushdownUnsupported)
         }
