@@ -220,6 +220,10 @@ public enum KernelVersion {
         return compareUnsigned(version, other.version) >= 0;
     }
 
+    public boolean isAtMost(KernelVersion other) {
+        return compareUnsigned(version, other.version) <= 0;
+    }
+
     @Override
     public String toString() {
         return "KernelVersion{" + name() + ",version=" + toUnsignedInt(version) + '}';
