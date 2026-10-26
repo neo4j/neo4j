@@ -256,7 +256,8 @@ class VectorIndexOnDatabaseUpgradeTransactionIT {
         static Stream<Arguments> indexVersions() {
             Stream.Builder<Arguments> builder = Stream.builder();
             builder.add(Arguments.of(EntityType.NODE, VectorIndexVersion.V1_0));
-            for (VectorIndexVersion version : VectorIndexVersion.KNOWN_VERSIONS.tailSet(VectorIndexVersion.V2_0)) {
+            for (VectorIndexVersion version :
+                    VectorIndexVersion.KNOWN_NON_DEV_VERSIONS.tailSet(VectorIndexVersion.V2_0)) {
                 builder.add(Arguments.of(EntityType.NODE, version));
                 builder.add(Arguments.of(EntityType.RELATIONSHIP, version));
             }
@@ -294,7 +295,8 @@ class VectorIndexOnDatabaseUpgradeTransactionIT {
         static Stream<Arguments> nonInitialIndexVersions() {
             Stream.Builder<Arguments> builder = Stream.builder();
             builder.add(Arguments.of(EntityType.NODE, VectorIndexVersion.V2_0));
-            for (VectorIndexVersion version : VectorIndexVersion.KNOWN_VERSIONS.tailSet(VectorIndexVersion.V3_0)) {
+            for (VectorIndexVersion version :
+                    VectorIndexVersion.KNOWN_NON_DEV_VERSIONS.tailSet(VectorIndexVersion.V3_0)) {
                 builder.add(Arguments.of(EntityType.NODE, version));
                 builder.add(Arguments.of(EntityType.RELATIONSHIP, version));
             }

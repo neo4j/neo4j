@@ -442,18 +442,84 @@ public enum VectorIndexVersion {
         public boolean acceptsValueInstanceType(Value candidate) {
             return candidate instanceof VectorCandidate;
         }
+    },
+
+    GLORIOUS_FUTURE(
+            AllIndexProviderDescriptors.VECTOR_GLORIOUS_FUTURE_DESCRIPTOR,
+            KernelVersion.VERSION_VECTOR_INDEX_LIST_OF_VECTORS,
+            4096,
+            512,
+            3200,
+            Set.of(EUCLIDEAN, L2_NORM_COSINE),
+            Set.of(false, true),
+            Set.of(VectorQuantizationType.NONE, VectorQuantizationType.SCALAR, VectorQuantizationType.BINARY)) {
+        @Override
+        protected Map<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> configureValidators() {
+            return Map.ofEntries(entry(
+                    KernelVersion.VERSION_VECTOR_INDEX_LIST_OF_VECTORS,
+                    new VersionedValidator(
+                            this,
+                            new IndexSettingExtractors(
+                                    DIMENSIONS_EXTRACTOR,
+                                    SIMILARITY_FUNCTION_EXTRACTOR,
+                                    DEFAULT_SEARCH_EXPANSION_FACTOR_EXTRACTOR,
+                                    QUANTIZATION_ENABLED_EXTRACTOR, // allowed in initial creation
+                                    QUANTIZATION_TYPE_EXTRACTOR,
+                                    HNSW_M_EXTRACTOR,
+                                    HNSW_EF_CONSTRUCTION_EXTRACTOR),
+                            mergeToValidatingProcessor(
+                                    OPTIONAL_DIMENSION_CONVERTER,
+                                    optionalDimensionDefault(OptionalInt.empty()),
+                                    optionalDimensionValidator(1, maxDimensions()),
+                                    SIMILARITY_FUNCTION_UPPER_CASE_CONVERTER,
+                                    similarityFunctionDefault(L2_NORM_COSINE),
+                                    similarityFunctionLookup(nameToSimilarityFunction()),
+                                    similarityFunctionNormalizer(nameToSimilarityFunction()),
+                                    OPTIONAL_QUANTIZATION_ENABLED_CONVERTER,
+                                    optionalQuantizationEnabledDefault(Optional.empty()),
+                                    QUANTIZATION_ENABLED_VALIDATOR,
+                                    QUANTIZATION_TYPE_UPPER_CASE_CONVERTER,
+                                    quantizationTypeDefault(VectorQuantizationType.BINARY),
+                                    quantizationTypeLookup(supportedQuantizationTypes()),
+                                    REMOVE_QUANTIZATION_ENABLED,
+                                    quantizationTypeNormalizer(supportedQuantizationTypes()),
+                                    defaultSearchExpansionFactorDefault(
+                                            entry(VectorQuantizationType.NONE, 1.0),
+                                            entry(VectorQuantizationType.SCALAR, 1.5),
+                                            entry(VectorQuantizationType.BINARY, 3.0)),
+                                    defaultSearchExpansionFactorValidator(1.0, 10_000.0),
+                                    hnswMDefault(16),
+                                    hnswMValidator(1, maxHnswM()),
+                                    hnswEfConstructionDefault(100),
+                                    hnswEfConstructionValidator(1, maxHnswEfConstruction())))));
+        }
+
+        @Override
+        public boolean acceptsValueInstanceType(Value candidate) {
+            return candidate instanceof VectorCandidate;
+        }
     };
 
     public static final SortedSet<VectorIndexVersion> KNOWN_VERSIONS;
+    public static final SortedSet<VectorIndexVersion> KNOWN_NON_DEV_VERSIONS;
 
     static {
-        SortedSet<VectorIndexVersion> versions = new TreeSet<>();
+        SortedSet<VectorIndexVersion> knownVersions = new TreeSet<>();
         for (VectorIndexVersion version : values()) {
             if (version != UNKNOWN) {
-                versions.add(version);
+                knownVersions.add(version);
             }
         }
-        KNOWN_VERSIONS = Collections.unmodifiableSortedSet(versions);
+        KNOWN_VERSIONS = Collections.unmodifiableSortedSet(knownVersions);
+
+        KernelVersion latestVersion = KernelVersion.getLatestVersion(Config.defaults());
+        SortedSet<VectorIndexVersion> knownNonDevVersions = new TreeSet<>(KNOWN_VERSIONS.comparator());
+        for (VectorIndexVersion version : KNOWN_VERSIONS) {
+            if (version.minimumRequiredKernelVersion.isAtMost(latestVersion)) {
+                knownNonDevVersions.add(version);
+            }
+        }
+        KNOWN_NON_DEV_VERSIONS = Collections.unmodifiableSortedSet(knownNonDevVersions);
     }
 
     public static VectorIndexVersion latestSupportedVersion(KernelVersion kernelVersion) {

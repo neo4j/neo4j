@@ -62,6 +62,8 @@ public class AllIndexProviderDescriptors {
             new IndexProviderDescriptor("vector", "2026.07");
     public static final IndexProviderDescriptor VECTOR_V2026_08_DESCRIPTOR =
             new IndexProviderDescriptor("vector", "2026.08");
+    public static final IndexProviderDescriptor VECTOR_GLORIOUS_FUTURE_DESCRIPTOR =
+            new IndexProviderDescriptor("vector", "Glorious Future");
     public static final IndexProviderDescriptor DEFAULT_VECTOR_DESCRIPTOR = VECTOR_V2026_08_DESCRIPTOR;
 
     /**

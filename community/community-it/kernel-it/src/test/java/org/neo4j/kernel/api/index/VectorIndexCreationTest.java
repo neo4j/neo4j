@@ -107,7 +107,7 @@ public class VectorIndexCreationTest {
                 super(Entity.this.factory, inclusiveVersionRangeFrom(minimumVersionForEntity));
                 Set<VectorIndexVersion> validVersions = validVersions();
                 Set<VectorIndexVersion> invalidVersions = EnumSet.noneOf(VectorIndexVersion.class);
-                for (VectorIndexVersion indexVersion : VectorIndexVersion.KNOWN_VERSIONS) {
+                for (VectorIndexVersion indexVersion : VectorIndexVersion.KNOWN_NON_DEV_VERSIONS) {
                     if (!validVersions.contains(indexVersion)) {
                         invalidVersions.add(indexVersion);
                     }
@@ -793,7 +793,7 @@ public class VectorIndexCreationTest {
                                 throw new IllegalArgumentException("%s does not support %s"
                                         .formatted(version, VectorQuantizationType.class.getSimpleName()));
                             case V2026_06, V2026_07 -> VectorQuantizationType.SCALAR;
-                            case V2026_08 -> VectorQuantizationType.BINARY;
+                            case V2026_08, GLORIOUS_FUTURE -> VectorQuantizationType.BINARY;
                         };
                 return Values.utf8Value(quantizationType.name());
             }
