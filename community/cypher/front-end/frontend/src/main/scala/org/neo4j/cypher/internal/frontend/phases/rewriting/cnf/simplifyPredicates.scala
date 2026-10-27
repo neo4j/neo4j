@@ -16,9 +16,17 @@
  */
 package org.neo4j.cypher.internal.frontend.phases.rewriting.cnf
 
+import org.neo4j.cypher.internal.ast.IsAfter
+import org.neo4j.cypher.internal.ast.IsBefore
 import org.neo4j.cypher.internal.ast.IsNormalized
+import org.neo4j.cypher.internal.ast.IsNotAfter
+import org.neo4j.cypher.internal.ast.IsNotBefore
 import org.neo4j.cypher.internal.ast.IsNotNormalized
+import org.neo4j.cypher.internal.ast.IsNotSameInstant
+import org.neo4j.cypher.internal.ast.IsNotSameRepresentation
 import org.neo4j.cypher.internal.ast.IsNotTyped
+import org.neo4j.cypher.internal.ast.IsSameInstant
+import org.neo4j.cypher.internal.ast.IsSameRepresentation
 import org.neo4j.cypher.internal.ast.IsTyped
 import org.neo4j.cypher.internal.ast.semantics.SemanticState
 import org.neo4j.cypher.internal.expressions.AllIterablePredicate
@@ -73,6 +81,15 @@ case class simplifyPredicates(semanticState: SemanticState, cancellationChecker:
     case n @ Not(IsNotNormalized(innerExpression, normalForm)) => IsNormalized(innerExpression, normalForm)(n.position)
     case n @ IsNotNormalized(innerExpression, normalForm) =>
       Not(IsNormalized(innerExpression, normalForm)(n.position))(n.position)
+    case n @ Not(IsNotBefore(lhs, rhs))             => IsBefore(lhs, rhs)(n.position)
+    case n @ IsNotBefore(lhs, rhs)                  => Not(IsBefore(lhs, rhs)(n.position))(n.position)
+    case n @ Not(IsNotAfter(lhs, rhs))              => IsAfter(lhs, rhs)(n.position)
+    case n @ IsNotAfter(lhs, rhs)                   => Not(IsAfter(lhs, rhs)(n.position))(n.position)
+    case n @ Not(IsNotSameInstant(lhs, rhs))        => IsSameInstant(lhs, rhs)(n.position)
+    case n @ IsNotSameInstant(lhs, rhs)             => Not(IsSameInstant(lhs, rhs)(n.position))(n.position)
+    case n @ Not(IsNotSameRepresentation(lhs, rhs)) => IsSameRepresentation(lhs, rhs)(n.position)
+    case n @ IsNotSameRepresentation(lhs, rhs) =>
+      Not(IsSameRepresentation(lhs, rhs)(n.position))(n.position)
     case Ands(exps) if exps.isEmpty =>
       throw new IllegalStateException("Found an instance of Ands with empty expressions")
     case Ors(exps) if exps.isEmpty => throw new IllegalStateException("Found an instance of Ors with empty expressions")

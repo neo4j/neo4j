@@ -120,6 +120,10 @@ ADMINISTRATOR
    : A D M I N I S T R A T O R
    ;
 
+AFTER
+   : A F T E R
+   ;
+
 ALIAS
    : A L I A S
    ;
@@ -194,6 +198,10 @@ AUTO
 
 BAR
    : '|'
+   ;
+
+BEFORE
+   : B E F O R E
    ;
 
 BINDINGS
@@ -712,6 +720,10 @@ INSERT
    : I N S E R T
    ;
 
+INSTANT
+   : I N S T A N T
+   ;
+
 INTO
    : I N T O
    ;
@@ -1166,6 +1178,10 @@ REPORT
    : R E P O R T
    ;
 
+REPRESENTATION
+   : R E P R E S E N T A T I O N
+   ;
+
 REQUIRE
    : R E Q U I R E
    ;
@@ -1216,6 +1232,10 @@ RULES
 
 RPAREN
    : ')'
+   ;
+
+SAME
+   : S A M E
    ;
 
 SCAN

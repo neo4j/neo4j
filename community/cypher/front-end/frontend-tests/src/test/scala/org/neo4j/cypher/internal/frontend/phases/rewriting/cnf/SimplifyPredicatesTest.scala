@@ -16,8 +16,13 @@
  */
 package org.neo4j.cypher.internal.frontend.phases.rewriting.cnf
 
+import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.CypherVersionHelpers
+import org.neo4j.cypher.internal.ast.IsAfter
+import org.neo4j.cypher.internal.ast.IsBefore
 import org.neo4j.cypher.internal.ast.IsNormalized
+import org.neo4j.cypher.internal.ast.IsSameInstant
+import org.neo4j.cypher.internal.ast.IsSameRepresentation
 import org.neo4j.cypher.internal.ast.IsTyped
 import org.neo4j.cypher.internal.ast.UnaliasedReturnItem
 import org.neo4j.cypher.internal.ast.semantics.SemanticState
@@ -136,6 +141,78 @@ class SimplifyPredicatesTest extends CypherFunSuite with AstRewritingTestSupport
     assertRewrittenMatches(
       "NOT( 'P' IS NOT NORMALIZED )",
       { case IsNormalized(StringLiteral("P"), NFCNormalForm) => () }
+    )
+  }
+
+  test("IS NOT BEFORE is rewritten to Not(IsBefore)") {
+    assertRewrittenMatches25(
+      "'P' IS NOT BEFORE 'Q'",
+      {
+        case Not(IsBefore(StringLiteral("P"), StringLiteral("Q"))) => ()
+      }
+    )
+  }
+
+  test("NOT IS NOT BEFORE is rewritten to IsBefore") {
+    assertRewrittenMatches25(
+      "NOT( 'P' IS NOT BEFORE 'Q' )",
+      {
+        case IsBefore(StringLiteral("P"), StringLiteral("Q")) => ()
+      }
+    )
+  }
+
+  test("IS NOT AFTER is rewritten to Not(IsAfter)") {
+    assertRewrittenMatches25(
+      "'P' IS NOT AFTER 'Q'",
+      {
+        case Not(IsAfter(StringLiteral("P"), StringLiteral("Q"))) => ()
+      }
+    )
+  }
+
+  test("NOT IS NOT AFTER is rewritten to IsAfter") {
+    assertRewrittenMatches25(
+      "NOT( 'P' IS NOT AFTER 'Q' )",
+      {
+        case IsAfter(StringLiteral("P"), StringLiteral("Q")) => ()
+      }
+    )
+  }
+
+  test("IS NOT SAME INSTANT is rewritten to Not(IsSameInstant)") {
+    assertRewrittenMatches25(
+      "'P' IS NOT SAME INSTANT 'Q'",
+      {
+        case Not(IsSameInstant(StringLiteral("P"), StringLiteral("Q"))) => ()
+      }
+    )
+  }
+
+  test("NOT IS NOT SAME INSTANT is rewritten to IsSameInstant") {
+    assertRewrittenMatches25(
+      "NOT( 'P' IS NOT SAME INSTANT 'Q' )",
+      {
+        case IsSameInstant(StringLiteral("P"), StringLiteral("Q")) => ()
+      }
+    )
+  }
+
+  test("IS NOT SAME REPRESENTATION is rewritten to Not(IsSameRepresentation)") {
+    assertRewrittenMatches25(
+      "'P' IS NOT SAME REPRESENTATION 'Q'",
+      {
+        case Not(IsSameRepresentation(StringLiteral("P"), StringLiteral("Q"))) => ()
+      }
+    )
+  }
+
+  test("NOT IS NOT SAME REPRESENTATION is rewritten to IsSameRepresentation") {
+    assertRewrittenMatches25(
+      "NOT( 'P' IS NOT SAME REPRESENTATION 'Q' )",
+      {
+        case IsSameRepresentation(StringLiteral("P"), StringLiteral("Q")) => ()
+      }
     )
   }
 
@@ -268,9 +345,19 @@ class SimplifyPredicatesTest extends CypherFunSuite with AstRewritingTestSupport
     }
   }
 
-  private def assertRewrittenMatches(originalQuery: String, matcher: PartialFunction[Any, Unit]): Unit = {
+  private def assertRewrittenMatches25(originalQuery: String, matcher: PartialFunction[Any, Unit]): Unit =
+    assertRewrittenMatches(CypherVersion.Cypher25, originalQuery, matcher)
+
+  private def assertRewrittenMatches(originalQuery: String, matcher: PartialFunction[Any, Unit]): Unit =
+    assertRewrittenMatches(CypherVersion.Legacy.legacyVersion(), originalQuery, matcher)
+
+  private def assertRewrittenMatches(
+    version: CypherVersion,
+    originalQuery: String,
+    matcher: PartialFunction[Any, Unit]
+  ): Unit = {
     val exceptionFactory = Neo4jCypherExceptionFactory(originalQuery, None)
-    val original = parse("RETURN " + originalQuery, exceptionFactory)
+    val original = parse(version, "RETURN " + originalQuery, exceptionFactory)
     val checkResult = original.semanticCheck.run(SemanticState.clean, CypherVersionHelpers.arbitrarySemanticContext())
     val rewriter =
       flattenBooleanOperators.instance(CancellationChecker.NeverCancelled) andThen simplifyPredicates(

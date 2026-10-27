@@ -1107,6 +1107,54 @@ class CollectSyntaxUsageMetricsTest extends CypherFunSuite with CypherVersionTes
     )
   }
 
+  testVersionsExcept5("should find IS BEFORE") { version =>
+    val stats = runPipeline(version, "RETURN a IS BEFORE b")
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_BEFORE) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_AFTER) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_INSTANT) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_REPRESENTATION) should be(0)
+  }
+
+  testVersionsExcept5("should find IS AFTER") { version =>
+    val stats = runPipeline(version, "RETURN a IS AFTER b")
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_BEFORE) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_AFTER) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_INSTANT) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_REPRESENTATION) should be(0)
+  }
+
+  testVersionsExcept5("should find IS SAME INSTANT") { version =>
+    val stats = runPipeline(version, "RETURN a IS SAME INSTANT b")
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_BEFORE) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_AFTER) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_INSTANT) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_REPRESENTATION) should be(0)
+  }
+
+  testVersionsExcept5("should find IS SAME REPRESENTATION") { version =>
+    val stats = runPipeline(version, "RETURN a IS SAME REPRESENTATION b")
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_BEFORE) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_AFTER) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_INSTANT) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_REPRESENTATION) should be(1)
+  }
+
+  testVersionsExcept5("should count every chronological comparison usage") { version =>
+    val stats = runPipeline(
+      version,
+      "RETURN a IS BEFORE b, a IS SAME INSTANT b, a IS NOT SAME REPRESENTATION b"
+    )
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON) should be(3)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_BEFORE) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_AFTER) should be(0)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_INSTANT) should be(1)
+    stats.getSyntaxUsageCount(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_REPRESENTATION) should be(1)
+  }
+
   private def assertSyntaxUsageCounts(
     stats: InternalUsageStats,
     expected: Int,

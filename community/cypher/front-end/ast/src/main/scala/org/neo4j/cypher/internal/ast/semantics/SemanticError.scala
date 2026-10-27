@@ -502,6 +502,17 @@ object SemanticError {
     )
   }
 
+  def chronologicalComparisonNotSupported(expression: String, pos: InputPosition): SemanticError = {
+    val name = s"The `$expression` expression"
+    val gql = GqlHelper.getGql42001_51N26(name, name, pos.offset, pos.line, pos.column)
+
+    SemanticError(
+      gql,
+      s"$name is not supported.",
+      pos
+    )
+  }
+
   def invalidCoercion(
     cannotCoerceFrom: String,
     cannotCoerceTo: String,

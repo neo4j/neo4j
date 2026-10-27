@@ -206,9 +206,17 @@ import org.neo4j.cypher.internal.ast.ImportingWithSubqueryCall
 import org.neo4j.cypher.internal.ast.IndefiniteWait
 import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Insert
+import org.neo4j.cypher.internal.ast.IsAfter
+import org.neo4j.cypher.internal.ast.IsBefore
 import org.neo4j.cypher.internal.ast.IsNormalized
+import org.neo4j.cypher.internal.ast.IsNotAfter
+import org.neo4j.cypher.internal.ast.IsNotBefore
 import org.neo4j.cypher.internal.ast.IsNotNormalized
+import org.neo4j.cypher.internal.ast.IsNotSameInstant
+import org.neo4j.cypher.internal.ast.IsNotSameRepresentation
 import org.neo4j.cypher.internal.ast.IsNotTyped
+import org.neo4j.cypher.internal.ast.IsSameInstant
+import org.neo4j.cypher.internal.ast.IsSameRepresentation
 import org.neo4j.cypher.internal.ast.IsTyped
 import org.neo4j.cypher.internal.ast.KeyConstraints
 import org.neo4j.cypher.internal.ast.LabelAllQualifier
@@ -997,7 +1005,7 @@ class AstGenerator(
   def _predicateBinary: Gen[Expression] = for {
     l <- _expression
     r <- _expression
-    res <- oneOf(
+    common: Seq[Expression] = Seq(
       And(l, r)(pos),
       Or(l, r)(pos),
       Xor(l, r)(pos),
@@ -1007,6 +1015,20 @@ class AstGenerator(
       EndsWith(l, r)(pos),
       Contains(l, r)(pos)
     )
+    chronological: Seq[Expression] =
+      if (usesCypher5) Seq.empty
+      else
+        Seq(
+          IsBefore(l, r)(pos),
+          IsNotBefore(l, r)(pos),
+          IsAfter(l, r)(pos),
+          IsNotAfter(l, r)(pos),
+          IsSameInstant(l, r)(pos),
+          IsNotSameInstant(l, r)(pos),
+          IsSameRepresentation(l, r)(pos),
+          IsNotSameRepresentation(l, r)(pos)
+        )
+    res <- oneOf(common ++ chronological)
   } yield res
 
   // Collections

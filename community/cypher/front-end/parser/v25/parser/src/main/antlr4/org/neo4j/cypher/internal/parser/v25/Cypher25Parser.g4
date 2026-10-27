@@ -601,11 +601,18 @@ comparisonExpression6
       | ENDS WITH
       | CONTAINS
       | IN
-   ) expression6                                      # StringAndListComparison
-   | IS NOT? NULL                                     # NullComparison
-   | (IS NOT? (TYPED | COLONCOLON) | COLONCOLON) type # TypeComparison
-   | IS NOT? normalForm? NORMALIZED                   # NormalFormComparison
-   | (IS NOT? LABELED? | COLON) labelExpression4      # LabelComparison
+   ) expression6                                                # StringAndListComparison
+   | IS NOT? chronologicalOperator expression6                  # ChronologicalComparison
+   | IS NOT? NULL                                               # NullComparison
+   | (IS NOT? (TYPED | COLONCOLON) | COLONCOLON) type           # TypeComparison
+   | IS NOT? normalForm? NORMALIZED                             # NormalFormComparison
+   | (IS NOT? LABELED? | COLON) labelExpression4                # LabelComparison
+   ;
+
+chronologicalOperator
+   : BEFORE
+   | AFTER
+   | SAME (INSTANT | REPRESENTATION)
    ;
 
 normalForm
@@ -2445,6 +2452,7 @@ unescapedSymbolicNameString_
    | ADD
    | ADMIN
    | ADMINISTRATOR
+   | AFTER
    | ALIAS
    | ALIASES
    | ALL_SHORTEST_PATHS
@@ -2463,6 +2471,7 @@ unescapedSymbolicNameString_
    | AT
    | AUTH
    | AUTO
+   | BEFORE
    | BFLOAT16
    | BINDINGS
    | BOOL
@@ -2582,6 +2591,7 @@ unescapedSymbolicNameString_
    | INF
    | INFINITY
    | INSERT
+   | INSTANT
    | INT
    | INT64
    | INT32
@@ -2677,6 +2687,7 @@ unescapedSymbolicNameString_
    | REPLICA
    | REPLICAS
    | REPORT
+   | REPRESENTATION
    | REQUIRE
    | REQUIRED
    | RESTRICT
@@ -2689,6 +2700,7 @@ unescapedSymbolicNameString_
    | ROWS
    | RULE
    | RULES
+   | SAME
    | SCAN
    | SCORE
    | SEARCH

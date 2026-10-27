@@ -17,6 +17,7 @@
 package org.neo4j.cypher.internal.ast.semantics
 
 import org.neo4j.cypher.internal.CypherVersion
+import org.neo4j.cypher.internal.ast.ChronologicalComparison
 import org.neo4j.cypher.internal.ast.CollectExpression
 import org.neo4j.cypher.internal.ast.CountExpression
 import org.neo4j.cypher.internal.ast.CypherTypeName
@@ -397,6 +398,11 @@ object SemanticExpressionCheck extends SemanticAnalysisTooling {
 
       case x: GreaterThanOrEqual =>
         check(ctx, x.arguments) chain checkTypes(x, x.signatures)
+
+      case x: ChronologicalComparison =>
+        checkChronologicalComparisonEnabled(x) ifOkChain
+          (check(ctx, x.arguments) chain
+            specifyType(CTBoolean, x))
 
       case x @ DifferentRelationships(lhs, rhs) =>
         check(ctx, x.arguments) chain
@@ -1166,6 +1172,12 @@ object SemanticExpressionCheck extends SemanticAnalysisTooling {
   private val allSimpleTypes = CTBoolean.covariant | CTString.covariant | CTInteger.covariant | CTFloat.covariant |
     CTDate.covariant | CTLocalTime.covariant | CTTime.covariant | CTLocalDateTime.covariant | CTDateTime.covariant |
     CTDuration.covariant | CTPoint.covariant | CTVector.covariant
+
+  private def checkChronologicalComparisonEnabled(x: ChronologicalComparison): SemanticCheck =
+    SemanticCheck.fromState(state =>
+      if (state.features.contains(SemanticFeature.ChronologicalComparisons)) SemanticCheck.success
+      else SemanticCheck.error(SemanticError.chronologicalComparisonNotSupported(x.expressionName, x.position))
+    )
 
   private def infixAddRhsTypes(lhs: Expression, allowMapAddition: Boolean): TypeGenerator = s => {
     val lhsTypes = types(lhs)(s)

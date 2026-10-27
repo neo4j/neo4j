@@ -338,6 +338,8 @@ object LogicalPlanStringTest {
       "asCanonicalStringVal",
       "DefaultTypeMismatchMessageGenerator",
       "canonicalOperatorSymbol",
+      "expressionName",
+      "operatorSymbol",
       "leftArrowCanonicalString",
       "rightArrowCanonicalString",
       "subqueryAstNode",

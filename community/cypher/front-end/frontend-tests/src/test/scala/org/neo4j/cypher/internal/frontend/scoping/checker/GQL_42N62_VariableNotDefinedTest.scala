@@ -36,6 +36,30 @@ class GQL_42N62_VariableNotDefinedTest extends VariableCheckingWithLocalCallable
       Seq("x")
     ),
     TestQuery(
+      """WITH datetime('2020-01-01T00:00:00Z') AS y
+        |RETURN x IS BEFORE y AS a""".stripMargin,
+      ignoreBeforeCypher25(E42N62("x")),
+      Seq("a")
+    ),
+    TestQuery(
+      """WITH datetime('2020-01-01T00:00:00Z') AS y
+        |RETURN x IS AFTER y AS a""".stripMargin,
+      ignoreBeforeCypher25(E42N62("x")),
+      Seq("a")
+    ),
+    TestQuery(
+      """WITH datetime('2020-01-01T00:00:00Z') AS x
+        |RETURN x IS SAME INSTANT y AS a""".stripMargin,
+      ignoreBeforeCypher25(E42N62("y")),
+      Seq("a")
+    ),
+    TestQuery(
+      """WITH datetime('2020-01-01T00:00:00Z') AS x
+        |RETURN x IS SAME REPRESENTATION y AS a""".stripMargin,
+      ignoreBeforeCypher25(E42N62("y")),
+      Seq("a")
+    ),
+    TestQuery(
       """UNWIND [1, 2, 3] AS a
         |CREATE (n:A {p: x})""".stripMargin,
       E42N62("x"),

@@ -22,6 +22,7 @@ import org.neo4j.cypher.internal.ast.AlterAuthRule
 import org.neo4j.cypher.internal.ast.AlterCurrentGraphType
 import org.neo4j.cypher.internal.ast.AlterUser
 import org.neo4j.cypher.internal.ast.AlterUsers
+import org.neo4j.cypher.internal.ast.ChronologicalComparison
 import org.neo4j.cypher.internal.ast.CollectExpression
 import org.neo4j.cypher.internal.ast.CombinedSource
 import org.neo4j.cypher.internal.ast.ConditionalQueryWhen
@@ -37,6 +38,14 @@ import org.neo4j.cypher.internal.ast.GroupingAll
 import org.neo4j.cypher.internal.ast.GroupingNone
 import org.neo4j.cypher.internal.ast.ImportingWithSubqueryCall
 import org.neo4j.cypher.internal.ast.IndexSource
+import org.neo4j.cypher.internal.ast.IsAfter
+import org.neo4j.cypher.internal.ast.IsBefore
+import org.neo4j.cypher.internal.ast.IsNotAfter
+import org.neo4j.cypher.internal.ast.IsNotBefore
+import org.neo4j.cypher.internal.ast.IsNotSameInstant
+import org.neo4j.cypher.internal.ast.IsNotSameRepresentation
+import org.neo4j.cypher.internal.ast.IsSameInstant
+import org.neo4j.cypher.internal.ast.IsSameRepresentation
 import org.neo4j.cypher.internal.ast.LoadCSV
 import org.neo4j.cypher.internal.ast.NextStatement
 import org.neo4j.cypher.internal.ast.ParsedAsFilter
@@ -172,6 +181,18 @@ case object CollectSyntaxUsageMetrics
           case _: ExplicitGroupingElements => increaseMetric(SyntaxUsageMetricKey.GROUP_BY_EXPLICIT)
           case _: GroupingAll              => increaseMetric(SyntaxUsageMetricKey.GROUP_BY_ALL)
           case _: GroupingNone             => increaseMetric(SyntaxUsageMetricKey.GROUP_BY_NONE)
+        }
+      case c: ChronologicalComparison =>
+        increaseMetric(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON)
+        c match {
+          case _: IsBefore | _: IsNotBefore =>
+            increaseMetric(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_BEFORE)
+          case _: IsAfter | _: IsNotAfter =>
+            increaseMetric(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_AFTER)
+          case _: IsSameInstant | _: IsNotSameInstant =>
+            increaseMetric(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_INSTANT)
+          case _: IsSameRepresentation | _: IsNotSameRepresentation =>
+            increaseMetric(SyntaxUsageMetricKey.CHRONOLOGICAL_COMPARISON_SAME_REPRESENTATION)
         }
       case _: ConditionalQueryWhen =>
         increaseMetric(SyntaxUsageMetricKey.CONDITIONAL_QUERY)

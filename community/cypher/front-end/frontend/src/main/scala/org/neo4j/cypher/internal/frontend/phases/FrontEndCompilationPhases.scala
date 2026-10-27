@@ -19,6 +19,7 @@ package org.neo4j.cypher.internal.frontend.phases
 import org.neo4j.configuration.GraphDatabaseInternalSettings
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.AttributeBasedAccessControl
+import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.ChronologicalComparisons
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.CombineSearch
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.DisableTypeCheckingInSemanticAnalysis
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.EnableParsingOfObfuscatedLiterals
@@ -166,6 +167,7 @@ object FrontEndCompilationPhases extends FrontEndCompilationPhases {
       GraphDatabaseInternalSettings.relationship_property_value_access_rules -> RelationshipPropertyValueAccessRules.productPrefix,
       GraphDatabaseInternalSettings.cypher_enable_local_callables -> LocalCallables.productPrefix,
       GraphDatabaseInternalSettings.cypher_combine_search_enabled -> CombineSearch.productPrefix,
+      GraphDatabaseInternalSettings.cypher_chronological_comparisons_enabled -> ChronologicalComparisons.productPrefix,
       GraphDatabaseInternalSettings.cypher_enable_scope_queries -> ScopeQueries.productPrefix,
       GraphDatabaseInternalSettings.cypher_enable_parsing_of_obfuscated_literals -> EnableParsingOfObfuscatedLiterals.productPrefix,
       GraphDatabaseInternalSettings.cypher_disable_type_checking -> DisableTypeCheckingInSemanticAnalysis.productPrefix,

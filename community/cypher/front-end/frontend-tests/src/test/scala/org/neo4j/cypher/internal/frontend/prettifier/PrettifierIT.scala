@@ -252,6 +252,22 @@ class PrettifierIT extends AbstractPrettifierTest {
         |  ELSE "no"
         |END""".stripMargin
     ),
+    FailsInCypher5("RETURN a   IS  BEFORE   b", "RETURN a IS BEFORE b"),
+    FailsInCypher5("RETURN a is not before b", "RETURN a IS NOT BEFORE b"),
+    FailsInCypher5("RETURN a IS AFTER\nb", "RETURN a IS AFTER b"),
+    FailsInCypher5("RETURN a\tIS NOT AFTER b", "RETURN a IS NOT AFTER b"),
+    FailsInCypher5("RETURN a is same instant b", "RETURN a IS SAME INSTANT b"),
+    FailsInCypher5("RETURN a IS NOT SAME INSTANT\n      b", "RETURN a IS NOT SAME INSTANT b"),
+    FailsInCypher5("RETURN a    IS SAME REPRESENTATION    b", "RETURN a IS SAME REPRESENTATION b"),
+    FailsInCypher5("RETURN a is not same representation b", "RETURN a IS NOT SAME REPRESENTATION b"),
+    FailsInCypher5(
+      "MATCH (n) RETURN CASE n WHEN IS SAME INSTANT b THEN 1 ELSE 0 END",
+      """MATCH (n)
+        |RETURN CASE n
+        |  WHEN IS SAME INSTANT b THEN 1
+        |  ELSE 0
+        |END""".stripMargin
+    ),
     FailsInCypher5(
       "MATCH (n)     search n IN (vECToR InDEX iDx For $vector LIMiT 2)",
       """MATCH (n)

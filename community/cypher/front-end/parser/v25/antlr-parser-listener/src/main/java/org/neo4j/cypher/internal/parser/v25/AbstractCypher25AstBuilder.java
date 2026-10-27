@@ -217,6 +217,8 @@ public abstract class AbstractCypher25AstBuilder implements Cypher25ParserListen
             case Cypher25Parser.RULE_expression7 -> exitExpression7((Cypher25Parser.Expression7Context) ctx);
             case Cypher25Parser.RULE_comparisonExpression6 ->
                 exitComparisonExpression6((Cypher25Parser.ComparisonExpression6Context) ctx);
+            case Cypher25Parser.RULE_chronologicalOperator ->
+                exitChronologicalOperator((Cypher25Parser.ChronologicalOperatorContext) ctx);
             case Cypher25Parser.RULE_normalForm -> exitNormalForm((Cypher25Parser.NormalFormContext) ctx);
             case Cypher25Parser.RULE_expression6 -> exitExpression6((Cypher25Parser.Expression6Context) ctx);
             case Cypher25Parser.RULE_expression5 -> exitExpression5((Cypher25Parser.Expression5Context) ctx);

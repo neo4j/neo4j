@@ -17,6 +17,7 @@
 package org.neo4j.cypher.internal.rewriting
 
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
+import org.neo4j.cypher.internal.ast.ChronologicalComparison
 import org.neo4j.cypher.internal.expressions.InvalidNotEquals
 import org.neo4j.cypher.internal.rewriting.rewriters.astRewriters.NormalizeComparisons
 import org.neo4j.cypher.internal.util.test_helpers.CypherFunSuite
@@ -32,13 +33,34 @@ class NormalizeComparisonsTest extends CypherFunSuite with AstConstructionTestSu
     lessThanOrEqual(expression, expression),
     greaterThan(expression, expression),
     greaterThanOrEqual(expression, expression),
-    InvalidNotEquals(expression, expression)(pos)
+    InvalidNotEquals(expression, expression)(pos),
+    isBefore(expression, expression),
+    isAfter(expression, expression),
+    isSameInstant(expression, expression),
+    isSameRepresentation(expression, expression)
   )
 
   comparisons.foreach { operator =>
     test(operator.toString) {
       val rewritten = operator.endoRewrite(NormalizeComparisons.instance)
 
+      rewritten.lhs shouldNot be theSameInstanceAs rewritten.rhs
+    }
+  }
+
+  private val negatedChronologicalComparisons: List[ChronologicalComparison] = List(
+    isNotBefore(expression, expression),
+    isNotAfter(expression, expression),
+    isNotSameInstant(expression, expression),
+    isNotSameRepresentation(expression, expression)
+  )
+
+  negatedChronologicalComparisons.foreach { operator =>
+    test(s"preserves negation: $operator") {
+      val rewritten = operator.endoRewrite(NormalizeComparisons.instance)
+
+      rewritten.negated shouldBe true
+      rewritten.position shouldBe operator.position
       rewritten.lhs shouldNot be theSameInstanceAs rewritten.rhs
     }
   }

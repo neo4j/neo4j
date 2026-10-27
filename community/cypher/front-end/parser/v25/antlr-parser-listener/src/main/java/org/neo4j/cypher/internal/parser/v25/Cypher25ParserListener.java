@@ -273,6 +273,8 @@ public interface Cypher25ParserListener extends ParseTreeListener {
 
     void exitComparisonExpression6(Cypher25Parser.ComparisonExpression6Context ctx);
 
+    void exitChronologicalOperator(Cypher25Parser.ChronologicalOperatorContext ctx);
+
     void exitNormalForm(Cypher25Parser.NormalFormContext ctx);
 
     void exitExpression6(Cypher25Parser.Expression6Context ctx);

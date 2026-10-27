@@ -16,6 +16,7 @@
  */
 package org.neo4j.cypher.internal.ast.prettifier
 
+import org.neo4j.cypher.internal.ast.ChronologicalComparison
 import org.neo4j.cypher.internal.ast.CollectExpression
 import org.neo4j.cypher.internal.ast.CountExpression
 import org.neo4j.cypher.internal.ast.ExistsExpression
@@ -1058,7 +1059,8 @@ private class DefaultExpressionStringifier(
       _: IsTyped |
       _: IsNotTyped |
       _: IsNormalized |
-      _: IsNotNormalized =>
+      _: IsNotNormalized |
+      _: ChronologicalComparison =>
       Precedence(7)
 
     case h: HasLabels if !h.isPostfix =>

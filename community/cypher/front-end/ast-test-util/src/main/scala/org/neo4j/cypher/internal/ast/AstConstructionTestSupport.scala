@@ -768,6 +768,30 @@ trait AstConstructionTestSupport {
   def isNormalized(expression: Expression, normalForm: NormalForm): IsNormalized =
     IsNormalized(expression, normalForm)(pos)
 
+  def isBefore(lhs: Expression, rhs: Expression): IsBefore =
+    IsBefore(lhs, rhs)(pos)
+
+  def isNotBefore(lhs: Expression, rhs: Expression): IsNotBefore =
+    IsNotBefore(lhs, rhs)(pos)
+
+  def isAfter(lhs: Expression, rhs: Expression): IsAfter =
+    IsAfter(lhs, rhs)(pos)
+
+  def isNotAfter(lhs: Expression, rhs: Expression): IsNotAfter =
+    IsNotAfter(lhs, rhs)(pos)
+
+  def isSameInstant(lhs: Expression, rhs: Expression): IsSameInstant =
+    IsSameInstant(lhs, rhs)(pos)
+
+  def isNotSameInstant(lhs: Expression, rhs: Expression): IsNotSameInstant =
+    IsNotSameInstant(lhs, rhs)(pos)
+
+  def isSameRepresentation(lhs: Expression, rhs: Expression): IsSameRepresentation =
+    IsSameRepresentation(lhs, rhs)(pos)
+
+  def isNotSameRepresentation(lhs: Expression, rhs: Expression): IsNotSameRepresentation =
+    IsNotSameRepresentation(lhs, rhs)(pos)
+
   def isNotNormalized(expression: Expression, normalForm: NormalForm): IsNotNormalized =
     IsNotNormalized(expression, normalForm)(pos)
 

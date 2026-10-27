@@ -343,6 +343,14 @@ trait ExpressionBuilder extends Cypher25ParserListener {
         typeComparisonExpression(lhs, typeCtx)
       case nfCtx: Cypher25Parser.NormalFormComparisonContext =>
         normalFormComparisonExpression(lhs, nfCtx.normalForm(), nfCtx.NOT() != null, pos(nfCtx))
+      case chronCtx: Cypher25Parser.ChronologicalComparisonContext =>
+        chronologicalComparisonExpression(
+          lhs,
+          chronCtx.chronologicalOperator(),
+          chronCtx.NOT() != null,
+          chronCtx.expression6().ast[Expression](),
+          pos(chronCtx)
+        )
       case _ => throw new IllegalStateException(s"Unexpected parse result $advancedPart2Ctx")
     }
   }
@@ -427,6 +435,26 @@ trait ExpressionBuilder extends Cypher25ParserListener {
     if (not) IsNotNormalized(lhs, nf)(p)
     else IsNormalized(lhs, nf)(p)
   }
+
+  private def chronologicalComparisonExpression(
+    lhs: Expression,
+    chronoOp: Cypher25Parser.ChronologicalOperatorContext,
+    not: Boolean,
+    rhs: Expression,
+    p: InputPosition
+  ): Expression = {
+    if (chronoOp.BEFORE() != null) {
+      if (not) IsNotBefore(lhs, rhs)(p) else IsBefore(lhs, rhs)(p)
+    } else if (chronoOp.AFTER() != null) {
+      if (not) IsNotAfter(lhs, rhs)(p) else IsAfter(lhs, rhs)(p)
+    } else if (chronoOp.INSTANT() != null) {
+      if (not) IsNotSameInstant(lhs, rhs)(p) else IsSameInstant(lhs, rhs)(p)
+    } else {
+      if (not) IsNotSameRepresentation(lhs, rhs)(p) else IsSameRepresentation(lhs, rhs)(p)
+    }
+  }
+
+  final override def exitChronologicalOperator(ctx: Cypher25Parser.ChronologicalOperatorContext): Unit = {}
 
   final override def exitComparisonExpression6(ctx: Cypher25Parser.ComparisonExpression6Context): Unit = {}
 

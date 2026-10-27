@@ -17,9 +17,17 @@
 package org.neo4j.cypher.internal.rewriting.rewriters.astRewriters
 
 import org.neo4j.cypher.internal.CypherVersion
+import org.neo4j.cypher.internal.ast.IsAfter
+import org.neo4j.cypher.internal.ast.IsBefore
 import org.neo4j.cypher.internal.ast.IsNormalized
+import org.neo4j.cypher.internal.ast.IsNotAfter
+import org.neo4j.cypher.internal.ast.IsNotBefore
 import org.neo4j.cypher.internal.ast.IsNotNormalized
+import org.neo4j.cypher.internal.ast.IsNotSameInstant
+import org.neo4j.cypher.internal.ast.IsNotSameRepresentation
 import org.neo4j.cypher.internal.ast.IsNotTyped
+import org.neo4j.cypher.internal.ast.IsSameInstant
+import org.neo4j.cypher.internal.ast.IsSameRepresentation
 import org.neo4j.cypher.internal.ast.IsTyped
 import org.neo4j.cypher.internal.ast.semantics.SemanticState
 import org.neo4j.cypher.internal.expressions.Ands
@@ -116,5 +124,21 @@ case object NormalizeComparisons extends StepSequencer.Step with ASTRewriterFact
       In(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
     case c @ RegexMatch(lhs, rhs) =>
       RegexMatch(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
+    case c @ IsBefore(lhs, rhs) =>
+      IsBefore(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
+    case c @ IsNotBefore(lhs, rhs) =>
+      IsNotBefore(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
+    case c @ IsAfter(lhs, rhs) =>
+      IsAfter(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
+    case c @ IsNotAfter(lhs, rhs) =>
+      IsNotAfter(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
+    case c @ IsSameInstant(lhs, rhs) =>
+      IsSameInstant(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
+    case c @ IsNotSameInstant(lhs, rhs) =>
+      IsNotSameInstant(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
+    case c @ IsSameRepresentation(lhs, rhs) =>
+      IsSameRepresentation(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
+    case c @ IsNotSameRepresentation(lhs, rhs) =>
+      IsNotSameRepresentation(lhs.endoRewrite(copyVariables), rhs.endoRewrite(copyVariables))(c.position)
   })
 }
