@@ -115,17 +115,13 @@ public enum DurationFields {
     MILLISECONDS_OF_SECOND("millisecondsofsecond") {
         @Override
         public long asTimeStamp(long months, long days, long seconds, long nanos) {
-            return nanos / 1000_000;
+            return nanos / 1_000_000;
         }
     },
     MILLISECONDS("milliseconds") {
         @Override
         public long asTimeStamp(long months, long days, long seconds, long nanos) {
-            return DurationValue.safeAdd(
-                    DurationValue.safeMultiply(seconds, 1000, "milliseconds", "seconds=" + seconds),
-                    nanos / 1000_000,
-                    "milliseconds",
-                    "seconds=" + seconds + ", nanos=" + nanos);
+            return DurationValue.safeMultiplyAdd(seconds, 1000, nanos, "milliseconds");
         }
     },
     MICROSECONDS_OF_SECOND("microsecondsofsecond") {
@@ -137,11 +133,7 @@ public enum DurationFields {
     MICROSECONDS("microseconds") {
         @Override
         public long asTimeStamp(long months, long days, long seconds, long nanos) {
-            return DurationValue.safeAdd(
-                    DurationValue.safeMultiply(seconds, 1000_000, "microseconds", "seconds=" + seconds),
-                    nanos / 1000,
-                    "microseconds",
-                    "seconds=" + seconds + ", nanos=" + nanos);
+            return DurationValue.safeMultiplyAdd(seconds, 1_000_000, nanos, "microseconds");
         }
     },
     NANOSECONDS_OF_SECOND("nanosecondsofsecond") {
@@ -153,11 +145,7 @@ public enum DurationFields {
     NANOSECONDS("nanoseconds") {
         @Override
         public long asTimeStamp(long months, long days, long seconds, long nanos) {
-            return DurationValue.safeAdd(
-                    DurationValue.safeMultiply(seconds, NANOS_PER_SECOND, "nanoseconds", "seconds=" + seconds),
-                    nanos,
-                    "nanoseconds",
-                    "seconds=" + seconds + ", nanos=" + nanos);
+            return DurationValue.safeMultiplyAdd(seconds, NANOS_PER_SECOND, nanos, "nanoseconds");
         }
     };
 

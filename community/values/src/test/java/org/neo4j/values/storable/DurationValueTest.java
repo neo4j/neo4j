@@ -1242,6 +1242,96 @@ class DurationValueTest {
     }
 
     @Test
+    void shouldHandleNegativeNanosAtBoundary() {
+        assertEquals(
+                longValue(Long.MIN_VALUE), duration(0, 0, 0, Long.MIN_VALUE).get("nanoseconds"));
+        assertEquals(
+                longValue(Long.MIN_VALUE),
+                duration(0, 0, Long.MIN_VALUE / 1_000_000_000L, Long.MIN_VALUE % 1_000_000_000L)
+                        .get("nanoseconds"));
+    }
+
+    @Test
+    void shouldHandleNegativeAccessorAtBoundary() {
+        assertEquals(
+                longValue(-9_223_372_036_854_775_001L),
+                duration(0, 0, -9_223_372_036_854_776L, 999_999_999L).get("milliseconds"));
+        assertEquals(
+                longValue(-9_223_372_036_854_000_001L),
+                duration(0, 0, -9_223_372_036_855L, 999_999_999L).get("microseconds"));
+        assertEquals(
+                longValue(Long.MIN_VALUE),
+                duration(0, 0, -9_223_372_037L, 145_224_192L).get("nanoseconds"));
+    }
+
+    @Test
+    void shouldThrowOnNegativeAccessorOnePastBoundary() {
+        assertDurationOverflow(() -> duration(0, 0, -9_223_372_037L, 0).get("nanoseconds"), "nanoseconds");
+        assertDurationOverflow(() -> duration(0, 0, -9_223_372_036_854_776L, 0).get("milliseconds"), "milliseconds");
+        assertDurationOverflow(() -> duration(0, 0, -9_223_372_036_855L, 0).get("microseconds"), "microseconds");
+    }
+
+    @Test
+    void shouldHandlePositiveAccessorAtExactBoundary() {
+        assertEquals(
+                longValue(Long.MAX_VALUE),
+                duration(0, 0, 9_223_372_036L, 854_775_807L).get("nanoseconds"));
+        assertEquals(
+                longValue(Long.MAX_VALUE),
+                duration(0, 0, 9_223_372_036_854_775L, 807_000_000L).get("milliseconds"));
+        assertEquals(
+                longValue(Long.MAX_VALUE),
+                duration(0, 0, 9_223_372_036_854L, 775_807_000L).get("microseconds"));
+        assertDurationOverflow(
+                () -> duration(0, 0, 9_223_372_036L, 854_775_808L).get("nanoseconds"), "nanoseconds");
+        assertDurationOverflow(
+                () -> duration(0, 0, 9_223_372_036_854_775L, 808_000_000L).get("milliseconds"), "milliseconds");
+        assertDurationOverflow(
+                () -> duration(0, 0, 9_223_372_036_854L, 775_808_000L).get("microseconds"), "microseconds");
+    }
+
+    @Test
+    void shouldHandleNegativeAccessorWithAddendEqualToRemainder() {
+        assertEquals(
+                longValue(Long.MIN_VALUE),
+                duration(0, 0, -9_223_372_036_854_776L, 192_000_000L).get("milliseconds"));
+        assertEquals(
+                longValue(Long.MIN_VALUE),
+                duration(0, 0, -9_223_372_036_855L, 224_192_000L).get("microseconds"));
+    }
+
+    @Test
+    void shouldThrowWhenProductUnderflowsBelowTheSalvageableBoundary() {
+        assertDurationOverflow(
+                () -> duration(0, 0, -9_223_372_038L, 999_999_999L).get("nanoseconds"), "nanoseconds");
+        assertDurationOverflow(
+                () -> duration(0, 0, -9_223_372_036_854_777L, 999_999_999L).get("milliseconds"), "milliseconds");
+        assertDurationOverflow(
+                () -> duration(0, 0, -9_223_372_036_856L, 999_999_999L).get("microseconds"), "microseconds");
+    }
+
+    @Test
+    void shouldFormatTheTotalNanosOfTheMinimumDuration() {
+        assertEquals("-9223372036854775808", duration(0, 0, 0, Long.MIN_VALUE).format("N"));
+    }
+
+    @Test
+    void shouldKeepTheSecondsOnlyDescriptionForMultiplicationOverflow() {
+        assertThatThrownBy(() -> duration(0, 0, 9_223_372_037L, 0).get("nanoseconds"))
+                .hasMessageContaining("Value was seconds=9223372037")
+                .hasMessageNotContaining("nanos=");
+        assertThatThrownBy(() -> duration(0, 0, -9_223_372_037L, 0).get("nanoseconds"))
+                .hasMessageContaining("Value was seconds=-9223372037")
+                .hasMessageNotContaining("nanos=");
+    }
+
+    @Test
+    void shouldKeepTheCombinedDescriptionForAdditionOverflow() {
+        assertThatThrownBy(() -> duration(0, 0, 9_223_372_036L, 854_775_808L).get("nanoseconds"))
+                .hasMessageContaining("Value was seconds=9223372036, nanos=854775808");
+    }
+
+    @Test
     void shouldThrowOnPlusUnitOverflow() {
         DurationValue duration = duration(0, 0, Long.MAX_VALUE, 0);
         assertDurationOverflow(() -> duration.plus(Long.MAX_VALUE, ChronoUnit.HOURS), "duration()");

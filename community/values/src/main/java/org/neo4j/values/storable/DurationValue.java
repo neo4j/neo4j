@@ -1423,6 +1423,35 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
         }
     }
 
+    /**
+     * Computes a scaled duration accessor exactly, reporting 22015/22N28 only when the result is out of long range.
+     * {@code factor} is one of the nanosecond scales (1000, 1_000_000, NANOS_PER_SECOND) and {@code nanos} is the
+     * normalized non-negative sub-second component.
+     */
+    static long safeMultiplyAdd(long seconds, long factor, long nanos, String operation) {
+        long addend = nanos / (NANOS_PER_SECOND / factor);
+        long product;
+        try {
+            product = Math.multiplyExact(seconds, factor);
+        } catch (ArithmeticException e) {
+            if (seconds >= 0) {
+                throw invalidDuration(operation, "seconds=" + seconds, e);
+            }
+            // A normalized negative duration carries a borrow in seconds that the non-negative nanos gives back.
+            long lo = Math.floorDiv(Long.MIN_VALUE, factor);
+            long remLo = Math.floorMod(Long.MIN_VALUE, factor);
+            if (seconds != lo || addend < remLo) {
+                throw invalidDuration(operation, "seconds=" + seconds, e);
+            }
+            return Long.MIN_VALUE + (addend - remLo);
+        }
+        try {
+            return Math.addExact(product, addend);
+        } catch (ArithmeticException e) {
+            throw invalidDuration(operation, "seconds=" + seconds + ", nanos=" + nanos, e);
+        }
+    }
+
     /** Scales a duration field into a smaller unit, e.g. {@code years * 12}, naming the field in the failure. */
     private static long scale(long value, long factor, String field) {
         return safeMultiply(value, factor, "duration()", field + "=" + value);
