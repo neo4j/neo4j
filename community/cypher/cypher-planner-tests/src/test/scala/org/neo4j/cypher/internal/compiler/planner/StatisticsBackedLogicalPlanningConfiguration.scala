@@ -32,7 +32,6 @@ import org.neo4j.cypher.graphcounts.NodeCount
 import org.neo4j.cypher.graphcounts.RelationshipCount
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.CypherVersionHelpers.randomVersion
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature
 import org.neo4j.cypher.internal.compiler.CypherPlannerConfiguration
 import org.neo4j.cypher.internal.compiler.ExecutionModel
@@ -2208,8 +2207,7 @@ class StatisticsBackedLogicalPlanningConfiguration(
   traverseAccessSnapshot: TraverseAccessSnapshot,
   options: StatisticsBackedLogicalPlanningConfigurationBuilder.Options,
   settings: Map[Setting[_], AnyRef]
-) extends LogicalPlanConstructionTestSupport
-    with AstConstructionTestSupport {
+) extends LogicalPlanConstructionTestSupport {
 
   // Hack to guarantee coverage in all versions
   def plan(query: String): LogicalPlan = plan(randomVersion(), query)

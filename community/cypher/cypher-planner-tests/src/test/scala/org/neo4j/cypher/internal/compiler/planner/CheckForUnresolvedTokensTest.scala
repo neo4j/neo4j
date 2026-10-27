@@ -25,7 +25,6 @@ import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.CypherVersionHelpers.equalInAllVersions
 import org.neo4j.cypher.internal.CypherVersionTestSupport
 import org.neo4j.cypher.internal.ast.ASTAnnotationMap
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.Query
 import org.neo4j.cypher.internal.ast.semantics.ExpressionTypeInfo
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
@@ -63,7 +62,6 @@ import org.neo4j.values.storable.TemporalValue.TemporalFields
 import scala.jdk.CollectionConverters.SetHasAsScala
 
 class CheckForUnresolvedTokensTest extends CypherPlannerTestSuite
-    with AstConstructionTestSupport
     with LogicalPlanConstructionTestSupport
     with CypherVersionTestSupport {
 

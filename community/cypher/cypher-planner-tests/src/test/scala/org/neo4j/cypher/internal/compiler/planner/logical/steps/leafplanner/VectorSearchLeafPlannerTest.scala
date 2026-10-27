@@ -19,10 +19,8 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.steps.leafplanner
 
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
-import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningTestSupport2
 import org.neo4j.cypher.internal.compiler.planner.logical.ordering.InterestingOrderConfig
 import org.neo4j.cypher.internal.expressions.RelTypeName
@@ -40,8 +38,7 @@ import org.neo4j.cypher.internal.util.symbols.invariantTypeSpec
 import org.neo4j.exceptions.IndexSearchException
 import org.neo4j.exceptions.InternalException
 
-class VectorSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalPlanningTestSupport2
-    with AstConstructionTestSupport with QueryExpressionConstructionTestSupport {
+class VectorSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalPlanningTestSupport2 {
 
   private val embedding = listOfInt(1, 2, 3)
   private val limit = literalInt(10)

@@ -19,7 +19,6 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical
 
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
@@ -69,7 +68,7 @@ import org.neo4j.cypher.internal.util.symbols.CTNode
 import org.scalatest.Assertion
 import org.scalatest.OptionValues
 
-class CardinalityCostModelTest extends CypherPlannerTestSuite with AstConstructionTestSupport
+class CardinalityCostModelTest extends CypherPlannerTestSuite
     with LogicalPlanConstructionTestSupport with OptionValues {
 
   private val SMALL_CHUNK_SIZE = 128

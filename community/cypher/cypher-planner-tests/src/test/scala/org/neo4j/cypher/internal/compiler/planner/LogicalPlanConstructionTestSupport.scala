@@ -20,7 +20,12 @@
 package org.neo4j.cypher.internal.compiler.planner
 
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
+import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport
 import org.neo4j.cypher.internal.ir.EagernessReason
+import org.neo4j.cypher.internal.logical.plans.LogicalPlan
+import org.neo4j.cypher.internal.logical.plans.NestedPlanCollectExpression
+import org.neo4j.cypher.internal.logical.plans.NestedPlanExistsExpression
+import org.neo4j.cypher.internal.logical.plans.NestedPlanGetByNameExpression
 import org.neo4j.cypher.internal.planner.spi.PlanningAttributesTestStubs
 import org.neo4j.cypher.internal.util.attribution.Id
 import org.neo4j.cypher.internal.util.attribution.IdGen
@@ -28,8 +33,8 @@ import org.neo4j.cypher.internal.util.attribution.SequentialIdGen
 
 import scala.language.implicitConversions
 
-trait LogicalPlanConstructionTestSupport extends PlanningAttributesTestStubs {
-  self: AstConstructionTestSupport =>
+trait LogicalPlanConstructionTestSupport extends AstConstructionTestSupport with PlanningAttributesTestStubs
+    with QueryExpressionConstructionTestSupport {
 
   implicit val idGen: IdGen = new SequentialIdGen()
 
@@ -40,4 +45,21 @@ trait LogicalPlanConstructionTestSupport extends PlanningAttributesTestStubs {
 
   def readDeleteConflict(entity: String, id1: Int, id2: Int): EagernessReason.ReasonWithConflict =
     EagernessReason.ReadDeleteConflict(entity).withConflict(EagernessReason.Conflict(Id(id1), Id(id2)))
+
+  def nestedCollectExpr(
+    plan: LogicalPlan,
+    projection: String,
+    solvedExpressionAsString: String
+  ): NestedPlanCollectExpression =
+    NestedPlanCollectExpression(plan, varFor(projection), solvedExpressionAsString)(pos)
+
+  def nestedExistsExpr(plan: LogicalPlan, solvedExpressionAsString: String): NestedPlanExistsExpression =
+    NestedPlanExistsExpression(plan, solvedExpressionAsString)(pos)
+
+  def nestedGetColumnExpr(
+    plan: LogicalPlan,
+    columnVarName: String,
+    solvedExpressionAsString: String
+  ): NestedPlanGetByNameExpression =
+    NestedPlanGetByNameExpression(plan, varFor(columnVarName), solvedExpressionAsString)(pos)
 }

@@ -19,7 +19,6 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.plans.rewriter
 
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.helpers.LogicalPlanBuilder
@@ -41,7 +40,7 @@ import org.neo4j.cypher.internal.util.attribution.Id
 import org.neo4j.cypher.internal.util.attribution.SameId
 import org.neo4j.cypher.internal.util.symbols.CTAny
 
-class ForAllRepetitionsPredicateRewriterTest extends CypherPlannerTestSuite with AstConstructionTestSupport
+class ForAllRepetitionsPredicateRewriterTest extends CypherPlannerTestSuite
     with LogicalPlanConstructionTestSupport {
 
   // (start) ((x)-[r]->(y)-[q]->(z))* (end)

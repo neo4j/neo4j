@@ -21,13 +21,13 @@ package org.neo4j.cypher.internal.compiler.planner.logical
 
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.helpers.LogicalPlanBuilder
+import org.neo4j.cypher.internal.compiler.planner.LogicalPlanConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
 import org.neo4j.cypher.internal.compiler.planner.logical.LimitBeforeCountRewriter.limitSafeExpressionFrom
-import org.neo4j.cypher.internal.logical.plans.LogicalPlanAstConstructionTestSupport
 
 class LimitBeforeCountPlanningIntegrationTest extends CypherPlannerTestSuite
     with LogicalPlanningIntegrationTestSupport
-    with LogicalPlanAstConstructionTestSupport {
+    with LogicalPlanConstructionTestSupport {
 
   private val supportedOperators: Seq[String] = Seq(">", ">=", "<", "<=", "=") // <> is rewritten to NOT =
 

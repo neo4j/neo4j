@@ -19,7 +19,6 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.plans.rewriter
 
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.helpers.LogicalPlanBuilder
@@ -60,7 +59,7 @@ import org.scalatest.OptionValues
 import scala.reflect.ClassTag
 
 class UnnestApplyTest extends CypherPlannerTestSuite with LogicalPlanningAttributesTestSupport
-    with LogicalPlanConstructionTestSupport with AstConstructionTestSupport with ProcedureTestSupport
+    with LogicalPlanConstructionTestSupport with ProcedureTestSupport
     with OptionValues {
 
   private val po_n: ProvidedOrder = DefaultProvidedOrderFactory.asc(v"n")

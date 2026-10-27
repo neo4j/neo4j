@@ -21,6 +21,7 @@ package org.neo4j.cypher.internal.compiler.helpers
 
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.ToExpression
+import org.neo4j.cypher.internal.logical.builder.Parser
 import org.neo4j.cypher.internal.logical.plans.CompositeQueryExpression
 import org.neo4j.cypher.internal.logical.plans.EntityFilterQueryExpression
 import org.neo4j.cypher.internal.logical.plans.ExclusiveBound
@@ -75,7 +76,7 @@ trait QueryExpressionConstructionTestSupport {
   def matchEntities(e: ToExpression): MatchEntitySetQueryExpression[Expression] =
     MatchEntitySetQueryExpression(toExpression(e))
 
-  def intersection(sets: Expression*): IntersectionMatchEntitySetQueryExpression[Expression] =
+  def intersection(sets: ToExpression*): IntersectionMatchEntitySetQueryExpression[Expression] =
     IntersectionMatchEntitySetQueryExpression(sets.map(matchEntities))
 
   def preparedEntityFilter(e: ToExpression): PreparedEntityFilterExpression[Expression] =
@@ -86,7 +87,7 @@ trait QueryExpressionConstructionTestSupport {
   private def toExpression(expr: ToExpression): Expression =
     expr match {
       case ToExpression.FromExpression(expr) => expr
-      case ToExpression.FromString(_)        => throw new IllegalArgumentException("Strings are not supported yet")
+      case ToExpression.FromString(str)      => Parser.Latest.parseExpression(str)
     }
 }
 

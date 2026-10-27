@@ -20,10 +20,8 @@
 package org.neo4j.cypher.internal.compiler.planner.logical
 
 import org.neo4j.cypher.internal.CypherVersion
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.VectorSearchWithComplexPattern
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
-import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.AttributeComparisonStrategy
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningAttributesTestSupport
@@ -67,9 +65,7 @@ class VectorSearchWithComplexPatternPlanningIntegrationTest
 
 abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTestSuite
     with LogicalPlanningIntegrationTestSupport
-    with AstConstructionTestSupport
     with LogicalPlanConstructionTestSupport
-    with QueryExpressionConstructionTestSupport
     with LogicalPlanningAttributesTestSupport {
 
   protected def movieLabelCardinality: Double = 80.0
@@ -1629,10 +1625,10 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
     val planner = plannerBuilder().build()
 
     val query =
-      """CALL { 
-        |  MATCH (a:Movie) RETURN a 
-        |  UNION 
-        |  MATCH (a:Director) RETURN a 
+      """CALL {
+        |  MATCH (a:Movie) RETURN a
+        |  UNION
+        |  MATCH (a:Director) RETURN a
         |}
         |MATCH (m:Movie)
         |  SEARCH m IN (
@@ -1673,10 +1669,10 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
     val planner = plannerBuilder().build()
 
     val query =
-      """CALL { 
-        |  MATCH (a:Movie) RETURN a 
-        |  UNION 
-        |  MATCH (a:Director) RETURN a 
+      """CALL {
+        |  MATCH (a:Movie) RETURN a
+        |  UNION
+        |  MATCH (a:Director) RETURN a
         |}
         |MATCH (a:Movie)
         |  SEARCH a IN (
@@ -2279,8 +2275,8 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
   private val comparisons: Seq[(String, QueryExpression[Expression])] = valuesToCompare.flatMap {
     case (cypher, expression) =>
       Seq(
-        (s"IN [ $cypher ]", QueryExpressionConstructionTestSupport.single(expression)),
-        (s"= $cypher", QueryExpressionConstructionTestSupport.single(expression)),
+        (s"IN [ $cypher ]", single(expression)),
+        (s"= $cypher", single(expression)),
         (s"< $cypher", rangeExpression(lt(expression))),
         (s"<= $cypher", rangeExpression(lte(expression))),
         (s"> $cypher", rangeExpression(gt(expression))),
@@ -2461,7 +2457,7 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
         vector = "$embedding",
         limit = "10",
         propertyFilter = Some(
-          QueryExpressionConstructionTestSupport.composite(
+          composite(
             rangeExpression(gt(literalInt(8))),
             rangeExpression(lt(literalInt(2010)))
           )
@@ -2483,7 +2479,7 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
     val imdbRatingEquals8 = TestPredicate(
       "movie.imdbRating = 8",
       "movie.imdbRating = 8",
-      QueryExpressionConstructionTestSupport.single(literalInt(8)),
+      single(literalInt(8)),
       PlannerDefaults.DEFAULT_EQUALITY_SELECTIVITY * PlannerDefaults.DEFAULT_PROPERTY_SELECTIVITY
     )
 

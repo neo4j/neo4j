@@ -30,7 +30,6 @@ import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.CypherVersionHelpers.randomVersion
 import org.neo4j.cypher.internal.CypherVersionTestSupport
 import org.neo4j.cypher.internal.ast.ASTAnnotationMap
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.IrHint
 import org.neo4j.cypher.internal.ast.IsTyped
 import org.neo4j.cypher.internal.ast.SetExactPropertiesFromMapItem
@@ -148,8 +147,7 @@ import org.neo4j.internal.schema.constraints.SchemaValueType
 import scala.util.Success
 import scala.util.Try
 
-trait LogicalPlanningTestSupport extends AstConstructionTestSupport
-    with LogicalPlanConstructionTestSupport
+trait LogicalPlanningTestSupport extends LogicalPlanConstructionTestSupport
     with CypherVersionTestSupport {
   self: CypherPlannerTestSuite =>
 

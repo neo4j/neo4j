@@ -20,10 +20,10 @@
 package org.neo4j.cypher.internal.compiler.planner.logical
 
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
+import org.neo4j.cypher.internal.compiler.planner.LogicalPlanConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
 import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.column
 import org.neo4j.cypher.internal.logical.plans.GetValue
-import org.neo4j.cypher.internal.logical.plans.LogicalPlanAstConstructionTestSupport
 
 /**
  * MergeInPredicates runs before planning, so the merged list decides the index seek. Merging respects three-valued
@@ -31,7 +31,7 @@ import org.neo4j.cypher.internal.logical.plans.LogicalPlanAstConstructionTestSup
  */
 class MergeInPredicatesPlanningIntegrationTest extends CypherPlannerTestSuite
     with LogicalPlanningIntegrationTestSupport
-    with LogicalPlanAstConstructionTestSupport {
+    with LogicalPlanConstructionTestSupport {
 
   private val planner = plannerBuilder()
     .setAllNodesCardinality(1000)

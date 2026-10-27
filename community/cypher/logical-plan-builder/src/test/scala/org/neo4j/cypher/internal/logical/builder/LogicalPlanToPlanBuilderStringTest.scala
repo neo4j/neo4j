@@ -1978,6 +1978,35 @@ class LogicalPlanToPlanBuilderStringTest
   )
 
   testPlan(
+    "nodeVectorIndexSearch with non-literal filters",
+    new TestPlanBuilder()
+      .produceResults("x")
+      .apply()
+      .|.nodeVectorIndexSearch(
+        "x",
+        Seq("L"),
+        Seq("prop"),
+        "'index'",
+        "[1, 2, 3]",
+        "10",
+        argumentIds = Set("y"),
+        entityFilter = intersection(varFor("a"), varFor("b")),
+        propertyFilter = Some(between(gte("$lower"), lt("y.prop")))
+      )
+      .nodeVectorIndexSearch(
+        "y",
+        Seq("L"),
+        Seq("prop"),
+        "'index'",
+        "[1, 2, 3]",
+        "10",
+        entityFilter = matchEntities("$ids"),
+        propertyFilter = Some(single("$value"))
+      )
+      .build()
+  )
+
+  testPlan(
     "relationshipVectorIndexSearch",
     new TestPlanBuilder()
       .produceResults("r1", "r2")

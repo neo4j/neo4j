@@ -20,12 +20,10 @@
 package org.neo4j.cypher.internal.compiler.planner.logical
 
 import org.neo4j.cypher.internal.CypherVersion
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.ExecutionModel
-import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningAttributesTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
@@ -429,10 +427,8 @@ abstract class FulltextWithComplexPatternPlanningIntegrationTestBase
 
 abstract class FulltextSearchPlanningIntegrationTestBase extends CypherPlannerTestSuite
     with LogicalPlanningIntegrationTestSupport
-    with AstConstructionTestSupport
     with LogicalPlanConstructionTestSupport
-    with LogicalPlanningAttributesTestSupport
-    with QueryExpressionConstructionTestSupport {
+    with LogicalPlanningAttributesTestSupport {
 
   protected def movieLabelCardinality: Double = 80.0
 

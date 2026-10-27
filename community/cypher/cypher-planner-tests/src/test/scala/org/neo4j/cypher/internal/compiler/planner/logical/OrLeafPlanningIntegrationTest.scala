@@ -20,7 +20,6 @@
 package org.neo4j.cypher.internal.compiler.planner.logical
 
 import org.neo4j.configuration.GraphDatabaseInternalSettings
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanConstructionTestSupport
@@ -46,7 +45,6 @@ import scala.concurrent.duration.Duration
 class OrLeafPlanningIntegrationTest
     extends CypherPlannerTestSuite
     with LogicalPlanningIntegrationTestSupport
-    with AstConstructionTestSupport
     with LogicalPlanConstructionTestSupport
     with CypherScalaCheckDrivenPropertyChecks {
 

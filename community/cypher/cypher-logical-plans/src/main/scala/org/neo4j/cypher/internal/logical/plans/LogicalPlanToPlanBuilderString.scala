@@ -2823,6 +2823,8 @@ object LogicalPlanToPlanBuilderString {
       case None    => Param("None")
     }
 
+    private def quotedExpression(expression: Expression): Param = expressionStringifier(expression).quoted
+
     /**
      * This is the inverse of [[QueryExpressionConstructionTestSupport]]
      */
@@ -2836,7 +2838,7 @@ object LogicalPlanToPlanBuilderString {
       case RangeQueryExpression(InequalitySeekRangeWrapper(range)) =>
         call("rangeExpression", range)
       case SingleQueryExpression(expression) =>
-        call("single", expression)
+        call("single", quotedExpression(expression))
       case queryExpression: QueryExpression[Expression] =>
         // Ideally, we should not get here, but as QueryExpression is an extensive trait, there is this fallback
         queryExpression.toString
@@ -2845,22 +2847,22 @@ object LogicalPlanToPlanBuilderString {
     implicit def fromEntityFilterQueryExpression: ToParam[EntityFilterQueryExpression[Expression]] = {
       case MatchAllQueryExpression => call("matchAll")
       case PreparedEntityFilterExpression(expression) =>
-        call("preparedEntityFilter", expression)
+        call("preparedEntityFilter", quotedExpression(expression))
       case MatchEntitySetQueryExpression(expression) =>
-        call("matchEntities", expression)
+        call("matchEntities", quotedExpression(expression))
       case IntersectionMatchEntitySetQueryExpression(inner) =>
-        call("intersection", inner.map(_.expression): _*)
+        call("intersection", inner.map(set => quotedExpression(set.expression)): _*)
     }
 
     implicit def fromInequalitySeekRange: ToParam[InequalitySeekRange[Expression]] = {
       case RangeGreaterThan(NonEmptyList(ExclusiveBound(expression))) =>
-        call("gt", expression)
+        call("gt", quotedExpression(expression))
       case RangeGreaterThan(NonEmptyList(InclusiveBound(expression))) =>
-        call("gte", expression)
+        call("gte", quotedExpression(expression))
       case RangeLessThan(NonEmptyList(ExclusiveBound(expression))) =>
-        call("lt", expression)
+        call("lt", quotedExpression(expression))
       case RangeLessThan(NonEmptyList(InclusiveBound(expression))) =>
-        call("lte", expression)
+        call("lte", quotedExpression(expression))
       case other =>
         // Ideally, we should not get here, but as QueryExpression is an extensive trait, there is this fallback
         other.toString

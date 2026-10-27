@@ -22,7 +22,6 @@ package org.neo4j.cypher.internal.compiler.planner.logical
 import org.neo4j.configuration.GraphDatabaseInternalSettings
 import org.neo4j.configuration.GraphDatabaseInternalSettings.RemoteBatchPropertiesImplementation
 import org.neo4j.configuration.GraphDatabaseInternalSettings.RemoteNodeIndexWriteOperators
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.ExecutionModel
 import org.neo4j.cypher.internal.compiler.ExecutionModel.BatchedParallel
@@ -62,7 +61,6 @@ class ParallelRuntimeRemoteBatchPropertiesWritePlanningIntegrationTest
 abstract class AbstractRemoteBatchPropertiesWritePlanningIntegrationTest(executionModel: ExecutionModel)
     extends CypherPlannerTestSuite
     with LogicalPlanningIntegrationTestSupport
-    with AstConstructionTestSupport
     with LogicalPlanConstructionTestSupport {
 
   protected val orderPreserving: Boolean

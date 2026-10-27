@@ -19,7 +19,6 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.plans.rewriter
 
-import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.helpers.LogicalPlanBuilder
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanConstructionTestSupport
@@ -31,8 +30,7 @@ import org.neo4j.cypher.internal.logical.plans.StatefulShortestPath
 
 class CompressAnonymousVariablesTest extends CypherPlannerTestSuite
     with LogicalPlanningAttributesTestSupport
-    with LogicalPlanConstructionTestSupport
-    with AstConstructionTestSupport {
+    with LogicalPlanConstructionTestSupport {
 
   test("should compress anonymous variables in simple plan") {
     val plan = new LogicalPlanBuilder()
