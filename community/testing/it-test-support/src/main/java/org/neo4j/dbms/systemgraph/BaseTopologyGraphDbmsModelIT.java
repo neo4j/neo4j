@@ -40,8 +40,6 @@ import static org.neo4j.dbms.systemgraph.TopologyGraphDbmsModel.DATABASE_LABEL;
 import static org.neo4j.dbms.systemgraph.TopologyGraphDbmsModel.DATABASE_MIRROR_DESCRIPTOR_PROPERTY;
 import static org.neo4j.dbms.systemgraph.TopologyGraphDbmsModel.DATABASE_NAME_LABEL;
 import static org.neo4j.dbms.systemgraph.TopologyGraphDbmsModel.DATABASE_NAME_PROPERTY;
-import static org.neo4j.dbms.systemgraph.TopologyGraphDbmsModel.DATABASE_PRIMARIES_PROPERTY;
-import static org.neo4j.dbms.systemgraph.TopologyGraphDbmsModel.DATABASE_SECONDARIES_PROPERTY;
 import static org.neo4j.dbms.systemgraph.TopologyGraphDbmsModel.DATABASE_SEEDING_SERVERS_PROPERTY;
 import static org.neo4j.dbms.systemgraph.TopologyGraphDbmsModel.DATABASE_SEED_CONFIG_PROPERTY;
 import static org.neo4j.dbms.systemgraph.TopologyGraphDbmsModel.DATABASE_SEED_CREDENTIALS_ENCRYPTED_PROPERTY;
@@ -386,12 +384,6 @@ public abstract class BaseTopologyGraphDbmsModelIT {
                     DATABASE_CREATED_AT_PROPERTY,
                     ZonedDateTime.ofInstant(Instant.ofEpochMilli(creationTime), ZoneId.systemDefault()));
             node.setProperty(DATABASE_STORE_RANDOM_ID_PROPERTY, random);
-            return this;
-        }
-
-        public DatabaseNodeBuilder withAllocationNumbers(int primaries, int secondaries) {
-            node.setProperty(DATABASE_PRIMARIES_PROPERTY, primaries);
-            node.setProperty(DATABASE_SECONDARIES_PROPERTY, secondaries);
             return this;
         }
 
