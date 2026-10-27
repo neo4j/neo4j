@@ -1468,6 +1468,96 @@ class EagerPlanningIntegrationTest extends CypherPlannerTestSuite
     )
   }
 
+  test("should be eager between projecting a label disjunction and setting one of its labels") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100)
+      .setLabelCardinality("Person", 50)
+      .build()
+
+    val query =
+      """MATCH (a:Person), (b:Person)
+        |WITH a, (b:A OR b:B) AS f
+        |SET a:A
+        |RETURN f""".stripMargin
+
+    val plan = planner.plan(query)
+
+    plan should equal(
+      planner.planBuilder()
+        .produceResults("f")
+        .eager(ListSet(LabelReadSetConflict(labelName("A")).withConflict(Conflict(Id(2), Id(0)))))
+        .setLabels("a", "A")
+        .eager(ListSet(LabelReadSetConflict(labelName("A")).withConflict(Conflict(Id(2), Id(4)))))
+        .projection("b:A OR b:B AS f")
+        .cartesianProduct()
+        .|.nodeByLabelScan("b", "Person", IndexOrderNone)
+        .nodeByLabelScan("a", "Person", IndexOrderNone)
+        .build()
+    )
+  }
+
+  test("should be eager between setting a label and filtering on a label disjunction containing it") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100)
+      .setLabelCardinality("Person", 50)
+      .setLabelCardinality("A", 10)
+      .setLabelCardinality("B", 10)
+      .setRelationshipCardinality("()-[:R]->()", 100)
+      .setRelationshipCardinality("(:Person)-[:R]->()", 100)
+      .build()
+
+    val query =
+      """MATCH (a:Person)-[:R]->(b)
+        |SET a:A
+        |WITH b WHERE b:A OR b:B
+        |RETURN count(*) AS c""".stripMargin
+
+    val plan = planner.plan(query)
+
+    plan should equal(
+      planner.planBuilder()
+        .produceResults("c")
+        .aggregation(Seq(), Seq("count(*) AS c"))
+        .filter("b:A OR b:B")
+        .eager(ListSet(LabelReadSetConflict(labelName("A")).withConflict(Conflict(Id(4), Id(2)))))
+        .setLabels("a", "A")
+        .expandAll("(a)-[:R]->(b)")
+        .nodeByLabelScan("a", "Person", IndexOrderNone)
+        .build()
+    )
+  }
+
+  test("should not be eager between filtering on a label disjunction and creating a node with a different label") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(1000)
+      .setLabelCardinality("X", 10)
+      .setLabelCardinality("A", 500)
+      .setLabelCardinality("B", 500)
+      .setLabelCardinality("C", 10)
+      .setRelationshipCardinality("()-[:R]->()", 100)
+      .setRelationshipCardinality("(:X)-[:R]->()", 10)
+      .setRelationshipCardinality("()-[:R]->(:A)", 50)
+      .setRelationshipCardinality("()-[:R]->(:B)", 50)
+      .setRelationshipCardinality("(:X)-[:R]->(:A)", 5)
+      .setRelationshipCardinality("(:X)-[:R]->(:B)", 5)
+      .build()
+
+    val query =
+      """MATCH (x:X)-[:R]->(m)
+        |WHERE m:A OR m:B
+        |CREATE (:C)""".stripMargin
+
+    val plan = planner.plan(query).stripProduceResults
+
+    plan shouldEqual planner.subPlanBuilder()
+      .emptyResult()
+      .create(createNode("anon_0", "C"))
+      .filter("m:A OR m:B")
+      .expandAll("(x)-[:R]->(m)")
+      .nodeByLabelScan("x", "X", IndexOrderNone)
+      .build()
+  }
+
   test("MATCH (n:Movie) SET n:$(n.genre) REMOVE n.genre RETURN n;") {
     val planner = plannerBuilder()
       .setAllNodesCardinality(100)

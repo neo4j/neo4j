@@ -126,6 +126,13 @@ class ExpressionsTest extends AnyFunSuite with Matchers with AstConstructionTest
     )
   }
 
+  test("extract any label expression") {
+    expectLabelExpression(
+      hasAnyLabel(varFor("item"), "Item", "Offer"),
+      SolvableLabelExpression.label("Item").or(SolvableLabelExpression.label("Offer"))
+    )
+  }
+
   test("extract xor label expression") {
     expectLabelExpression(
       xor(hasLabels("item", "Item"), hasALabel("item")),

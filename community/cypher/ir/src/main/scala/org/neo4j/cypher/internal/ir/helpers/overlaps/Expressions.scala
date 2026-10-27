@@ -25,6 +25,7 @@ import org.neo4j.cypher.internal.expressions.CachedProperty
 import org.neo4j.cypher.internal.expressions.Equals
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.HasALabel
+import org.neo4j.cypher.internal.expressions.HasAnyLabel
 import org.neo4j.cypher.internal.expressions.HasLabels
 import org.neo4j.cypher.internal.expressions.HasTypes
 import org.neo4j.cypher.internal.expressions.In
@@ -93,6 +94,7 @@ object Expressions {
    * Extract a label expression if the expression matches either of:
    *   - The label wildcard (:%)
    *   - A specific label (:Item)
+   *   - Any of several labels (:Item|Offer)
    *   - A logic combinator: NOT, AND(s), OR(s), XOR where sub-expressions are all label expressions
    * This will reject the combination of label expressions with other types of expressions:
    * {{{
@@ -109,6 +111,8 @@ object Expressions {
         TailRecOption.some(SolvableLabelExpression.wildcard)
       case HasLabels(_, Seq(label)) =>
         TailRecOption.some(SolvableLabelExpression.label(label.name))
+      case HasAnyLabel(_, labels) if labels.nonEmpty =>
+        TailRecOption.some(labels.map(label => SolvableLabelExpression.label(label.name)).reduceLeft(_.or(_)))
       case HasTypes(_, Seq(relType)) =>
         // Note: The logic for RelType and Labels is currently the same when using overlap logic so we can consider the RelType to be a Label in this instance
         // but this should be updated when specific overlap logic for RelTypes is added.
