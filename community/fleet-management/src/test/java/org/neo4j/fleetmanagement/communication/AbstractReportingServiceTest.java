@@ -105,6 +105,48 @@ class AbstractReportingServiceTest {
     }
 
     @Test
+    void callApi_ignoresUnknownFieldsInResponseAndNestedConfig() throws IOException {
+        String json = """
+                {
+                  "status": "ok",
+                  "future_top_level_field": {"nested": true},
+                  "plugin_config": {
+                    "new_token": "token",
+                    "future_config_field": 42,
+                    "metrics": [{
+                      "name": "m", "metric_name": "n", "tags": ["t"], "metric_type": "GAUGE",
+                      "future_metric_field": true
+                    }],
+                    "pending_migrations_to_aura": [{
+                      "migration_id": "m1", "future_migration_field": "x"
+                    }],
+                    "pending_actions": [{
+                      "id": "a1", "type": "NONE", "category": "SERVER", "payload": "{}",
+                      "future_action_field": 1
+                    }]
+                  }
+                }
+                """;
+        when(mockPostRequest.transmit(any(byte[].class))).thenReturn(200);
+        when(mockPostRequest.getResponseBody()).thenReturn(json.getBytes(StandardCharsets.UTF_8));
+
+        ReportingResponse result = service.callApi(testMessage, ENDPOINT, ReportingResponse.class);
+
+        assertThat(result.status).isEqualTo("ok");
+        assertThat(result.pluginConfig.newToken()).isEqualTo("token");
+        assertThat(result.pluginConfig.getMetrics())
+                .singleElement()
+                .satisfies(metric -> assertThat(metric.metricName).isEqualTo("n"));
+        assertThat(result.pluginConfig.getPendingMigrationsToAura())
+                .singleElement()
+                .satisfies(migration -> assertThat(migration.migrationId).isEqualTo("m1"));
+        assertThat(result.pluginConfig.getPendingActions())
+                .singleElement()
+                .satisfies(action -> assertThat(action.id).isEqualTo("a1"));
+        assertThat(state.isConnected()).isTrue();
+    }
+
+    @Test
     void callApi_successWithEmptyBody_wrapsEmptyResponseExceptionAndDisconnects() throws IOException {
         when(mockPostRequest.transmit(any(byte[].class))).thenReturn(200);
         when(mockPostRequest.getResponseBody()).thenReturn(new byte[0]);

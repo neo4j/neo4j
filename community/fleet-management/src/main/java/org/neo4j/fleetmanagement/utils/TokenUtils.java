@@ -19,6 +19,7 @@
  */
 package org.neo4j.fleetmanagement.utils;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.Base64;
@@ -28,7 +29,7 @@ public class TokenUtils {
     public static ApiKeyProvider.ApiKey parseToken(String token) throws IOException {
         Base64.Decoder decoder = Base64.getDecoder();
         var keyMapBytes = decoder.decode(token);
-        var om = new ObjectMapper();
+        var om = new ObjectMapper().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         return om.readValue(keyMapBytes, ApiKeyProvider.ApiKey.class);
     }
 }

@@ -23,12 +23,15 @@ import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.neo4j.fleetmanagement.actions.FleetAction;
 import org.neo4j.fleetmanagement.communication.model.ConfigurationResponse;
+import org.neo4j.fleetmanagement.communication.model.MetricsDefinitionResponse;
 import org.neo4j.fleetmanagement.communication.model.MigrationToAura;
 import org.neo4j.fleetmanagement.metrics.model.MetricsDefinition;
 
@@ -127,35 +130,61 @@ public class Configuration {
         if (configurationResponse == null) {
             return;
         }
-        if (configurationResponse.getMetrics() != null
-                && !configurationResponse.getMetrics().isEmpty()) {
-            configuration.setMetrics(configurationResponse.getMetrics().stream()
-                    .map(MetricsDefinition::from)
-                    .collect(Collectors.toList()));
-        }
-        if (configurationResponse.getNeo4jConfigKeyGlobs() != null
-                && !configurationResponse.getNeo4jConfigKeyGlobs().isEmpty()) {
-            configuration.setNeo4jConfigKeyGlobs(configurationResponse.getNeo4jConfigKeyGlobs());
-        }
-        if (configurationResponse.getReportingIntervals() != null
-                && !configurationResponse.getReportingIntervals().isEmpty()) {
-            try {
-                var reportingIntervals = configurationResponse.getReportingIntervals().entrySet().stream()
-                        .collect(Collectors.toMap(
-                                (e -> Configuration.TaskType.fromString(e.getKey())),
-                                e -> Duration.parse(e.getValue()).getSeconds()));
-                configuration.setTaskReportingInterval(reportingIntervals);
-            } catch (DateTimeParseException e) {
-                throw new IllegalArgumentException(
-                        "Invalid duration format in reporting intervals: " + e.getMessage(), e);
-            }
-        }
-        if (configurationResponse.getPendingMigrationsToAura() != null) {
-            configuration.setMigrationsToAura(configurationResponse.getPendingMigrationsToAura());
-        }
+        updateMetrics(configuration, configurationResponse.getMetrics());
+        updateNeo4jConfigKeyGlobs(configuration, configurationResponse.getNeo4jConfigKeyGlobs());
+        updateReportingIntervals(configuration, configurationResponse.getReportingIntervals());
+        updateMigrationsToAura(configuration, configurationResponse.getPendingMigrationsToAura());
+        updatePendingActions(configuration, configurationResponse.getPendingActions());
+    }
 
-        if (configurationResponse.getPendingActions() != null) {
-            configuration.setPendingActions(configurationResponse.getPendingActions());
+    private static void updateMetrics(Configuration configuration, List<MetricsDefinitionResponse> metrics) {
+        if (metrics == null) {
+            return;
+        }
+        var definitions = metrics.stream()
+                .map(MetricsDefinition::from)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        if (!definitions.isEmpty()) {
+            configuration.setMetrics(definitions);
+        }
+    }
+
+    private static void updateNeo4jConfigKeyGlobs(Configuration configuration, List<String> neo4jConfigKeyGlobs) {
+        if (neo4jConfigKeyGlobs != null && !neo4jConfigKeyGlobs.isEmpty()) {
+            configuration.setNeo4jConfigKeyGlobs(neo4jConfigKeyGlobs);
+        }
+    }
+
+    private static void updateReportingIntervals(Configuration configuration, Map<String, String> reportingIntervals) {
+        if (reportingIntervals == null) {
+            return;
+        }
+        var intervals = new HashMap<TaskType, Long>();
+        try {
+            reportingIntervals.forEach((name, value) -> {
+                var taskType = TaskType.fromString(name);
+                if (taskType != TaskType.UNKNOWN) {
+                    intervals.put(taskType, Duration.parse(value).getSeconds());
+                }
+            });
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Invalid duration format in reporting intervals: " + e.getMessage(), e);
+        }
+        if (!intervals.isEmpty()) {
+            configuration.setTaskReportingInterval(intervals);
+        }
+    }
+
+    private static void updateMigrationsToAura(Configuration configuration, List<MigrationToAura> migrationsToAura) {
+        if (migrationsToAura != null) {
+            configuration.setMigrationsToAura(migrationsToAura);
+        }
+    }
+
+    private static void updatePendingActions(Configuration configuration, List<FleetAction> pendingActions) {
+        if (pendingActions != null) {
+            configuration.setPendingActions(pendingActions);
         }
     }
 }

@@ -122,4 +122,22 @@ class BaseServiceTest {
             assertThat(action.category).isEqualTo(FleetAction.Category.SERVER);
         });
     }
+
+    @Test
+    void objectMapperIgnoresUnknownProperties() throws JsonProcessingException {
+        var json = """
+                {
+                  "new_token": "token",
+                  "future_config_field": true,
+                  "pending_migrations_to_aura": [{"migration_id": "m1", "future_migration_field": 42}]
+                }
+                """;
+
+        var response = baseService.objectMapper.readValue(json, ConfigurationResponse.class);
+
+        assertThat(response.newToken()).isEqualTo("token");
+        assertThat(response.getPendingMigrationsToAura())
+                .singleElement()
+                .satisfies(migration -> assertThat(migration.migrationId).isEqualTo("m1"));
+    }
 }

@@ -23,10 +23,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.beans.PropertyChangeEvent;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.neo4j.fleetmanagement.actions.FleetAction;
 import org.neo4j.fleetmanagement.communication.model.ConfigurationResponse;
+import org.neo4j.fleetmanagement.communication.model.MetricsDefinitionResponse;
+import org.neo4j.fleetmanagement.metrics.model.MetricsDefinition;
 
 class ConfigurationTest {
 
@@ -58,6 +62,83 @@ class ConfigurationTest {
         Configuration.updateConfigurationIfPresent(configuration, null);
 
         assertThat(events).isEmpty();
+    }
+
+    @Test
+    void updateConfigurationIfPresentSkipsUnknownMetricTypes() {
+        var configuration = new Configuration();
+        var response = new ConfigurationResponse();
+        response.setMetrics(List.of(metricResponse("known", "GAUGE"), metricResponse("future", "FUTURE_TYPE")));
+
+        Configuration.updateConfigurationIfPresent(configuration, response);
+
+        assertThat(configuration.getMetrics()).singleElement().satisfies(metric -> {
+            assertThat(metric.getName()).isEqualTo("known");
+            assertThat(metric.getJmxMetricSpecification().metricType)
+                    .isEqualTo(MetricsDefinition.JmxMetricSpecification.MetricTypeEnum.GAUGE);
+        });
+    }
+
+    @Test
+    void updateConfigurationIfPresentKeepsMetricsWhenAllTypesAreUnknown() {
+        var configuration = new Configuration();
+        var previous = List.of(MetricsDefinition.from(metricResponse("previous", "GAUGE")));
+        configuration.setMetrics(previous);
+        var response = new ConfigurationResponse();
+        response.setMetrics(List.of(metricResponse("future", "FUTURE_TYPE")));
+
+        Configuration.updateConfigurationIfPresent(configuration, response);
+
+        assertThat(configuration.getMetrics()).isEqualTo(previous);
+    }
+
+    @Test
+    void updateConfigurationIfPresentIgnoresUnknownReportingIntervals() {
+        var configuration = new Configuration();
+        var response = new ConfigurationResponse();
+        response.setReportingIntervals(Map.of("ping", "PT60S", "future_task", "PT10S", "another_future_task", "PT20S"));
+
+        Configuration.updateConfigurationIfPresent(configuration, response);
+
+        assertThat(configuration.getTaskReportingInterval())
+                .containsExactly(Map.entry(Configuration.TaskType.PING, 60L));
+    }
+
+    @Test
+    void updateConfigurationIfPresentKeepsReportingIntervalsWhenAllTasksAreUnknown() {
+        var configuration = new Configuration();
+        configuration.setTaskReportingInterval(Map.of(Configuration.TaskType.PING, 30L));
+        var response = new ConfigurationResponse();
+        response.setReportingIntervals(Map.of("future_task", "PT10S"));
+
+        Configuration.updateConfigurationIfPresent(configuration, response);
+
+        assertThat(configuration.getTaskReportingInterval())
+                .containsExactly(Map.entry(Configuration.TaskType.PING, 30L));
+    }
+
+    @Test
+    void updateConfigurationIfPresentToleratesDuplicateReportingIntervals() {
+        var configuration = new Configuration();
+        var intervals = new LinkedHashMap<String, String>();
+        intervals.put("ping", "PT60S");
+        intervals.put("PING", "PT90S");
+        var response = new ConfigurationResponse();
+        response.setReportingIntervals(intervals);
+
+        Configuration.updateConfigurationIfPresent(configuration, response);
+
+        assertThat(configuration.getTaskReportingInterval())
+                .containsExactly(Map.entry(Configuration.TaskType.PING, 90L));
+    }
+
+    private static MetricsDefinitionResponse metricResponse(String name, String metricType) {
+        var response = new MetricsDefinitionResponse();
+        response.name = name;
+        response.metricName = "jmx." + name;
+        response.tags = List.of();
+        response.metricType = metricType;
+        return response;
     }
 
     @Test

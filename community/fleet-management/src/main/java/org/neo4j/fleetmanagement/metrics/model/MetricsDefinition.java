@@ -58,22 +58,37 @@ public class MetricsDefinition {
         public enum MetricTypeEnum {
             GAUGE,
             COUNTER,
-            HISTOGRAM
+            HISTOGRAM;
+
+            public static MetricTypeEnum fromString(String name) {
+                if (name == null) {
+                    return null;
+                }
+                try {
+                    return valueOf(name.toUpperCase(Locale.ROOT));
+                } catch (IllegalArgumentException e) {
+                    return null;
+                }
+            }
         }
 
         public MetricTypeEnum metricType;
     }
 
+    /**
+     * @return the definition, or {@code null} if its metric type is not known to this version
+     */
     public static MetricsDefinition from(MetricsDefinitionResponse metricsDefinitionResponse) {
+        var metricType = JmxMetricSpecification.MetricTypeEnum.fromString(metricsDefinitionResponse.metricType);
+        if (metricType == null) {
+            return null;
+        }
+        var specification = new JmxMetricSpecification();
+        specification.metricType = metricType;
         return new MetricsDefinition(
                 metricsDefinitionResponse.name,
                 metricsDefinitionResponse.metricName,
                 metricsDefinitionResponse.tags,
-                new JmxMetricSpecification() {
-                    {
-                        metricType =
-                                MetricTypeEnum.valueOf(metricsDefinitionResponse.metricType.toUpperCase(Locale.ROOT));
-                    }
-                });
+                specification);
     }
 }

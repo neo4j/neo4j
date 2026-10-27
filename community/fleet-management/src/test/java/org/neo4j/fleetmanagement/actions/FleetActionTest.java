@@ -30,8 +30,11 @@ import org.neo4j.fleetmanagement.diagnostics.GenerateAndUploadDiagnosticsReport.
 
 class FleetActionTest {
     // mirrors the mapper configuration in BaseService used to deserialize ConfigurationResponse
-    private static final ObjectMapper MAPPER =
-            new ObjectMapper().enable(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE);
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE);
+
+    private record PayloadWithoutAnnotation(String uploadUrl) {}
 
     @Test
     void deserializesKnownEnumValues() throws JsonProcessingException {
@@ -75,6 +78,28 @@ class FleetActionTest {
         var payload = action.deserializePayload(GenerateAndUploadReportActionPayload.class);
 
         assertThat(payload.uploadUrl()).isEqualTo("https://example.com/upload?sig=abc");
+    }
+
+    @Test
+    void deserializePayloadIgnoresUnknownFieldsForUnannotatedTypes() throws JsonProcessingException {
+        var action = new FleetAction(
+                "a1",
+                FleetAction.Type.GENERATE_AND_UPLOAD_DIAGNOSTICS_REPORT,
+                FleetAction.Category.SERVER,
+                "{\"uploadUrl\":\"https://example.com/upload\",\"futureField\":42}");
+
+        var payload = action.deserializePayload(PayloadWithoutAnnotation.class);
+
+        assertThat(payload.uploadUrl()).isEqualTo("https://example.com/upload");
+    }
+
+    @Test
+    void deserializesUnknownFields() throws JsonProcessingException {
+        var json = "{\"id\":\"a1\",\"type\":\"NONE\",\"category\":\"SERVER\",\"futureField\":42}";
+
+        var action = MAPPER.readValue(json, FleetAction.class);
+
+        assertThat(action.id).isEqualTo("a1");
     }
 
     @Test
