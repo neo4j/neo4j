@@ -1458,7 +1458,7 @@ class EnvelopedLogFilesTest {
         envelopedLogFiles.initialise();
 
         // simulated a joining member by skipping and writing the same entry
-        envelopedLogFiles.getLogFile().skip(1, entryChecksums[1], offset, -1);
+        envelopedLogFiles.getLogFile().skip(1, entryChecksums[1], offset, -1, UNKNOWN_TX_ID);
         writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(writeChannel, messageThree);
         writeChannel.prepareForFlush().flush();
@@ -2946,7 +2946,7 @@ class EnvelopedLogFilesTest {
         writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
         writeChannel.prepareForFlush().flush();
 
-        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1);
+        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID);
         envelopedLogFiles.close();
 
         assertThat(memoryTracker.estimatedHeapMemory()).isZero();

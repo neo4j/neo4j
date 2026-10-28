@@ -107,6 +107,11 @@ public record EmptyCommandBatch(KernelVersion kernelVersion, long appendIndex) i
     }
 
     @Override
+    public boolean allocatesTransactionId() {
+        return false;
+    }
+
+    @Override
     public void setAppendIndex(long appendIndex) {}
 
     @Override

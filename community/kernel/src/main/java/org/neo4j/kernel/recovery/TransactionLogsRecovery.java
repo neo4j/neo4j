@@ -335,7 +335,12 @@ public class TransactionLogsRecovery extends LifecycleAdapter {
             RecoveryContextTracker recoveryContextTracker,
             LogPosition previousBatchStatePosition)
             throws Exception {
-        switch (idTracker.transactionStatus(commandBatch.txId())) {
+        // Non-tx entries don't have a txId of their own and are single entry,
+        // so just recover and don't use status of the txId owner
+        var status = commandBatch.commandBatch().allocatesTransactionId()
+                ? idTracker.transactionStatus(commandBatch.txId())
+                : TransactionStatus.RECOVERABLE;
+        switch (status) {
             case RECOVERABLE -> {
                 visitor.visit(commandBatch);
                 monitor.batchRecovered(commandBatch);

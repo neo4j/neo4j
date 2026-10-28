@@ -47,8 +47,9 @@ public class EmptyLogEntrySerializerV2026_06 extends LogEntrySerializer<LogEntry
         if (channel instanceof ReadableLogPositionAwareChannel eChannel && eChannel.supportsEntrySkipping()) {
             byte contentType = eChannel.getContentType();
             long appendIndex = eChannel.getAppendIndex();
+            long maxTxId = eChannel.getMaxTxId();
             eChannel.goToEndOfEntry();
-            return new LogEntryEmpty(appendIndex, version, contentType, eChannel.getChecksum());
+            return new LogEntryEmpty(appendIndex, maxTxId, version, contentType, eChannel.getChecksum());
         } else {
             throw new IllegalStateException(
                     "LogEntryEmpty should only have been injected for an envelope channel, or delegate to one, but channel was "

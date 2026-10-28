@@ -73,7 +73,6 @@ import org.neo4j.logging.internal.NullLogService;
 import org.neo4j.scheduler.JobScheduler;
 import org.neo4j.storageengine.ReadOnlyTransactionIdStore;
 import org.neo4j.storageengine.api.GeneratedStore;
-import org.neo4j.storageengine.api.LogFilesInitializer;
 import org.neo4j.storageengine.api.StorageEngineFactory;
 import org.neo4j.storageengine.api.StoreGenerator;
 import org.neo4j.storageengine.api.StoreId;
@@ -202,6 +201,8 @@ public class EmptyStoreSeeder implements StoreGenerator, StoreSeeder {
             if (createForMergedLog) {
                 // when creating an initial store seed for merged log we need to make sure there are no logs in the
                 // archive as Raft will create the logs already and expanding these would overwrite the log.
+                // The transaction id of the initial empty transaction survives in lastCommittedTransactionId, which
+                // the merged log rebases onto.
                 fs.deleteRecursively(tempDatabaseLayout.getTransactionLogsDirectory());
             }
             var storeId =
@@ -305,7 +306,7 @@ public class EmptyStoreSeeder implements StoreGenerator, StoreSeeder {
                 NO_MONITOR,
                 jobScheduler,
                 STRICT,
-                createForMergedLog ? LogFilesInitializer.NULL : getLogFilesInitializer(),
+                getLogFilesInitializer(),
                 new IndexImporterFactoryImpl(),
                 INSTANCE,
                 NULL_CONTEXT_FACTORY,

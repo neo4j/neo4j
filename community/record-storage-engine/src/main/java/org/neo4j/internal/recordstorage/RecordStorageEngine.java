@@ -514,9 +514,7 @@ public class RecordStorageEngine implements StorageEngine, Lifecycle {
         StorageEngineTransaction initialBatch = batch;
         try (BatchContext context = createBatchContext(batchApplier, batch, memoryTracker)) {
             while (batch != null) {
-                if (batch.commandBatch().isEmptyTransaction()) {
-                    applyEmptyTransaction(batch, mode);
-                } else {
+                if (batch.commandBatch().allocatesTransactionId()) {
                     try (var txApplier = batchApplier.startTx(batch, context)) {
                         batch.commandBatch().accept(txApplier);
                     }
@@ -531,13 +529,6 @@ public class RecordStorageEngine implements StorageEngine, Lifecycle {
                     batch == null ? initialBatch : batch);
             databaseHealth.panic(kernelException);
             throw kernelException;
-        }
-    }
-
-    private void applyEmptyTransaction(StorageEngineTransaction batch, TransactionApplicationMode mode) {
-        if (!mode.isReverseStep()) {
-            countsStore.noCountUpdate(batch.transactionId(), batch.cursorContext());
-            groupDegreesStore.noCountUpdate(batch.transactionId(), batch.cursorContext());
         }
     }
 

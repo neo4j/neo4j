@@ -116,6 +116,7 @@ class RecordStorageEngineTest {
         StorageEngineTransaction storageEngineTransaction = mock(StorageEngineTransaction.class);
         CommandBatch commandBatch = mock(CommandBatch.class);
         when(commandBatch.commandCount()).thenReturn(1);
+        when(commandBatch.allocatesTransactionId()).thenReturn(true);
         when(storageEngineTransaction.commandBatch()).thenReturn(commandBatch);
 
         assertThatThrownBy(() -> engine.apply(
@@ -190,6 +191,7 @@ class RecordStorageEngineTest {
             when(storageEngineTransaction.storeCursors()).thenReturn(storageCursors);
             var commandBatch = mock(CommandBatch.class);
             when(commandBatch.commandCount()).thenReturn(1);
+            when(commandBatch.allocatesTransactionId()).thenReturn(true);
             when(storageEngineTransaction.commandBatch()).thenReturn(commandBatch);
             when(commandBatch.accept(any())).thenAnswer(invocationOnMock -> {
                 // Visit one node command
@@ -263,6 +265,7 @@ class RecordStorageEngineTest {
         var commandBatch = mock(CommandBatch.class);
         when(transaction.commandBatch()).thenReturn(commandBatch);
         when(commandBatch.commandCount()).thenReturn(1);
+        when(commandBatch.allocatesTransactionId()).thenReturn(true);
         doThrow(error).when(commandBatch).accept(any());
         long txId = ThreadLocalRandom.current().nextLong(0, 1000);
         when(transaction.transactionId()).thenReturn(txId);

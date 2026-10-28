@@ -100,6 +100,10 @@ class RecoveryContextTracker {
     }
 
     void commitedBatch(CommittedCommandBatchRepresentation nextCommandBatch, LogPosition position) {
+        if (!nextCommandBatch.commandBatch().allocatesTransactionId()) {
+            nonTransactionBatch(nextCommandBatch, position);
+            return;
+        }
         if (nextCommandBatch.commandBatch().isFirst()) {
             transactionIdFirstAppendIndexMap.put(nextCommandBatch.txId(), nextCommandBatch.appendIndex());
         }
@@ -115,6 +119,51 @@ class RecoveryContextTracker {
         }
 
         recoveredBatches++;
+    }
+
+    /**
+     * A non-tx entry advances the append index and log position, but it carries the txid of the latest transaction
+     * rather than its own. It only becomes the highest transaction info when no transaction with that id has been
+     * seen, e.g. a seed store entry which rebases the txid to that of the seeded store.
+     */
+    private void nonTransactionBatch(CommittedCommandBatchRepresentation nextCommandBatch, LogPosition position) {
+        BatchInformation batchInfo = nextCommandBatch.batchInformation();
+        if (batchInfo.txId() > initialTransactionId
+                && (lastHighestTransactionBatchInfo == null
+                        || lastHighestTransactionBatchInfo.txId() < batchInfo.txId())) {
+            lastHighestTransactionBatchInfo = batchInfo;
+        }
+        initClosedTxTrackerFromNonTransactionBatch(nextCommandBatch, position);
+        lastBatchInfo = batchInfo;
+        updatePositions(position);
+        recoveredBatches++;
+    }
+
+    /**
+     * Without a checkpoint the closed tx tracker is created by the first closed transaction. Non-tx entries carry a
+     * txid that is already closed, e.g. that of a seeded store, unless it belongs to a still open chunked transaction.
+     */
+    private void initClosedTxTrackerFromNonTransactionBatch(
+            CommittedCommandBatchRepresentation nextCommandBatch, LogPosition position) {
+        long txId = nextCommandBatch.txId();
+        if (APPLY != incompleteTransactionAction
+                || closedTxTracker != null
+                || txId <= initialTransactionId
+                || transactionIdFirstAppendIndexMap.containsKey(txId)) {
+            return;
+        }
+        BatchInformation batchInfo = nextCommandBatch.batchInformation();
+        closedTxTracker = new ArrayQueueOutOfOrderSequence(
+                txId,
+                128,
+                new OutOfOrderSequence.Meta(
+                        position.getLogVersion(),
+                        position.getByteOffset(),
+                        batchInfo.kernelVersion().version(),
+                        batchInfo.checksum(),
+                        -1,
+                        batchInfo.consensusIndex(),
+                        nextCommandBatch.appendIndex()));
     }
 
     private void offerClosedTx(CommittedCommandBatchRepresentation nextCommandBatch, LogPosition position) {

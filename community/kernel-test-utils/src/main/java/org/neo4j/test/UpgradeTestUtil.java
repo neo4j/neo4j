@@ -89,36 +89,40 @@ public class UpgradeTestUtil {
     }
 
     public static void assertUpgradeTransactionInOrder(
-            KernelVersion from, KernelVersion to, long fromTxId, GraphDatabaseAPI db) throws Exception {
-        assertUpgradeTransactionInOrder(from, to, fromTxId, db, ASSERT_DEFAULT_UPGRADE_TRANSACTION);
+            KernelVersion from, KernelVersion to, long fromAppendIndex, GraphDatabaseAPI db) throws Exception {
+        assertUpgradeTransactionInOrder(from, to, fromAppendIndex, db, ASSERT_DEFAULT_UPGRADE_TRANSACTION);
     }
 
     public static void assertUpgradeTransactionInOrder(
             KernelVersion from,
             KernelVersion to,
-            long fromTxId,
+            long fromAppendIndex,
             GraphDatabaseAPI db,
             Consumer<Iterable<? extends StorageCommand>> upgradeTransactionRequirement)
             throws Exception {
         LogicalTransactionStore lts = db.getDependencyResolver().resolveDependency(LogicalTransactionStore.class);
         assertUpgradeTransactionInOrder(
-                from, to, fromTxId, () -> lts.getCommandBatches(fromTxId + 1), upgradeTransactionRequirement);
+                from,
+                to,
+                fromAppendIndex,
+                () -> lts.getCommandBatches(fromAppendIndex + 1),
+                upgradeTransactionRequirement);
     }
 
     public static void assertUpgradeTransactionInOrder(
             KernelVersion from,
             KernelVersion to,
-            long fromTxId,
+            long fromAppendIndex,
             ThrowingSupplier<CommandBatchCursor, IOException> commandBatchCursorSupplier)
             throws Exception {
         assertUpgradeTransactionInOrder(
-                from, to, fromTxId, commandBatchCursorSupplier, ASSERT_DEFAULT_UPGRADE_TRANSACTION);
+                from, to, fromAppendIndex, commandBatchCursorSupplier, ASSERT_DEFAULT_UPGRADE_TRANSACTION);
     }
 
     public static void assertUpgradeTransactionInOrder(
             KernelVersion from,
             KernelVersion to,
-            long fromTxId,
+            long fromAppendIndex,
             ThrowingSupplier<CommandBatchCursor, IOException> commandBatchCursorSupplier,
             Consumer<Iterable<? extends StorageCommand>> upgradeTransactionRequirement)
             throws Exception {
@@ -127,7 +131,7 @@ public class UpgradeTestUtil {
         try (CommandBatchCursor commandBatchCursor = commandBatchCursorSupplier.get()) {
             while (commandBatchCursor.next()) {
                 CommittedCommandBatchRepresentation committedCommandBatchRepresentation = commandBatchCursor.get();
-                if (committedCommandBatchRepresentation.txId() > fromTxId) {
+                if (committedCommandBatchRepresentation.appendIndex() > fromAppendIndex) {
                     transactions.add(committedCommandBatchRepresentation);
                     KernelVersion kernelVersion;
                     switch (committedCommandBatchRepresentation) {
@@ -159,6 +163,15 @@ public class UpgradeTestUtil {
         CommittedCommandBatchRepresentation upgradeTransaction = transactions.get(indexFirstOnNew - 1);
         CommandBatch commands = upgradeTransaction.commandBatch();
         assertThat(commands).satisfies(upgradeTransactionRequirement);
+        assertThat(commands.allocatesTransactionId())
+                .as("upgrade transaction %s consumes a transaction id", upgradeTransaction)
+                .isTrue();
+        assertThat(transactions)
+                .filteredOn(batch ->
+                        batch != upgradeTransaction && batch.commandBatch().allocatesTransactionId())
+                .extracting(CommittedCommandBatchRepresentation::txId)
+                .as("transaction id %d of the upgrade transaction is not shared", upgradeTransaction.txId())
+                .doesNotContain(upgradeTransaction.txId());
     }
 
     public static void manuallyUpgrade(GraphDatabaseService systemDb) throws Exception {

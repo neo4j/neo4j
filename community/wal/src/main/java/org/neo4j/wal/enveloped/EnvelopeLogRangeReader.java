@@ -45,5 +45,16 @@ public interface EnvelopeLogRangeReader {
 
     long term(long index) throws IOException;
 
+    /**
+     * Looks up the term and max txId of {@code index} together, so callers needing both pay for a single lookup.
+     */
+    EntryState entryState(long index) throws IOException;
+
     long highestReadableIndex();
+
+    /**
+     * @param term the term of the entry.
+     * @param maxTxId the highest transaction id in the log up to and including the entry.
+     */
+    record EntryState(long term, long maxTxId) {}
 }

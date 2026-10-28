@@ -21,6 +21,7 @@ package org.neo4j.wal;
 
 import static java.lang.String.format;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 
 import java.io.IOException;
 import java.util.concurrent.ExecutionException;
@@ -60,12 +61,22 @@ public class PreFlushedTransactionAppender extends LifecycleAdapter implements T
             while (commands != null) {
                 LogPositionMetadata metadata = commands.logPositionMetadata();
 
-                // Compute txid
-                commands.transactionId();
-
                 if (!metadata.hasValidPositionData()) {
                     throw new IllegalArgumentException(
                             format("Attempted to publish transaction with invalid LogPositionMetadata: %s", metadata));
+                }
+
+                // The txid was assigned when the entry was appended to the log and is carried in its envelope header
+                if (commands.commandBatch().isFirst()) {
+                    if (metadata.maxTxId() == UNKNOWN_TX_ID
+                            && commands.commandBatch().allocatesTransactionId()) {
+                        throw new IllegalArgumentException(format(
+                                "Attempted to publish transaction without a transaction id in its LogPositionMetadata: %s command batch appendIndex=%d",
+                                metadata, commands.commandBatch().appendIndex()));
+                    }
+                    commands.transactionId(metadata.maxTxId());
+                } else {
+                    commands.transactionId();
                 }
 
                 if (metadata.appendIndex() != commands.commandBatch().appendIndex()) {
@@ -79,13 +90,6 @@ public class PreFlushedTransactionAppender extends LifecycleAdapter implements T
                             metadata.prePosition()));
                 }
 
-                if (commands.commandBatch().isFirst() && commands.transactionId() != metadata.appendIndex()) {
-                    throw new IllegalStateException(format(
-                            "Expected transactionId (%d) and append index (%d), to be equal, but they aren't. "
-                                    + "Transaction in question: %s, which starts at position: %s",
-                            commands.transactionId(), metadata.appendIndex(), commands, metadata.prePosition()));
-                }
-
                 // Maintain and validate append index
                 long nextProvidedAppendIndex = appendIndexProvider.nextAppendIndex();
                 if (nextProvidedAppendIndex != metadata.appendIndex()) {
@@ -96,9 +100,6 @@ public class PreFlushedTransactionAppender extends LifecycleAdapter implements T
                             metadata.appendIndex(), nextProvidedAppendIndex, commands, metadata.prePosition()));
                 }
 
-                // Because we're on Merged Logs, some txs (specifically non-first multichunked) need to take an extra
-                // step to maintain our gap-free sequences properly.
-                commands.fillGapsOnCloseIfRelevant(true);
                 // Inform TransactionMetadataCache and TransactionIdStore of new tx
                 metadataCache.cacheTransactionMetadata(metadata.appendIndex(), metadata.prePosition());
                 commands.batchAppended(

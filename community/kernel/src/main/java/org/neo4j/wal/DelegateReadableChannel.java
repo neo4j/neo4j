@@ -101,6 +101,14 @@ public class DelegateReadableChannel implements ReadableLogPositionAwareChannel 
     }
 
     @Override
+    public long getMaxTxId() throws IOException {
+        if (delegate instanceof ReadableLogPositionAwareChannel positionAwareChannel) {
+            return positionAwareChannel.getMaxTxId();
+        }
+        throw new IllegalStateException("Max transaction id not supported");
+    }
+
+    @Override
     public byte markAndGetVersion(LogPositionMarker marker) throws IOException {
         if (delegate instanceof ReadableLogPositionAwareChannel posChannel) {
             return posChannel.markAndGetVersion(marker);
@@ -167,14 +175,6 @@ public class DelegateReadableChannel implements ReadableLogPositionAwareChannel 
             positionAwareChannel.skip(length);
         }
         throw new IllegalStateException("Skipping bytes not supported");
-    }
-
-    @Override
-    public long getMaxTxId() throws IOException {
-        if (delegate instanceof ReadableLogPositionAwareChannel positionAwareChannel) {
-            return positionAwareChannel.getMaxTxId();
-        }
-        throw new IllegalStateException("Max transaction id not supported");
     }
 
     @Override

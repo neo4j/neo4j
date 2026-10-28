@@ -52,6 +52,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import org.neo4j.collection.Dependencies;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.DatabaseConfig;
@@ -161,6 +162,7 @@ import org.neo4j.wal.checkpoint.RecoveryThreshold;
 import org.neo4j.wal.checkpoint.SimpleTriggerInfo;
 import org.neo4j.wal.checkpoint.StoreCopyCheckPointMutex;
 import org.neo4j.wal.files.LogFilesBuilder;
+import org.neo4j.wal.pruning.CheckpointOnlyLogPruning;
 import org.neo4j.wal.pruning.LogPruneStrategyFactory;
 import org.neo4j.wal.pruning.LogPruning;
 import org.neo4j.wal.pruning.LogPruningImpl;
@@ -183,6 +185,8 @@ public final class Recovery {
      * @param config                            custom configuration
      * @param emptyLogsFallbackKernelVersion    provides the kernel version if no logs exists
      * @param databaseId databaseId of database to recover
+     * TODO MERGELOG - remove need for the merge log flag with unified WAL logging infrastructure
+     * @param clusteredMergedLog see {@link Context#clusteredMergedLog(boolean)}, asked when recovery is performed
      * @return helper recovery checker
      */
     public static DatabaseRecoveryFacade recoveryFacade(
@@ -193,29 +197,9 @@ public final class Recovery {
             MemoryTracker memoryTracker,
             InternalLogProvider logProvider,
             KernelVersionProvider emptyLogsFallbackKernelVersion,
-            NamedDatabaseId databaseId) {
-        return recoveryFacade(
-                fs,
-                pageCache,
-                tracers,
-                config,
-                memoryTracker,
-                logProvider,
-                emptyLogsFallbackKernelVersion,
-                databaseId,
-                false);
-    }
-
-    public static DatabaseRecoveryFacade recoveryFacade(
-            FileSystemAbstraction fs,
-            PageCache pageCache,
-            Tracers tracers,
-            Config config,
-            MemoryTracker memoryTracker,
-            InternalLogProvider logProvider,
-            KernelVersionProvider emptyLogsFallbackKernelVersion,
             NamedDatabaseId databaseId,
-            boolean failOnCorruptedLogs) {
+            boolean failOnCorruptedLogs,
+            BooleanSupplier clusteredMergedLog) {
         return new DatabaseRecoveryFacade(
                 fs,
                 pageCache,
@@ -224,7 +208,8 @@ public final class Recovery {
                 memoryTracker,
                 logProvider,
                 emptyLogsFallbackKernelVersion,
-                failOnCorruptedLogs);
+                failOnCorruptedLogs,
+                clusteredMergedLog);
     }
 
     /**
@@ -372,6 +357,7 @@ public final class Recovery {
         private KernelVersionProvider emptyLogsFallbackKernelVersion;
         private boolean failOnCorruptedLogs;
         private boolean treatBrokenLastEntryAsCorruption;
+        private boolean clusteredMergedLog;
 
         private Context(
                 FileSystemAbstraction fileSystemAbstraction,
@@ -493,6 +479,16 @@ public final class Recovery {
             this.treatBrokenLastEntryAsCorruption = true;
             return this;
         }
+
+        /**
+         * A raft or replica member on a merged log has its log pruned by the cluster, so recovery must only prune
+         * checkpoint files, as the database itself does.
+         * TODO MERGELOG - remove need for the merge log flag with unified WAL logging infrastructure
+         */
+        public Context clusteredMergedLog(boolean clusteredMergedLog) {
+            this.clusteredMergedLog = clusteredMergedLog;
+            return this;
+        }
     }
 
     /**
@@ -534,7 +530,8 @@ public final class Recovery {
                     context.emptyLogsFallbackKernelVersion,
                     context.mode,
                     context.failOnCorruptedLogs,
-                    context.treatBrokenLastEntryAsCorruption);
+                    context.treatBrokenLastEntryAsCorruption,
+                    context.clusteredMergedLog);
         } finally {
             databaseConfig.removeAllLocalListeners();
         }
@@ -570,7 +567,8 @@ public final class Recovery {
             KernelVersionProvider emptyLogsFallbackKernelVersion,
             RecoveryMode mode,
             boolean failOnCorruptedLogs,
-            boolean treatBrokenLastEntryAsCorruption)
+            boolean treatBrokenLastEntryAsCorruption,
+            boolean clusteredMergedLog)
             throws IOException {
         InternalLog recoveryLog = logProvider.getLog(Recovery.class);
 
@@ -845,20 +843,26 @@ public final class Recovery {
         CheckPointerImpl.ForceOperation forceOperation =
                 new DefaultForceOperation(indexingService, storageEngine, databasePageCache);
 
-        LogPruning logPruning = recoveryBehavior.runLogPruningOnCompletion(storageEngine)
-                ? new LogPruningImpl(
-                        fs,
-                        walService,
-                        logProvider,
-                        new LogPruneStrategyFactory(),
-                        clock,
-                        config,
-                        new ReentrantLock(),
-                        logMetadataProvider,
-                        storageEngineFactory.commandReaderFactory(),
-                        binarySupportedKernelVersions,
-                        memoryTracker)
-                : LogPruning.NO_PRUNING;
+        LogPruning logPruning;
+        if (!recoveryBehavior.runLogPruningOnCompletion(storageEngine)) {
+            logPruning = LogPruning.NO_PRUNING;
+        } else if (clusteredMergedLog) { // TODO MERGELOG - unified WAL logging infrastructure should resolve pruning
+            // choice
+            logPruning = new CheckpointOnlyLogPruning(fs, walService, logProvider, config, new ReentrantLock());
+        } else {
+            logPruning = new LogPruningImpl(
+                    fs,
+                    walService,
+                    logProvider,
+                    new LogPruneStrategyFactory(),
+                    clock,
+                    config,
+                    new ReentrantLock(),
+                    logMetadataProvider,
+                    storageEngineFactory.commandReaderFactory(),
+                    binarySupportedKernelVersions,
+                    memoryTracker);
+        }
         CheckPointerImpl checkPointer = new CheckPointerImpl(
                 logMetadataProvider,
                 RecoveryThreshold.INSTANCE,

@@ -481,33 +481,38 @@ class ReversedEnvelopedCommandBatchCursorTest {
         TransactionLogWriter writer = (TransactionLogWriter) logFile.getTransactionLogWriter();
 
         FlushableLogPositionAwareChannel channel = writer.getChannel();
+        long appendIndex = logFile.getLastEntryAppendIndexInLogFiles();
 
         // Add tx content
         txId++;
+        appendIndex++;
         writer.append(
                 tx(5),
                 txId,
                 UNKNOWN_CHUNK_ID,
-                txId,
+                appendIndex,
                 UNKNOWN_CHECKSUM,
                 LogVersionRepository.UNKNOWN_LOG_OFFSET,
                 LogAppendEvent.NULL);
 
         // Add non-tx content
-        txId++;
+        // note txId doesn't increment anymore
+        appendIndex++;
         channel.beginChecksumForWriting();
         channel.putVersion(kernelVersion.version());
+        channel.putAppendIndex(appendIndex);
         channel.putContentType((byte) 5); // Non-kernel type
         channel.put(new byte[] {1, 1, 1, 1, 1, 1, 1, 1}, 8); // Put some data
         channel.putChecksum();
 
         // Add tx content
         txId++;
+        appendIndex++;
         writer.append(
                 tx(5),
                 txId,
                 UNKNOWN_CHUNK_ID,
-                txId,
+                appendIndex,
                 UNKNOWN_CHECKSUM,
                 LogVersionRepository.UNKNOWN_LOG_OFFSET,
                 LogAppendEvent.NULL);

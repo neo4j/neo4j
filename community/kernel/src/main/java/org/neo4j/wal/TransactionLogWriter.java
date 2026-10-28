@@ -130,6 +130,7 @@ public class TransactionLogWriter implements LogWriter {
             currentTerm = newTerm;
             channel.putTerm(currentTerm);
         }
+        channel.putTxId(transactionId);
         channel.prepareWrite();
         channel.getCurrentLogPosition(logPositionMarker);
 

@@ -1338,59 +1338,6 @@ class EnvelopeReadChannelTest {
     }
 
     @Test
-    void nextTransactionEntry() throws IOException {
-        int segmentSize = 256;
-        final var bytes = bytes(random, TEST_DATA_SIZE);
-        final byte version = LatestVersions.LATEST_KERNEL_VERSION.version();
-        byte nonKernelContentType = (byte) 1;
-
-        writeSomeData(buffer -> {
-            writeZeroSegment(buffer, segmentSize);
-            int checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, BASE_CHECKSUM, version, bytes, START_INDEX, KERNEL_CONTENT_TYPE);
-            checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.BEGIN, checksum, version, bytes, START_INDEX + 1, UNSPECIFIED_CONTENT_TYPE);
-            checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.END, checksum, version, bytes, START_INDEX + 1, UNSPECIFIED_CONTENT_TYPE);
-            checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.BEGIN, checksum, version, bytes, START_INDEX + 2, nonKernelContentType);
-
-            buffer.put(new byte[4]); // padding
-            assertThat(buffer.position()).isEqualTo(segmentSize * 2);
-
-            checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.MIDDLE, checksum, version, bytes, START_INDEX + 2, nonKernelContentType);
-            checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.END, checksum, version, bytes, START_INDEX + 2, nonKernelContentType);
-            checksum = writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, checksum, version, bytes, START_INDEX + 3, nonKernelContentType);
-            writeHeaderAndPayload(
-                    buffer, EnvelopeType.FULL, checksum, version, bytes, START_INDEX + 4, REPLICATED_TX_CONTENT_TYPE);
-        });
-
-        var logChannel = logChannel();
-        try (var channel = new EnvelopeReadChannel(
-                logChannel, segmentSize, NO_MORE_CHANNELS, EmptyMemoryTracker.INSTANCE, false)) {
-            // WHEN at beginning of file, THEN it skips to first transaction entry
-            assertThat(channel.goToNextTransactionEntry()).isEqualTo(segmentSize);
-            assertThat(channel.entryIndex()).isEqualTo(START_INDEX);
-            assertThat(channel.getContentType()).isEqualTo(KERNEL_CONTENT_TYPE);
-
-            // WHEN called again, THEN it moves to subsequent entries of tx-associated content types (skipping others)
-            assertThat(channel.goToNextTransactionEntry()).isEqualTo(segmentSize + TEST_ENTRY_SIZE);
-            assertThat(channel.entryIndex()).isEqualTo(START_INDEX + 1);
-            assertThat(channel.getContentType()).isEqualTo(UNSPECIFIED_CONTENT_TYPE);
-
-            assertThat(channel.goToNextTransactionEntry()).isEqualTo(segmentSize * 2 + TEST_ENTRY_SIZE * 3);
-            assertThat(channel.entryIndex()).isEqualTo(START_INDEX + 4);
-            assertThat(channel.getContentType()).isEqualTo(REPLICATED_TX_CONTENT_TYPE);
-
-            // WHEN called at position in last transaction entry, THEN it will ReadPastEndException
-            assertThatThrownBy(channel::goToNextTransactionEntry).isInstanceOf(ReadPastEndException.class);
-        }
-    }
-
-    @Test
     void nextEntry() throws IOException {
         int segmentSize = 256;
         final var bytes = bytes(random, TEST_DATA_SIZE);

@@ -53,6 +53,10 @@ final class RecoveryVisitor implements RecoveryApplier {
 
     @Override
     public boolean visit(CommittedCommandBatchRepresentation batch) throws Exception {
+        if (!batch.commandBatch().allocatesTransactionId()) {
+            // Non-tx entries have nothing to apply, so skip over
+            return false;
+        }
         StorageEngineTransaction storageEngineTransaction = commandToApply(batch);
         storageEngine.apply(storageEngineTransaction, mode, EmptyMemoryTracker.INSTANCE);
         return false;

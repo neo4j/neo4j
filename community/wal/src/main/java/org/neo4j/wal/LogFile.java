@@ -187,8 +187,9 @@ public interface LogFile extends VersionedFile, RotatableFile {
      * @param checksum the checksum for the provided index.
      * @param offset   the offset for the provided index.
      * @param term     the term for the provided index
+     * @param maxTxId  the highest transaction id in the log up to and including the provided index
      */
-    void skip(long index, int checksum, int offset, long term) throws IOException;
+    void skip(long index, int checksum, int offset, long term, long maxTxId) throws IOException;
 
     void updateWriteChannel(long index, int checksum, long index1, long term) throws IOException;
 

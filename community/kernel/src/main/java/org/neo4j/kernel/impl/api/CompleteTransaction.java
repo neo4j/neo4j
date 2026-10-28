@@ -117,7 +117,9 @@ public class CompleteTransaction implements StorageEngineTransaction {
     @Override
     public void commit() {
         commitment.publishAsCommitedLastBatch();
-        commitment.publishAsCommitted(commandBatch.getTimeCommitted(), commandBatch.appendIndex());
+        if (commandBatch.allocatesTransactionId()) {
+            commitment.publishAsCommitted(commandBatch.getTimeCommitted(), commandBatch.appendIndex());
+        }
     }
 
     @Override

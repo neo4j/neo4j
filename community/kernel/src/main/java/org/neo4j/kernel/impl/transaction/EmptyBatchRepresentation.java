@@ -29,8 +29,12 @@ import org.neo4j.storageengine.api.CommandBatch;
 import org.neo4j.wal.EmptyCommandBatch;
 import org.neo4j.wal.entry.LogEntryWriter;
 
+/**
+ * A non-transaction entry in a merged log. It does not consume a transaction id, so {@link #txId()} reports the
+ * highest transaction id in the log at this entry.
+ */
 public record EmptyBatchRepresentation(
-        KernelVersion kernelVersion, long appendIndex, int checksum, int previousChecksum)
+        KernelVersion kernelVersion, long appendIndex, int checksum, int previousChecksum, long maxTxId)
         implements CommittedCommandBatchRepresentation {
 
     @Override
@@ -55,7 +59,7 @@ public record EmptyBatchRepresentation(
 
     @Override
     public long txId() {
-        return appendIndex;
+        return maxTxId;
     }
 
     @Override

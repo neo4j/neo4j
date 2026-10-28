@@ -28,8 +28,6 @@ import static org.neo4j.util.Preconditions.requireNonNegative;
 import static org.neo4j.util.Preconditions.requirePowerOfTwo;
 import static org.neo4j.wal.entry.TailUtils.checkTail;
 import static org.neo4j.wal.enveloped.LogEnvelopeHeader.IGNORE_CONTENT_VERSION;
-import static org.neo4j.wal.enveloped.LogEnvelopeHeader.KERNEL_CONTENT_TYPE;
-import static org.neo4j.wal.enveloped.LogEnvelopeHeader.REPLICATED_TX_CONTENT_TYPE;
 import static org.neo4j.wal.enveloped.LogEnvelopeHeader.UNSPECIFIED_INDEX;
 import static org.neo4j.wal.enveloped.LogEnvelopeHeader.UNSPECIFIED_TERM;
 
@@ -563,24 +561,6 @@ public class EnvelopeReadChannel implements ReadableLogChannel {
     @Override
     public long getMaxTxId() {
         return currentMaxTxId;
-    }
-    /**
-     * Move the channel to the start of the next transaction entry (either kernel or replicated from Raft), skipping
-     * over any non-tx entries along the way.
-     *
-     * @return position of the next transaction entry
-     * @throws IOException I/O error from channel.
-     * @throws ReadPastEndException if the end is reached.
-     */
-    public long goToNextTransactionEntry() throws IOException {
-        byte contentType;
-        do {
-            goToNextEntry();
-            contentType = getContentType();
-        } while (contentType != KERNEL_CONTENT_TYPE
-                && contentType != UNSPECIFIED_CONTENT_TYPE
-                && contentType != REPLICATED_TX_CONTENT_TYPE);
-        return position() - headerSize;
     }
 
     @Override

@@ -126,7 +126,12 @@ public interface CommandBatch extends CommandStream, KernelVersionProvider {
      */
     void setAppendIndex(long appendIndex);
 
-    default boolean isEmptyTransaction() {
-        return commandCount() == 0 && isFirst() && isLast();
+    /**
+     * Non-transaction entries in a merged log are surfaced as batches so that append index and log position tracking
+     * advance, but they share the transaction id of the latest transaction rather than consuming a new one. Such
+     * batches must not be published to any transaction id sequence.
+     */
+    default boolean allocatesTransactionId() {
+        return true;
     }
 }

@@ -529,6 +529,8 @@ public class Database extends AbstractDatabase {
                 .extensionFactories(extensionFactories)
                 .rollbackRegistry(chunkedTransactionTracker)
                 .incompleteTransactionAction(HostedOnMode.SINGLE == mode ? ROLLBACK : APPLY)
+                .clusteredMergedLog(
+                        isClusteredMergedLog()) // TODO MERGELOG - remove need for this with unified WAL logging
                 .startupChecker(new RecoveryStartupChecker(startupController, namedDatabaseId))
                 .clock(clock));
         if (recoveryResult.recoveryPerformed()) {
@@ -904,6 +906,10 @@ public class Database extends AbstractDatabase {
         return pickLogFormatOnUpgrade(from, to, upgradeConfig, currentLogFormat);
     }
 
+    private boolean isClusteredMergedLog() {
+        return mergedLogs.getAsBoolean() && (mode == HostedOnMode.PRIMARY || mode == HostedOnMode.SECONDARY);
+    }
+
     private void validateStoreAndTxLogs(
             LogTailMetadata logTail, CursorContextFactory contextFactory, boolean storageExists) throws IOException {
         if (storageExists) {
@@ -1107,21 +1113,20 @@ public class Database extends AbstractDatabase {
         BinarySupportedKernelVersions binarySupportedKernelVersions =
                 databaseDependencies.resolveDependency(BinarySupportedKernelVersions.class);
         Lock pruneLock = new ReentrantLock();
-        final LogPruning logPruning =
-                mergedLogs.getAsBoolean() && (mode == HostedOnMode.PRIMARY || mode == HostedOnMode.SECONDARY)
-                        ? new CheckpointOnlyLogPruning(fs, walService, logProvider, databaseConfig, pruneLock)
-                        : new LogPruningImpl(
-                                fs,
-                                walService,
-                                logProvider,
-                                logPruneStrategyFactory,
-                                clock,
-                                databaseConfig,
-                                pruneLock,
-                                logMetadataProvider,
-                                commandReaderFactory,
-                                binarySupportedKernelVersions,
-                                memoryTracker);
+        final LogPruning logPruning = isClusteredMergedLog()
+                ? new CheckpointOnlyLogPruning(fs, walService, logProvider, databaseConfig, pruneLock)
+                : new LogPruningImpl(
+                        fs,
+                        walService,
+                        logProvider,
+                        logPruneStrategyFactory,
+                        clock,
+                        databaseConfig,
+                        pruneLock,
+                        logMetadataProvider,
+                        commandReaderFactory,
+                        binarySupportedKernelVersions,
+                        memoryTracker);
 
         var transactionAppender = createTransactionAppender(
                 walService,
@@ -1134,7 +1139,7 @@ public class Database extends AbstractDatabase {
                 transactionMetadataCache,
                 namedDatabaseId.name(),
                 storageEngineFactory.multiVersioned(),
-                mergedLogs.getAsBoolean() && (mode == HostedOnMode.PRIMARY || mode == HostedOnMode.SECONDARY));
+                isClusteredMergedLog());
         life.add(transactionAppender);
 
         final LogicalTransactionStore logicalTransactionStore = new PhysicalLogicalTransactionStore(
@@ -1233,10 +1238,9 @@ public class Database extends AbstractDatabase {
 
         TransactionExecutionMonitor transactionExecutionMonitor =
                 getMonitors().newMonitor(TransactionExecutionMonitor.class);
-        var transactionIdGenerator =
-                mergedLogs.getAsBoolean() && (mode == HostedOnMode.PRIMARY || mode == HostedOnMode.SECONDARY)
-                        ? TransactionIdGenerator.EXTERNAL_ID
-                        : new IdStoreTransactionIdGenerator(logMetadataProvider);
+        var transactionIdGenerator = isClusteredMergedLog()
+                ? TransactionIdGenerator.EXTERNAL_ID
+                : new IdStoreTransactionIdGenerator(logMetadataProvider);
         databaseDependencies.satisfyDependency(transactionIdGenerator);
 
         if (!databaseDependencies.containsDependency(ApplyEnrichmentStrategy.class)) {

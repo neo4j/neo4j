@@ -21,9 +21,11 @@ package org.neo4j.kernel.impl.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CHECKSUM;
+import static org.neo4j.common.Subject.ANONYMOUS;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_CONSENSUS_INDEX;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -35,10 +37,10 @@ import org.neo4j.graphdb.Transaction;
 import org.neo4j.internal.batchimport.cache.idmapping.string.Workers;
 import org.neo4j.internal.counts.GBPTreeCountsStore;
 import org.neo4j.io.pagecache.context.CursorContext;
-import org.neo4j.kernel.impl.transaction.EmptyBatchRepresentation;
 import org.neo4j.kernel.impl.transaction.tracing.TransactionWriteEvent;
 import org.neo4j.kernel.internal.GraphDatabaseAPI;
 import org.neo4j.memory.EmptyMemoryTracker;
+import org.neo4j.storageengine.api.Leases;
 import org.neo4j.storageengine.api.TransactionApplicationMode;
 import org.neo4j.storageengine.api.TransactionIdStore;
 import org.neo4j.storageengine.api.cursor.StoreCursors;
@@ -48,6 +50,7 @@ import org.neo4j.test.extension.ExtensionCallback;
 import org.neo4j.test.extension.ImpermanentDbmsExtension;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.SkipOnSpd;
+import org.neo4j.wal.CompleteCommandBatch;
 import org.neo4j.wal.TransactionCommitmentFactory;
 import org.neo4j.wal.checkpoint.CheckPointer;
 import org.neo4j.wal.checkpoint.SimpleTriggerInfo;
@@ -136,11 +139,16 @@ class InternalTransactionCommitProcessIT {
         AtomicLong txIdOfEmptyTx = new AtomicLong();
 
         CompleteTransaction completeTransaction = new CompleteTransaction(
-                new EmptyBatchRepresentation(
+                new CompleteCommandBatch(
+                        List.of(),
+                        UNKNOWN_CONSENSUS_INDEX,
+                        0,
+                        0,
+                        0,
+                        0,
+                        Leases.NO_LEASES,
                         LatestVersions.LATEST_KERNEL_VERSION,
-                        transactionIdStore.getLastCommittedTransaction().appendIndex() + 1,
-                        UNKNOWN_CHECKSUM,
-                        UNKNOWN_CHECKSUM),
+                        ANONYMOUS),
                 CursorContext.NULL_CONTEXT,
                 StoreCursors.NULL, // should be fine, don't want it to go to the stores anyway (except counts/degrees)
                 transactionCommitmentFactory.newCommitment(),

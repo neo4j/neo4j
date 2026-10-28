@@ -340,6 +340,7 @@ class InternalTransactionCommitProcessTest {
         CommandBatch batch = mock(CommandBatch.class);
         when(batch.consensusIndex()).thenReturn(UNKNOWN_CONSENSUS_INDEX);
         when(batch.kernelVersion()).thenReturn(LatestVersions.LATEST_KERNEL_VERSION);
+        when(batch.allocatesTransactionId()).thenReturn(true);
         var commitmentFactory = new TransactionCommitmentFactory(transactionIdStore);
         var transactionCommitment = commitmentFactory.newCommitment();
         return new CompleteTransaction(

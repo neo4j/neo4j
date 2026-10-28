@@ -98,7 +98,7 @@ class UpgradeToFutureVersionIT {
 
     @Test
     void shouldUpgradeDatabaseAutomaticallyToLatestIfSet() throws Exception {
-        long startTransaction = lastCommittedTransactionId();
+        long startAppendIndex = lastCommittedAppendIndex();
         createWriteTransaction(); // Just to have at least one tx from our measurement point in the old version
         assertThat(kernelVersion()).isEqualTo(LatestVersions.LATEST_KERNEL_VERSION);
 
@@ -113,7 +113,7 @@ class UpgradeToFutureVersionIT {
 
         createWriteTransaction();
         assertThat(kernelVersion()).isEqualTo(KernelVersion.GLORIOUS_FUTURE);
-        assertUpgradeTransactionInOrder(startTransaction);
+        assertUpgradeTransactionInOrder(startAppendIndex);
     }
 
     @Test
@@ -122,7 +122,7 @@ class UpgradeToFutureVersionIT {
         shutdownDbms();
         startDbms(this::configureGloriousFutureAsLatest, false);
 
-        long startTransaction = lastCommittedTransactionId();
+        long startAppendIndex = lastCommittedAppendIndex();
         createWriteTransaction(); // Just to have at least one tx from our measurement point in the old version
         assertThat(kernelVersion()).isEqualTo(LatestVersions.LATEST_KERNEL_VERSION);
 
@@ -134,7 +134,7 @@ class UpgradeToFutureVersionIT {
 
         createWriteTransaction();
         assertThat(kernelVersion()).isEqualTo(KernelVersion.GLORIOUS_FUTURE);
-        assertUpgradeTransactionInOrder(startTransaction);
+        assertUpgradeTransactionInOrder(startAppendIndex);
     }
 
     @Test
@@ -176,7 +176,7 @@ class UpgradeToFutureVersionIT {
         shutdownDbms();
         startDbms(this::configureGloriousFutureAsLatest, false);
 
-        long startTransaction = lastCommittedTransactionId();
+        long startAppendIndex = lastCommittedAppendIndex();
         createWriteTransaction(); // Just to have at least one tx from our measurement point in the old version
         assertThat(kernelVersion()).isEqualTo(LatestVersions.LATEST_KERNEL_VERSION);
         assertThat(dbmsRuntimeVersion()).isEqualTo(LatestVersions.LATEST_RUNTIME_VERSION);
@@ -199,7 +199,7 @@ class UpgradeToFutureVersionIT {
         // Then
         assertThat(kernelVersion()).isEqualTo(KernelVersion.GLORIOUS_FUTURE);
         assertThat(dbmsRuntimeVersion()).isEqualTo(DbmsRuntimeVersion.GLORIOUS_FUTURE);
-        assertUpgradeTransactionInOrder(startTransaction);
+        assertUpgradeTransactionInOrder(startAppendIndex);
     }
 
     @Test
@@ -338,8 +338,8 @@ class UpgradeToFutureVersionIT {
         }
     }
 
-    private long lastCommittedTransactionId() {
-        return get(db, TransactionIdStore.class).getLastCommittedTransactionId();
+    private long lastCommittedAppendIndex() {
+        return get(db, TransactionIdStore.class).getLastCommittedTransaction().appendIndex();
     }
 
     private KernelVersion kernelVersion() {
@@ -354,9 +354,9 @@ class UpgradeToFutureVersionIT {
         return db.getDependencyResolver().resolveDependency(cls);
     }
 
-    private void assertUpgradeTransactionInOrder(long fromTxId) throws Exception {
+    private void assertUpgradeTransactionInOrder(long fromAppendIndex) throws Exception {
         UpgradeTestUtil.assertUpgradeTransactionInOrder(
-                LatestVersions.LATEST_KERNEL_VERSION, KernelVersion.GLORIOUS_FUTURE, fromTxId, db);
+                LatestVersions.LATEST_KERNEL_VERSION, KernelVersion.GLORIOUS_FUTURE, fromAppendIndex, db);
     }
 
     @FunctionalInterface

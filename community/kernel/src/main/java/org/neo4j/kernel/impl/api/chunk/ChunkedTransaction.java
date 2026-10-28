@@ -55,7 +55,6 @@ public class ChunkedTransaction implements StorageEngineTransaction {
     private StorageEngineTransaction next;
     private long firstAppendIndex;
     private LongConsumer closedCallback;
-    private boolean fillGapsOnClose = false;
 
     public ChunkedTransaction(
             CursorContext cursorContext,
@@ -236,16 +235,6 @@ public class ChunkedTransaction implements StorageEngineTransaction {
     }
 
     @Override
-    public boolean fillGapsOnCloseIfRelevant() {
-        return this.fillGapsOnClose;
-    }
-
-    @Override
-    public void fillGapsOnCloseIfRelevant(boolean fillGapsOnClose) {
-        this.fillGapsOnClose = fillGapsOnClose;
-    }
-
-    @Override
     public void commit() {
         commitment.publishAsCommitedLastBatch();
 
@@ -257,10 +246,6 @@ public class ChunkedTransaction implements StorageEngineTransaction {
                     chunkId(),
                     chunk.kernelVersion(),
                     chunk.getLeaseId());
-        }
-
-        if (!chunk.isFirst() && fillGapsOnClose) {
-            commitment.publishEmptyAsCommitted(chunk.chunkMetadata().chunkCommitTime());
         }
 
         if (chunk.isLast()) {
@@ -311,10 +296,6 @@ public class ChunkedTransaction implements StorageEngineTransaction {
     @Override
     public void close() {
         commitment.publishAsClosed();
-
-        if (!chunk.isFirst() && fillGapsOnClose) {
-            commitment.publishEmptyAsClosed();
-        }
 
         if (chunk.isLast()) {
             if (closedCallback != null) {

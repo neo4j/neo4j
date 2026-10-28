@@ -19,7 +19,6 @@
  */
 package org.neo4j.wal.enveloped;
 
-import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.util.Preconditions.checkArgument;
 
 import java.io.IOException;
@@ -890,15 +889,15 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         }
 
         @Override
-        public void skip(long index, int checksum, int offset, long term) throws IOException {
+        public void skip(long index, int checksum, int offset, long term, long maxTxId) throws IOException {
             if (index > appendingChannel.currentIndex()) {
                 var prunedVersion = logsRepository.logVersionsRange().to();
                 deleteLogFilesTo(prunedVersion);
                 long nextVersion = prunedVersion + 1;
-                var logHeader = logHeaderFactory.createLogHeader(
-                        nextVersion, index, checksum, segmentBlockSize, term, UNKNOWN_TX_ID);
+                var logHeader =
+                        logHeaderFactory.createLogHeader(nextVersion, index, checksum, segmentBlockSize, term, maxTxId);
                 var newStoreChannel = createNewStoreChannel(nextVersion, logHeader);
-                updateState(newStoreChannel, logHeader.getLogFormatVersion(), checksum, index, term, UNKNOWN_TX_ID);
+                updateState(newStoreChannel, logHeader.getLogFormatVersion(), checksum, index, term, maxTxId);
                 if (offset > 0) {
                     logFile.currentWriteChannel().insertStartOffset(offset);
                     logFile.currentWriteChannel().prepareForFlush().flush();

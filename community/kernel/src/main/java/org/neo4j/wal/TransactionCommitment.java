@@ -70,15 +70,6 @@ public class TransactionCommitment implements Commitment {
     }
 
     @Override
-    public void publishEmptyAsCommitted(long transactionCommitTimestamp) {
-        this.transactionCommitTimestamp = transactionCommitTimestamp;
-        transactionIdStore.transactionCommitted(
-                currentBatchAppendIndex, // the missing txids will == the append index of these chunks, so this is valid
-                currentBatchAppendIndex,
-                transactionCommitTimestamp);
-    }
-
-    @Override
     public void publishAsCommitted(long transactionCommitTimestamp, long firstAppendIndex) {
         this.committed = true;
         this.firstAppendIndex = firstAppendIndex;
@@ -98,17 +89,6 @@ public class TransactionCommitment implements Commitment {
                 consensusIndex,
                 checksum,
                 kernelVersion);
-    }
-
-    @Override
-    public void publishEmptyAsClosed() {
-        transactionIdStore.transactionClosed(
-                currentBatchAppendIndex, // the missing txids will == the append index of these chunks, so this is valid
-                currentBatchAppendIndex,
-                kernelVersion,
-                logPositionAfterCommit.getLogVersion(),
-                logPositionAfterCommit.getByteOffset(),
-                transactionCommitTimestamp);
     }
 
     @Override

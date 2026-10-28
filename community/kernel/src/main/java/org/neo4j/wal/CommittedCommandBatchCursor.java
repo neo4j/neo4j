@@ -118,7 +118,11 @@ public class CommittedCommandBatchCursor implements CommandBatchCursor {
             }
         } else if (entry instanceof LogEntryEmpty empty) {
             current = new EmptyBatchRepresentation(
-                    empty.kernelVersion(), empty.getAppendIndex(), empty.getChecksum(), previousChecksum);
+                    empty.kernelVersion(),
+                    empty.getAppendIndex(),
+                    empty.getChecksum(),
+                    previousChecksum,
+                    empty.getMaxTxId());
         } else {
             throw new IllegalStateException("Was expecting transaction or chunk start but got: " + entry);
         }

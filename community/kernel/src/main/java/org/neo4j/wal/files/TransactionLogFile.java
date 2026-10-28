@@ -472,7 +472,7 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
     }
 
     @Override
-    public void skip(long index, int checksum, int offset, long term) {
+    public void skip(long index, int checksum, int offset, long term, long maxTxId) {
         throw new UnsupportedOperationException("Not for transaction log files");
     }
 

@@ -1921,6 +1921,43 @@ class RecoveryIT {
     }
 
     @Test
+    void shouldNotPruneTransactionLogsOfClusteredMergedLog() throws Throwable {
+        GraphDatabaseAPI db = createDatabase(ByteUnit.kibiBytes(128));
+        DatabaseLayout layout = db.databaseLayout();
+        for (int i = 0; i < 10; i++) {
+            generateSomeData(db);
+        }
+        Path idFile = getIdFile(db);
+        managementService.shutdown();
+
+        long transactionLogFiles = Arrays.stream(fileSystem.listFiles(layout.getTransactionLogsDirectory()))
+                .filter(path -> path.toString().contains("transaction.db"))
+                .count();
+        assertThat(transactionLogFiles).isGreaterThan(2);
+
+        fileSystem.deleteFileOrThrow(idFile);
+        assertTrue(isRecoveryRequired(layout));
+
+        // The cluster prunes a merged log, so recovery must leave it alone however little it is configured to keep
+        Config config = defaults(Map.of(GraphDatabaseSettings.keep_logical_logs, "keep_none"));
+        performRecovery(Recovery.contextWithNoLogTail(
+                        fileSystem,
+                        pageCache,
+                        EMPTY,
+                        config,
+                        layout,
+                        INSTANCE,
+                        IOController.DISABLED,
+                        logProvider,
+                        LatestVersions.LATEST_KERNEL_VERSION_PROVIDER)
+                .clusteredMergedLog(true));
+        assertThat(Arrays.stream(fileSystem.listFiles(layout.getTransactionLogsDirectory()))
+                        .filter(path -> path.toString().contains("transaction.db"))
+                        .count())
+                .isEqualTo(transactionLogFiles);
+    }
+
+    @Test
     void recoverDatabaseWithoutIdFiles() throws Throwable {
         GraphDatabaseAPI db = createDatabase();
         generateSomeData(db);

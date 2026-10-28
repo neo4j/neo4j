@@ -175,6 +175,7 @@ class RecoveryCorruptedTransactionLogIT {
     private StorageEngineFactory storageEngineFactory;
     // Some transactions can have been run on start-up, so this is the offset the first transaction of a test will have.
     private long txOffsetAfterStart;
+    private long txIdAfterStart;
 
     @BeforeEach
     void setUp() {
@@ -1592,8 +1593,8 @@ class RecoveryCorruptedTransactionLogIT {
                     commands, UNKNOWN_CONSENSUS_INDEX, 0, 0, 0, 0, Leases.NO_LEASES, kernelVersion(), ANONYMOUS);
             writer.append(
                     transaction,
-                    1000,
-                    1001,
+                    txIdAfterStart + 1,
+                    txIdAfterStart + 2,
                     UNKNOWN_CHUNK_ID,
                     BASE_CHECKSUM,
                     UNKNOWN_APPEND_INDEX,
@@ -1615,6 +1616,15 @@ class RecoveryCorruptedTransactionLogIT {
         LogMetadataProvider logMetadataProvider =
                 database.getDependencyResolver().resolveDependency(LogMetadataProvider.class);
         return logMetadataProvider.getHighestGapFreeClosedTransaction().logPosition();
+    }
+
+    private static long getLastClosedTransactionId(GraphDatabaseAPI database) {
+        LogMetadataProvider logMetadataProvider =
+                database.getDependencyResolver().resolveDependency(LogMetadataProvider.class);
+        return logMetadataProvider
+                .getHighestGapFreeClosedTransaction()
+                .transactionId()
+                .id();
     }
 
     WALService buildDefaultLogFiles(StoreId storeId) throws IOException {
@@ -1708,6 +1718,7 @@ class RecoveryCorruptedTransactionLogIT {
         final GraphDatabaseAPI database = (GraphDatabaseAPI) managementService.database(DEFAULT_DATABASE_NAME);
         storageEngineFactory = database.getDependencyResolver().resolveDependency(StorageEngineFactory.class);
         long offset = getLastClosedTransactionOffset(database);
+        txIdAfterStart = getLastClosedTransactionId(database);
         managementService.shutdown();
         return offset;
     }

@@ -19,6 +19,8 @@
  */
 package org.neo4j.wal.enveloped;
 
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
+
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.NoSuchFileException;
@@ -95,27 +97,32 @@ public class EnvelopeLogFilesRangeReader implements EnvelopeLogRangeReader {
 
     @Override
     public long term(long index) throws IOException {
+        return entryState(index).term();
+    }
+
+    @Override
+    public EntryState entryState(long index) throws IOException {
         if (index == -1) {
-            return -1;
+            return new EntryState(-1, UNKNOWN_TX_ID);
         }
         try (var readChannel = walService.openReadChannel(index)) {
             if (readChannel != null) {
                 readChannel.goToEntry(index);
-                return readChannel.getTerm();
+                return new EntryState(readChannel.getTerm(), readChannel.getMaxTxId());
             }
         }
         var logFilesMetadata = walService.logFilesMetadata();
         logFilesMetadata.next();
-        var logFileMetadata = logFilesMetadata.get();
-        if (logFileMetadata.logHeader().getLastAppendIndex() == index) {
-            return logFileMetadata.logHeader().getLastTerm();
+        var logHeader = logFilesMetadata.get().logHeader();
+        if (logHeader.getLastAppendIndex() == index) {
+            return new EntryState(logHeader.getLastTerm(), logHeader.getPreviousFileMaxTxId());
         }
-
         // This should be unreachable under normal conditions: if we have index+1 (which is what we are about to send),
         // then both the index and its corresponding term must be available in the log header.
         // If we reach this point, it likely indicates a log pruning operation occurred concurrently with the catchup
         // process.
-        throw new IOException("No log file found for index " + index + " unable to determine the term for the entry");
+        throw new IOException(
+                "No log file found for index " + index + " unable to determine the term and max txId for the entry");
     }
 
     @Override

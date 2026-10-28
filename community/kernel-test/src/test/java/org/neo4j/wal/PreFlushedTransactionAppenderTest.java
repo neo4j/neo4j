@@ -32,6 +32,7 @@ import static org.neo4j.common.Subject.ANONYMOUS;
 import static org.neo4j.io.pagecache.context.CursorContext.NULL_CONTEXT;
 import static org.neo4j.storageengine.AppendIndexProvider.BASE_APPEND_INDEX;
 import static org.neo4j.storageengine.api.LogVersionRepository.INITIAL_LOG_VERSION;
+import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.test.LatestVersions.LATEST_KERNEL_VERSION;
 
 import java.io.IOException;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.neo4j.configuration.Config;
 import org.neo4j.kernel.impl.api.CompleteTransaction;
 import org.neo4j.kernel.impl.api.TestCommand;
+import org.neo4j.kernel.impl.api.txid.TransactionIdGenerator;
 import org.neo4j.monitoring.DatabaseHealth;
 import org.neo4j.monitoring.Panic;
 import org.neo4j.storageengine.api.CommandBatch;
@@ -108,6 +110,82 @@ public class PreFlushedTransactionAppenderTest {
         assertNull(metadataCache.getTransactionMetadata(FIRST_APPEND_INDEX));
     }
 
+    @Test
+    void shouldTakeTransactionIdFromLogPositionMetadataRatherThanAppendIndex()
+            throws IOException, ExecutionException, InterruptedException {
+        // GIVEN - transactions whose append indexes have run ahead of their txIds, as on a merged log
+        var appendIndexProvider = new LogMetadataProviderImpl(new EmptyLogTailMetadata(Config.defaults()));
+        var publisher =
+                new PreFlushedTransactionAppender(databasePanic, appendIndexProvider, new TransactionMetadataCache());
+        var transactionCommitment = new TransactionCommitment(transactionIdStore);
+        var first = externallyIdentified(
+                transaction(FIRST_APPEND_INDEX), transactionCommitment, metadata(FIRST_APPEND_INDEX, 7));
+        var second = externallyIdentified(
+                transaction(FIRST_APPEND_INDEX + 1), transactionCommitment, metadata(FIRST_APPEND_INDEX + 1, 8));
+        first.next(second);
+
+        // WHEN
+        publisher.register(first, LogAppendEvent.NULL);
+
+        // THEN
+        verify(transactionIdStore).transactionCommitted(eq(7L), eq(FIRST_APPEND_INDEX), eq(0L));
+        verify(transactionIdStore).transactionCommitted(eq(8L), eq(FIRST_APPEND_INDEX + 1), eq(0L));
+    }
+
+    @Test
+    void shouldThrowIfTransactionHasNoTransactionIdInLogPositionMetadata() {
+        // GIVEN
+        var appendIndexProvider = new LogMetadataProviderImpl(new EmptyLogTailMetadata(Config.defaults()));
+        var metadataCache = new TransactionMetadataCache();
+        var publisher = new PreFlushedTransactionAppender(databasePanic, appendIndexProvider, metadataCache);
+        var transaction = externallyIdentified(
+                transaction(FIRST_APPEND_INDEX),
+                new TransactionCommitment(transactionIdStore),
+                metadata(FIRST_APPEND_INDEX, UNKNOWN_TX_ID));
+
+        // WHEN / THEN
+        assertThatThrownBy(() -> publisher.register(transaction, LogAppendEvent.NULL))
+                .hasMessageContaining("Attempted to publish transaction without a transaction id");
+        verify(transactionIdStore, never()).transactionCommitted(anyLong(), anyLong(), anyLong());
+        assertNull(metadataCache.getTransactionMetadata(FIRST_APPEND_INDEX));
+    }
+
+    @Test
+    void shouldAcceptNonTransactionBatchWithoutTransactionIdAndNotPublishItAsCommitted()
+            throws IOException, ExecutionException, InterruptedException {
+        // GIVEN - a non-tx entry ahead of the first transaction in a merged log, followed by a transaction
+        var appendIndexProvider = new LogMetadataProviderImpl(new EmptyLogTailMetadata(Config.defaults()));
+        var publisher =
+                new PreFlushedTransactionAppender(databasePanic, appendIndexProvider, new TransactionMetadataCache());
+        var transactionCommitment = new TransactionCommitment(transactionIdStore);
+        var nonTransaction = externallyIdentified(
+                new EmptyCommandBatch(LATEST_KERNEL_VERSION, FIRST_APPEND_INDEX),
+                transactionCommitment,
+                metadata(FIRST_APPEND_INDEX, UNKNOWN_TX_ID));
+        var transaction = externallyIdentified(
+                transaction(FIRST_APPEND_INDEX + 1), transactionCommitment, metadata(FIRST_APPEND_INDEX + 1, 2));
+        nonTransaction.next(transaction);
+
+        // WHEN
+        long lastAppendIndex = publisher.register(nonTransaction, LogAppendEvent.NULL);
+
+        // THEN - both advance the append index, but only the transaction is published as committed
+        assertEquals(FIRST_APPEND_INDEX + 1, lastAppendIndex);
+        verify(transactionIdStore).transactionCommitted(anyLong(), anyLong(), anyLong());
+        verify(transactionIdStore).transactionCommitted(eq(2L), eq(FIRST_APPEND_INDEX + 1), eq(0L));
+    }
+
+    private static CompleteTransaction externallyIdentified(
+            CommandBatch commandBatch, TransactionCommitment transactionCommitment, LogPositionMetadata metadata) {
+        return new CompleteTransaction(
+                commandBatch,
+                NULL_CONTEXT,
+                StoreCursors.NULL,
+                transactionCommitment,
+                TransactionIdGenerator.EXTERNAL_ID,
+                metadata);
+    }
+
     /**
      * Create a batch of {@link CompleteTransaction CompleteTransactions} with valid {@link LogPositionMetadata}.
      *
@@ -154,9 +232,14 @@ public class PreFlushedTransactionAppenderTest {
     }
 
     private static LogPositionMetadata createBelievableMetadata(long appendIndex) {
+        return metadata(appendIndex, appendIndex);
+    }
+
+    private static LogPositionMetadata metadata(long appendIndex, long maxTxId) {
         // These values need to be unique between metadata for comparison, but not necessarily true to life.
         return new LogPositionMetadata(
                 appendIndex,
+                maxTxId,
                 new LogPosition(INITIAL_LOG_VERSION, appendIndex * 64),
                 new LogPosition(INITIAL_LOG_VERSION, (appendIndex + 1) * 64 - 1),
                 (int) (-appendIndex),

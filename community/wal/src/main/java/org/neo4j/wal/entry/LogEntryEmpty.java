@@ -30,20 +30,22 @@ import org.neo4j.string.Mask;
  */
 public class LogEntryEmpty extends AbstractVersionAwareLogEntry {
     private final long appendIndex;
+    private final long maxTxId;
     private final byte contentType;
     private final int checksum;
 
-    public LogEntryEmpty(long appendIndex, KernelVersion kernelVersion, byte contentType, int checksum) {
+    public LogEntryEmpty(long appendIndex, long maxTxId, KernelVersion kernelVersion, byte contentType, int checksum) {
         super(kernelVersion, EMPTY_TX);
         this.appendIndex = appendIndex;
+        this.maxTxId = maxTxId;
         this.contentType = contentType;
         this.checksum = checksum;
     }
 
     @Override
     public String toString(Mask mask) {
-        return "LogEntryEmpty[" + "kernelVersion=" + kernelVersion() + ", appendIndex=" + appendIndex + ", contentType="
-                + contentType + ", checksum=" + checksum
+        return "LogEntryEmpty[" + "kernelVersion=" + kernelVersion() + ", appendIndex=" + appendIndex + ", maxTxId="
+                + maxTxId + ", contentType=" + contentType + ", checksum=" + checksum
                 + ". NOTE this is not an actual entry, but injected instead of non-tx entries when reading the log]";
     }
 
@@ -56,6 +58,13 @@ public class LogEntryEmpty extends AbstractVersionAwareLogEntry {
      */
     public int getChecksum() {
         return checksum;
+    }
+
+    /**
+     * @return the highest transaction id in the log at this entry. An empty entry does not consume a transaction id.
+     */
+    public long getMaxTxId() {
+        return maxTxId;
     }
 
     public byte getContentType() {

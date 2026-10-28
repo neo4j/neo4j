@@ -194,7 +194,6 @@ public class EnvelopedLogTailChecker {
     private StoreIdentifier checkEnvelopedLogVersionSequence(LongRange versionRange) throws IOException {
         long expectedLogVersion = versionRange.from();
         long lastHeaderTerm = -1L;
-        long lastHeaderMaxTxId = UNKNOWN_TX_ID;
         long lastHeaderAppendIndex = -1L;
         StoreIdentifier storeIdentifier = null;
         LogFormat lastLogFormat = LogFormat.V10;
@@ -280,14 +279,6 @@ public class EnvelopedLogTailChecker {
                             + " than previous file with header previousTerm: " + lastHeaderTerm);
                 }
                 lastHeaderTerm = logHeader.getLastTerm();
-
-                // txId must be increasing
-                if (logHeader.getPreviousFileMaxTxId() < lastHeaderMaxTxId) {
-                    throw new InconsistentLogFilesException("Log File: " + logsRepository.pathFor(version)
-                            + " has lower previousTxId: " + logHeader.getPreviousFileMaxTxId()
-                            + " than previous file with header previousMaxTxId: " + lastHeaderMaxTxId);
-                }
-                lastHeaderMaxTxId = logHeader.getPreviousFileMaxTxId();
 
                 if (logHeader.getStoreIdentifier() == null
                         || (storeIdentifier != null && !storeIdentifier.equals(logHeader.getStoreIdentifier()))) {

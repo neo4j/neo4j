@@ -128,7 +128,7 @@ public class DatabaseUpgradeTransactionIT {
     @Test
     void shouldUpgradeDatabaseToLatestVersionOnFirstWriteTransaction() throws Exception {
         // Given
-        long startTransaction = lastCommittedTransactionId();
+        long startAppendIndex = lastCommittedAppendIndex();
 
         // Then
         assertThat(kernelVersion()).isEqualTo(oldKernelVersion);
@@ -146,7 +146,7 @@ public class DatabaseUpgradeTransactionIT {
 
         // Then
         assertThat(kernelVersion()).isEqualTo(LATEST_KERNEL_VERSION);
-        assertUpgradeTransactionInOrder(oldKernelVersion, LATEST_KERNEL_VERSION, startTransaction, db);
+        assertUpgradeTransactionInOrder(oldKernelVersion, LATEST_KERNEL_VERSION, startAppendIndex, db);
     }
 
     @ParameterizedTest
@@ -156,7 +156,7 @@ public class DatabaseUpgradeTransactionIT {
         // Given
         assumeThat(dbmsRuntimeVersion).as("needs to be newer to upgrade").isGreaterThan(oldDbmsRuntimeVersion);
 
-        long startTransaction = lastCommittedTransactionId();
+        long startAppendIndex = lastCommittedAppendIndex();
 
         // Then
         assertThat(kernelVersion()).isEqualTo(oldKernelVersion);
@@ -176,12 +176,12 @@ public class DatabaseUpgradeTransactionIT {
 
         // Then
         assertThat(kernelVersion()).isEqualTo(dbmsRuntimeVersion.kernelVersion());
-        assertUpgradeTransactionInOrder(oldKernelVersion, dbmsRuntimeVersion.kernelVersion(), startTransaction, db);
+        assertUpgradeTransactionInOrder(oldKernelVersion, dbmsRuntimeVersion.kernelVersion(), startAppendIndex, db);
     }
 
     @Test
     void shouldUpgradeDatabaseToLatestVersionOnFirstWriteTransactionStressTest() throws Throwable {
-        long startTransaction = lastCommittedTransactionId();
+        long startAppendIndex = lastCommittedAppendIndex();
 
         // Then
         assertThat(kernelVersion()).isEqualTo(oldKernelVersion);
@@ -202,12 +202,12 @@ public class DatabaseUpgradeTransactionIT {
         // Then
         assertThat(kernelVersion()).isEqualTo(LATEST_KERNEL_VERSION);
         assertThat(dbmsRuntimeVersion()).isEqualTo(LatestVersions.LATEST_RUNTIME_VERSION);
-        assertUpgradeTransactionInOrder(oldKernelVersion, LATEST_KERNEL_VERSION, startTransaction, db);
+        assertUpgradeTransactionInOrder(oldKernelVersion, LATEST_KERNEL_VERSION, startAppendIndex, db);
     }
 
     @Test
     void shouldUpgradeDatabaseToLatestVersionOnDenseNodeTransactionStressTest() throws Throwable {
-        long startTransaction = lastCommittedTransactionId();
+        long startAppendIndex = lastCommittedAppendIndex();
 
         // Then
         assertThat(kernelVersion()).isEqualTo(oldKernelVersion);
@@ -262,7 +262,7 @@ public class DatabaseUpgradeTransactionIT {
         // Then
         assertThat(kernelVersion()).isEqualTo(LATEST_KERNEL_VERSION);
         assertThat(dbmsRuntimeVersion()).isEqualTo(LatestVersions.LATEST_RUNTIME_VERSION);
-        assertUpgradeTransactionInOrder(oldKernelVersion, LATEST_KERNEL_VERSION, startTransaction, db);
+        assertUpgradeTransactionInOrder(oldKernelVersion, LATEST_KERNEL_VERSION, startAppendIndex, db);
         assertDegrees(nodeId);
     }
 
@@ -406,8 +406,8 @@ public class DatabaseUpgradeTransactionIT {
         return new TestDatabaseManagementServiceBuilder();
     }
 
-    private long lastCommittedTransactionId() {
-        return get(db, TransactionIdStore.class).getLastCommittedTransactionId();
+    private long lastCommittedAppendIndex() {
+        return get(db, TransactionIdStore.class).getLastCommittedTransaction().appendIndex();
     }
 
     private KernelVersion kernelVersion() {

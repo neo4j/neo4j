@@ -22,6 +22,7 @@ package org.neo4j.kernel.recovery.facade;
 import static org.neo4j.kernel.recovery.facade.RecoveryFacadeMonitor.EMPTY_MONITOR;
 
 import java.io.IOException;
+import java.util.function.BooleanSupplier;
 import org.neo4j.configuration.Config;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.layout.DatabaseLayout;
@@ -45,6 +46,7 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
     private final InternalLogProvider logProvider;
     private final KernelVersionProvider emptyLogsFallbackKernelVersion;
     private final boolean failOnCorruptedLogs;
+    private final BooleanSupplier clusteredMergedLog;
 
     public DatabaseRecoveryFacade(
             FileSystemAbstraction fs,
@@ -54,9 +56,19 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
             MemoryTracker memoryTracker,
             InternalLogProvider logProvider,
             KernelVersionProvider emptyLogsFallbackKernelVersion) {
-        this(fs, pageCache, tracers, config, memoryTracker, logProvider, emptyLogsFallbackKernelVersion, false);
+        this(
+                fs,
+                pageCache,
+                tracers,
+                config,
+                memoryTracker,
+                logProvider,
+                emptyLogsFallbackKernelVersion,
+                false,
+                () -> false);
     }
 
+    // TODO MERGELOG - remove need for clusteredMergedLog with unified WAL logging infrastructure
     public DatabaseRecoveryFacade(
             FileSystemAbstraction fs,
             PageCache pageCache,
@@ -65,7 +77,8 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
             MemoryTracker memoryTracker,
             InternalLogProvider logProvider,
             KernelVersionProvider emptyLogsFallbackKernelVersion,
-            boolean failOnCorruptedLogs) {
+            boolean failOnCorruptedLogs,
+            BooleanSupplier clusteredMergedLog) {
         this.fs = fs;
         this.pageCache = pageCache;
         this.tracers = tracers;
@@ -74,6 +87,7 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
         this.logProvider = logProvider;
         this.emptyLogsFallbackKernelVersion = emptyLogsFallbackKernelVersion;
         this.failOnCorruptedLogs = failOnCorruptedLogs;
+        this.clusteredMergedLog = clusteredMergedLog;
     }
 
     @Override
@@ -190,7 +204,8 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
                 .recoveryPredicate(recoveryCriteria.toPredicate())
                 .incompleteTransactionAction(incompleteTransactionAction)
                 .rollbackRegistry(chunkedTransactionTracker)
-                .recoveryMode(mode));
+                .recoveryMode(mode)
+                .clusteredMergedLog(clusteredMergedLog.getAsBoolean()));
         monitor.recoveryCompleted();
     }
 }
