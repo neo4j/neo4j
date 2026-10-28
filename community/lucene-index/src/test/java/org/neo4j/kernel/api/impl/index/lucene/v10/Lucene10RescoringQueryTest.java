@@ -50,6 +50,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectoryReader;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexSearcher;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriterConfig;
@@ -79,8 +80,11 @@ public class Lucene10RescoringQueryTest {
     private static final IndexQueryConstraints QUERY_CONSTRAINTS =
             IndexQueryConstraints.unconstrained().limit(TOP_K);
 
+    private static final String GROUP_FIELD = "group";
+
     static {
         when(DOCUMENT_STRUCTURE.vectorValueKeyFor(DIMENSIONS)).thenReturn(EMBEDDING_FIELD);
+        when(DOCUMENT_STRUCTURE.textValueKeyFor(1)).thenReturn(GROUP_FIELD);
     }
 
     @Inject
@@ -294,6 +298,69 @@ public class Lucene10RescoringQueryTest {
                 assertThat(valuesIterator.hasNext()).as("non matching query").isFalse();
             }
         }
+    }
+
+    /// Reproduces IND-673: a filtered rescored SEARCH fails when fewer live documents match the
+    /// WHERE filter than the LIMIT.
+    @Test
+    void testRescoringOnFewerMatchesThanLimitWithDeletionInNewestSegment() throws Exception {
+        float[] embedding = randomEmbedding();
+
+        try (DirectoryFactory directoryFactory = newInMemoryDirectoryFactory();
+                LuceneDirectory directory = directoryFactory.open(null)) {
+
+            try (LuceneIndexWriter indexWriter = directory.newWriter(WRITER_CONFIG)) {
+                // segment 1: documents the filter does not match
+                for (int i = 0; i < 30; i++) {
+                    indexWriter.addDocument(document(indexWriter, embedding, "big", 100 + i));
+                }
+                indexWriter.commit();
+                // segment 2: documents the filter matches, fewer live than the LIMIT
+                for (int i = 0; i < 3; i++) {
+                    indexWriter.addDocument(document(indexWriter, embedding, "small", 200 + i));
+                }
+                indexWriter.commit();
+                // leave a deletion in the newest segment
+                indexWriter.deleteDocuments(LuceneDocumentsFactory.ENTITY_ID_KEY, 202);
+                indexWriter.commit();
+            }
+
+            try (LuceneDirectoryReader indexReader = directory.open();
+                    LuceneIndexSearcher indexSearcher = indexReader.newDirectSearcher()) {
+
+                LuceneQueryContext queryContext = vectorQueryFactory(VectorQuantizationType.BINARY)
+                        .createQuery(
+                                indexSearcher,
+                                QUERY_CONSTRAINTS,
+                                IndexDescriptor.NO_INDEX,
+                                PropertyIndexQuery.nearestNeighbors(TOP_K, DEFAULT_SEARCH_EXPANSION, embedding),
+                                PropertyIndexQuery.exact(0, Values.stringValue("small")));
+
+                ValuesIterator valuesIterator = indexSearcher.searchVectors(queryContext, QUERY_CONSTRAINTS);
+                // the documents share an embedding, so their order is unspecified
+                assertThat(valuesIterator.hasNext())
+                        .as("only live matching documents")
+                        .isTrue();
+                assertThat(valuesIterator.next()).isEqualTo(201);
+                assertThat(valuesIterator.hasNext())
+                        .as("only live matching documents")
+                        .isTrue();
+                assertThat(valuesIterator.next()).isEqualTo(200);
+                assertThat(valuesIterator.hasNext())
+                        .as("only live matching documents")
+                        .isFalse();
+            }
+        }
+    }
+
+    private static LuceneDocument document(
+            LuceneIndexWriter indexWriter, float[] embedding, String group, long entityId) {
+        LuceneDocument doc = indexWriter.newDocument();
+        doc.addStringField(LuceneDocumentsFactory.ENTITY_ID_KEY, Long.toString(entityId), false);
+        doc.addNumericDocValuesField(LuceneDocumentsFactory.ENTITY_ID_KEY, entityId);
+        doc.addStringField(GROUP_FIELD, group, false);
+        doc.addKnnFloatVectorField(EMBEDDING_FIELD, embedding, EUCLIDEAN);
+        return doc;
     }
 
     private float[] randomEmbedding() {

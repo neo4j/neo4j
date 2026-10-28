@@ -495,7 +495,7 @@ public class Lucene10QueryContext implements LuceneQueryContext {
         public Query rewrite(IndexSearcher indexSearcher) throws IOException {
             return indexSearcher.getIndexReader().leaves().isEmpty()
                     ? MatchNoDocsQuery.INSTANCE
-                    : delegate.rewrite(indexSearcher);
+                    : new ExistingDocsQuery(delegate.rewrite(indexSearcher));
         }
 
         @Override
@@ -516,6 +516,136 @@ public class Lucene10QueryContext implements LuceneQueryContext {
         @Override
         public int hashCode() {
             return Objects.hash(classHash(), delegate);
+        }
+    }
+
+    private static class ExistingDocsQuery extends Query {
+        private final Query delegate;
+
+        ExistingDocsQuery(Query delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public Query rewrite(IndexSearcher indexSearcher) throws IOException {
+            Query inner = delegate.rewrite(indexSearcher);
+            return inner != delegate ? new ExistingDocsQuery(inner) : this;
+        }
+
+        @Override
+        public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost) throws IOException {
+            return new ExistingDocsWeight(searcher.createWeight(delegate, scoreMode, boost));
+        }
+
+        @Override
+        public String toString(String field) {
+            return delegate.toString(field);
+        }
+
+        @Override
+        public void visit(QueryVisitor visitor) {
+            delegate.visit(visitor);
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof ExistingDocsQuery that && this.delegate.equals(that.delegate);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(classHash(), delegate);
+        }
+
+        private static final class ExistingDocsWeight extends FilterWeight {
+
+            ExistingDocsWeight(Weight delegate) {
+                super(delegate);
+            }
+
+            @Override
+            public ScorerSupplier scorerSupplier(LeafReaderContext context) throws IOException {
+                ScorerSupplier inner = in.scorerSupplier(context);
+                return inner == null
+                        ? null
+                        : new ExistingDocsScorerSupplier(inner, context.reader().maxDoc());
+            }
+        }
+    }
+
+    private static final class ExistingDocsScorerSupplier extends ScorerSupplier {
+        private final ScorerSupplier delegate;
+        private final int maxDoc;
+
+        ExistingDocsScorerSupplier(ScorerSupplier delegate, int maxDoc) {
+            this.delegate = delegate;
+            this.maxDoc = maxDoc;
+        }
+
+        @Override
+        public Scorer get(long leadCost) throws IOException {
+            return new ExistingDocsScorer(delegate.get(leadCost), maxDoc);
+        }
+
+        @Override
+        public long cost() {
+            return delegate.cost();
+        }
+    }
+
+    private static final class ExistingDocsScorer extends Scorer {
+        private final Scorer delegate;
+        private final DocIdSetIterator iterator;
+
+        ExistingDocsScorer(Scorer delegate, int maxDoc) {
+            this.delegate = delegate;
+            this.iterator = new ExistingDocsIterator(delegate.iterator(), maxDoc);
+        }
+
+        @Override
+        public int docID() {
+            return iterator.docID();
+        }
+
+        @Override
+        public DocIdSetIterator iterator() {
+            return iterator;
+        }
+
+        @Override
+        public float getMaxScore(int upTo) throws IOException {
+            return delegate.getMaxScore(upTo);
+        }
+
+        @Override
+        public float score() throws IOException {
+            return delegate.score();
+        }
+    }
+
+    private static final class ExistingDocsIterator extends FilterDocIdSetIterator {
+        private final int maxDoc;
+
+        ExistingDocsIterator(DocIdSetIterator delegate, int maxDoc) {
+            super(delegate);
+            this.maxDoc = maxDoc;
+        }
+
+        /// The replayed hits are sorted by doc id, so the first one at or past [maxDoc] is also the
+        /// last of the leaf -- the hits beyond it do not exist. [NO_MORE_DOCS] is itself past
+        /// [maxDoc], so it maps to itself.
+        private int filter(int doc) {
+            return doc < maxDoc ? doc : NO_MORE_DOCS;
+        }
+
+        @Override
+        public int nextDoc() throws IOException {
+            return filter(in.nextDoc());
+        }
+
+        @Override
+        public int advance(int target) throws IOException {
+            return filter(in.advance(target));
         }
     }
 
