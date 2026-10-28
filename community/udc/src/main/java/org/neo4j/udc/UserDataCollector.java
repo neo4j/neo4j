@@ -72,6 +72,7 @@ import org.neo4j.storageengine.api.StorageEngine;
 import org.neo4j.storageengine.api.StoreIdProvider;
 import org.neo4j.storageengine.util.StoreIdDecodeUtils;
 import org.neo4j.time.SystemNanoClock;
+import org.neo4j.util.VisibleForTesting;
 import tools.jackson.databind.json.JsonMapper;
 
 public class UserDataCollector extends LifecycleAdapter {
@@ -84,7 +85,7 @@ public class UserDataCollector extends LifecycleAdapter {
     private final Edition edition;
     private final FileSystemAbstraction fs;
 
-    private final Map<String, String> data = new HashMap<>();
+    private final Map<String, String> template;
     private final Collection<UserDataCollectorSource> additionalData;
     private final DatabaseManagementService databaseManagementService;
     private final JobScheduler jobScheduler;
@@ -118,20 +119,30 @@ public class UserDataCollector extends LifecycleAdapter {
         this.clock = clock;
         this.lastReportTime = clock.nanos();
 
-        data.put("edition", dbmsInfo.edition.toString().toLowerCase(Locale.ROOT));
-        data.put("numberOfProcessors", valueOf(Runtime.getRuntime().availableProcessors()));
-        data.put("totalMemory", valueOf(OsBeanUtil.getTotalMemory()));
-        data.put("totalHeap", valueOf(Runtime.getRuntime().maxMemory()));
-        data.put("version", Version.getNeo4jVersion());
-        data.put("packaging", getPackagingInformation(config, fs));
-        data.put(CLUSTER_SIZE_KEY, String.valueOf(1)); // Will be overwritten by actual value in enterprise edition
-
+        template = Map.of(
+                "edition",
+                dbmsInfo.edition.toString().toLowerCase(Locale.ROOT),
+                "numberOfProcessors",
+                valueOf(Runtime.getRuntime().availableProcessors()),
+                "totalMemory",
+                valueOf(OsBeanUtil.getTotalMemory()),
+                "totalHeap",
+                valueOf(Runtime.getRuntime().maxMemory()),
+                "version",
+                Version.getNeo4jVersion(),
+                "packaging",
+                getPackagingInformation(config, fs),
+                CLUSTER_SIZE_KEY,
+                String.valueOf(1) // Will be overwritten by actual value in enterprise edition
+                );
         additionalData = Services.loadAll(UserDataCollectorSource.class);
     }
 
     // The number of nodes, relationships, labels and properties in the database.
+    @VisibleForTesting
+    public Map<String, String> collect() {
+        var data = new HashMap<>(template);
 
-    public void ping() {
         data.put("counter", valueOf(++counter));
         GraphDatabaseAPI systemDatabase =
                 (GraphDatabaseAPI) databaseManagementService.database(GraphDatabaseSettings.SYSTEM_DATABASE_NAME);
@@ -151,10 +162,13 @@ public class UserDataCollector extends LifecycleAdapter {
                 // Ignore failure to collect data from source
             }
         }
+        return data;
+    }
 
+    public void ping() {
         try {
             try (HttpClient httpClient = HttpClient.newHttpClient()) {
-                String jsonPayload = JsonMapper.shared().writeValueAsString(data);
+                String jsonPayload = JsonMapper.shared().writeValueAsString(collect());
                 log.debug("Sending anonymous user data '%s'", jsonPayload);
                 if (networkEnabled) {
                     HttpRequest request = HttpRequest.newBuilder()
