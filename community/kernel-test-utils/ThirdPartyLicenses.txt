@@ -11,6 +11,7 @@ Apache Software License, Version 2.0
   Apache Log4j JSON Template Layout
   Apache Lucene (module: backward-codecs)
   Apache Lucene (module: common)
+  Apache Lucene (module: join)
   Apache Lucene (module: queryparser)
   Apache Parquet Column
   Apache Parquet Common
