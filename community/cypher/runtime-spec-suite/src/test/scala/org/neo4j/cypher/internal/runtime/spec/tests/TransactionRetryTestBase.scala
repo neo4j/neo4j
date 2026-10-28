@@ -388,6 +388,7 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
     def limitOnRhs: Boolean = false
     def limitOnTop: Boolean = false
     def nestedApply: Boolean = false
+    def cartesianProduct: Boolean = false
 
     // override def toString: String = getClass.getSimpleName
   }
@@ -413,6 +414,11 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
       override def limitOnRhs: Boolean = true
       override def limitOnTop: Boolean = true
       override def nestedApply: Boolean = true
+    }
+
+    /** Errors are injected on the RHS of the cartesian product and in the pipeline of the cartesian product itself. */
+    case object CartesianProduct extends QueryTemplate {
+      override def cartesianProduct: Boolean = true
     }
 
     case object Custom extends QueryTemplate {
@@ -480,7 +486,8 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
     innerProbe: Prober.Probe = Prober.NoopProbe,
     inputProbe: Prober.Probe = Prober.NoopProbe,
     outputProbe: Prober.Probe = Prober.NoopProbe,
-    errorsForBatch: Int => Int = _ => 0
+    errorsForBatch: Int => Int = _ => 0,
+    cartesianProductRhsProbe: Prober.Probe = Prober.NoopProbe
   ) {
     def nRows: Int = nBatches * params.batchSize
 
@@ -497,8 +504,27 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
       delaysForBatch: Int => Long = _ => 0L, // Batch number => Delay in nanos when executing that batch
       exceptionFactory: String => Throwable = TestTransientErrorFactory
     ): TestCaseConfig = {
-      val errorProbe = createErrorProbe(sizeHint, params.batchSize, errorsForBatch, delaysForBatch, exceptionFactory)
-      TestCaseConfig(params, nBatches, retryTimeoutSeconds, innerProbe = errorProbe, errorsForBatch = errorsForBatch)
+      if (params.query.cartesianProduct) {
+        // Splits the errors of a batch between the RHS of the cartesian product, which fails first, and the
+        // pipeline above it. A single error goes to the RHS for even batches and above the cartesian product for odd.
+        val rhsErrorsForBatch = (b: Int) => errorsForBatch(b) / 2 + (if (b % 2 == 0) errorsForBatch(b) % 2 else 0)
+        val aboveErrorsForBatch = (b: Int) => errorsForBatch(b) - rhsErrorsForBatch(b)
+        val aboveProbe =
+          createErrorProbe(sizeHint, params.batchSize, aboveErrorsForBatch, delaysForBatch, exceptionFactory)
+        val rhsProbe =
+          createErrorProbe(sizeHint, params.batchSize, rhsErrorsForBatch, _ => 0L, exceptionFactory)
+        TestCaseConfig(
+          params,
+          nBatches,
+          retryTimeoutSeconds,
+          innerProbe = aboveProbe,
+          errorsForBatch = errorsForBatch,
+          cartesianProductRhsProbe = rhsProbe
+        )
+      } else {
+        val errorProbe = createErrorProbe(sizeHint, params.batchSize, errorsForBatch, delaysForBatch, exceptionFactory)
+        TestCaseConfig(params, nBatches, retryTimeoutSeconds, innerProbe = errorProbe, errorsForBatch = errorsForBatch)
+      }
     }
 
     def withNoErrors(params: TestCaseParameters, nBatches: Int): TestCaseConfig =
@@ -909,7 +935,7 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
     batchSize <- random.shuffle(batchSizesToTest).take(nBatchSizesToTest)
     morselSize <- if (isPipelined) random.shuffle(morselSizesToTest).take(nMorselSizesToTest) else Seq(1)
     disjointBy <- if (concurrency != Serial) disjointByValuesToTest else Seq(None)
-    query <- Seq(QueryTemplate.Simple, QueryTemplate.Complex) ++ (
+    query <- Seq(QueryTemplate.Simple, QueryTemplate.Complex, QueryTemplate.CartesianProduct) ++ (
       if (useIndexedTransactionInput && applyOrForeach == ApplyOrForeach.Apply)
         Seq(QueryTemplate.ReducerOnRhs, QueryTemplate.ReducerOnTop)
       else
@@ -1218,8 +1244,18 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
             .|.|.unwind(s"u0 as $inputVarName")
             .|.|.aggregation(Seq.empty, Seq(s"COLLECT($inputVarName) AS u0"))
             .|.|.argument(inputVarName))
-          .|.prober(config.innerProbe)
-          .|.planAny(innerInputLeaf)
+          .planIf(qt.cartesianProduct)(_
+            .|.unwind(s"l1 as $inputVarName")
+            .|.aggregation(Seq.empty, Seq(s"COLLECT(DISTINCT $inputVarName) AS l1"))
+            .|.prober(config.innerProbe)
+            .|.cartesianProduct()
+            .|.|.prober(config.cartesianProductRhsProbe)
+            .|.|.planAny(innerInputLeaf)
+            .|.unwind("range(1, 3) AS k")
+            .|.argument())
+          .planIf(!qt.cartesianProduct)(_
+            .|.prober(config.innerProbe)
+            .|.planAny(innerInputLeaf))
           .prober(config.inputProbe)
           .input(variables = inputVars)
           .build(readOnly = false)
@@ -1236,8 +1272,16 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
             maybeRetryParameters = retryParams,
             effectiveDisjointBy = disjointByExprs
           )
-          .|.prober(config.innerProbe)
-          .|.planAny(innerInputLeaf)
+          .planIf(qt.cartesianProduct)(_
+            .|.prober(config.innerProbe)
+            .|.cartesianProduct()
+            .|.|.prober(config.cartesianProductRhsProbe)
+            .|.|.planAny(innerInputLeaf)
+            .|.unwind("range(1, 3) AS k")
+            .|.argument())
+          .planIf(!qt.cartesianProduct)(_
+            .|.prober(config.innerProbe)
+            .|.planAny(innerInputLeaf))
           .prober(config.inputProbe)
           .input(variables = inputVars)
           .build(readOnly = false)

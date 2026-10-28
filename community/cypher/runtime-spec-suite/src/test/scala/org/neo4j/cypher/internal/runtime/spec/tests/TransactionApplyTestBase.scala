@@ -1690,6 +1690,92 @@ abstract class TransactionApplyTestBase[CONTEXT <: RuntimeContext](
     tickCounter.get() should be > 2L
   }
 
+  private val cartesianProductOnErrorBehaviors: Seq[(String, InTransactionsOnErrorBehaviour)] =
+    Seq("CONTINUE" -> OnErrorContinue, "BREAK" -> OnErrorBreak)
+
+  for ((behaviorName, onError) <- cartesianProductOnErrorBehaviors) {
+    // The RHS of a cartesian product runs in the scope of the inner transactions like any other operator of the
+    // subquery, so its errors must be recovered by the transactions and not fail the query.
+    test(s"should recover from error on the RHS of a cartesian product ON ERROR $behaviorName") {
+      val query = new LogicalQueryBuilder(this)
+        .produceResults("i", "started", "committed", "divisionByZero")
+        .projection(cartesianProductStatusProjections: _*)
+        .transactionApply(2, onErrorBehaviour = onError, maybeReportAs = Some("s"))
+        .|.cartesianProduct()
+        .|.|.filter("1 / (i - 3) IS NOT NULL")
+        .|.|.argument("i")
+        .|.argument()
+        .unwind("range(1, 6) AS i")
+        .argument()
+        .build(readOnly = false)
+
+      val result = execute(query, runtime)
+
+      result should beColumns("i", "started", "committed", "divisionByZero")
+        .withRows(inAnyOrder(expectedCartesianProductStatusRows(onError)))
+    }
+
+    test(s"should recover from error above a cartesian product ON ERROR $behaviorName") {
+      val query = new LogicalQueryBuilder(this)
+        .produceResults("i", "started", "committed", "divisionByZero")
+        .projection(cartesianProductStatusProjections: _*)
+        .transactionApply(2, onErrorBehaviour = onError, maybeReportAs = Some("s"))
+        .|.filter("1 / (i - 3) IS NOT NULL")
+        .|.cartesianProduct()
+        .|.|.argument("i")
+        .|.argument()
+        .unwind("range(1, 6) AS i")
+        .argument()
+        .build(readOnly = false)
+
+      val result = execute(query, runtime)
+
+      result should beColumns("i", "started", "committed", "divisionByZero")
+        .withRows(inAnyOrder(expectedCartesianProductStatusRows(onError)))
+    }
+
+    test(s"should recover from error after a cartesian product produced rows ON ERROR $behaviorName") {
+      // A small morsel size lets the cartesian product emit rows for an input row before the failing RHS row.
+      val query = new LogicalQueryBuilder(this)
+        .withMorselSize(2)
+        .produceResults("i", "k", "j", "started", "committed", "divisionByZero")
+        .projection(cartesianProductStatusProjections: _*)
+        .transactionApply(2, onErrorBehaviour = onError, maybeReportAs = Some("s"))
+        .|.cartesianProduct()
+        .|.|.filter("1 / (CASE WHEN i = 3 AND j = 3 THEN 0 ELSE 1 END) IS NOT NULL")
+        .|.|.unwind("range(1, 3) AS j")
+        .|.|.argument("i")
+        .|.unwind("range(1, 3) AS k")
+        .|.argument()
+        .unwind("range(1, 6) AS i")
+        .argument()
+        .build(readOnly = false)
+
+      val result = execute(query, runtime)
+
+      // Committed batches emit all 3 x 3 rows of every input row, the other batches only their input rows
+      val expected = expectedCartesianProductStatusRows(onError).flatMap { case Array(i, started, committed, error) =>
+        if (committed == true) for (k <- 1 to 3; j <- 1 to 3) yield Array[Any](i, k, j, started, committed, error)
+        else Seq(Array[Any](i, null, null, started, committed, error))
+      }
+      result should beColumns("i", "k", "j", "started", "committed", "divisionByZero")
+        .withRows(inAnyOrder(expected))
+    }
+  }
+
+  private val cartesianProductStatusProjections: Seq[String] =
+    Seq("s.started AS started", "s.committed AS committed", "s.errorMessage CONTAINS '/ by zero' AS divisionByZero")
+
+  // Rows (i, started, committed, divisionByZero) for the batches {1, 2}, {3, 4} and {5, 6}, where i = 3 fails the
+  // second one. ON ERROR BREAK does not start the third batch, ON ERROR CONTINUE commits it.
+  private def expectedCartesianProductStatusRows(onError: InTransactionsOnErrorBehaviour): Seq[Array[Any]] =
+    (1 to 6).map { i =>
+      val batch = (i - 1) / 2
+      val failed = batch == 1
+      val skipped = batch == 2 && onError == OnErrorBreak
+      Array[Any](i, !skipped, !failed && !skipped, if (failed) true else null)
+    }
+
   protected def executeAndConsume(logicalQuery: LogicalQuery, runtime: CypherRuntime[CONTEXT]) = {
     val result = execute(logicalQuery, runtime)
     consume(result)
