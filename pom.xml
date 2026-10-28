@@ -1766,6 +1766,8 @@
           <version>${scala-maven-plugin.version}</version>
 
           <configuration>
+            <!-- Explicit for the build cache key; see maven-compiler-plugin below. -->
+            <release>${maven.compiler.release}</release>
             <scalaVersion>${scala3.version}</scalaVersion>
             <scalaCompatVersion>${scala.binary.version}</scalaCompatVersion>
             <recompileMode>${scala.plugin.recompileMode}</recompileMode>
@@ -1974,6 +1976,10 @@
           <artifactId>maven-compiler-plugin</artifactId>
           <version>3.15.0</version>
           <configuration>
+            <!-- Same as the plugin's default, but spelled out so the build cache hashes it: the
+                 cache only sees explicit configuration, so without this a build targeting another
+                 release shares cache keys with (and leaks class files into) normal builds. -->
+            <release>${maven.compiler.release}</release>
             <showDeprecation>true</showDeprecation>
             <showWarnings>true</showWarnings>
             <compilerArgs>
