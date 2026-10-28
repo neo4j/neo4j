@@ -34,6 +34,7 @@ import org.neo4j.cypher.internal.ir.CreatePattern
 import org.neo4j.cypher.internal.ir.CreateRelationship
 import org.neo4j.cypher.internal.ir.ExhaustivePathPattern
 import org.neo4j.cypher.internal.ir.ForeachPattern
+import org.neo4j.cypher.internal.ir.MergePattern
 import org.neo4j.cypher.internal.ir.NodeBinding
 import org.neo4j.cypher.internal.ir.PassthroughAllHorizon
 import org.neo4j.cypher.internal.ir.PatternRelationship
@@ -480,5 +481,13 @@ class MutatingStatementConvertersTest extends CypherPlannerTestSuite with Logica
           "The projection of the unfulfillable planner query should contain the imported variable from the CALL subquery"
         )
     }
+  }
+
+  extension (qg: QueryGraph) {
+
+    def mergeQueryGraph: Option[QueryGraph] = qg.mutatingPatterns.collectFirst {
+      case c: MergePattern => c.matchGraph
+    }
+
   }
 }

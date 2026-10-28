@@ -73,7 +73,7 @@ final case class QueryGraph private (
   selectivePathPatterns: Set[SelectivePathPattern] = Set.empty,
   searchClause: Option[SearchClause] = None
   // !!! If you change anything here, make sure to update the equals, ++ and hashCode methods at the bottom of this class !!!
-) extends UpdateGraph {
+) {
 
   // This is here to stop usage of copy from the outside
   protected def copy(
@@ -102,6 +102,10 @@ final case class QueryGraph private (
       selectivePathPatterns,
       searchClause
     )
+
+  def readOnly: Boolean = mutatingPatterns.isEmpty
+
+  def containsUpdates: Boolean = !readOnly
 
   val nodeConnections: Set[NodeConnection] = Set.empty[NodeConnection] ++
     patternRelationships ++
@@ -374,6 +378,18 @@ final case class QueryGraph private (
     }
     mergeNodePatterns.foreach(p => f(p.createNode.variable))
     mergeRelationshipPatterns.foreach(p => p.createNodes.foreach(pp => f(pp.variable)))
+  }
+
+  private def createPatterns: Seq[CreatePattern] = mutatingPatterns.collect {
+    case p: CreatePattern => p
+  }
+
+  private def mergeNodePatterns: Seq[MergeNodePattern] = mutatingPatterns.collect {
+    case m: MergeNodePattern => m
+  }
+
+  private def mergeRelationshipPatterns: Seq[MergeRelationshipPattern] = mutatingPatterns.collect {
+    case m: MergeRelationshipPattern => m
   }
 
   def allPatternRelationshipsRead: Set[PatternRelationship] =

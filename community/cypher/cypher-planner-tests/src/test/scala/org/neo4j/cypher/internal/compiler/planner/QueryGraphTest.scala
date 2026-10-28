@@ -31,6 +31,7 @@ import org.neo4j.cypher.internal.ir.PatternRelationship
 import org.neo4j.cypher.internal.ir.Predicate
 import org.neo4j.cypher.internal.ir.QueryGraph
 import org.neo4j.cypher.internal.ir.QueryGraph.DependentElements
+import org.neo4j.cypher.internal.ir.SetLabelPattern
 import org.neo4j.cypher.internal.ir.ShortestRelationshipPattern
 import org.neo4j.cypher.internal.ir.VarPatternLength
 import org.neo4j.cypher.internal.ir.VectorSearchClause
@@ -222,4 +223,12 @@ class QueryGraphTest extends CypherPlannerTestSuite with AstConstructionTestSupp
     }
   }
 
+  test("should not be readonly after adding label to set") {
+    val original = QueryGraph()
+    val setLabel = SetLabelPattern(v"name", Seq.empty, Seq.empty)
+
+    val updatedQg = original.addMutatingPatterns(setLabel)
+    updatedQg.containsUpdates shouldBe true
+    updatedQg.readOnly shouldBe false
+  }
 }
