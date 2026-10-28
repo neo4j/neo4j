@@ -40,7 +40,21 @@ public interface LuceneIndexWriter extends Closeable {
 
     void addDocument(LuceneDocument document) throws IOException;
 
-    void addDocuments(Iterable<LuceneDocument> documents) throws IOException;
+    /**
+     * Iterates through the documents and adds each individually.
+     */
+    default void addDocuments(Iterable<LuceneDocument> documents) throws IOException {
+        for (LuceneDocument document : documents) {
+            addDocument(document);
+        }
+    }
+
+    /**
+     * Adds all documents as an atomic unit.
+     * All documents are either added and visible in the same commit, or not.
+     * The documents will be physically located next to each other and be kept together during merges.
+     */
+    void addDocumentsAtomically(Iterable<LuceneDocument> documents) throws IOException;
 
     void updateDocument(String idField, long id, LuceneDocument document) throws IOException;
 

@@ -122,7 +122,7 @@ class Lucene9IndexWriter implements LuceneIndexWriter {
     }
 
     @Override
-    public void addDocuments(Iterable<LuceneDocument> documents) throws IOException {
+    public void addDocumentsAtomically(Iterable<LuceneDocument> documents) throws IOException {
         indexWriter.addDocuments(convertDocuments(documents));
     }
 
