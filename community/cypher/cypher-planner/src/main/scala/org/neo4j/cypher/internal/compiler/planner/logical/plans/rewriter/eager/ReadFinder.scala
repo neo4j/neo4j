@@ -31,6 +31,7 @@ import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.FunctionInvocation
 import org.neo4j.cypher.internal.expressions.GetDegree
 import org.neo4j.cypher.internal.expressions.HasALabel
+import org.neo4j.cypher.internal.expressions.HasALabelOrType
 import org.neo4j.cypher.internal.expressions.HasAnyDynamicLabel
 import org.neo4j.cypher.internal.expressions.HasAnyDynamicLabelsOrTypes
 import org.neo4j.cypher.internal.expressions.HasAnyDynamicType
@@ -1300,8 +1301,11 @@ object ReadFinder {
             acc.withLabelRead(AccessedLabel(label, asMaybeVar(expr)))
           ))
 
-      case HasALabel(v: Variable) =>
-        acc => TraverseChildren(acc.withUnknownLabelsRead(Some(v)))
+      case HasALabel(expr) =>
+        acc => TraverseChildren(acc.withUnknownLabelsRead(asMaybeVar(expr)))
+
+      case HasALabelOrType(expr) =>
+        acc => TraverseChildren(acc.withUnknownLabelsRead(asMaybeVar(expr)))
 
       case HasLabelsOrTypes(expr, labelsOrRels) =>
         acc =>

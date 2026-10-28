@@ -928,6 +928,31 @@ class EagerWhereNeededRewriterTest extends CypherPlannerTestSuite with LogicalPl
     )
   }
 
+  test("inserts eager between any label read and label set") {
+    for {
+      predicate <- Seq(hasALabel("n"), hasALabelOrType("n"))
+    } withClue(s"Predicate: $predicate") {
+      val planBuilder = new LogicalPlanBuilder()
+        .produceResults()
+        .setLabels("m", "A")
+        .projection(Map("v" -> predicate))
+        .expand("(n)-[r]->(m)")
+        .allNodeScan("n")
+      val plan = planBuilder.build()
+
+      eagerizePlan(planBuilder, plan) should equal(
+        new LogicalPlanBuilder()
+          .produceResults()
+          .setLabels("m", "A")
+          .eager(ListSet(LabelReadSetConflict(labelName("A")).withConflict(Conflict(Id(1), Id(2)))))
+          .projection(Map("v" -> predicate))
+          .expand("(n)-[r]->(m)")
+          .allNodeScan("n")
+          .build()
+      )
+    }
+  }
+
   test("inserts eager between label set and negated label read") {
     val planBuilder = new LogicalPlanBuilder()
       .produceResults()
