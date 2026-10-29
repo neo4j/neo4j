@@ -160,25 +160,26 @@ case class ClauseConverters(statementConverters: StatementConverters) extends La
   /**
    * Adds a clause to a PlannerQueryBuilder
    *
-   * @param acc        the PlannerQueryBuilder
-   * @param clause     the clause to add.
-   * @param nextClause the next clause, if there is any
-   * @param position   position of the clause relative to the top-level query, used for eagerness analysis
+   * @param acc         the PlannerQueryBuilder
+   * @param clause      the clause to add.
+   * @param tailClauses next clauses, if there are any
+   * @param position    position of the clause relative to the top-level query, used for eagerness analysis
    * @return the updated PlannerQueryBuilder
    */
   def addToLogicalPlanInput(
     acc: PlannerQueryBuilder,
     clause: Clause,
-    nextClause: Option[Clause],
+    tailClauses: Seq[Clause],
     anonymousVariableNameGenerator: AnonymousVariableNameGenerator,
     cancellationChecker: CancellationChecker,
     position: QueryProjection.Position
   ): PlannerQueryBuilder = clause match {
     case _: Finish => acc
     case c: Return => addReturnToLogicalPlanInput(acc, c, position)
-    case c: Match  => addMatchToLogicalPlanInput(acc, c, anonymousVariableNameGenerator, cancellationChecker)
-    case c: With   => addWithToLogicalPlanInput(acc, c, nextClause)
-    case c: Unwind => addUnwindToLogicalPlanInput(acc, c)
+    case c: Match =>
+      addMatchToLogicalPlanInput(acc, c, tailClauses, anonymousVariableNameGenerator, cancellationChecker)
+    case c: With                 => addWithToLogicalPlanInput(acc, c, tailClauses.headOption)
+    case c: Unwind               => addUnwindToLogicalPlanInput(acc, c)
     case c: ResolvedNonLocalCall => addCallToLogicalPlanInput(acc, c)
     case c: CreateOrInsert       => addCreateToLogicalPlanInput(acc, c)
     case c: SetClause            => addSetClauseToLogicalPlanInput(acc, c)
@@ -577,6 +578,7 @@ case class ClauseConverters(statementConverters: StatementConverters) extends La
   private def addMatchToLogicalPlanInput(
     acc: PlannerQueryBuilder,
     clause: Match,
+    tailClauses: Seq[Clause],
     anonymousVariableNameGenerator: AnonymousVariableNameGenerator,
     cancellationChecker: CancellationChecker
   ): PlannerQueryBuilder = {
@@ -672,7 +674,7 @@ case class ClauseConverters(statementConverters: StatementConverters) extends La
       cancellationChecker,
       isShardedDatabase = statementConverters.isShardedDatabase
     )
-      .convertIfExists(accWithMaybeHorizon, clause)
+      .convertIfExists(accWithMaybeHorizon, clause, tailClauses)
       .getOrElse {
         if (clause.optional) {
           accWithMaybeHorizon.amendQueryGraph { qg =>

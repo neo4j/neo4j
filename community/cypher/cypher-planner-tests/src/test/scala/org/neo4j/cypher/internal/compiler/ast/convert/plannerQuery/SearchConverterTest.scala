@@ -650,19 +650,19 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
       val movie = v"movie"
       val rows = v"rows"
 
-      val anonNode0 = anonVar(0)
-      val anonRel1 = anonVar(1)
-      val anonNode2 = anonVar(2)
-      val anonRel3 = anonVar(3)
-      val anonRel4 = anonVar(4)
-      val anonNode5 = anonVar(5)
-      val movie6 = v"inner_movie".at(6)
-      val movie7 = movie.at(7)
-      val candidateIds8 = v"candidateIds".at(8)
-      val groups9 = v"groups".at(9)
-      val group10 = v"group".at(10)
-      val rows11 = rows.at(11)
-      val record12 = v"record".at(12)
+      val anonNode6 = v"inner_anon_0".at(6)
+      val anonRel7 = v"inner_anon_1".at(7)
+      val anonNode8 = v"inner_anon_2".at(8)
+      val anonRel9 = v"inner_anon_3".at(9)
+      val anonRel10 = v"inner_anon_4".at(10)
+      val anonNode11 = v"inner_anon_5".at(11)
+      val movie12 = v"inner_movie".at(12)
+      val movie13 = movie.at(13)
+      val candidateIds14 = v"candidateIds".at(14)
+      val groups15 = v"groups".at(15)
+      val group16 = v"group".at(16)
+      val rows17 = rows.at(17)
+      val record18 = v"record".at(18)
 
       searchPlannerQuery shouldEqual
         RegularSinglePlannerQuery(
@@ -675,80 +675,80 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
             importedSymbolsFromLastCallSubquery = Set.empty,
             callSubquery = RegularSinglePlannerQuery(
               queryGraph = QueryGraph(
-                patternNodes = Set(anonNode0, anonNode2, movie6, anonNode5),
+                patternNodes = Set(anonNode6, anonNode8, movie12, anonNode11),
                 patternRelationships = Set(
                   PatternRelationship(
-                    anonRel1,
-                    (anonNode0, anonNode2),
+                    anonRel7,
+                    (anonNode6, anonNode8),
                     SemanticDirection.OUTGOING,
                     Seq.empty,
                     SimplePatternLength
                   ),
                   PatternRelationship(
-                    anonRel3,
-                    (anonNode2, movie6),
+                    anonRel9,
+                    (anonNode8, movie12),
                     SemanticDirection.OUTGOING,
                     Seq.empty,
                     SimplePatternLength
                   ),
                   PatternRelationship(
-                    anonRel4,
-                    (movie6, anonNode5),
+                    anonRel10,
+                    (movie12, anonNode11),
                     SemanticDirection.OUTGOING,
                     Seq.empty,
                     SimplePatternLength
                   )
                 ),
                 selections = Selections.from(Set(
-                  hasLabels(movie6, "Movie"),
-                  differentRelationships(anonRel3, anonRel1),
-                  differentRelationships(anonRel4, anonRel1),
-                  differentRelationships(anonRel4, anonRel3)
+                  hasLabels(movie12, "Movie"),
+                  differentRelationships(anonRel9, anonRel7),
+                  differentRelationships(anonRel10, anonRel7),
+                  differentRelationships(anonRel10, anonRel9)
                 ))
               ),
               horizon = AggregatingQueryProjection(
-                groupingExpressions = Map(movie6 -> movie6),
-                aggregationExpressions = Map(rows11 -> collect(mapOf(movie6.name -> movie6)))
+                groupingExpressions = Map(movie12 -> movie12),
+                aggregationExpressions = Map(rows17 -> collect(mapOf(movie12.name -> movie12)))
               ),
               tail = Some(
                 RegularSinglePlannerQuery(
-                  queryGraph = QueryGraph(argumentIds = Set(movie6, rows11)),
+                  queryGraph = QueryGraph(argumentIds = Set(movie12, rows17)),
                   horizon = AggregatingQueryProjection(
                     groupingExpressions = Map.empty,
                     aggregationExpressions = Map(
-                      candidateIds8 -> compileEntityFilter(id(movie6), "moviePlots"),
-                      groups9 -> collect(mapOf(movie6.name -> movie6, rows11.name -> rows11))
+                      candidateIds14 -> compileEntityFilter(id(movie12), "moviePlots"),
+                      groups15 -> collect(mapOf(movie12.name -> movie12, rows17.name -> rows17))
                     )
                   ),
                   tail = Some(
                     RegularSinglePlannerQuery(
                       queryGraph = QueryGraph(
-                        patternNodes = Set(movie7),
-                        argumentIds = Set(candidateIds8, groups9),
+                        patternNodes = Set(movie13),
+                        argumentIds = Set(candidateIds14, groups15),
                         searchClause = Some(VectorSearchClause(
-                          resultVariable = movie7,
+                          resultVariable = movie13,
                           indexName = "moviePlots",
                           embedding = parameter("param", CTAny),
                           where = None,
                           limit = literal(5),
                           scoreVariable = None,
                           matchFilterConfig = Some(MatchFilterConfig(
-                            candidateIds = candidateIds8,
-                            groupsCollection = groups9,
-                            group = group10,
-                            joinPredicate = equals(prop(group10, movie6.name), movie7),
+                            candidateIds = candidateIds14,
+                            groupsCollection = groups15,
+                            group = group16,
+                            joinPredicate = equals(prop(group16, movie12.name), movie13),
                             usesCollectDistinctIds = false
                           ))
                         ))
                       ),
                       horizon = UnwindProjection(
-                        variable = record12,
-                        exp = prop(group10, rows11.name),
+                        variable = record18,
+                        exp = prop(group16, rows17.name),
                         importedSymbolsFromLastCallSubquery = Set.empty
                       ),
                       tail = Some(RegularSinglePlannerQuery(
-                        queryGraph = QueryGraph(argumentIds = Set(candidateIds8, groups9, movie7, record12)),
-                        horizon = RegularQueryProjection(projections = Map(movie -> prop(record12, movie6.name)))
+                        queryGraph = QueryGraph(argumentIds = Set(candidateIds14, groups15, movie13, record18)),
+                        horizon = RegularQueryProjection(projections = Map(movie -> prop(record18, movie12.name)))
                       ))
                     )
                   )
@@ -787,19 +787,19 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
       val movie = v"movie"
       val rows = v"rows"
 
-      val anonNode0 = anonVar(0)
-      val anonRel1 = anonVar(1)
-      val anonRel2 = anonVar(2)
-      val anonNode3 = anonVar(3)
-      val anonRel4 = anonVar(4)
-      val anonNode5 = anonVar(5)
-      val movie6 = v"inner_movie".at(6)
-      val movie7 = movie.at(7)
-      val candidateIds8 = v"candidateIds".at(8)
-      val groups9 = v"groups".at(9)
-      val group10 = v"group".at(10)
-      val rows11 = rows.at(11)
-      val record12 = v"record".at(12)
+      val anonNode6 = v"inner_anon_0".at(6)
+      val anonRel7 = v"inner_anon_1".at(7)
+      val anonRel8 = v"inner_anon_2".at(8)
+      val anonNode9 = v"inner_anon_3".at(9)
+      val anonRel10 = v"inner_anon_4".at(10)
+      val anonNode11 = v"inner_anon_5".at(11)
+      val movie12 = v"inner_movie".at(12)
+      val movie13 = movie.at(13)
+      val candidateIds14 = v"candidateIds".at(14)
+      val groups15 = v"groups".at(15)
+      val group16 = v"group".at(16)
+      val rows17 = rows.at(17)
+      val record18 = v"record".at(18)
 
       searchPlannerQuery shouldEqual
         RegularSinglePlannerQuery(
@@ -812,80 +812,80 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
             importedSymbolsFromLastCallSubquery = Set.empty,
             callSubquery = RegularSinglePlannerQuery(
               queryGraph = QueryGraph(
-                patternNodes = Set(anonNode0, anonNode3, anonNode5, movie6),
+                patternNodes = Set(anonNode6, anonNode9, anonNode11, movie12),
                 patternRelationships = Set(
                   PatternRelationship(
-                    anonRel1,
-                    (anonNode0, movie6),
+                    anonRel7,
+                    (anonNode6, movie12),
                     SemanticDirection.OUTGOING,
                     Seq.empty,
                     SimplePatternLength
                   ),
                   PatternRelationship(
-                    anonRel2,
-                    (movie6, anonNode3),
+                    anonRel8,
+                    (movie12, anonNode9),
                     SemanticDirection.OUTGOING,
                     Seq.empty,
                     SimplePatternLength
                   ),
                   PatternRelationship(
-                    anonRel4,
-                    (movie6, anonNode5),
+                    anonRel10,
+                    (movie12, anonNode11),
                     SemanticDirection.OUTGOING,
                     Seq.empty,
                     SimplePatternLength
                   )
                 ),
                 selections = Selections.from(Set(
-                  hasLabels(movie6, "Movie"),
-                  differentRelationships(anonRel1, anonRel4),
-                  differentRelationships(anonRel2, anonRel1),
-                  differentRelationships(anonRel2, anonRel4)
+                  hasLabels(movie12, "Movie"),
+                  differentRelationships(anonRel7, anonRel10),
+                  differentRelationships(anonRel8, anonRel7),
+                  differentRelationships(anonRel8, anonRel10)
                 ))
               ),
               horizon = AggregatingQueryProjection(
-                groupingExpressions = Map(movie6 -> movie6),
-                aggregationExpressions = Map(rows11 -> collect(mapOf(movie6.name -> movie6)))
+                groupingExpressions = Map(movie12 -> movie12),
+                aggregationExpressions = Map(rows17 -> collect(mapOf(movie12.name -> movie12)))
               ),
               tail = Some(
                 RegularSinglePlannerQuery(
-                  queryGraph = QueryGraph(argumentIds = Set(movie6, rows11)),
+                  queryGraph = QueryGraph(argumentIds = Set(movie12, rows17)),
                   horizon = AggregatingQueryProjection(
                     groupingExpressions = Map.empty,
                     aggregationExpressions = Map(
-                      candidateIds8 -> compileEntityFilter(id(movie6), "moviePlots"),
-                      groups9 -> collect(mapOf(movie6.name -> movie6, rows11.name -> rows11))
+                      candidateIds14 -> compileEntityFilter(id(movie12), "moviePlots"),
+                      groups15 -> collect(mapOf(movie12.name -> movie12, rows17.name -> rows17))
                     )
                   ),
                   tail = Some(
                     RegularSinglePlannerQuery(
                       queryGraph = QueryGraph(
-                        patternNodes = Set(movie7),
-                        argumentIds = Set(candidateIds8, groups9),
+                        patternNodes = Set(movie13),
+                        argumentIds = Set(candidateIds14, groups15),
                         searchClause = Some(VectorSearchClause(
-                          resultVariable = movie7,
+                          resultVariable = movie13,
                           indexName = "moviePlots",
                           embedding = parameter("param", CTAny),
                           where = None,
                           limit = literal(5),
                           scoreVariable = None,
                           matchFilterConfig = Some(MatchFilterConfig(
-                            candidateIds = candidateIds8,
-                            groupsCollection = groups9,
-                            group = group10,
-                            joinPredicate = equals(prop(group10, movie6.name), movie7),
+                            candidateIds = candidateIds14,
+                            groupsCollection = groups15,
+                            group = group16,
+                            joinPredicate = equals(prop(group16, movie12.name), movie13),
                             usesCollectDistinctIds = false
                           ))
                         ))
                       ),
                       horizon = UnwindProjection(
-                        variable = record12,
-                        exp = prop(group10, rows11.name),
+                        variable = record18,
+                        exp = prop(group16, rows17.name),
                         importedSymbolsFromLastCallSubquery = Set.empty
                       ),
                       tail = Some(RegularSinglePlannerQuery(
-                        queryGraph = QueryGraph(argumentIds = Set(candidateIds8, groups9, movie7, record12)),
-                        horizon = RegularQueryProjection(projections = Map(movie -> prop(record12, movie6.name)))
+                        queryGraph = QueryGraph(argumentIds = Set(candidateIds14, groups15, movie13, record18)),
+                        horizon = RegularQueryProjection(projections = Map(movie -> prop(record18, movie12.name)))
                       ))
                     )
                   )
@@ -926,20 +926,20 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
       val movie = v"movie"
       val rows = v"rows"
 
-      val anonNode0 = anonVar(0)
-      val anonRel1 = anonVar(1)
-      val anonRel2 = anonVar(2)
-      val anonNode3 = anonVar(3)
-      val a5 = v"inner_a".at(5)
-      val b6 = v"inner_b".at(6)
-      val movie7 = v"inner_movie".at(7)
-      val anonRel4 = anonVar(4)
-      val movie8 = movie.at(8)
-      val candidateIds9 = v"candidateIds".at(9)
-      val groups10 = v"groups".at(10)
-      val group11 = v"group".at(11)
-      val rows12 = rows.at(12)
-      val record13 = v"record".at(13)
+      val anonNode5 = v"inner_anon_0".at(5)
+      val anonRel6 = v"inner_anon_1".at(6)
+      val anonRel7 = v"inner_anon_2".at(7)
+      val anonNode8 = v"inner_anon_3".at(8)
+      val a10 = v"inner_a".at(10)
+      val b11 = v"inner_b".at(11)
+      val movie12 = v"inner_movie".at(12)
+      val anonRel9 = v"inner_anon_4".at(9)
+      val movie13 = movie.at(13)
+      val candidateIds14 = v"candidateIds".at(14)
+      val groups15 = v"groups".at(15)
+      val group16 = v"group".at(16)
+      val rows17 = rows.at(17)
+      val record18 = v"record".at(18)
 
       searchPlannerQuery shouldEqual
         RegularSinglePlannerQuery(
@@ -952,85 +952,85 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
             importedSymbolsFromLastCallSubquery = Set.empty,
             callSubquery = RegularSinglePlannerQuery(
               queryGraph = QueryGraph(
-                patternNodes = Set(anonNode0, anonNode3, a5, b6, movie7),
+                patternNodes = Set(anonNode5, anonNode8, a10, b11, movie12),
                 patternRelationships = Set(
                   PatternRelationship(
-                    anonRel1,
-                    (anonNode0, movie7),
+                    anonRel6,
+                    (anonNode5, movie12),
                     SemanticDirection.OUTGOING,
                     Seq.empty,
                     SimplePatternLength
                   ),
                   PatternRelationship(
-                    anonRel4,
-                    (a5, b6),
+                    anonRel9,
+                    (a10, b11),
                     SemanticDirection.OUTGOING,
                     Seq.empty,
                     SimplePatternLength
                   ),
                   PatternRelationship(
-                    anonRel2,
-                    (movie7, anonNode3),
+                    anonRel7,
+                    (movie12, anonNode8),
                     SemanticDirection.OUTGOING,
                     Seq.empty,
                     SimplePatternLength
                   )
                 ),
                 selections = Selections.from(Set(
-                  hasLabels(movie7, "Movie"),
-                  differentRelationships(anonRel1, anonRel4),
-                  differentRelationships(anonRel2, anonRel1),
-                  differentRelationships(anonRel2, anonRel4)
+                  hasLabels(movie12, "Movie"),
+                  differentRelationships(anonRel6, anonRel9),
+                  differentRelationships(anonRel7, anonRel6),
+                  differentRelationships(anonRel7, anonRel9)
                 ))
               ),
               horizon = AggregatingQueryProjection(
-                groupingExpressions = Map(movie7 -> movie7),
+                groupingExpressions = Map(movie12 -> movie12),
                 aggregationExpressions =
-                  Map(rows12 -> collect(mapOf(a5.name -> a5, b6.name -> b6, movie7.name -> movie7)))
+                  Map(rows17 -> collect(mapOf(a10.name -> a10, b11.name -> b11, movie12.name -> movie12)))
               ),
               tail = Some(
                 RegularSinglePlannerQuery(
-                  queryGraph = QueryGraph(argumentIds = Set(movie7, rows12)),
+                  queryGraph = QueryGraph(argumentIds = Set(movie12, rows17)),
                   horizon = AggregatingQueryProjection(
                     groupingExpressions = Map.empty,
                     aggregationExpressions = Map(
-                      candidateIds9 -> compileEntityFilter(id(movie7), "moviePlots"),
-                      groups10 -> collect(mapOf(movie7.name -> movie7, rows12.name -> rows12))
+                      candidateIds14 -> compileEntityFilter(id(movie12), "moviePlots"),
+                      groups15 -> collect(mapOf(movie12.name -> movie12, rows17.name -> rows17))
                     )
                   ),
                   tail = Some(
                     RegularSinglePlannerQuery(
                       queryGraph = QueryGraph(
-                        patternNodes = Set(movie8),
-                        argumentIds = Set(candidateIds9, groups10),
+                        patternNodes = Set(movie13),
+                        argumentIds = Set(candidateIds14, groups15),
                         searchClause = Some(VectorSearchClause(
-                          resultVariable = movie8,
+                          resultVariable = movie13,
                           indexName = "moviePlots",
                           embedding = parameter("param", CTAny),
                           where = None,
                           limit = literal(5),
                           scoreVariable = None,
                           matchFilterConfig = Some(MatchFilterConfig(
-                            candidateIds = candidateIds9,
-                            groupsCollection = groups10,
-                            group = group11,
-                            joinPredicate = equals(prop(group11, movie7.name), movie8),
+                            candidateIds = candidateIds14,
+                            groupsCollection = groups15,
+                            group = group16,
+                            joinPredicate = equals(prop(group16, movie12.name), movie13),
                             usesCollectDistinctIds = false
                           ))
                         ))
                       ),
                       horizon = UnwindProjection(
-                        variable = record13,
-                        exp = prop(group11, rows12.name),
+                        variable = record18,
+                        exp = prop(group16, rows17.name),
                         importedSymbolsFromLastCallSubquery = Set.empty
                       ),
                       tail = Some(RegularSinglePlannerQuery(
-                        queryGraph = QueryGraph(argumentIds = Set(candidateIds9, groups10, movie8, record13)),
+                        queryGraph = QueryGraph(argumentIds = Set(candidateIds14, groups15, movie13, record18)),
                         horizon = RegularQueryProjection(projections =
                           Map(
-                            a -> prop(record13, a5.name),
-                            b -> prop(record13, b6.name),
-                            movie -> prop(record13, movie7.name)
+                            a -> prop(record18, a10.name),
+                            b -> prop(record18, b11.name),
+                            movie -> prop(record18, movie12.name)
                           )
                         )
                       ))
@@ -1074,30 +1074,30 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
       val x = v"x"
       val y = v"y"
 
-      val anonRel1 = anonVar(1)
-      val anonNode2 = anonVar(2)
+      val anonRel9 = v"inner_anon_1".at(9)
+      val anonNode10 = v"inner_anon_2".at(10)
       val anonRel4 = anonVar(4)
-      val anonRelGroup7 = anonVar(7)
+      val anonRelGroup11 = v"inner_anon_7".at(11)
 
       val x3 = x.at(3)
       val y5 = y.at(5)
       val x6 = x.at(6)
       val y8 = y.at(8)
 
-      val xGroup9 = v"inner_x".at(9)
-      val yGroup10 = v"inner_y".at(10)
-      val movie11 = v"inner_movie".at(11)
-      val start12 = v"inner_start".at(12)
-      val movie13 = movie.at(13)
-      val candidateIds14 = v"candidateIds".at(14)
-      val groups15 = v"groups".at(15)
-      val group16 = v"group".at(16)
-      val rows17 = rows.at(17)
-      val record18 = v"record".at(18)
+      val xGroup12 = v"inner_x".at(12)
+      val yGroup13 = v"inner_y".at(13)
+      val movie14 = v"inner_movie".at(14)
+      val start15 = v"inner_start".at(15)
+      val movie16 = movie.at(16)
+      val candidateIds17 = v"candidateIds".at(17)
+      val groups18 = v"groups".at(18)
+      val group19 = v"group".at(19)
+      val rows20 = rows.at(20)
+      val record21 = v"record".at(21)
 
       val qpp = QuantifiedPathPattern(
-        leftBinding = NodeBinding(x3, start12),
-        rightBinding = NodeBinding(y5, movie11),
+        leftBinding = NodeBinding(x3, start15),
+        rightBinding = NodeBinding(y5, movie14),
         patternRelationships = NonEmptyList(PatternRelationship(
           anonRel4,
           (x3, y5),
@@ -1107,8 +1107,8 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
         )),
         selections = Selections.from(Set(greaterThan(prop(x3, "prop"), prop(y5, "prop")))),
         repetition = Repetition(min = 1, max = UpperBound.Limited(4)),
-        nodeVariableGroupings = Set(variableGrouping(x3, xGroup9), variableGrouping(y5, yGroup10)),
-        relationshipVariableGroupings = Set(variableGrouping(anonRel4, anonRelGroup7))
+        nodeVariableGroupings = Set(variableGrouping(x3, xGroup12), variableGrouping(y5, yGroup13)),
+        relationshipVariableGroupings = Set(variableGrouping(anonRel4, anonRelGroup11))
       )
 
       searchPlannerQuery shouldEqual
@@ -1122,74 +1122,74 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
             importedSymbolsFromLastCallSubquery = Set.empty,
             callSubquery = RegularSinglePlannerQuery(
               queryGraph = QueryGraph(
-                patternNodes = Set(anonNode2, movie11, start12),
+                patternNodes = Set(anonNode10, movie14, start15),
                 patternRelationships = Set(PatternRelationship(
-                  anonRel1,
-                  (movie11, anonNode2),
+                  anonRel9,
+                  (movie14, anonNode10),
                   SemanticDirection.OUTGOING,
                   Seq.empty,
                   SimplePatternLength
                 )),
                 quantifiedPathPatterns = Set(qpp),
                 selections = Selections.from(Set(
-                  noneOfRels(anonRel1, anonRelGroup7),
-                  hasLabels(movie11, "Movie"),
-                  unique(anonRelGroup7)
+                  noneOfRels(anonRel9, anonRelGroup11),
+                  hasLabels(movie14, "Movie"),
+                  unique(anonRelGroup11)
                 ))
               ),
               horizon = AggregatingQueryProjection(
-                groupingExpressions = Map(movie11 -> movie11),
-                aggregationExpressions = Map(rows17 -> collect(mapOf(
-                  movie11.name -> movie11,
-                  start12.name -> start12,
-                  xGroup9.name -> xGroup9,
-                  yGroup10.name -> yGroup10
+                groupingExpressions = Map(movie14 -> movie14),
+                aggregationExpressions = Map(rows20 -> collect(mapOf(
+                  movie14.name -> movie14,
+                  start15.name -> start15,
+                  xGroup12.name -> xGroup12,
+                  yGroup13.name -> yGroup13
                 )))
               ),
               tail = Some(
                 RegularSinglePlannerQuery(
-                  queryGraph = QueryGraph(argumentIds = Set(movie11, rows17)),
+                  queryGraph = QueryGraph(argumentIds = Set(movie14, rows20)),
                   horizon = AggregatingQueryProjection(
                     groupingExpressions = Map.empty,
                     aggregationExpressions = Map(
-                      candidateIds14 -> compileEntityFilter(id(movie11), "moviePlots"),
-                      groups15 -> collect(mapOf(movie11.name -> movie11, rows17.name -> rows17))
+                      candidateIds17 -> compileEntityFilter(id(movie14), "moviePlots"),
+                      groups18 -> collect(mapOf(movie14.name -> movie14, rows20.name -> rows20))
                     )
                   ),
                   tail = Some(
                     RegularSinglePlannerQuery(
                       queryGraph = QueryGraph(
-                        patternNodes = Set(movie13),
-                        argumentIds = Set(candidateIds14, groups15),
+                        patternNodes = Set(movie16),
+                        argumentIds = Set(candidateIds17, groups18),
                         searchClause = Some(VectorSearchClause(
-                          resultVariable = movie13,
+                          resultVariable = movie16,
                           indexName = "moviePlots",
                           embedding = parameter("param", CTAny),
                           where = None,
                           limit = literal(5),
                           scoreVariable = None,
                           matchFilterConfig = Some(MatchFilterConfig(
-                            candidateIds = candidateIds14,
-                            groupsCollection = groups15,
-                            group = group16,
-                            joinPredicate = equals(prop(group16, movie11.name), movie13),
+                            candidateIds = candidateIds17,
+                            groupsCollection = groups18,
+                            group = group19,
+                            joinPredicate = equals(prop(group19, movie14.name), movie16),
                             usesCollectDistinctIds = false
                           ))
                         ))
                       ),
                       horizon = UnwindProjection(
-                        variable = record18,
-                        exp = prop(group16, rows17.name),
+                        variable = record21,
+                        exp = prop(group19, rows20.name),
                         importedSymbolsFromLastCallSubquery = Set.empty
                       ),
                       tail = Some(RegularSinglePlannerQuery(
-                        queryGraph = QueryGraph(argumentIds = Set(candidateIds14, groups15, movie13, record18)),
+                        queryGraph = QueryGraph(argumentIds = Set(candidateIds17, groups18, movie16, record21)),
                         horizon = RegularQueryProjection(projections =
                           Map(
-                            x6 -> prop(record18, xGroup9.name),
-                            y8 -> prop(record18, yGroup10.name),
-                            movie -> prop(record18, movie11.name),
-                            start -> prop(record18, start12.name)
+                            x6 -> prop(record21, xGroup12.name),
+                            y8 -> prop(record21, yGroup13.name),
+                            movie -> prop(record21, movie14.name),
+                            start -> prop(record21, start15.name)
                           )
                         )
                       ))
@@ -2078,4 +2078,226 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
       }
     }
   }
+
+  test("should export an anonymous relationship needed by a named path through MATCH-filter") {
+    versionsExcept5 { version =>
+      val query =
+        """MATCH p = (m:Movie)<-[:DIRECTED]-(d)
+          |SEARCH m IN (VECTOR INDEX movies FOR $e LIMIT 2)
+          |RETURN p""".stripMargin
+
+      val plannerQuery = buildSinglePlannerQuery(query, version)
+
+      val anonRel0 = anonVar(0)
+      val anonRel1 = v"inner_anon_0".at(1)
+      val d2 = v"inner_d".at(2)
+      val m3 = v"inner_m".at(3)
+      val m4 = v"m".at(4)
+      val record9 = v"record".at(9)
+      val candidateIds5 = v"candidateIds".at(5)
+      val groups6 = v"groups".at(6)
+      val group7 = v"group".at(7)
+      val rows8 = v"rows".at(8)
+
+      plannerQuery shouldEqual RegularSinglePlannerQuery(
+        horizon = CallSubqueryHorizon(
+          correlated = false,
+          yielding = true,
+          inTransactionsParameters = None,
+          optional = false,
+          importedVariables = Set.empty,
+          importedSymbolsFromLastCallSubquery = Set.empty,
+          callSubquery = RegularSinglePlannerQuery(
+            queryGraph = QueryGraph(
+              patternNodes = Set(d2, m3),
+              patternRelationships = Set(PatternRelationship(
+                anonRel1,
+                (m3, d2),
+                SemanticDirection.INCOMING,
+                Seq(relTypeName("DIRECTED")),
+                SimplePatternLength
+              )),
+              selections = Selections.from(Set(hasLabels(m3, "Movie")))
+            ),
+            horizon = AggregatingQueryProjection(
+              groupingExpressions = Map(m3 -> m3),
+              aggregationExpressions =
+                Map(rows8 -> collect(mapOf(anonRel1.name -> anonRel1, d2.name -> d2, m3.name -> m3)))
+            ),
+            tail = Some(RegularSinglePlannerQuery(
+              queryGraph = QueryGraph(argumentIds = Set(m3, rows8)),
+              horizon = AggregatingQueryProjection(
+                groupingExpressions = Map.empty,
+                aggregationExpressions = Map(
+                  candidateIds5 -> compileEntityFilter(id(m3), "movies"),
+                  groups6 -> collect(mapOf(m3.name -> m3, rows8.name -> rows8))
+                )
+              ),
+              tail = Some(RegularSinglePlannerQuery(
+                queryGraph = QueryGraph(
+                  patternNodes = Set(m4),
+                  argumentIds = Set(candidateIds5, groups6),
+                  searchClause = Some(VectorSearchClause(
+                    resultVariable = m4,
+                    indexName = "movies",
+                    embedding = parameter("e", CTAny),
+                    where = None,
+                    limit = literal(2),
+                    scoreVariable = None,
+                    matchFilterConfig = Some(MatchFilterConfig(
+                      candidateIds = candidateIds5,
+                      groupsCollection = groups6,
+                      group = group7,
+                      joinPredicate = equals(prop(group7, m3.name), m4),
+                      usesCollectDistinctIds = false
+                    ))
+                  ))
+                ),
+                horizon = UnwindProjection(
+                  variable = record9,
+                  exp = prop(group7, rows8.name),
+                  importedSymbolsFromLastCallSubquery = Set.empty
+                ),
+                tail = Some(RegularSinglePlannerQuery(
+                  queryGraph = QueryGraph(argumentIds = Set(candidateIds5, groups6, m4, record9)),
+                  horizon = RegularQueryProjection(
+                    projections = Map(
+                      anonRel0 -> prop(record9, anonRel1.name),
+                      v"d" -> prop(record9, d2.name),
+                      v"m" -> prop(record9, m3.name)
+                    )
+                  )
+                ))
+              ))
+            ))
+          )
+        ),
+        tail = Some(RegularSinglePlannerQuery(
+          queryGraph = QueryGraph(argumentIds = Set(anonRel0, v"d", v"m")),
+          horizon = RegularQueryProjection(
+            projections = Map(v"p" -> PathExpressionBuilder.node("m").inTo(anonRel0.name, "d").build()),
+            position = QueryProjection.Position.Final
+          )
+        ))
+      )
+
+      assertCanExtractMatchFilterSubquery(plannerQuery)
+    }
+  }
+
+  test("should export an anonymous endpoint needed by a named path through MATCH-filter") {
+    versionsExcept5 { version =>
+      val query =
+        """MATCH p = ()-[r:ACTS_IN]->(m:Movie)
+          |SEARCH r IN (VECTOR INDEX actsInScript FOR $e LIMIT 2)
+          |RETURN p""".stripMargin
+
+      val plannerQuery = buildSinglePlannerQuery(query, version)
+
+      val anonNode0 = anonVar(0)
+      val anonNode1 = v"inner_anon_0".at(1)
+      val m2 = v"inner_m".at(2)
+      val r3 = v"inner_r".at(3)
+      val r4 = v"r".at(4)
+      val anonNode9 = v"inner_anon_0".at(9)
+      val m10 = v"inner_m".at(10)
+      val record11 = v"record".at(11)
+      val candidateIds5 = v"candidateIds".at(5)
+      val groups6 = v"groups".at(6)
+      val group7 = v"group".at(7)
+      val rows8 = v"rows".at(8)
+
+      plannerQuery shouldEqual RegularSinglePlannerQuery(
+        horizon = CallSubqueryHorizon(
+          correlated = false,
+          yielding = true,
+          inTransactionsParameters = None,
+          optional = false,
+          importedVariables = Set.empty,
+          importedSymbolsFromLastCallSubquery = Set.empty,
+          callSubquery = RegularSinglePlannerQuery(
+            queryGraph = QueryGraph(
+              patternNodes = Set(anonNode1, m2),
+              patternRelationships = Set(PatternRelationship(
+                r3,
+                (anonNode1, m2),
+                SemanticDirection.OUTGOING,
+                Seq(relTypeName("ACTS_IN")),
+                SimplePatternLength
+              )),
+              selections = Selections.from(Set(hasLabels(m2, "Movie")))
+            ),
+            horizon = AggregatingQueryProjection(
+              groupingExpressions = Map(r3 -> r3),
+              aggregationExpressions =
+                Map(rows8 -> collect(mapOf(anonNode1.name -> anonNode1, m2.name -> m2, r3.name -> r3)))
+            ),
+            tail = Some(RegularSinglePlannerQuery(
+              queryGraph = QueryGraph(argumentIds = Set(r3, rows8)),
+              horizon = AggregatingQueryProjection(
+                groupingExpressions = Map.empty,
+                aggregationExpressions = Map(
+                  candidateIds5 -> compileEntityFilter(id(r3), "actsInScript"),
+                  groups6 -> collect(mapOf(r3.name -> r3, rows8.name -> rows8))
+                )
+              ),
+              tail = Some(RegularSinglePlannerQuery(
+                queryGraph = QueryGraph(
+                  patternNodes = Set(anonNode9, m10),
+                  patternRelationships = Set(PatternRelationship(
+                    r4,
+                    (anonNode9, m10),
+                    SemanticDirection.OUTGOING,
+                    Seq(relTypeName("ACTS_IN")),
+                    SimplePatternLength
+                  )),
+                  argumentIds = Set(candidateIds5, groups6),
+                  searchClause = Some(VectorSearchClause(
+                    resultVariable = r4,
+                    indexName = "actsInScript",
+                    embedding = parameter("e", CTAny),
+                    where = None,
+                    limit = literal(2),
+                    scoreVariable = None,
+                    matchFilterConfig = Some(MatchFilterConfig(
+                      candidateIds = candidateIds5,
+                      groupsCollection = groups6,
+                      group = group7,
+                      joinPredicate = equals(prop(group7, r3.name), r4),
+                      usesCollectDistinctIds = false
+                    ))
+                  ))
+                ),
+                horizon = UnwindProjection(
+                  variable = record11,
+                  exp = prop(group7, rows8.name),
+                  importedSymbolsFromLastCallSubquery = Set.empty
+                ),
+                tail = Some(RegularSinglePlannerQuery(
+                  queryGraph = QueryGraph(argumentIds = Set(candidateIds5, groups6, r4, anonNode9, m10, record11)),
+                  horizon = RegularQueryProjection(
+                    projections = Map(
+                      anonNode0 -> prop(record11, anonNode1.name),
+                      v"m" -> prop(record11, m2.name),
+                      v"r" -> prop(record11, r3.name)
+                    )
+                  )
+                ))
+              ))
+            ))
+          )
+        ),
+        tail = Some(RegularSinglePlannerQuery(
+          queryGraph = QueryGraph(argumentIds = Set(anonNode0, v"m", v"r")),
+          horizon = RegularQueryProjection(
+            projections = Map(v"p" -> PathExpressionBuilder.node(anonNode0.name).outTo("r", "m").build()),
+            position = QueryProjection.Position.Final
+          )
+        ))
+      )
+
+      assertCanExtractMatchFilterSubquery(plannerQuery)
+    }
+  }
+
 }

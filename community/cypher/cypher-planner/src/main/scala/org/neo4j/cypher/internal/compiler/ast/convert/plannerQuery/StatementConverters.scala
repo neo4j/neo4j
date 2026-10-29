@@ -102,18 +102,17 @@ case class StatementConverters(builderConfig: PlannerQueryBuilder.Config, isShar
       else {
         cancellationChecker.throwIfCancelled()
         val clause = clauses.head
-        val nextClauses = clauses.tail
-        val nextClause = nextClauses.headOption
+        val tailClauses = clauses.tail
         val newBuilder =
           clauseConverters.addToLogicalPlanInput(
             builder,
             clause,
-            nextClause,
+            tailClauses,
             anonymousVariableNameGenerator,
             cancellationChecker,
             position
           )
-        addClausesToPlannerQueryBuilderRec(nextClauses, newBuilder)
+        addClausesToPlannerQueryBuilderRec(tailClauses, newBuilder)
       }
 
     addClausesToPlannerQueryBuilderRec(flattenCreates(clauses), builder)

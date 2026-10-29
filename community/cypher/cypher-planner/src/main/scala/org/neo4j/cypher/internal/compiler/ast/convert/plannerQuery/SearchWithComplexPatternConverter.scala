@@ -19,6 +19,7 @@
  */
 package org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery
 
+import org.neo4j.cypher.internal.ast.Clause
 import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Match
 import org.neo4j.cypher.internal.ast.Search
@@ -117,7 +118,11 @@ class SearchWithComplexPatternConverter(
   isShardedDatabase: Boolean
 ) {
 
-  def convertIfExists(acc: PlannerQueryBuilder, matchClause: Match): Option[PlannerQueryBuilder] = {
+  def convertIfExists(
+    acc: PlannerQueryBuilder,
+    matchClause: Match,
+    tailClauses: Seq[Clause]
+  ): Option[PlannerQueryBuilder] = {
     for {
       search <- matchClause.search
       if !search.patternComplexity.isSimple && (search.source match {
@@ -128,7 +133,7 @@ class SearchWithComplexPatternConverter(
       val importedVariables = acc.currentlyAvailableVariables // CALL (*) { ... }
       val isolatedMatchClause = matchClause.copy(search = None, optional = false)(matchClause.position)
       val accForSubquery = acc.copy(q = acc.emptySinglePlannerQuery)
-      val subquery = buildSubquery(accForSubquery, isolatedMatchClause, search, importedVariables)
+      val subquery = buildSubquery(accForSubquery, isolatedMatchClause, search, importedVariables, tailClauses)
       acc.withCallSubquery(
         subquery = subquery,
         correlated = importedVariables.nonEmpty,
@@ -145,17 +150,17 @@ class SearchWithComplexPatternConverter(
     acc: PlannerQueryBuilder,
     matchAst: Match,
     searchAst: Search,
-    importedVars: Set[LogicalVariable]
+    importedVars: Set[LogicalVariable],
+    tailClauses: Seq[Clause]
   ): PlannerQuery = {
-    val exportedVars =
+    val allExportedVars =
       matchAst
         .allExportedVariables
         .removedAll(importedVars)
-        .filter(v => AnonymousVariableNameGenerator.isNamed(v.name))
         .toVector.sortBy(_.name)
 
     // Generate "inner" variable names to solve the pattern with. Original names will be projected at the end to make results available to the rest of the query.
-    val originalToInnerVarRenamings = exportedVars.map(v => v -> genVar(innerNameForVar(v))).toMap
+    val originalToInnerVarRenamings = allExportedVars.map(v => v -> genVar(innerNameForVar(v))).toMap
     val innerExportedVars = originalToInnerVarRenamings.values.toSet
 
     val rewrittenMatchAst = renameVariables(matchAst, originalToInnerVarRenamings, cancellationChecker)
@@ -182,6 +187,21 @@ class SearchWithComplexPatternConverter(
 
         val searchPatternDependencies = innerExportedVars.intersect(searchClause.dependencies)
 
+        val usedExportedVars = collectUsedExportedVars(
+          allExportedVars = allExportedVars.toSet,
+          originalToInnerVarRenamings = originalToInnerVarRenamings,
+          searchPatternDependencies = searchPatternDependencies,
+          innerScoreVarSelections = innerScoreVarSelections,
+          tailClauses = tailClauses
+        )
+
+        // only keep unnamed variables that are used by e.g. path expressions later in the query to avoid aggregating unused variables
+        val prunedOriginalToInnerVarRenamings: Map[LogicalVariable, LogicalVariable] =
+          originalToInnerVarRenamings
+            .filter((k, _) => AnonymousVariableNameGenerator.isNamed(k.name) || usedExportedVars.contains(k))
+
+        val prunedInnerExportedVars: Set[LogicalVariable] = prunedOriginalToInnerVarRenamings.values.toSet
+
         // collect({inner_movie: inner_movie ...}) AS rows
         val rowsVar = genVar("rows")
 
@@ -191,7 +211,7 @@ class SearchWithComplexPatternConverter(
             addCollectRowsAggregation(
               _,
               rowsVar = rowsVar,
-              innerExportedVars = innerExportedVars,
+              innerExportedVars = prunedInnerExportedVars,
               innerBindingVar = innerBindingVar,
               searchPatternDependencies = searchPatternDependencies,
               importedVars = importedVars
@@ -225,7 +245,7 @@ class SearchWithComplexPatternConverter(
               rowsVar = rowsVar,
               maybeScoreVar = searchClause.scoreVariable,
               innerScoreVarSelections = innerScoreVarSelections,
-              originalToInnerVarRenamings = originalToInnerVarRenamings,
+              originalToInnerVarRenamings = prunedOriginalToInnerVarRenamings,
               importedVars = importedVars
             )
           }
@@ -489,6 +509,22 @@ class SearchWithComplexPatternConverter(
       map = map,
       propertyKey = propertyKeyName(propertyName)
     )(pos)
+  }
+
+  private def collectUsedExportedVars(
+    allExportedVars: Set[LogicalVariable],
+    originalToInnerVarRenamings: Map[LogicalVariable, LogicalVariable],
+    searchPatternDependencies: Set[LogicalVariable],
+    innerScoreVarSelections: Selections,
+    tailClauses: Seq[Clause]
+  ): Set[LogicalVariable] = {
+    val innerToOriginalVarRenamings = originalToInnerVarRenamings.map(_.swap)
+    val originalSearchDependencies =
+      (searchPatternDependencies ++ innerScoreVarSelections.variableDependencies)
+        .flatMap(v => innerToOriginalVarRenamings.get(v))
+    val varsUsedInTail = tailClauses.folder(cancellationChecker).findAllByClass[LogicalVariable]
+    val varsUsedAfterMatch = (originalSearchDependencies ++ varsUsedInTail)
+    allExportedVars.intersect(varsUsedAfterMatch)
   }
 }
 

@@ -2615,6 +2615,10 @@ abstract class VectorSearchWithComplexPatternPlanningIntegrationTestBase
     def toVar: Variable = varFor(str)
   }
 
+  private def anonVarName(pos: Int): String = {
+    s"`${AnonymousVariableNameGenerator.anonymousVarName(pos)}`"
+  }
+
   test("single-hop pattern") {
     val planner = plannerBuilder()
       .enableDeduplicateNames(false)
@@ -4018,6 +4022,326 @@ abstract class VectorSearchWithComplexPatternPlanningIntegrationTestBase
         limit = "10",
         score = "s"
       )
+      .build()
+  }
+
+  test("should plan a named path with an anonymous endpoint through MATCH-filter") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+    val query =
+      """MATCH p = ()-[r:ACTS_IN]->(m:Movie)
+        |SEARCH r IN (VECTOR INDEX actsInScript FOR $e LIMIT 2)
+        |RETURN p""".stripMargin
+
+    val anonNode0 = anonVarName(0)
+    val anonNode = "inner_anon_0".at(0)
+    val m1 = "inner_m".at(1)
+    val r2 = "inner_r".at(2)
+    val r3 = "r".at(3)
+    val candidateIds4 = "candidateIds".at(4)
+    val groups5 = "groups".at(5)
+    val group6 = "group".at(6)
+    val rows7 = "rows".at(7)
+    val record8 = "record".at(8)
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection(Map("p" -> PathExpressionBuilder.node(anonNode0.unbacktick).outTo("r", "m").build()))
+      .projection(s"$record8.$anonNode AS $anonNode0", s"$record8.$m1 AS m", s"$record8.$r2 AS r")
+      .unwind(s"$group6.$rows7 AS $record8")
+      .apply()
+      .|.valueHashJoin(s"$group6.$r2 = $r3")
+      .|.|.relationshipVectorIndexSearch(
+        pattern = s"()-[$r3]->()",
+        typeNames = Seq("ACTS_IN"),
+        properties = actsInScriptProperties,
+        indexName = "actsInScript",
+        vector = "$e",
+        limit = "2",
+        entityFilter = preparedEntityFilter(candidateIds4.unbacktick.toVar),
+        argumentIds = Set(candidateIds4.unbacktick, groups5.unbacktick)
+      )
+      .|.unwind(s"$groups5 AS $group6")
+      .|.argument(candidateIds4.unbacktick, groups5.unbacktick)
+      .aggregation(
+        Map.empty,
+        Map(
+          candidateIds4.unbacktick -> compileEntityFilter(id(r2.unbacktick.toVar), "actsInScript"),
+          groups5.unbacktick -> collect(mapOf(
+            r2.unbacktick -> r2.unbacktick.toVar,
+            rows7.unbacktick -> rows7.unbacktick.toVar
+          ))
+        )
+      )
+      .aggregation(
+        Map(r2.unbacktick -> r2.unbacktick.toVar),
+        Map(rows7.unbacktick -> collect(mapOf(
+          anonNode.unbacktick -> anonNode.unbacktick.toVar,
+          m1.unbacktick -> m1.unbacktick.toVar,
+          r2.unbacktick -> r2.unbacktick.toVar
+        )))
+      )
+      .filter(s"$m1:Movie")
+      .relationshipTypeScan(s"($anonNode)-[$r2:ACTS_IN]->($m1)")
+      .build()
+  }
+
+  test("should plan a named path with an anonymous relationship through MATCH-filter") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+    val query =
+      """MATCH p = (m:Movie)<-[:DIRECTED]-(d)
+        |SEARCH m IN (VECTOR INDEX moviePlots FOR $e LIMIT 2)
+        |RETURN p""".stripMargin
+
+    val anonRel0 = anonVarName(0)
+    val anonRel = "inner_anon_0".at(0)
+    val d1 = "inner_d".at(1)
+    val m2 = "inner_m".at(2)
+    val m3 = "m".at(3)
+    val candidateIds4 = "candidateIds".at(4)
+    val groups5 = "groups".at(5)
+    val group6 = "group".at(6)
+    val rows7 = "rows".at(7)
+    val record8 = "record".at(8)
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection(Map("p" -> PathExpressionBuilder.node("m").inTo(anonRel0.unbacktick, "d").build()))
+      .projection(s"$record8.$anonRel AS $anonRel0", s"$record8.$d1 AS d", s"$record8.$m2 AS m")
+      .unwind(s"$group6.$rows7 AS $record8")
+      .apply()
+      .|.valueHashJoin(s"$group6.$m2 = $m3")
+      .|.|.nodeVectorIndexSearch(
+        node = m3.unbacktick,
+        labelNames = Seq("Movie"),
+        properties = moviePlotsProperties,
+        indexName = "moviePlots",
+        vector = "$e",
+        limit = "2",
+        entityFilter = preparedEntityFilter(candidateIds4.unbacktick.toVar),
+        argumentIds = Set(candidateIds4.unbacktick, groups5.unbacktick)
+      )
+      .|.unwind(s"$groups5 AS $group6")
+      .|.argument(candidateIds4.unbacktick, groups5.unbacktick)
+      .aggregation(
+        Map.empty,
+        Map(
+          candidateIds4.unbacktick -> compileEntityFilter(id(m2.unbacktick.toVar), "moviePlots"),
+          groups5.unbacktick -> collect(mapOf(
+            m2.unbacktick -> m2.unbacktick.toVar,
+            rows7.unbacktick -> rows7.unbacktick.toVar
+          ))
+        )
+      )
+      .aggregation(
+        Map(m2.unbacktick -> m2.unbacktick.toVar),
+        Map(rows7.unbacktick -> collect(mapOf(
+          anonRel.unbacktick -> anonRel.unbacktick.toVar,
+          d1.unbacktick -> d1.unbacktick.toVar,
+          m2.unbacktick -> m2.unbacktick.toVar
+        )))
+      )
+      .filter(s"$m2:Movie")
+      .relationshipTypeScan(s"($d1)-[$anonRel:DIRECTED]->($m2)")
+      .build()
+  }
+
+  test("relationship uniqueness predicates should not cause MATCH-filter to buffer unused anonymous relationships") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+    val query =
+      """MATCH p = (m:Movie)<--()<--()
+        |SEARCH m IN (VECTOR INDEX moviePlots FOR $e LIMIT 2)
+        |RETURN m""".stripMargin
+
+    val anonRel0 = "inner_anon_0".at(0)
+    val anonNode1 = "inner_anon_1".at(1)
+    val anonRel2 = "inner_anon_2".at(2)
+    val m3 = "inner_m".at(3)
+    val m4 = "m".at(4)
+    val candidateIds5 = "candidateIds".at(5)
+    val groups6 = "groups".at(6)
+    val group7 = "group".at(7)
+    val rows8 = "rows".at(8)
+    val record9 = "record".at(9)
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection(s"$record9.$m3 AS m")
+      .unwind(s"$group7.$rows8 AS $record9")
+      .apply()
+      .|.valueHashJoin(s"$group7.$m3 = $m4")
+      .|.|.nodeVectorIndexSearch(
+        node = m4.unbacktick,
+        labelNames = Seq("Movie"),
+        properties = moviePlotsProperties,
+        indexName = "moviePlots",
+        vector = "$e",
+        limit = "2",
+        entityFilter = preparedEntityFilter(candidateIds5.unbacktick.toVar),
+        argumentIds = Set(candidateIds5.unbacktick, groups6.unbacktick)
+      )
+      .|.unwind(s"$groups6 AS $group7")
+      .|.argument(candidateIds5.unbacktick, groups6.unbacktick)
+      .aggregation(
+        Map.empty,
+        Map(
+          candidateIds5.unbacktick -> compileEntityFilter(id(m3.unbacktick.toVar), "moviePlots"),
+          groups6.unbacktick -> collect(mapOf(
+            m3.unbacktick -> m3.unbacktick.toVar,
+            rows8.unbacktick -> rows8.unbacktick.toVar
+          ))
+        )
+      )
+      .aggregation(
+        Map(m3.unbacktick -> m3.unbacktick.toVar),
+        Map(rows8.unbacktick -> collect(mapOf(
+          m3.unbacktick -> m3.unbacktick.toVar
+        )))
+      )
+      .filter(s"NOT $anonRel2 = $anonRel0")
+      .expandAll(s"($anonNode1)<-[$anonRel2]-()")
+      .expandAll(s"($m3)<-[$anonRel0]-($anonNode1)")
+      .nodeByLabelScan(m3, "Movie")
+      .build()
+  }
+
+  test("should plan a SEARCH predicate using a named path with an anonymous relationship") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+    val query =
+      """MATCH p = (m:Movie)<-[:DIRECTED]-(d)
+        |SEARCH m IN (
+        |  VECTOR INDEX moviePlots
+        |  FOR $e
+        |  WHERE m.releaseYear > length(p)
+        |  LIMIT 2
+        |)
+        |RETURN m""".stripMargin
+
+    val anonRel0 = anonVarName(0)
+    val anonRel = "inner_anon_0".at(0)
+    val d1 = "inner_d".at(1)
+    val m2 = "inner_m".at(2)
+    val m3 = "m".at(3)
+    val candidateIds4 = "candidateIds".at(4)
+    val groups5 = "groups".at(5)
+    val group6 = "group".at(6)
+    val rows7 = "rows".at(7)
+    val record8 = "record".at(8)
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection(s"$record8.$anonRel AS $anonRel0", s"$record8.$d1 AS d", s"$record8.$m2 AS m")
+      .unwind(s"$group6.$rows7 AS $record8")
+      .apply()
+      .|.valueHashJoin(s"$group6.$m2 = $m3")
+      .|.|.nodeVectorIndexSearch(
+        node = m3.unbacktick,
+        labelNames = Seq("Movie"),
+        properties = moviePlotsProperties,
+        indexName = "moviePlots",
+        vector = "$e",
+        limit = "2",
+        entityFilter = preparedEntityFilter(candidateIds4.unbacktick.toVar),
+        argumentIds = Set(anonRel.unbacktick, d1.unbacktick, candidateIds4.unbacktick, groups5.unbacktick),
+        propertyFilter = Some(composite(
+          AllQueryExpression,
+          rangeExpression(gt(length(
+            PathExpressionBuilder.node(m3.unbacktick).inTo(anonRel.unbacktick, d1.unbacktick).build()
+          )))
+        ))
+      )
+      .|.unwind(s"$groups5 AS $group6")
+      .|.argument(anonRel.unbacktick, d1.unbacktick, candidateIds4.unbacktick, groups5.unbacktick)
+      .aggregation(
+        Map(anonRel.unbacktick -> anonRel.unbacktick.toVar, d1.unbacktick -> d1.unbacktick.toVar),
+        Map(
+          candidateIds4.unbacktick -> compileEntityFilter(id(m2.unbacktick.toVar), "moviePlots"),
+          groups5.unbacktick -> collect(mapOf(
+            m2.unbacktick -> m2.unbacktick.toVar,
+            rows7.unbacktick -> rows7.unbacktick.toVar
+          ))
+        )
+      )
+      .aggregation(
+        Map(
+          anonRel.unbacktick -> anonRel.unbacktick.toVar,
+          d1.unbacktick -> d1.unbacktick.toVar,
+          m2.unbacktick -> m2.unbacktick.toVar
+        ),
+        Map(rows7.unbacktick -> collect(mapOf(
+          anonRel.unbacktick -> anonRel.unbacktick.toVar,
+          d1.unbacktick -> d1.unbacktick.toVar,
+          m2.unbacktick -> m2.unbacktick.toVar
+        )))
+      )
+      .filter(s"$m2:Movie")
+      .relationshipTypeScan(s"($d1)-[$anonRel:DIRECTED]->($m2)")
+      .build()
+  }
+
+  test("should plan a post-filter combining score and a named path with an anonymous relationship") {
+    val planner = plannerBuilder().enableDeduplicateNames(false).build()
+    val query =
+      """MATCH p = (m:Movie)<-[:DIRECTED]-(d)
+        |SEARCH m IN (VECTOR INDEX moviePlots FOR $e LIMIT 2) SCORE AS score
+        |WHERE score > length(p)
+        |RETURN m""".stripMargin
+
+    val anonRel0 = anonVarName(0)
+    val anonRel = "inner_anon_0".at(0)
+    val d1 = "inner_d".at(1)
+    val m2 = "inner_m".at(2)
+    val m3 = "m".at(3)
+    val candidateIds4 = "candidateIds".at(4)
+    val groups5 = "groups".at(5)
+    val group6 = "group".at(6)
+    val rows7 = "rows".at(7)
+    val record8 = "record".at(8)
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .filter(greaterThan(
+        varFor("score"),
+        length(
+          PathExpressionBuilder.node("m").inTo(anonRel0.unbacktick, "d").build()
+        )
+      ))
+      .projection(s"$record8.$anonRel AS $anonRel0", s"$record8.$d1 AS d", s"$record8.$m2 AS m")
+      .unwind(s"$group6.$rows7 AS $record8")
+      .apply()
+      .|.valueHashJoin(s"$group6.$m2 = $m3")
+      .|.|.nodeVectorIndexSearch(
+        node = m3.unbacktick,
+        labelNames = Seq("Movie"),
+        properties = moviePlotsProperties,
+        indexName = "moviePlots",
+        vector = "$e",
+        limit = "2",
+        score = "score",
+        entityFilter = preparedEntityFilter(candidateIds4.unbacktick.toVar),
+        argumentIds = Set(candidateIds4.unbacktick, groups5.unbacktick)
+      )
+      .|.unwind(s"$groups5 AS $group6")
+      .|.argument(candidateIds4.unbacktick, groups5.unbacktick)
+      .aggregation(
+        Map.empty,
+        Map(
+          candidateIds4.unbacktick -> compileEntityFilter(id(m2.unbacktick.toVar), "moviePlots"),
+          groups5.unbacktick -> collect(mapOf(
+            m2.unbacktick -> m2.unbacktick.toVar,
+            rows7.unbacktick -> rows7.unbacktick.toVar
+          ))
+        )
+      )
+      .aggregation(
+        Map(m2.unbacktick -> m2.unbacktick.toVar),
+        Map(rows7.unbacktick -> collect(mapOf(
+          anonRel.unbacktick -> anonRel.unbacktick.toVar,
+          d1.unbacktick -> d1.unbacktick.toVar,
+          m2.unbacktick -> m2.unbacktick.toVar
+        )))
+      )
+      .filter(s"$m2:Movie")
+      .relationshipTypeScan(s"($d1)-[$anonRel:DIRECTED]->($m2)")
       .build()
   }
 
