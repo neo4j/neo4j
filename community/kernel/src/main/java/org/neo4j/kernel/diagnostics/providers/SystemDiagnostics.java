@@ -58,6 +58,7 @@ import org.neo4j.internal.nativeimpl.NativeAccessProvider;
 import org.neo4j.internal.unsafe.UnsafeUtil;
 import org.neo4j.io.async.AsyncIOProvider;
 import org.neo4j.io.fs.FileUtils;
+import org.neo4j.io.os.CgroupMetricsAccessor;
 import org.neo4j.io.os.OsBeanUtil;
 import org.neo4j.util.VisibleForTesting;
 
@@ -108,6 +109,7 @@ public enum SystemDiagnostics implements DiagnosticsProvider {
             logger.log("Local timezone: " + getLocalTimeZone());
             logger.log("Memory page size: " + UnsafeUtil.pageSize());
             logger.log("Unaligned memory access allowed: " + UnsafeUtil.allowUnalignedMemoryAccess);
+            logger.log("Container information available: " + CgroupMetricsAccessor.isAvailable());
         }
 
         private String getLocalTimeZone() {
