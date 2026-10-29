@@ -2011,7 +2011,7 @@ showAuthRules
 // Secret commands
 
 createSecret
-    : SECRET commandNameExpression OF TYPE symbolicNameString secretSetClause+
+    : SECRET commandNameExpression (IF NOT EXISTS)? OF TYPE symbolicNameString secretSetClause+
     ;
 
 secretSetClause

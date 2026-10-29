@@ -1474,15 +1474,15 @@ final case class CreateSecret(
 )(val position: InputPosition) extends WriteAdministrationCommand with Secrets {
 
   override def name: String = ifExistsDo match {
-    case IfExistsReplace => "CREATE OR REPLACE SECRET"
-    case _               => "CREATE SECRET"
+    case IfExistsReplace | IfExistsInvalidSyntax => "CREATE OR REPLACE SECRET"
+    case _                                       => "CREATE SECRET"
   }
 
   override def semanticCheck: SemanticCheck =
     ifExistsDo match {
-      case IfExistsInvalidSyntax =>
-        val escapedName = Prettifier.escapeName(secretName)
-        SemanticCheck.error(SemanticError.bothOrReplaceAndIfNotExists("secret", escapedName, position))
+      // IF NOT EXISTS is not supported for secrets at all, including together with OR REPLACE
+      case IfExistsInvalidSyntax | IfExistsDoNothing =>
+        SemanticCheck.error(SemanticError.ifNotExistsNotSupportedForSecret(position))
       case _ =>
         super.semanticCheck chain
           featureCheck(name, position) chain

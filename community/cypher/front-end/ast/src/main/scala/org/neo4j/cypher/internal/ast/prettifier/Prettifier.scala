@@ -738,8 +738,12 @@ case class Prettifier(
 
       // Secret commands
 
-      case x @ CreateSecret(secretName, secretType, fields, _) =>
-        s"${x.name} ${Prettifier.escapeName(secretName)} OF TYPE $secretType ${secretFieldsToString(fields)(expr)}"
+      case x @ CreateSecret(secretName, secretType, fields, ifExistsDo) =>
+        val ifNotExists = ifExistsDo match {
+          case IfExistsInvalidSyntax | IfExistsDoNothing => " IF NOT EXISTS"
+          case _                                         => ""
+        }
+        s"${x.name} ${Prettifier.escapeName(secretName)}$ifNotExists OF TYPE $secretType ${secretFieldsToString(fields)(expr)}"
 
       // Role commands
 

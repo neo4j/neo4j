@@ -1132,6 +1132,17 @@ object SemanticError {
     )
   }
 
+  def ifNotExistsNotSupportedForSecret(position: InputPosition): SemanticError = {
+    val gql = GqlHelper.getGql42001_42N14(
+      "IF NOT EXISTS",
+      "CREATE SECRET",
+      position.offset,
+      position.line,
+      position.column
+    )
+    SemanticError(gql, s"Failed to create secret: `IF NOT EXISTS` cannot be used together with this command.", position)
+  }
+
   def badCommandWithOrReplace(cmd: String, cypherCmd: String, position: InputPosition): SemanticError = {
     val gql = GqlHelper.getGql42001_42N14("OR REPLACE", cypherCmd, position.offset, position.line, position.column)
     SemanticError(gql, s"Failed to $cmd: `OR REPLACE` cannot be used together with this command.", position)

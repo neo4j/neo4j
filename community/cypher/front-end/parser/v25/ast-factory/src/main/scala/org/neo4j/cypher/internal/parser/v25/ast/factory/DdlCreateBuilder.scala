@@ -508,7 +508,7 @@ trait DdlCreateBuilder extends Cypher25ParserListener {
       ctx.commandNameExpression().ast(),
       ctx.symbolicNameString().ast[String](),
       ctx.secretSetClause().asScala.toList.map(_.ast[SecretField]),
-      ifExistsDo(parent.REPLACE() != null, false)
+      ifExistsDo(parent.REPLACE() != null, ctx.EXISTS() != null)
     )(pos(parent))
   }
 

@@ -17,6 +17,8 @@
 package org.neo4j.cypher.internal.ast.factory.ddl
 
 import org.neo4j.cypher.internal.ast.CreateSecret
+import org.neo4j.cypher.internal.ast.IfExistsDoNothing
+import org.neo4j.cypher.internal.ast.IfExistsInvalidSyntax
 import org.neo4j.cypher.internal.ast.IfExistsReplace
 import org.neo4j.cypher.internal.ast.IfExistsThrowError
 import org.neo4j.cypher.internal.ast.SecretFieldReference
@@ -286,7 +288,7 @@ class CreateSecretAdministrationCommandParserTest extends AdministrationAndSchem
   test("CREATE SECRET foo TYPE string SET secret_string FROM EXTERNAL SECRET 'secret'") {
     parsesIn[Statement] {
       case Cypher5 => _.withSyntaxErrorContaining(cypher5Error)
-      case _       => _.withSyntaxErrorContaining("Invalid input 'TYPE': expected 'OF TYPE'")
+      case _       => _.withSyntaxErrorContaining("Invalid input 'TYPE': expected 'IF NOT EXISTS' or 'OF TYPE'")
     }
   }
 
@@ -365,7 +367,27 @@ class CreateSecretAdministrationCommandParserTest extends AdministrationAndSchem
   test("CREATE SECRET foo IF NOT EXISTS OF TYPE string SET secret_string FROM EXTERNAL SECRET 'secret'") {
     parsesIn[Statement] {
       case Cypher5 => _.withSyntaxErrorContaining(cypher5Error)
-      case _       => _.withSyntaxErrorContaining("Invalid input 'IF'")
+      case _ => _.toAst(CreateSecret(
+          literalFoo,
+          "string",
+          List(SecretFieldReference("secret_string", literalString("secret"))(pos)),
+          IfExistsDoNothing
+        )(pos))
+    }
+  }
+
+  test(
+    "CREATE OR REPLACE SECRET foo IF NOT EXISTS OF TYPE string SET secret_string FROM EXTERNAL SECRET 'secret'"
+  ) {
+    parsesIn[Statement] {
+      case Cypher5 =>
+        _.withSyntaxErrorContaining("Invalid input 'SECRET': expected 'ALIAS', 'CONSTRAINT'")
+      case _ => _.toAst(CreateSecret(
+          literalFoo,
+          "string",
+          List(SecretFieldReference("secret_string", literalString("secret"))(pos)),
+          IfExistsInvalidSyntax
+        )(pos))
     }
   }
 }

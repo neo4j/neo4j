@@ -101,6 +101,75 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
     .atPosition(pos.offset, pos.line, pos.column)
     .build()
 
+  private def gqlIfNotExistsNotSupportedForSecret(pos: InputPosition) =
+    ErrorGqlStatusObjectImplementation
+      .from(GqlStatusInfoCodes.STATUS_42001)
+      .atPosition(pos.offset, pos.line, pos.column)
+      .withCause(
+        ErrorGqlStatusObjectImplementation
+          .from(GqlStatusInfoCodes.STATUS_42N14)
+          .atPosition(pos.offset, pos.line, pos.column)
+          .withParam(GqlParams.StringParam.clause, "IF NOT EXISTS")
+          .withParam(GqlParams.StringParam.cmd, "CREATE SECRET")
+          .build()
+      )
+      .build()
+
+  private def gqlInvalidSecretType(secretType: String) =
+    GqlHelper.getGql42001_22N04(
+      secretType,
+      "secret type",
+      SecretType.values.map(_.name).asJava,
+      p.offset,
+      p.line,
+      p.column
+    )
+
+  private def gqlUnknownSecretField(field: String, secretType: String) =
+    GqlHelper.getGql42001_22N04(
+      field,
+      "secret field",
+      SecretType.fromName(secretType).map(_.fields.map(_.name).asJava).getOrElse(java.util.List.of()),
+      p.offset,
+      p.line,
+      p.column
+    )
+
+  private def gqlMissingSecretField(field: String) =
+    GqlHelper.getGql42001_withCause(
+      ErrorGqlStatusObjectImplementation
+        .from(GqlStatusInfoCodes.STATUS_22N06)
+        .withParam(GqlParams.ListParam.inputList, List(field).asJava),
+      p.offset,
+      p.line,
+      p.column
+    )
+
+  private def gqlSecretFieldError(field: String) =
+    GqlHelper.getGql42001_withCause(
+      ErrorGqlStatusObjectImplementation
+        .from(GqlStatusInfoCodes.STATUS_22N05)
+        .withParam(GqlParams.StringParam.input, field)
+        .withParam(GqlParams.StringParam.context, "secret field"),
+      p.offset,
+      p.line,
+      p.column
+    )
+
+  private def gqlSecretValueNotString(
+    input: String,
+    context: String,
+    pos: InputPosition = InputPosition.NONE
+  ) =
+    GqlHelper.getGql22G03_22N27(
+      input,
+      context,
+      List("STRING NOT NULL").asJava,
+      pos.offset,
+      pos.line,
+      pos.column
+    )
+
   private def gqlMissingAuth(pos: InputPosition) =
     ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22N06)
       .withParam(GqlParams.ListParam.inputList, List("Auth provider").asJava)
@@ -5490,6 +5559,42 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       ).errors
   }
 
+  testVersionsExcept5("CREATE SECRET with IF NOT EXISTS fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      awsFields(),
+      IfExistsDoNothing
+    )(p)
+
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.map(_.msg) shouldBe List(
+      "Failed to create secret: `IF NOT EXISTS` cannot be used together with this command."
+    )
+    result.errors.head.gqlStatusObject should be(gqlIfNotExistsNotSupportedForSecret(p))
+  }
+
+  testVersionsExcept5("CREATE OR REPLACE SECRET with IF NOT EXISTS fails") { version =>
+    val createSecret = CreateSecret(
+      literalString("foo"),
+      "aws",
+      awsFields(),
+      IfExistsInvalidSyntax
+    )(p)
+
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.map(_.msg) shouldBe List(
+      "Failed to create secret: `IF NOT EXISTS` cannot be used together with this command."
+    )
+    result.errors.head.gqlStatusObject should be(gqlIfNotExistsNotSupportedForSecret(p))
+  }
+
   testVersionsExcept5("CREATE SECRET foo OF TYPE aws with all required fields passes") { version =>
     val createSecret = CreateSecret(
       literalString("foo"),
@@ -5526,10 +5631,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.head.msg shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.head.msg shouldBe
       "Invalid input 'invalid' for secret type. Expected 'aws', 'gcp', 'azure', 'basic' or 'string'."
+    result.errors.head.gqlStatusObject shouldBe gqlInvalidSecretType("invalid")
   }
 
   testVersionsExcept5("CREATE SECRET with a missing field fails") { version =>
@@ -5540,10 +5648,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.head.msg shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.head.msg shouldBe
       "Missing required secret field 'secret_access_key' for secret type 'aws'."
+    result.errors.head.gqlStatusObject shouldBe gqlMissingSecretField("secret_access_key")
   }
 
   testVersionsExcept5("CREATE SECRET with an unknown field fails") { version =>
@@ -5554,10 +5665,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.head.msg shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.head.msg shouldBe
       "Unknown secret field 'extra' for secret type 'aws'."
+    result.errors.head.gqlStatusObject shouldBe gqlUnknownSecretField("extra", "aws")
   }
 
   // Unlike the type, a field name is matched case sensitively: it is an identifier, and its exact
@@ -5592,10 +5706,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.map(_.msg) shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.map(_.msg) shouldBe
       List("Duplicate secret field 'PASSWORD'.")
+    result.errors.head.gqlStatusObject shouldBe gqlSecretFieldError("PASSWORD")
   }
 
   testVersionsExcept5("CREATE SECRET with a duplicate field fails") { version =>
@@ -5606,10 +5723,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.head.msg shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.head.msg shouldBe
       "Duplicate secret field 'access_key_id'."
+    result.errors.head.gqlStatusObject shouldBe gqlSecretFieldError("access_key_id")
   }
 
   testVersionsExcept5("CREATE SECRET with a field of the wrong kind fails") { version =>
@@ -5620,10 +5740,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.head.msg shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.head.msg shouldBe
       "Secret field 'access_key_id' of secret type 'aws' must be set to a reference to an external secret."
+    result.errors.head.gqlStatusObject shouldBe gqlSecretFieldError("access_key_id")
   }
 
   testVersionsExcept5("CREATE SECRET with a wrongly cased field of the wrong kind fails") { version =>
@@ -5634,10 +5757,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.head.msg shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.head.msg shouldBe
       "Secret field 'ACCESS_KEY_ID' of secret type 'aws' must be set to a reference to an external secret."
+    result.errors.head.gqlStatusObject shouldBe gqlSecretFieldError("ACCESS_KEY_ID")
   }
 
   testVersionsExcept5("CREATE SECRET with a non-string name fails") { version =>
@@ -5648,10 +5774,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.head.msg shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.head.msg shouldBe
       "secret name must be a String, or a String parameter."
+    result.errors.head.gqlStatusObject shouldBe gqlSecretValueNotString("1", "secret name")
   }
 
   testVersionsExcept5("CREATE SECRET with string parameters for field values passes") { version =>
@@ -5681,10 +5810,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.map(_.msg) shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.map(_.msg) shouldBe
       List("secret field value must be a String, or a String parameter.")
+    result.errors.head.gqlStatusObject shouldBe gqlSecretValueNotString("1", "secret field value")
   }
 
   testVersionsExcept5("CREATE SECRET with a non-string external secret reference fails") { version =>
@@ -5698,10 +5830,13 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       IfExistsThrowError
     )(p)
 
-    createSecret.semanticCheck
-      .run(initialStateWithSecretManager, versionedSemanticContext(version))
-      .errors.map(_.msg) shouldBe
+    val result =
+      createSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.map(_.msg) shouldBe
       List("external secret reference must be a String, or a String parameter.")
+    result.errors.head.gqlStatusObject shouldBe gqlSecretValueNotString("1", "external secret reference")
   }
 
   testVersionsExcept5("CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies IF NOT EXISTS") { version =>
