@@ -19,11 +19,13 @@
  */
 package org.neo4j.dbms.license;
 
+import java.time.Instant;
 import org.neo4j.graphdb.Transaction;
 import org.neo4j.kernel.lifecycle.Lifecycle;
 import org.neo4j.kernel.lifecycle.LifecycleAdapter;
 
 public interface LicenseService extends Lifecycle {
+
     // TODO(license): Document interface after design has settled.
     sealed interface Result {
         Result OK = new Ok();
@@ -45,6 +47,23 @@ public interface LicenseService extends Lifecycle {
 
     Standing getCurrentStanding(Transaction tx);
 
+    sealed interface Status {
+        Status NO_LICENSE = new NoLicense();
+
+        record License(
+                LicenseType type,
+                LicenseState state,
+                String identifier,
+                String issuedFor,
+                Instant notBefore,
+                Instant expires)
+                implements Status {}
+
+        record NoLicense() implements Status {}
+    }
+
+    Status getCurrentStatus(Transaction tx);
+
     static LicenseService disabled(String reason) {
         return new DisabledLicenseService(reason);
     }
@@ -64,6 +83,11 @@ public interface LicenseService extends Lifecycle {
         @Override
         public Standing getCurrentStanding(Transaction tx) {
             return Standing.GOOD;
+        }
+
+        @Override
+        public Status getCurrentStatus(Transaction tx) {
+            return Status.NO_LICENSE;
         }
     }
 }
