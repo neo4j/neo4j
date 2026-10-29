@@ -19,13 +19,9 @@
  */
 package org.neo4j.internal.batchimport.input.csv;
 
-import static org.apache.commons.lang3.SystemUtils.IS_OS_LINUX;
 import static org.neo4j.batchimport.api.input.Collector.EMPTY;
 import static org.neo4j.csv.reader.CharSeekers.charSeeker;
-import static org.neo4j.internal.batchimport.input.InputEntityDecorators.NO_DECORATOR;
-import static org.neo4j.internal.batchimport.input.csv.CsvInputIterator.extractHeader;
 import static org.neo4j.internal.helpers.Exceptions.throwIfInstanceOfOrUnchecked;
-import static org.neo4j.io.ByteUnit.mebiBytes;
 import static org.neo4j.io.pagecache.context.CursorContext.NULL_CONTEXT;
 
 import java.io.IOException;
@@ -36,28 +32,22 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.ToIntFunction;
-import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.apache.logging.log4j.util.TriConsumer;
 import org.neo4j.batchimport.api.InputIterable;
 import org.neo4j.batchimport.api.InputIterator;
 import org.neo4j.batchimport.api.input.Collector;
-import org.neo4j.batchimport.api.input.Group;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
 import org.neo4j.batchimport.api.input.PropertySizeCalculator;
 import org.neo4j.batchimport.api.input.ReadableGroups;
-import org.neo4j.collection.RawIterator;
 import org.neo4j.common.EntityType;
 import org.neo4j.csv.reader.CharReadable;
 import org.neo4j.csv.reader.CharSeeker;
@@ -70,10 +60,8 @@ import org.neo4j.importer.SchemaCommandSource.ResolvedSchemaCommands;
 import org.neo4j.internal.batchimport.input.Groups;
 import org.neo4j.internal.batchimport.input.InputEntity;
 import org.neo4j.internal.batchimport.input.Inputs;
-import org.neo4j.internal.helpers.collection.Iterators;
 import org.neo4j.internal.schema.SchemaDescriptor;
 import org.neo4j.internal.schema.SchemaDescriptors;
-import org.neo4j.io.ByteUnit;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.token.TokenHolders;
 import org.neo4j.token.api.TokenConstants;
@@ -87,11 +75,6 @@ import org.neo4j.util.concurrent.Futures;
  * extract meta data about the values.
  */
 public class CsvInput implements Input {
-    private static final String MIXED_COMPOSITE_ID_REFERRALS =
-            "How to refer to composite IDs (multiple :ID columns) from :START_ID/:END_ID must be consistent: "
-                    + "Either using a single :START_ID/:END_ID column, or a matching amount of :START_ID/:END_ID columns.";
-    private static final long ESTIMATE_SAMPLE_SIZE = mebiBytes(1);
-
     private final Iterable<DataFactory> nodeDataFactory;
     private final Header.Factory nodeHeaderFactory;
     private final Iterable<DataFactory> relationshipDataFactory;
@@ -99,30 +82,26 @@ public class CsvInput implements Input {
     private final SchemaCommandSource schemaCommandSource;
     private final IdType defaultIdType;
     private final Configuration config;
-    private final Monitor monitor;
     private final Groups groups;
+    private final CsvHeaderExtractor headerExtractor;
     private final Map<Path, Header> headersByPath = new HashMap<>();
     private final boolean autoSkipHeaders;
     private final MemoryTracker memoryTracker;
     private List<Header> cachedNodeHeaders;
-    private boolean delimitIds;
-    private boolean hasBeenValidated;
-    private IdType idType;
-
     /**
-     * @param nodeDataFactory multiple {@link DataFactory} instances providing data, each {@link DataFactory}
-     * specifies an input group with its own header, extracted by the {@code nodeHeaderFactory}. From the outside
-     * it looks like one stream of nodes.
-     * @param nodeHeaderFactory factory for reading node headers.
-     * @param relationshipDataFactory multiple {@link DataFactory} instances providing data, each {@link DataFactory}
-     * specifies an input group with its own header, extracted by the {@code relationshipHeaderFactory}.
-     * From the outside it looks like one stream of relationships.
+     * @param nodeDataFactory           multiple {@link DataFactory} instances providing data, each {@link DataFactory}
+     *                                  specifies an input group with its own header, extracted by the {@code nodeHeaderFactory}. From the outside
+     *                                  it looks like one stream of nodes.
+     * @param nodeHeaderFactory         factory for reading node headers.
+     * @param relationshipDataFactory   multiple {@link DataFactory} instances providing data, each {@link DataFactory}
+     *                                  specifies an input group with its own header, extracted by the {@code relationshipHeaderFactory}.
+     *                                  From the outside it looks like one stream of relationships.
      * @param relationshipHeaderFactory factory for reading relationship headers.
-     * @param defaultIdType {@link IdType} to expect in id fields of node and relationship input.
-     * @param config CSV configuration.
-     * @param autoSkipHeaders  flag to skip headers
-     * @param monitor {@link Monitor} for internal events.
-     * @param memoryTracker the {@link MemoryTracker} to use
+     * @param defaultIdType             {@link IdType} to expect in id fields of node and relationship input.
+     * @param config                    CSV configuration.
+     * @param autoSkipHeaders           flag to skip headers
+     * @param monitor                   {@link Monitor} for internal events.
+     * @param memoryTracker             the {@link MemoryTracker} to use
      */
     public CsvInput(
             Iterable<DataFactory> nodeDataFactory,
@@ -149,20 +128,20 @@ public class CsvInput implements Input {
     }
 
     /**
-     * @param nodeDataFactory multiple {@link DataFactory} instances providing data, each {@link DataFactory}
-     * specifies an input group with its own header, extracted by the {@code nodeHeaderFactory}. From the outside
-     * it looks like one stream of nodes.
-     * @param nodeHeaderFactory factory for reading node headers.
-     * @param relationshipDataFactory multiple {@link DataFactory} instances providing data, each {@link DataFactory}
-     * specifies an input group with its own header, extracted by the {@code relationshipHeaderFactory}.
-     * From the outside it looks like one stream of relationships.
+     * @param nodeDataFactory           multiple {@link DataFactory} instances providing data, each {@link DataFactory}
+     *                                  specifies an input group with its own header, extracted by the {@code nodeHeaderFactory}. From the outside
+     *                                  it looks like one stream of nodes.
+     * @param nodeHeaderFactory         factory for reading node headers.
+     * @param relationshipDataFactory   multiple {@link DataFactory} instances providing data, each {@link DataFactory}
+     *                                  specifies an input group with its own header, extracted by the {@code relationshipHeaderFactory}.
+     *                                  From the outside it looks like one stream of relationships.
      * @param relationshipHeaderFactory factory for reading relationship headers.
-     * @param defaultIdType {@link IdType} to expect in id fields of node and relationship input.
-     * @param config CSV configuration.
-     * @param autoSkipHeaders  flag to skip headers
-     * @param monitor {@link Monitor} for internal events.
-     * @param groups the ID groups to use
-     * @param memoryTracker the {@link MemoryTracker} to use
+     * @param defaultIdType             {@link IdType} to expect in id fields of node and relationship input.
+     * @param config                    CSV configuration.
+     * @param autoSkipHeaders           flag to skip headers
+     * @param monitor                   {@link Monitor} for internal events.
+     * @param groups                    the ID groups to use
+     * @param memoryTracker             the {@link MemoryTracker} to use
      */
     public CsvInput(
             Iterable<DataFactory> nodeDataFactory,
@@ -190,21 +169,21 @@ public class CsvInput implements Input {
     }
 
     /**
-     * @param nodeDataFactory multiple {@link DataFactory} instances providing data, each {@link DataFactory}
-     * specifies an input group with its own header, extracted by the {@code nodeHeaderFactory}. From the outside
-     * it looks like one stream of nodes.
-     * @param nodeHeaderFactory factory for reading node headers.
-     * @param relationshipDataFactory multiple {@link DataFactory} instances providing data, each {@link DataFactory}
-     * specifies an input group with its own header, extracted by the {@code relationshipHeaderFactory}.
-     * From the outside it looks like one stream of relationships.
+     * @param nodeDataFactory           multiple {@link DataFactory} instances providing data, each {@link DataFactory}
+     *                                  specifies an input group with its own header, extracted by the {@code nodeHeaderFactory}. From the outside
+     *                                  it looks like one stream of nodes.
+     * @param nodeHeaderFactory         factory for reading node headers.
+     * @param relationshipDataFactory   multiple {@link DataFactory} instances providing data, each {@link DataFactory}
+     *                                  specifies an input group with its own header, extracted by the {@code relationshipHeaderFactory}.
+     *                                  From the outside it looks like one stream of relationships.
      * @param relationshipHeaderFactory factory for reading relationship headers.
-     * @param schemaCommandSource the schema changes to apply to the database after the data is imported.
-     * @param defaultIdType {@link IdType} to expect in id fields of node and relationship input.
-     * @param config CSV configuration.
-     * @param autoSkipHeaders  flag to skip headers
-     * @param monitor {@link Monitor} for internal events.
-     * @param groups the ID groups to use
-     * @param memoryTracker the {@link MemoryTracker} to use
+     * @param schemaCommandSource       the schema changes to apply to the database after the data is imported.
+     * @param defaultIdType             {@link IdType} to expect in id fields of node and relationship input.
+     * @param config                    CSV configuration.
+     * @param autoSkipHeaders           flag to skip headers
+     * @param monitor                   {@link Monitor} for internal events.
+     * @param groups                    the ID groups to use
+     * @param memoryTracker             the {@link MemoryTracker} to use
      *
      */
     public CsvInput(
@@ -230,8 +209,16 @@ public class CsvInput implements Input {
         this.schemaCommandSource = schemaCommandSource;
         this.defaultIdType = defaultIdType;
         this.config = config;
-        this.monitor = monitor;
         this.groups = groups;
+        this.headerExtractor = new CsvHeaderExtractor(
+                nodeDataFactory,
+                nodeHeaderFactory,
+                relationshipDataFactory,
+                relationshipHeaderFactory,
+                defaultIdType,
+                config,
+                groups,
+                monitor);
     }
 
     public static void assertSaneConfiguration(Configuration config) {
@@ -276,13 +263,17 @@ public class CsvInput implements Input {
 
     @Override
     public InputIterable nodes(Collector badCollector) {
-        Preconditions.checkState(hasBeenValidated, "must call validateAndEstimate before calling nodes");
+        Preconditions.checkState(
+                headerExtractor.hasBeenValidated(),
+                "must call validateAndEstimate or extractHeadersAndValidate before calling nodes");
         return () -> stream(nodeDataFactory, nodeHeaderFactory, badCollector, EntityType.NODE);
     }
 
     @Override
     public InputIterable relationships(Collector badCollector) {
-        Preconditions.checkState(hasBeenValidated, "must call validateAndEstimate before calling relationships");
+        Preconditions.checkState(
+                headerExtractor.hasBeenValidated(),
+                "must call validateAndEstimate or extractHeadersAndValidate before calling relationships");
         return () -> stream(relationshipDataFactory, relationshipHeaderFactory, badCollector, EntityType.RELATIONSHIP);
     }
 
@@ -291,11 +282,15 @@ public class CsvInput implements Input {
     }
 
     public boolean delimitIds() {
-        return delimitIds;
+        return headerExtractor.delimitIds();
     }
 
     public Configuration config() {
         return config;
+    }
+
+    public CsvHeaderExtractor headerExtractor() {
+        return headerExtractor;
     }
 
     private InputIterator stream(
@@ -308,15 +303,17 @@ public class CsvInput implements Input {
                 badCollector,
                 groups,
                 autoSkipHeaders,
-                delimitIds,
+                headerExtractor.delimitIds(),
                 NO_MONITOR,
                 entityType);
     }
 
     @Override
     public IdType idType() {
-        Preconditions.checkState(hasBeenValidated, "must call validateAndEstimate before calling idType");
-        return idType;
+        Preconditions.checkState(
+                headerExtractor.hasBeenValidated(),
+                "must call validateAndEstimate or extractHeadersAndValidate before calling idType");
+        return headerExtractor.idType();
     }
 
     @Override
@@ -325,138 +322,41 @@ public class CsvInput implements Input {
     }
 
     @Override
-    public Estimates validateAndEstimate(PropertySizeCalculator valueSizeCalculator, int numberOfThreads)
+    public Input.Estimates validateAndEstimate(PropertySizeCalculator valueSizeCalculator, int numberOfThreads)
             throws IOException {
-        final var seenSourceFiles = new HashSet<String>();
-        // parse all node headers and remember all ID spaces
-        final MutableBoolean nodesHasAction = new MutableBoolean();
-        final MutableBoolean relationshipsHasAction = new MutableBoolean();
-        final MutableBoolean hasCompositeIdColumns = new MutableBoolean(false);
-
-        // -1 as a value means that, in different source files,
-        // different numbers of IDs have been used for the same group.
-        final Map<Group, Integer> numberOfIdsPerGroup = new HashMap<>();
-        cachedNodeHeaders = new ArrayList<>();
+        final var state = new ValidationState();
+        cachedNodeHeaders = state.getCachedNodeHeaders();
+        headersByPath.clear();
         final var nodeSample = validateAndEstimate(
                 nodeDataFactory,
                 nodeHeaderFactory,
-                (header, source, noDecorator) -> {
-                    cachedNodeHeaders.add(header);
-                    if (Arrays.stream(header.entries()).noneMatch(entry -> entry.type() == Type.LABEL) && noDecorator) {
-                        monitor.noNodeLabelsSpecified(source);
-                    }
-                    if (Arrays.stream(header.entries()).anyMatch(e -> e.type() == Type.ACTION)) {
-                        nodesHasAction.setTrue();
-                    }
-
-                    final var idHeaders = Arrays.stream(header.entries())
-                            .filter(e -> e.type() == Type.ID)
-                            .toList();
-                    final var numIdColumnsGroups = idHeaders.stream()
-                            .map(Header.Entry::group)
-                            .distinct()
-                            .count();
-                    Preconditions.checkState(
-                            numIdColumnsGroups <= 1,
-                            "There are multiple :ID columns, but they are referring to different groups");
-
-                    if (!idHeaders.isEmpty()) {
-                        final var numIdColumns = idHeaders.size();
-                        if (numIdColumns > 1) {
-                            hasCompositeIdColumns.setTrue();
-                        }
-
-                        final var group = idHeaders.getFirst().group();
-                        if (numberOfIdsPerGroup.getOrDefault(group, numIdColumns) == numIdColumns) {
-                            // Either not set yet or already set to numIdColumns
-                            numberOfIdsPerGroup.put(group, numIdColumns);
-                        } else {
-                            // Already set to a different value
-                            numberOfIdsPerGroup.put(group, -1);
-                        }
-                    }
-                },
+                (header, source, noDecorator) -> headerExtractor.getNodes(header, source, noDecorator, state),
                 valueSizeCalculator,
                 node -> node.labels().length,
-                seenSourceFiles,
+                state,
                 numberOfThreads,
-                EntityType.NODE);
-
-        final MutableBoolean singleStartEndIdColumnRefersToCompositeId = new MutableBoolean(false);
-        final MutableBoolean multipleStartEndIdColumnsRefersToCompositeId = new MutableBoolean(false);
+                EntityType.NODE,
+                headersByPath);
 
         // parse all relationship headers and verify all ID spaces
         final var relationshipSample = validateAndEstimate(
                 relationshipDataFactory,
                 relationshipHeaderFactory,
-                (header, source, noDecorator) -> {
-                    // Merely parsing and constructing the header here will as a side effect verify that the id
-                    // groups already exists (relationship header isn't allowed to create groups)
-                    if (Arrays.stream(header.entries()).noneMatch(entry -> entry.type() == Type.TYPE) && noDecorator) {
-                        monitor.noRelationshipTypeSpecified(source);
-                    }
-                    if (Arrays.stream(header.entries()).anyMatch(e -> e.type() == Type.ACTION)) {
-                        relationshipsHasAction.setTrue();
-                    }
-
-                    final var startIdHeaders = Arrays.stream(header.entries())
-                            .filter(e -> e.type() == Type.START_ID)
-                            .toList();
-                    final var endIdHeaders = Arrays.stream(header.entries())
-                            .filter(e -> e.type() == Type.END_ID)
-                            .toList();
-
-                    final var numStartIdColumnsGroups = startIdHeaders.stream()
-                            .map(Header.Entry::group)
-                            .distinct()
-                            .count();
-                    Preconditions.checkState(
-                            numStartIdColumnsGroups <= 1,
-                            "There are multiple :START_ID columns, but they are referring to different groups");
-
-                    final var numEndIdColumnsGroups = endIdHeaders.stream()
-                            .map(Header.Entry::group)
-                            .distinct()
-                            .count();
-                    Preconditions.checkState(
-                            numEndIdColumnsGroups <= 1,
-                            "There are multiple :END_ID columns, but they are referring to different groups");
-
-                    Preconditions.checkState(
-                            !startIdHeaders.isEmpty(), "Relationship header is missing a :START_ID column");
-                    Preconditions.checkState(
-                            !endIdHeaders.isEmpty(), "Relationship header is missing a :END_ID column");
-
-                    final var startIdGroup = startIdHeaders.getFirst().group();
-                    final var endIdGroup = endIdHeaders.getFirst().group();
-
-                    validateStartAndEndIdColumnAmounts(
-                            "START_ID",
-                            numberOfIdsPerGroup.getOrDefault(startIdGroup, 1),
-                            startIdHeaders.size(),
-                            startIdGroup,
-                            singleStartEndIdColumnRefersToCompositeId,
-                            multipleStartEndIdColumnsRefersToCompositeId);
-                    validateStartAndEndIdColumnAmounts(
-                            "END_ID",
-                            numberOfIdsPerGroup.getOrDefault(endIdGroup, 1),
-                            endIdHeaders.size(),
-                            endIdGroup,
-                            singleStartEndIdColumnRefersToCompositeId,
-                            multipleStartEndIdColumnsRefersToCompositeId);
-                },
+                (header, source, noDecorator) -> headerExtractor.getRels(header, source, noDecorator, state),
                 valueSizeCalculator,
                 entity -> 0,
-                seenSourceFiles,
+                state,
                 numberOfThreads,
-                EntityType.RELATIONSHIP);
+                EntityType.RELATIONSHIP,
+                headersByPath);
 
-        this.delimitIds = hasCompositeIdColumns.isTrue() && singleStartEndIdColumnRefersToCompositeId.isFalse();
-        this.idType = autoDetectIdType(defaultIdType, cachedNodeHeaders);
-        this.hasBeenValidated = true;
+        headerExtractor.markValidated(
+                CsvHeaderExtractor.autoDetectIdType(defaultIdType, cachedNodeHeaders),
+                CsvHeaderExtractor.delimitIds(state));
 
-        final var propPreAllocAdditional =
-                propertyPreAllocateRounding(nodeSample.propertySize.get() + relationshipSample.propertySize.get()) / 2;
+        final var propPreAllocAdditional = CsvHeaderExtractor.propertyPreAllocateRounding(
+                        nodeSample.propertySize.get() + relationshipSample.propertySize.get())
+                / 2;
         return Input.knownEstimates(
                 nodeSample.entityCount.get(),
                 relationshipSample.entityCount.get(),
@@ -465,41 +365,8 @@ public class CsvInput implements Input {
                 nodeSample.propertySize.get() + propPreAllocAdditional,
                 relationshipSample.propertySize.get() + propPreAllocAdditional,
                 nodeSample.labelCount.get(),
-                nodesHasAction.isTrue(),
-                relationshipsHasAction.isTrue());
-    }
-
-    private static void validateStartAndEndIdColumnAmounts(
-            String columnName,
-            int numberOfIdColumnsForGroup,
-            int numIdColumns,
-            Group group,
-            MutableBoolean singleStartEndIdColumnRefersToCompositeIdColumn,
-            MutableBoolean multipleStartEndIdColumnsRefersToCompositeIdColumn) {
-        if (numberOfIdColumnsForGroup == 1) {
-            Preconditions.checkState(
-                    numberOfIdColumnsForGroup == numIdColumns,
-                    "There are %d :%s columns for group '%s', but %d :%s columns is expected."
-                            .formatted(numIdColumns, columnName, group.name(), numberOfIdColumnsForGroup, columnName));
-        } else if (numIdColumns == 1) {
-            singleStartEndIdColumnRefersToCompositeIdColumn.setTrue();
-            Preconditions.checkState(
-                    multipleStartEndIdColumnsRefersToCompositeIdColumn.isFalse(), MIXED_COMPOSITE_ID_REFERRALS);
-        } else {
-            multipleStartEndIdColumnsRefersToCompositeIdColumn.setTrue();
-            final int expectedNumberOfStartIdColumns = numberOfIdColumnsForGroup == -1 ? 1 : numberOfIdColumnsForGroup;
-            Preconditions.checkState(
-                    expectedNumberOfStartIdColumns == numIdColumns,
-                    "There are %d :%s columns for group '%s', but %d :%s columns is expected."
-                            .formatted(
-                                    numIdColumns,
-                                    columnName,
-                                    group.name(),
-                                    expectedNumberOfStartIdColumns,
-                                    columnName));
-            Preconditions.checkState(
-                    singleStartEndIdColumnRefersToCompositeIdColumn.isFalse(), MIXED_COMPOSITE_ID_REFERRALS);
-        }
+                state.nodesHasAction(),
+                state.relationshipsHasAction());
     }
 
     private Sample validateAndEstimate(
@@ -508,74 +375,36 @@ public class CsvInput implements Input {
             TriConsumer<Header, String, Boolean> headerChecker,
             PropertySizeCalculator valueSizeCalculator,
             ToIntFunction<InputEntity> additionalCalculator,
-            Set<String> seenSourceFiles,
+            ValidationState state,
             int numberOfThreads,
-            EntityType entityType)
+            EntityType entityType,
+            Map<Path, Header> headersByPath)
             throws IOException {
         Sample sample = new Sample();
         try (ExecutorService executor = Executors.newFixedThreadPool(numberOfThreads)) {
             final var sampleConfig =
                     config.toBuilder().withReadIsForSampling(true).build();
-            int groupId = 0;
             List<Future<Void>> samplings = new ArrayList<>();
-            for (var dataFactory : dataFactories) {
-                // one input group
-                groupId++;
-                Header header = null;
-                final var data = dataFactory.create(sampleConfig);
-                try (var decorator = data.decorator()) {
-                    RawIterator<CharReadable, IOException> stream = data.stream();
-                    Iterator<Path> originalFiles = Iterators.iterator(dataFactory.files());
-                    while (stream.hasNext()) {
-                        CharReadable source = stream.next();
-                        // source.file() has undergone "adaptation", see Readables.FromFile.adaptPath.
-                        // But for the headersByPath Map, we want the original file path.
-                        Path originalFile = originalFiles.next();
-                        try {
-                            final var sourceDescription = source.sourceDescription();
-                            if (!seenSourceFiles.add(sourceDescription)) {
-                                monitor.duplicateSourceFile(sourceDescription);
-                            }
-
-                            if (header == null) {
-                                // Parsing and constructing this header will create this group
-                                // Extract the header from the first file in this group
-                                // This is the only place we monitor type normalization because it's before import and
-                                // it touches all headers
-                                header = extractHeader(
-                                        source,
-                                        headerFactory,
-                                        defaultIdType,
-                                        sampleConfig,
-                                        groups,
-                                        monitor,
-                                        entityType);
-                                headerChecker.accept(header, sourceDescription, decorator == NO_DECORATOR);
-                            }
-                            headersByPath.put(originalFile, header);
-                        } catch (Throwable t) {
-                            source.close();
-                            throw t;
-                        }
-
-                        int sampleGroupId = groupId;
-                        Header sampleHeader = header;
-                        samplings.add(executor.submit(() -> {
-                            sample(
-                                    sampleConfig,
-                                    source,
-                                    sampleGroupId,
-                                    sampleHeader,
-                                    decorator,
-                                    valueSizeCalculator,
-                                    additionalCalculator,
-                                    sample,
-                                    entityType);
-                            return null;
-                        }));
-                    }
-                }
-            }
+            headersByPath.putAll(headerExtractor.processFileGroups(
+                    dataFactories,
+                    headerFactory,
+                    entityType,
+                    state,
+                    sampleConfig,
+                    headerChecker,
+                    (sourceFile, header, groupId, decorator) -> samplings.add(executor.submit(() -> {
+                        sample(
+                                sampleConfig,
+                                sourceFile,
+                                groupId,
+                                header,
+                                decorator,
+                                valueSizeCalculator,
+                                additionalCalculator,
+                                sample,
+                                entityType);
+                        return null;
+                    }))));
             try {
                 Futures.getAll(samplings);
             } catch (ExecutionException e) {
@@ -637,7 +466,7 @@ public class CsvInput implements Input {
             var properties = 0d;
             var propertySize = 0d;
             var additional = 0d;
-            while (iterator.position() < ESTIMATE_SAMPLE_SIZE && iterator.next(chunk)) {
+            while (iterator.position() < CsvHeaderExtractor.ESTIMATE_SAMPLE_SIZE && iterator.next(chunk)) {
                 for (; chunk.next(entity); entities++) {
                     properties += entity.properties.size();
                     propertySize +=
@@ -648,7 +477,8 @@ public class CsvInput implements Input {
             if (entities > 0) {
                 final var position = iterator.position();
                 final var actualFileSize = source.length() / iterator.compressionRatio();
-                final var entityCountInSource = ((actualFileSize / position) * entities);
+                final var entityCountInSource =
+                        CsvHeaderExtractor.extrapolationRatio(actualFileSize, position) * entities;
                 sample.entityCount.addAndGet((long) entityCountInSource);
                 sample.propertyCount.addAndGet((long) ((properties / entities) * entityCountInSource));
                 sample.propertySize.addAndGet((long) ((propertySize / entities) * entityCountInSource));
@@ -718,23 +548,6 @@ public class CsvInput implements Input {
                 });
     }
 
-    private static long propertyPreAllocateRounding(long initialEstimatedPropertyStoreSize) {
-        if (!IS_OS_LINUX) {
-            // Only linux systems does pre-allocation of store files, so the pre-allocation rounding is zero for all
-            // other systems.
-            return 0;
-        }
-        // By default, the page cache will grow large store files in 32 MiB sized chunks.
-        long preAllocSize = ByteUnit.mebiBytes(32);
-        if (initialEstimatedPropertyStoreSize < preAllocSize) {
-            return 0;
-        }
-        long chunks = 1 + initialEstimatedPropertyStoreSize / preAllocSize;
-        long estimatedFinalPropertyStoreSize = chunks * preAllocSize;
-        // Compute the difference from the initial estimate, to what we anticipate when we account for pre-allocation.
-        return estimatedFinalPropertyStoreSize - initialEstimatedPropertyStoreSize;
-    }
-
     public static Extractor<?> idExtractor(IdType idType, Extractors extractors) {
         return switch (idType) {
             case STRING -> extractors.string();
@@ -742,48 +555,10 @@ public class CsvInput implements Input {
         };
     }
 
-    /**
-     * @return the {@link IdType} of the {@code IdMapper} that suits the parsed node headers.
-     * Returns {@link IdType#INTEGER} only if every parsed node header contains at most one {@link Type#ID} column
-     * and every {@link Type#ID} column produces a value that can be cast to {@code long}.
-     * Returns {@link IdType#ACTUAL} when the input is configured with that mode.
-     * Falls back to {@code defaultIdType} when no ID column is present at all.
-     */
-    private static IdType autoDetectIdType(IdType defaultIdType, List<Header> nodeHeaders) {
-        if (defaultIdType == IdType.ACTUAL) {
-            return IdType.ACTUAL;
-        }
-        int totalIdColumns = 0;
-        for (Header header : nodeHeaders) {
-            int idColumnsInHeader = 0;
-            for (Header.Entry entry : header.entries()) {
-                if (entry.type() != Type.ID) {
-                    continue;
-                }
-                idColumnsInHeader++;
-                if (!isLongCastable(entry.extractor())) {
-                    return IdType.STRING;
-                }
-            }
-            if (idColumnsInHeader > 1) {
-                return IdType.STRING;
-            }
-            totalIdColumns += idColumnsInHeader;
-        }
-        return totalIdColumns == 0 ? defaultIdType : IdType.INTEGER;
-    }
-
-    private static boolean isLongCastable(Extractor<?> extractor) {
-        if (extractor == null) {
-            return false;
-        }
-        var type = extractor.extractedClass();
-        return type == long.class || type == int.class || type == short.class || type == byte.class;
-    }
-
     public interface Monitor extends Header.Monitor {
         /**
          * Reports that a given source file has been specified more than one time.
+         *
          * @param sourceFile source file that is a duplicate.
          */
         void duplicateSourceFile(String sourceFile);
@@ -791,6 +566,7 @@ public class CsvInput implements Input {
         /**
          * Reports that a given source file, in this case the first in its group, doesn't specify any node label header and
          * the group wasn't assigned any label from the command line specification.
+         *
          * @param sourceFile source file of the first file in the file group that is missing node labels.
          */
         void noNodeLabelsSpecified(String sourceFile);
@@ -798,6 +574,7 @@ public class CsvInput implements Input {
         /**
          * Reports that a given source file, in this case the first in its group, doesn't specify any relationship type header and
          * the group wasn't assigned a relationship type from the command line specification.
+         *
          * @param sourceFile source file of the first file in the file group that is missing the relationship type..
          */
         void noRelationshipTypeSpecified(String sourceFile);
@@ -851,9 +628,9 @@ public class CsvInput implements Input {
         }
     }
 
-    private record Sample(
+    public record Sample(
             AtomicLong entityCount, AtomicLong propertyCount, AtomicLong propertySize, AtomicLong labelCount) {
-        Sample() {
+        public Sample() {
             this(new AtomicLong(), new AtomicLong(), new AtomicLong(), new AtomicLong());
         }
     }

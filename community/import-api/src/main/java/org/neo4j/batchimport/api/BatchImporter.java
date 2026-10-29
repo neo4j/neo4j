@@ -52,6 +52,7 @@ public interface BatchImporter extends Closeable {
             Input input,
             Charset encoding,
             Map<Set<String>, List<FileGroup>> nodeFileGroupsByAdditionalLabels,
+            Map<String, List<FileGroup>> relationshipFileGroupsByDefaultType,
             ResumableStateAccessor resumableStateAccessor)
             throws IOException {
         throw new UnsupportedOperationException("Resumable import is not supported like this.");

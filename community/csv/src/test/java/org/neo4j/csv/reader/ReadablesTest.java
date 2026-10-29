@@ -25,7 +25,11 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.junit.jupiter.params.provider.Arguments.of;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.neo4j.cloud.storage.StorageSettingsDeclaration.READ_IS_FOR_SAMPLING_FLAG;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -50,6 +54,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.neo4j.cloud.storage.StoragePath;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
@@ -384,5 +389,34 @@ class ReadablesTest {
                     readable.read(result, 0, length);
                     return result;
                 }));
+    }
+
+    @Test
+    void shouldAdaptStoragePathWhenReadIsForSampling() {
+        var path = mock(StoragePath.class);
+        when(path.copy()).thenReturn(path);
+        when(path.addMetadata(any(), any())).thenReturn(path);
+
+        var adapted = Readables.adaptForSampling(path, true);
+
+        assertThat(adapted).isSameAs(path);
+        verify(path, times(1)).addMetadata(READ_IS_FOR_SAMPLING_FLAG, Boolean.TRUE);
+    }
+
+    @Test
+    void shouldNotAdaptStoragePathWhenReadIsNotForSampling() {
+        var path = mock(StoragePath.class);
+
+        var adapted = Readables.adaptForSampling(path, false);
+
+        assertThat(adapted).isSameAs(path);
+        verify(path, never()).addMetadata(any(), any());
+    }
+
+    @Test
+    void shouldNotAdaptPlainPathWhenReadIsForSampling() {
+        var path = Path.of("x");
+
+        assertThat(Readables.adaptForSampling(path, true)).isSameAs(path);
     }
 }

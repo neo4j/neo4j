@@ -162,8 +162,16 @@ public class Readables {
         }
 
         private Path adaptPath(Path path) {
-            return (readIsForSampling && path instanceof StoragePath sp) ? adaptPathForSampling(sp) : path;
+            return adaptForSampling(path, readIsForSampling);
         }
+    }
+
+    /**
+     * Adapts {@code path} for sampling-optimised reads when {@code readIsForSampling} is set and the path is a
+     * cloud {@link StoragePath}. Otherwise returns {@code path} unchanged.
+     */
+    public static Path adaptForSampling(Path path, boolean readIsForSampling) {
+        return readIsForSampling && path instanceof StoragePath sp ? adaptPathForSampling(sp) : path;
     }
 
     private static CharReadable zipReadable(InputStream input, Charset charset, String sourceName, Path file)

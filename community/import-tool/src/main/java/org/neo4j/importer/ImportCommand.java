@@ -1140,6 +1140,7 @@ public class ImportCommand {
                 Input input,
                 Charset encoding,
                 Map<Set<String>, List<FileGroup>> nodeFileGroupsByAdditionalLabels,
+                Map<String, List<FileGroup>> relationshipFileGroupsByDefaultType,
                 Supplier<IndexProvidersAccess> indexProvidersAccess,
                 int numShards,
                 Monitor monitor,
@@ -1557,6 +1558,7 @@ public class ImportCommand {
                 Input input,
                 Charset encoding,
                 Map<Set<String>, List<FileGroup>> nodeFileGroupsByAdditionalLabels,
+                Map<String, List<FileGroup>> relationshipFileGroupsByDefaultType,
                 Supplier<IndexProvidersAccess> indexProvidersAccess,
                 int numShards,
                 Monitor monitor,
@@ -1588,7 +1590,12 @@ public class ImportCommand {
                             DatabaseCreationOptions.EMPTY_CREATION_OPTIONS,
                             HardwareValidation.WARNING)
                     // resume is not yet supported by the batch importer itself
-                    .doResumableImport(input, encoding, nodeFileGroupsByAdditionalLabels, resumableStateAccessor);
+                    .doResumableImport(
+                            input,
+                            encoding,
+                            nodeFileGroupsByAdditionalLabels,
+                            relationshipFileGroupsByDefaultType,
+                            resumableStateAccessor);
         }
 
         @Override

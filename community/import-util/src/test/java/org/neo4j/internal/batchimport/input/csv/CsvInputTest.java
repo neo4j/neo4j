@@ -140,6 +140,8 @@ import org.neo4j.values.storable.Values;
 class CsvInputTest {
     private static final int NUMBER_OF_ESTIMATE_THREADS = 4;
     private static final PropertySizeCalculator PROPERTY_SIZE_CALCULATOR = (values, cursorContext, memoryTracker) -> 0;
+    private static final Function<Header.Entry, String> GROUP_NAME =
+            entry -> entry.group() == null ? null : entry.group().name();
 
     @Inject
     private RandomSupport random;
@@ -3271,6 +3273,54 @@ class CsvInputTest {
                     .hasMessageContaining(
                             "How to refer to composite IDs (multiple :ID columns) from :START_ID/:END_ID must be consistent: "
                                     + "Either using a single :START_ID/:END_ID column, or a matching amount of :START_ID/:END_ID columns.");
+        }
+    }
+
+    @Test
+    void extractHeadersAndValidateReturnsHeadersByPath() throws IOException {
+        DataFactory nodeData1 = data("""
+                id1:ID(g1),name
+                foo,ABC
+                """);
+        DataFactory nodeData2 = data("""
+                id1:ID(g2),name
+                bar,DEF
+                """);
+        DataFactory relData = data("""
+                :START_ID(g1),:END_ID(g2),:TYPE
+                foo,bar,KNOWS
+                """);
+        try (var input = new CsvInput(
+                datas(nodeData1, nodeData2),
+                defaultFormatNodeFileHeader(),
+                datas(relData),
+                defaultFormatRelationshipFileHeader(),
+                STRING,
+                COMMAS,
+                false,
+                NO_MONITOR,
+                groups,
+                INSTANCE)) {
+            var headers = input.headerExtractor().extractHeadersAndValidate();
+
+            assertThat(headers.nodeHeaders())
+                    .containsOnlyKeys(nodeData1.files()[0], nodeData2.files()[0]);
+            assertThat(headers.relationshipHeaders()).containsOnlyKeys(relData.files()[0]);
+
+            var nodeHeader1 = headers.nodeHeaders().get(nodeData1.files()[0]);
+            assertThat(nodeHeader1.entries()).extracting(Header.Entry::name).containsExactly("id1", "name");
+            assertThat(nodeHeader1.entries()).extracting(Header.Entry::type).containsExactly(Type.ID, Type.PROPERTY);
+            assertThat(nodeHeader1.entries()).extracting(GROUP_NAME).containsExactly("g1", null);
+
+            var nodeHeader2 = headers.nodeHeaders().get(nodeData2.files()[0]);
+            assertThat(nodeHeader2.entries()).extracting(Header.Entry::name).containsExactly("id1", "name");
+            assertThat(nodeHeader2.entries()).extracting(GROUP_NAME).containsExactly("g2", null);
+
+            var relHeader = headers.relationshipHeaders().get(relData.files()[0]);
+            assertThat(relHeader.entries())
+                    .extracting(Header.Entry::type)
+                    .containsExactly(Type.START_ID, Type.END_ID, Type.TYPE);
+            assertThat(relHeader.entries()).extracting(GROUP_NAME).containsExactly("g1", "g2", null);
         }
     }
 

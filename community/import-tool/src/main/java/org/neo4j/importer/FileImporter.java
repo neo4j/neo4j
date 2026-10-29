@@ -416,6 +416,7 @@ public class FileImporter {
                         input,
                         inputEncoding,
                         nodeFiles,
+                        relationshipFiles,
                         indexProviders,
                         numShards,
                         monitor,
