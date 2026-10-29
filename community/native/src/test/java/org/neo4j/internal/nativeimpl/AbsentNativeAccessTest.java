@@ -47,6 +47,12 @@ class AbsentNativeAccessTest {
     }
 
     @Test
+    void absentNativeAccessTruncateAlwaysFails() {
+        assertThat(absentNativeAccess.truncate(1, 0).isError()).isTrue();
+        assertThat(absentNativeAccess.truncate(2, 1024).isError()).isTrue();
+    }
+
+    @Test
     void absentNativeAccessPopulateMemoryAlwaysFails() {
         assertThat(absentNativeAccess.tryPopulateMemory(4096, 4096).isError()).isTrue();
         assertThat(absentNativeAccess.tryAdviseWillNeedMemory(4096, 4096).isError())

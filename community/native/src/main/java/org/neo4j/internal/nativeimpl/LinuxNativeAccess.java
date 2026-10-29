@@ -106,6 +106,16 @@ public class LinuxNativeAccess implements NativeAccess {
     private static native int posix_fallocate(int fd, long offset, long len) throws LastErrorException;
 
     /**
+     * Truncates the regular file referenced by the file descriptor fd to a size specified by length bytes.
+     * If the file previously was larger than this size, the extra data is lost. If the file previously was shorter,
+     * it is extended, and the extended part reads as null bytes. The file offset is not changed.
+     * @param fd file descriptor, must be open for writing
+     * @param length new size of the file in bytes
+     * @return 0 on success. On error, -1 is returned and errno is set
+     */
+    private static native int ftruncate(int fd, long length) throws LastErrorException;
+
+    /**
      * Give advice about use of memory in the given range. The advice is not binding for some options, but
      * MADV_POPULATE_WRITE performs the requested population before returning.
      * For more info check man page for madvise.
@@ -180,6 +190,17 @@ public class LinuxNativeAccess implements NativeAccess {
                     ERROR, "Offset to preallocate from should not be negative. Requested: " + offset);
         }
         return wrapResult(() -> posix_fallocate(fd, offset, bytes));
+    }
+
+    @Override
+    public NativeCallResult truncate(int fd, long length) {
+        if (fd <= 0) {
+            return new NativeCallResult(ERROR, "Incorrect file descriptor: " + fd);
+        }
+        if (length < 0) {
+            return new NativeCallResult(ERROR, "Length to truncate to should not be negative. Requested: " + length);
+        }
+        return wrapResult(() -> ftruncate(fd, length));
     }
 
     @Override

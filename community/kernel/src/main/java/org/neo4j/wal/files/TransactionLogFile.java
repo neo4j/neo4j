@@ -19,6 +19,7 @@
  */
 package org.neo4j.wal.files;
 
+import static org.neo4j.io.fs.FileSystemAbstraction.INVALID_FILE_DESCRIPTOR;
 import static org.neo4j.storageengine.AppendIndexProvider.UNKNOWN_APPEND_INDEX;
 import static org.neo4j.storageengine.api.TransactionIdStore.BASE_CHECKSUM;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
@@ -53,7 +54,9 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 import org.eclipse.collections.api.block.procedure.primitive.LongObjectProcedure;
 import org.eclipse.collections.api.map.primitive.LongObjectMap;
+import org.neo4j.internal.nativeimpl.NativeAccess;
 import org.neo4j.internal.nativeimpl.NativeAccessProvider;
+import org.neo4j.internal.nativeimpl.NativeCallResult;
 import org.neo4j.io.IOUtils;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.ReadPastEndException;
@@ -121,6 +124,7 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
     private final MemoryTracker memoryTracker;
     private final TransactionLogChannelAllocator channelAllocator;
     private final DatabaseHealth databaseHealth;
+    private final NativeAccess nativeAccess;
     private volatile LogRotation logRotation;
     private final LogHeaderCache logHeaderCache;
     private final FileSystemAbstraction fileSystem;
@@ -141,6 +145,7 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
         this.fileSystem = context.fileSystem();
         this.databaseHealth = context.databaseHealth();
         this.versionTracker = context.versionTracker();
+        this.nativeAccess = context.nativeAccess();
         this.fileHelper = TransactionLogFilesHelper.forTransactions(walService.logFilesDirectory());
         this.logHeaderCache = new LogHeaderCache(1000);
         this.channelAllocator = new TransactionLogChannelAllocator(context, fileHelper, logHeaderCache, rotateAtSize);
@@ -1049,7 +1054,7 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
 
         final var logVersion = currentLog.getLogVersion();
         final var endSize = currentLog.position();
-        currentLog.truncate(endSize);
+        truncateChannel(currentLog, endSize);
 
         /*
          * The log version is now in the store, flushed and persistent. If we crash
@@ -1079,6 +1084,21 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
 
         channel = newLog;
         return nextHeader;
+    }
+
+    private void truncateChannel(PhysicalLogVersionedStoreChannel currentLog, long endSize) throws IOException {
+        int fileDescriptor = currentLog.getFileDescriptor();
+        if (nativeAccess.isAvailable() && fileDescriptor != INVALID_FILE_DESCRIPTOR) {
+            // when native access is available we prefer native truncate call since that will try to release
+            // any of fs optimistically pre-allocated resources
+            NativeCallResult callResult = nativeAccess.truncate(fileDescriptor, endSize);
+            if (!callResult.isError()) {
+                return;
+            }
+            logger.warn("Error occurred whilst trying to truncate log file on rotation: " + callResult
+                    + ". Fallback to JDK based truncate.");
+        }
+        currentLog.truncate(endSize);
     }
 
     /**
