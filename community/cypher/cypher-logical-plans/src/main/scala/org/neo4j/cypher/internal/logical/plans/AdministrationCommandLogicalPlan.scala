@@ -659,6 +659,7 @@ abstract class CreateDatabasePlan(source: AdministrationCommandLogicalPlan)(impl
 sealed trait CreateDatabaseType {
   def isComposite: Boolean = this == CompositeDatabase
   def isReplica: Boolean = this == ReplicaDatabase
+  def isStandard: Boolean = this == StandardDatabase
 }
 
 case object StandardDatabase extends CreateDatabaseType

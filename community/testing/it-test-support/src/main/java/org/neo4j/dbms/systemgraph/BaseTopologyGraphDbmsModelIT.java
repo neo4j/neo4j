@@ -438,6 +438,7 @@ public abstract class BaseTopologyGraphDbmsModelIT {
         }
 
         public DatabaseNodeBuilder withPropertyShards(NamedDatabaseId... databaseIds) {
+            node.addLabel(GRAPH_SHARD_LABEL);
             int index = 0;
             for (var databaseId : databaseIds) {
                 var otherDatabase = tx.findNode(
@@ -447,6 +448,11 @@ public abstract class BaseTopologyGraphDbmsModelIT {
                 var relationship = node.createRelationshipTo(otherDatabase, HAS_PROPERTY_SHARD_RELATIONSHIP);
                 relationship.setProperty(HAS_PROPERTY_SHARD_INDEX_PROPERTY, index++);
             }
+            return this;
+        }
+
+        public DatabaseNodeBuilder asPropertyShard() {
+            node.addLabel(PROPERTY_SHARD_LABEL);
             return this;
         }
 
