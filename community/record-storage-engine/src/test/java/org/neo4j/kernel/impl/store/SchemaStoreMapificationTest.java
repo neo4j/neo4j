@@ -51,6 +51,7 @@ import org.neo4j.internal.schema.constraints.ConstraintDescriptorFactory;
 import org.neo4j.internal.schema.constraints.PropertyTypeSet;
 import org.neo4j.internal.schema.constraints.SchemaValueType;
 import org.neo4j.internal.schema.constraints.TypeConstraintDescriptor;
+import org.neo4j.internal.schema.constraints.VectorArrayType;
 import org.neo4j.internal.schema.constraints.VectorType;
 import org.neo4j.values.storable.Value;
 import org.neo4j.values.storable.Values;
@@ -137,6 +138,10 @@ class SchemaStoreMapificationTest {
     private final ConstraintDescriptor relTypeConstraintWithVector = ConstraintDescriptorFactory.typeForSchema(
                     relTypeSchema, PropertyTypeSet.of(SchemaValueType.BOOLEAN, VectorType.int8Vector(7)), false)
             .withName("relTypeConstrainWithVector")
+            .withId(1);
+    private final ConstraintDescriptor labelTypeConstraintWithVectorArray = ConstraintDescriptorFactory.typeForSchema(
+                    labelSchema, PropertyTypeSet.of(VectorArrayType.INSTANCE), false)
+            .withName("labelTypeConstraintWithVectorArray")
             .withId(1);
 
     @RepeatedTest(500)
@@ -530,6 +535,14 @@ class SchemaStoreMapificationTest {
                 Values.stringArray("BOOLEAN", "VECTOR[coordinate=INTEGER8, dimensions=7]"));
 
         assertThat(unmapifySchemaRule(1, mapified)).isEqualTo(labelTypeConstraintWithVector);
+    }
+
+    @Test
+    void propTypeConstraintWithVectorArrayRoundTrips() throws Exception {
+        Map<String, Value> mapified = mapifySchemaRule(labelTypeConstraintWithVectorArray);
+
+        assertThat(unmapifySchemaRule(labelTypeConstraintWithVectorArray.getId(), mapified))
+                .isEqualTo(labelTypeConstraintWithVectorArray);
     }
 
     @Test

@@ -31,6 +31,13 @@ public final class VectorArrayType implements ConstrainableType {
         return "VectorArray";
     }
 
+    public static VectorArrayType deserialize(String s) throws IllegalArgumentException {
+        if (INSTANCE.serialize().equals(s)) {
+            return INSTANCE;
+        }
+        throw new IllegalArgumentException(s);
+    }
+
     @Override
     public PropertyType toPublicApi() {
         return PropertyType.LIST_VECTOR_NOT_NULL;

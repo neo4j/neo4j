@@ -292,6 +292,7 @@ class TypeRepresentationTest {
         return Stream.of(
                         Arrays.stream(SchemaValueType.values()),
                         Stream.of(
+                                VectorArrayType.INSTANCE,
                                 VectorType.int8Vector(1),
                                 VectorType.int8Vector(3),
                                 VectorType.int16Vector(1),

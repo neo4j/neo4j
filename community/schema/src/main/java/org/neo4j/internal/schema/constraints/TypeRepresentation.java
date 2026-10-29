@@ -245,7 +245,11 @@ public sealed interface TypeRepresentation permits ConstrainableType, SpecialTyp
         try {
             return SchemaValueType.deserialize(s);
         } catch (IllegalArgumentException exc) {
-            return VectorType.deserialize(s);
+            try {
+                return VectorType.deserialize(s);
+            } catch (IllegalArgumentException exc1) {
+                return VectorArrayType.deserialize(s);
+            }
         }
     }
 }
