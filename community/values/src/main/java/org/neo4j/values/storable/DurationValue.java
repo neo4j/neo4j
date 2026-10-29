@@ -204,35 +204,29 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
                     long millisecondsValue = castToLong("milliseconds", milliseconds);
                     long microsecondsValue = castToLong("microseconds", microseconds);
                     long nanosecondsValue = castToLong("nanoseconds", nanoseconds);
-                    long monthsAcc = safeAdd(
-                            scale(yearsValue, 12, "years"),
+                    long monthsAcc = safeMultiplyAdd(
+                            yearsValue,
+                            12,
                             monthsValue,
                             "duration()",
                             "years=" + yearsValue + ", months=" + monthsValue);
-                    long daysAcc = safeAdd(
-                            scale(weeksValue, 7, "weeks"),
-                            daysValue,
-                            "duration()",
-                            "weeks=" + weeksValue + ", days=" + daysValue);
+                    long daysAcc = safeMultiplyAdd(
+                            weeksValue, 7, daysValue, "duration()", "weeks=" + weeksValue + ", days=" + daysValue);
 
-                    long secondsAcc = safeAdd(
-                            scale(hoursValue, 3600, "hours"),
-                            scale(minutesValue, 60, "minutes"),
-                            "duration()",
-                            "hours=" + hoursValue + ", minutes=" + minutesValue);
-                    secondsAcc = safeAdd(
-                            secondsAcc,
+                    long secondsAcc = safeSumOfProducts(
+                            hoursValue,
+                            3600,
+                            minutesValue,
+                            60,
                             secondsValue,
                             "duration()",
                             "hours=" + hoursValue + ", minutes=" + minutesValue + ", seconds=" + secondsValue);
 
-                    long nanosAcc = safeAdd(
-                            scale(millisecondsValue, 1_000_000, "milliseconds"),
-                            scale(microsecondsValue, 1_000, "microseconds"),
-                            "duration()",
-                            "milliseconds=" + millisecondsValue + ", microseconds=" + microsecondsValue);
-                    nanosAcc = safeAdd(
-                            nanosAcc,
+                    long nanosAcc = safeSumOfProducts(
+                            millisecondsValue,
+                            1_000_000,
+                            microsecondsValue,
+                            1_000,
                             nanosecondsValue,
                             "duration()",
                             "milliseconds=" + millisecondsValue + ", microseconds=" + microsecondsValue
@@ -1424,31 +1418,88 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
     }
 
     /**
+     * Computes {@code x * factor + addend} exactly, reporting 22015/22N28 only when the result is out of long range.
+     * Accepts any signed operands. The in-range path is the guarded multiply-add; the exact 128-bit evaluation runs
+     * only after an intermediate has overflowed.
+     */
+    private static long safeMultiplyAdd(long x, long factor, long addend, String operation, String description) {
+        try {
+            return multiplyAdd(x, factor, addend);
+        } catch (ArithmeticException e) {
+            return exactProductPlus(x, factor, addend, operation, description, e);
+        }
+    }
+
+    /**
      * Computes a scaled duration accessor exactly, reporting 22015/22N28 only when the result is out of long range.
      * {@code factor} is one of the nanosecond scales (1000, 1_000_000, NANOS_PER_SECOND) and {@code nanos} is the
      * normalized non-negative sub-second component.
      */
     static long safeMultiplyAdd(long seconds, long factor, long nanos, String operation) {
         long addend = nanos / (NANOS_PER_SECOND / factor);
-        long product;
         try {
-            product = Math.multiplyExact(seconds, factor);
+            return multiplyAdd(seconds, factor, addend);
         } catch (ArithmeticException e) {
-            if (seconds >= 0) {
-                throw invalidDuration(operation, "seconds=" + seconds, e);
-            }
-            // A normalized negative duration carries a borrow in seconds that the non-negative nanos gives back.
-            long lo = Math.floorDiv(Long.MIN_VALUE, factor);
-            long remLo = Math.floorMod(Long.MIN_VALUE, factor);
-            if (seconds != lo || addend < remLo) {
-                throw invalidDuration(operation, "seconds=" + seconds, e);
-            }
-            return Long.MIN_VALUE + (addend - remLo);
+            return exactProductPlus(seconds, factor, addend, operation, "seconds=" + seconds + ", nanos=" + nanos, e);
         }
+    }
+
+    /** The guarded multiply-add fast path; callers handle the {@link ArithmeticException}. */
+    private static long multiplyAdd(long x, long factor, long addend) {
+        return Math.addExact(Math.multiplyExact(x, factor), addend);
+    }
+
+    /**
+     * Computes {@code a * af + b * bf + c} exactly, reporting 22015/22N28 only when the result is out of long range.
+     * Accepts any signed operands, including components that overflow individually but cancel.
+     */
+    private static long safeSumOfProducts(
+            long a, long af, long b, long bf, long c, String operation, String description) {
         try {
-            return Math.addExact(product, addend);
+            return Math.addExact(Math.addExact(Math.multiplyExact(a, af), Math.multiplyExact(b, bf)), c);
         } catch (ArithmeticException e) {
-            throw invalidDuration(operation, "seconds=" + seconds + ", nanos=" + nanos, e);
+            Wide wide = wideSumOfTwoProducts(a, af, b, bf, c);
+            if (!wide.fitsInLong()) {
+                throw invalidDuration(operation, description, e);
+            }
+            return wide.low();
+        }
+    }
+
+    /**
+     * Exact {@code x * factor + addend} after the guarded form overflowed. A product of two longs always fits signed
+     * 128 bits, so only the final sign-extension check can fail.
+     */
+    private static long exactProductPlus(
+            long x, long factor, long addend, String operation, String description, ArithmeticException cause) {
+        long product = x * factor;
+        long low = product + addend;
+        long high = Math.multiplyHigh(x, factor) + (addend >> 63) + (Long.compareUnsigned(low, product) < 0 ? 1 : 0);
+        if (high != (low >> 63)) {
+            throw invalidDuration(operation, description, cause);
+        }
+        return low;
+    }
+
+    /**
+     * Exact {@code a * af + b * bf + c} as a signed 128-bit value. The sum is not assumed to fit 128 bits in general;
+     * the constant factors used here keep both products near 2^83, far inside that range.
+     */
+    private static Wide wideSumOfTwoProducts(long a, long af, long b, long bf, long c) {
+        long aLo = a * af;
+        long aHi = Math.multiplyHigh(a, af);
+        long bLo = b * bf;
+        long bHi = Math.multiplyHigh(b, bf);
+        long lo = aLo + bLo;
+        long hi = aHi + bHi + (Long.compareUnsigned(lo, aLo) < 0 ? 1 : 0);
+        long sum = lo + c;
+        long high = hi + (c >> 63) + (Long.compareUnsigned(sum, lo) < 0 ? 1 : 0);
+        return new Wide(high, sum);
+    }
+
+    private record Wide(long high, long low) {
+        boolean fitsInLong() {
+            return high == (low >> 63);
         }
     }
 
@@ -1459,8 +1510,7 @@ public final class DurationValue extends ScalarValue implements TemporalAmount, 
 
     /** Adds {@code amount * factor} to one field, guarding both the scaling and the addition. */
     private static long plusAmount(long field, long amount, long factor) {
-        String description = "amount=" + amount;
-        return safeAdd(field, safeMultiply(amount, factor, "duration()", description), "duration()", description);
+        return safeMultiplyAdd(amount, factor, field, "duration()", "amount=" + amount);
     }
 
     /** The 22015/22N28 pair for an overflow while reading or combining duration fields. */

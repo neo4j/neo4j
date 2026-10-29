@@ -506,6 +506,10 @@ class DurationValueTest {
         return VirtualValues.map(new String[] {k1, k2}, new AnyValue[] {v1, v2});
     }
 
+    private static MapValue fields(String k1, AnyValue v1, String k2, AnyValue v2, String k3, AnyValue v3) {
+        return VirtualValues.map(new String[] {k1, k2, k3}, new AnyValue[] {v1, v2, v3});
+    }
+
     @Test
     void shouldIgnoreNullDurationFields() {
         // expected == null means the map should fail with "at least one field required" (22N30).
@@ -1108,6 +1112,78 @@ class DurationValueTest {
         assertEquals(DurationValue.duration(13, 6, 43200, 0), DurationValue.parse("P1Y1M6.5D"));
     }
 
+    @Test
+    void shouldNotOverflowWhenMapComponentsCancel() {
+        assertEquals(
+                duration(5, 0, 0, 0),
+                DurationValue.build(fields(
+                        "years", longValue(768_614_336_404_564_651L),
+                        "months", longValue(-9_223_372_036_854_775_807L))));
+        assertEquals(
+                duration(0, 6, 0, 0),
+                DurationValue.build(
+                        fields("weeks", longValue(1_317_624_576_693_539_402L), "days", longValue(Long.MIN_VALUE))));
+        assertEquals(
+                duration(0, 0, 1_791, 0),
+                DurationValue.build(fields(
+                        "hours", longValue(2_562_047_788_015_216L),
+                        "minutes", longValue(-153_722_867_280_912_930L),
+                        "seconds", longValue(-9))));
+        assertEquals(
+                ZERO,
+                DurationValue.build(fields(
+                        "milliseconds", longValue(9_223_372_036_855L),
+                        "microseconds", longValue(-9_223_372_036_855_000L))));
+    }
+
+    @Test
+    void shouldThrowWhenMapComponentsOverflowInTheTotal() {
+        record Case(MapValue map) {}
+
+        // One genuinely overflowing total per lane: months, days, seconds and nanoseconds.
+        List<Case> cases = List.of(
+                new Case(fields("years", longValue(768_614_336_404_564_651L), "months", longValue(4))),
+                new Case(fields("weeks", longValue(1_317_624_576_693_539_402L), "days", longValue(6))),
+                new Case(fields("hours", longValue(153_722_867_280_912_930L), "minutes", longValue(7))),
+                new Case(fields(
+                        "milliseconds",
+                        longValue(9_223_372_036_854L),
+                        "microseconds",
+                        longValue(775L),
+                        "nanoseconds",
+                        longValue(808))));
+
+        for (Case c : cases) {
+            assertDurationOverflow(() -> DurationValue.build(c.map()), "duration()");
+        }
+    }
+
+    @Test
+    void shouldAcceptSubsecondComponentsAtTheLaneBoundary() {
+        assertEquals(
+                duration(0, 0, 9_223_372_036L, 854_775_807L),
+                DurationValue.build(fields(
+                        "milliseconds",
+                        longValue(9_223_372_036_854L),
+                        "microseconds",
+                        longValue(775L),
+                        "nanoseconds",
+                        longValue(807))));
+    }
+
+    @Test
+    void shouldNotOverflowWhenPlusAmountCancels() {
+        assertEquals(
+                duration(0, 0, -9_223_372_036L, 144_999_999L),
+                duration(0, 0, 0, 999_999_999L).plus(-9_223_372_036_855L, ChronoUnit.MILLIS));
+        assertEquals(
+                duration(0, 0, Long.MIN_VALUE, 0),
+                duration(0, 0, 52, 0).plus(-153_722_867_280_912_931L, ChronoUnit.MINUTES));
+        assertDurationOverflow(() -> duration(0, 0, 0, 0).plus(-9_223_372_036_855L, ChronoUnit.MILLIS), "duration()");
+        assertDurationOverflow(
+                () -> duration(0, 0, 52, 0).plus(-153_722_867_280_912_932L, ChronoUnit.MINUTES), "duration()");
+    }
+
     private static void assertConstructorThrows(long months, long days, long seconds, long nanos) {
         assertThatThrownBy(() -> duration(months, days, seconds, nanos))
                 .isInstanceOf(InvalidArgumentException.class)
@@ -1316,13 +1392,11 @@ class DurationValueTest {
     }
 
     @Test
-    void shouldKeepTheSecondsOnlyDescriptionForMultiplicationOverflow() {
+    void shouldReportTheCombinedDescriptionForMultiplicationOverflow() {
         assertThatThrownBy(() -> duration(0, 0, 9_223_372_037L, 0).get("nanoseconds"))
-                .hasMessageContaining("Value was seconds=9223372037")
-                .hasMessageNotContaining("nanos=");
+                .hasMessageContaining("Value was seconds=9223372037, nanos=0");
         assertThatThrownBy(() -> duration(0, 0, -9_223_372_037L, 0).get("nanoseconds"))
-                .hasMessageContaining("Value was seconds=-9223372037")
-                .hasMessageNotContaining("nanos=");
+                .hasMessageContaining("Value was seconds=-9223372037, nanos=0");
     }
 
     @Test
