@@ -628,6 +628,43 @@ class mergeInPredicatesTest extends CypherFunSuite with AstRewritingTestSupport 
     )
   }
 
+  // Preserves old behavior, can be removed if we decide to start throwing "Variable undefined" error.
+  test("should simplify boolean expressions with IN expressions containing undefined variable") {
+    for {
+      expr <- Seq(
+        "n.x IN [undefinedVar]",
+        "undefinedVar IN [1, 2]"
+      )
+      (originalPredicate, rewrittenPredicate) <- Seq(
+        s"$expr OR true" -> "true",
+        s"$expr AND false" -> "false"
+      )
+    } withClue(s"$originalPredicate => $rewrittenPredicate: ") {
+      shouldRewrite(
+        s"MATCH (n) WHERE $originalPredicate RETURN n",
+        s"MATCH (n) WHERE $rewrittenPredicate RETURN n"
+      )
+    }
+  }
+
+  test("should simplify boolean expressions with IN expressions expressions containing unmergeable values") {
+    for {
+      expr <- Seq(
+        "n.x IN [null]",
+        "n.x IN [1, rand()]"
+      )
+      (originalPredicate, rewrittenPredicate) <- Seq(
+        s"$expr OR true" -> "true",
+        s"$expr AND false" -> "false"
+      )
+    } withClue(s"$originalPredicate => $rewrittenPredicate: ") {
+      shouldRewrite(
+        s"MATCH (n) WHERE $originalPredicate RETURN n",
+        s"MATCH (n) WHERE $rewrittenPredicate RETURN n"
+      )
+    }
+  }
+
   private def shouldRewrite(from: String, to: String): Unit = {
     val exceptionFactory = Neo4jCypherExceptionFactory(from, None)
     val original = parse(from, exceptionFactory).asInstanceOf[Query]

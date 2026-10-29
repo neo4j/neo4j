@@ -159,8 +159,8 @@ case object MergeInPredicates extends Step with DefaultPostCondition with Prepar
   }
 
   private def topLevelComparisonExists(expressions: Expression*): Boolean = expressions.exists {
-    case AsListComparison(_) => true
-    case _                   => false
+    case AsComparisonPositions(_) => true
+    case _                        => false
   }
 
   import ListComparison.InList
@@ -276,12 +276,17 @@ case object MergeInPredicates extends Step with DefaultPostCondition with Prepar
     val newLhs = binaryBoolean.lhs.endoRewrite(rewriter)
     val newRhs = binaryBoolean.rhs.endoRewrite(rewriter)
 
-    // If both operands of AND / OR are the same, the binary
-    // expression can be replaced by one of the operands.
-    if (newLhs == newRhs)
+    // Equal comparisons can be collapsed when their lists are mergeable. Other lists may contain
+    // non-deterministic expressions whose separate evaluations must be preserved.
+    if (newLhs == newRhs && isMergeable(newLhs))
       newLhs
     else
       binaryBoolean.copy(newLhs, newRhs)
+  }
+
+  private def isMergeable(expr: Expression): Boolean = expr match {
+    case AsListComparison(_) => true
+    case _                   => false
   }
 
   private def comparisonRewriter(root: BinaryBoolean) = {
