@@ -23,8 +23,8 @@ package org.neo4j.logging;
  * A {@link InternalLog} implementation that duplicates all messages to other Log instances
  */
 public class DuplicatingLog implements InternalLog {
-    private final InternalLog log1;
-    private final InternalLog log2;
+    protected final InternalLog log1;
+    protected final InternalLog log2;
 
     public DuplicatingLog(InternalLog log1, InternalLog log2) {
         this.log1 = log1;
