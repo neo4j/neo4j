@@ -24,12 +24,14 @@ import java.util.List;
 import java.util.Objects;
 import org.neo4j.configuration.Config;
 import org.neo4j.kernel.api.impl.index.WritableDatabaseIndex;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings;
 import org.neo4j.kernel.api.impl.index.partition.AbstractIndexPartition;
+import org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfig;
 
 /**
  * Schema Lucene index writer implementation that supports writing into multiple partitions and creates partitions
@@ -57,12 +59,21 @@ public class PartitionedIndexWriter implements LucenePartitionIndexWriter {
 
     @Override
     public LuceneDocumentsFactory documentsFactory() {
+        return findContext().documentsFactory();
+    }
+
+    @Override
+    public LuceneDocumentsFactory vectorDocumentsFactory(VectorIndexConfig vectorIndexConfig) {
+        return findContext().vectorDocumentsFactory(vectorIndexConfig);
+    }
+
+    private LuceneContext findContext() {
         List<AbstractIndexPartition> partitions = index.getPartitions();
         if (partitions.isEmpty()) {
             throw new IllegalStateException("No partitions found");
         }
 
-        return partitions.getFirst().getIndexWriter().documentFactory();
+        return partitions.getFirst().getDirectory().getLuceneContext();
     }
 
     @Override

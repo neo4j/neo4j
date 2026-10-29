@@ -51,6 +51,7 @@ import org.neo4j.kernel.api.impl.index.lucene.v10.Lucene10DocumentsFactory;
 import org.neo4j.kernel.api.impl.schema.fulltext.FulltextIndexPopulator;
 import org.neo4j.kernel.api.impl.schema.fulltext.FulltextIndexPopulatorTestExtension;
 import org.neo4j.kernel.api.impl.schema.fulltext.FulltextIndexReader;
+import org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfig;
 import org.neo4j.kernel.api.impl.schema.writer.LucenePartitionIndexWriter;
 import org.neo4j.kernel.impl.index.schema.IndexUpdateIgnoreStrategy;
 import org.neo4j.storageengine.api.EagerValueIndexEntryUpdate;
@@ -288,6 +289,11 @@ public class FulltextIndexPopulatorTest {
 
         @Override
         public LuceneDocumentsFactory documentsFactory() {
+            return documentsFactory;
+        }
+
+        @Override
+        public LuceneDocumentsFactory vectorDocumentsFactory(VectorIndexConfig vectorIndexConfig) {
             return documentsFactory;
         }
 

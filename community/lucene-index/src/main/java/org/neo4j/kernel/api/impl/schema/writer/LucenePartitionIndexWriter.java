@@ -24,6 +24,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
+import org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfig;
 
 /**
  * A thin wrapper around {@link LuceneIndexWriter} that exposes only some part of it's
@@ -31,6 +32,8 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
  */
 public interface LucenePartitionIndexWriter {
     LuceneDocumentsFactory documentsFactory();
+
+    LuceneDocumentsFactory vectorDocumentsFactory(VectorIndexConfig vectorIndexConfig);
 
     void addDocument(LuceneDocument document) throws IOException;
 

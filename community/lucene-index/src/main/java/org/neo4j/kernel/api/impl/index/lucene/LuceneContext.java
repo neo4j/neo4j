@@ -27,10 +27,31 @@ import org.neo4j.kernel.api.impl.index.lucene.v10.codec.Lucene10CodecsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.v9.Lucene9DirectoryFactory;
 import org.neo4j.kernel.api.impl.index.lucene.v9.Lucene9DocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.v9.codec.Lucene9CodecsFactory;
+import org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfig;
 
 public enum LuceneContext {
-    LUCENE_10(Lucene10DirectoryFactory.INSTANCE, Lucene10DocumentsFactory.INSTANCE, Lucene10CodecsFactory.INSTANCE),
-    LUCENE_9(Lucene9DirectoryFactory.INSTANCE, Lucene9DocumentsFactory.INSTANCE, Lucene9CodecsFactory.INSTANCE);
+    LUCENE_10(Lucene10DirectoryFactory.INSTANCE, Lucene10CodecsFactory.INSTANCE) {
+        @Override
+        public LuceneDocumentsFactory documentsFactory() {
+            return Lucene10DocumentsFactory.singleVector();
+        }
+
+        @Override
+        public LuceneDocumentsFactory vectorDocumentsFactory(VectorIndexConfig vectorIndexConfig) {
+            return Lucene10DocumentsFactory.instance(vectorIndexConfig.listOfVectorsEnabled());
+        }
+    },
+    LUCENE_9(Lucene9DirectoryFactory.INSTANCE, Lucene9CodecsFactory.INSTANCE) {
+        @Override
+        public LuceneDocumentsFactory documentsFactory() {
+            return Lucene9DocumentsFactory.INSTANCE;
+        }
+
+        @Override
+        public LuceneDocumentsFactory vectorDocumentsFactory(VectorIndexConfig vectorIndexConfig) {
+            return documentsFactory();
+        }
+    };
 
     public static LuceneContext getDefault() {
         return LUCENE_10;
@@ -44,15 +65,10 @@ public enum LuceneContext {
     }
 
     private final LuceneDirectoryFactory directoryFactory;
-    private final LuceneDocumentsFactory documentsFactory;
     private final LuceneCodecsFactory codecsFactory;
 
-    LuceneContext(
-            LuceneDirectoryFactory directoryFactory,
-            LuceneDocumentsFactory documentsFactory,
-            LuceneCodecsFactory codecsFactory) {
+    LuceneContext(LuceneDirectoryFactory directoryFactory, LuceneCodecsFactory codecsFactory) {
         this.directoryFactory = directoryFactory;
-        this.documentsFactory = documentsFactory;
         this.codecsFactory = codecsFactory;
     }
 
@@ -60,11 +76,11 @@ public enum LuceneContext {
         return directoryFactory;
     }
 
-    public LuceneDocumentsFactory documentsFactory() {
-        return documentsFactory;
-    }
-
     public LuceneCodecsFactory codecsFactory() {
         return codecsFactory;
     }
+
+    public abstract LuceneDocumentsFactory documentsFactory();
+
+    public abstract LuceneDocumentsFactory vectorDocumentsFactory(VectorIndexConfig vectorIndexConfig);
 }

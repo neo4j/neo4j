@@ -33,6 +33,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectoryReader;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
+import org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfig;
 import org.neo4j.kernel.api.impl.schema.writer.LucenePartitionIndexWriter;
 
 class TransactionStateLuceneIndexWriter implements LucenePartitionIndexWriter, Closeable {
@@ -50,6 +51,11 @@ class TransactionStateLuceneIndexWriter implements LucenePartitionIndexWriter, C
     @Override
     public LuceneDocumentsFactory documentsFactory() {
         return directory.getLuceneContext().documentsFactory();
+    }
+
+    @Override
+    public LuceneDocumentsFactory vectorDocumentsFactory(VectorIndexConfig vectorIndexConfig) {
+        return directory.getLuceneContext().vectorDocumentsFactory(vectorIndexConfig);
     }
 
     @Override

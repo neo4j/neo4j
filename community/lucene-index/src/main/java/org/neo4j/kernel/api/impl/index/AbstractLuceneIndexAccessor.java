@@ -78,11 +78,23 @@ public abstract class AbstractLuceneIndexAccessor<READER extends ValueIndexReade
 
     protected AbstractLuceneIndexAccessor(
             INDEX luceneIndex, IndexDescriptor descriptor, IndexUpdateIgnoreStrategy ignoreStrategy) {
+        this(
+                luceneIndex,
+                descriptor,
+                ignoreStrategy,
+                luceneIndex.luceneContext().documentsFactory());
+    }
+
+    protected AbstractLuceneIndexAccessor(
+            INDEX luceneIndex,
+            IndexDescriptor descriptor,
+            IndexUpdateIgnoreStrategy ignoreStrategy,
+            LuceneDocumentsFactory documentsFactory) {
         this.writer = luceneIndex.isPermanentlyOnly() ? null : luceneIndex.getIndexWriter();
         this.luceneIndex = luceneIndex;
         this.descriptor = descriptor;
         this.ignoreStrategy = ignoreStrategy;
-        this.documentsFactory = luceneIndex.luceneContext().documentsFactory();
+        this.documentsFactory = documentsFactory;
     }
 
     @Override

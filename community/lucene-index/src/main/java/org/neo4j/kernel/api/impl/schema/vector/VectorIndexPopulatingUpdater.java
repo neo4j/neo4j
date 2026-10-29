@@ -40,13 +40,14 @@ class VectorIndexPopulatingUpdater implements IndexUpdater {
     VectorIndexPopulatingUpdater(
             LucenePartitionIndexWriter writer,
             IndexUpdateIgnoreStrategy ignoreStrategy,
+            VectorIndexConfig vectorIndexConfig,
             VectorDocumentStructure documentStructure,
             Neo4jVectorSimilarityFunction similarityFunction) {
         this.writer = writer;
         this.documentStructure = documentStructure;
         this.ignoreStrategy = ignoreStrategy;
         this.similarityFunction = similarityFunction;
-        this.documentsFactory = writer.documentsFactory();
+        this.documentsFactory = writer.vectorDocumentsFactory(vectorIndexConfig);
     }
 
     @Override

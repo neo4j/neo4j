@@ -98,6 +98,10 @@ public class VectorIndexConfig extends TypedIndexConfig {
         return hnswConfig;
     }
 
+    public boolean listOfVectorsEnabled() {
+        return false;
+    }
+
     @Override
     public int hashCode() {
         return Objects.hash(dimensions, similarityFunction, defaultSearchExpansionFactor, quantization, hnswConfig);

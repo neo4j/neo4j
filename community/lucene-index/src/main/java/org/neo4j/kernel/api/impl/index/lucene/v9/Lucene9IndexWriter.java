@@ -32,7 +32,6 @@ import org.neo4j.kernel.api.impl.index.lucene.Abortable;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectoryReader;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
-import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.shaded.lucene9.document.Document;
 import org.neo4j.shaded.lucene9.index.DirectoryReader;
@@ -155,11 +154,6 @@ class Lucene9IndexWriter implements LuceneIndexWriter {
                             + deletionPolicy.toString() + ". " + "Only "
                             + SnapshotDeletionPolicy.class.getName() + " is " + "supported");
         }
-    }
-
-    @Override
-    public LuceneDocumentsFactory documentFactory() {
-        return Lucene9DocumentsFactory.INSTANCE;
     }
 
     @Override

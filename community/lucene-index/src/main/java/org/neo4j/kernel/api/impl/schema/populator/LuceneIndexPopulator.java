@@ -66,7 +66,7 @@ public abstract class LuceneIndexPopulator<INDEX extends DatabaseIndex<?>> imple
             luceneIndex.create();
             luceneIndex.open();
             writer = luceneIndex.getIndexWriter();
-            documentsFactory = writer.documentsFactory();
+            documentsFactory = documentsFactoryFor(writer);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -109,6 +109,10 @@ public abstract class LuceneIndexPopulator<INDEX extends DatabaseIndex<?>> imple
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    protected LuceneDocumentsFactory documentsFactoryFor(LucenePartitionIndexWriter indexWriter) {
+        return indexWriter.documentsFactory();
     }
 
     protected boolean usesSeparateDocuments() {

@@ -41,11 +41,16 @@ class VectorIndexAccessor extends AbstractLuceneIndexAccessor<VectorIndexReader,
 
     protected VectorIndexAccessor(
             DatabaseIndex<VectorIndexReader> luceneIndex,
+            VectorIndexConfig vectorIndexConfig,
             IndexDescriptor descriptor,
             IndexUpdateIgnoreStrategy ignoreStrategy,
             VectorDocumentStructure documentStructure,
             Neo4jVectorSimilarityFunction similarityFunction) {
-        super(luceneIndex, descriptor, ignoreStrategy);
+        super(
+                luceneIndex,
+                descriptor,
+                ignoreStrategy,
+                luceneIndex.luceneContext().vectorDocumentsFactory(vectorIndexConfig));
         this.documentStructure = documentStructure;
         this.similarityFunction = similarityFunction;
     }

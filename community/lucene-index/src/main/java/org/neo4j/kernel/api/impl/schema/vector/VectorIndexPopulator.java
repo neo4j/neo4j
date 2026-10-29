@@ -28,11 +28,13 @@ import org.neo4j.io.pagecache.context.CursorContext;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
 import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings.PostPopulationCompaction;
 import org.neo4j.kernel.api.impl.index.partition.AbstractIndexPartition;
 import org.neo4j.kernel.api.impl.schema.populator.LuceneIndexPopulator;
+import org.neo4j.kernel.api.impl.schema.writer.LucenePartitionIndexWriter;
 import org.neo4j.kernel.api.index.IndexEntryConflictHandler;
 import org.neo4j.kernel.api.index.IndexUpdater;
 import org.neo4j.kernel.impl.api.index.PhaseTracker;
@@ -41,6 +43,8 @@ import org.neo4j.storageengine.api.ValueIndexEntryUpdate;
 import org.neo4j.util.concurrent.BinaryLatch;
 
 class VectorIndexPopulator extends LuceneIndexPopulator<DatabaseIndex<VectorIndexReader>> {
+
+    private final VectorIndexConfig vectorIndexConfig;
     private final VectorDocumentStructure documentStructure;
     private final Neo4jVectorSimilarityFunction similarityFunction;
     private final Config config;
@@ -64,12 +68,14 @@ class VectorIndexPopulator extends LuceneIndexPopulator<DatabaseIndex<VectorInde
 
     VectorIndexPopulator(
             DatabaseIndex<VectorIndexReader> luceneIndex,
+            VectorIndexConfig vectorIndexConfig,
             IndexUpdateIgnoreStrategy ignoreStrategy,
             VectorDocumentStructure documentStructure,
             Neo4jVectorSimilarityFunction similarityFunction,
             Config config,
             IndexMonitor monitor) {
         super(luceneIndex, ignoreStrategy);
+        this.vectorIndexConfig = vectorIndexConfig;
         this.documentStructure = documentStructure;
         this.similarityFunction = similarityFunction;
         this.config = config;
@@ -77,8 +83,14 @@ class VectorIndexPopulator extends LuceneIndexPopulator<DatabaseIndex<VectorInde
     }
 
     @Override
+    protected LuceneDocumentsFactory documentsFactoryFor(LucenePartitionIndexWriter indexWriter) {
+        return indexWriter.vectorDocumentsFactory(this.vectorIndexConfig);
+    }
+
+    @Override
     public IndexUpdater newPopulatingUpdater(CursorContext cursorContext) {
-        return new VectorIndexPopulatingUpdater(writer, ignoreStrategy, documentStructure, similarityFunction);
+        return new VectorIndexPopulatingUpdater(
+                writer, ignoreStrategy, vectorIndexConfig, documentStructure, similarityFunction);
     }
 
     /**

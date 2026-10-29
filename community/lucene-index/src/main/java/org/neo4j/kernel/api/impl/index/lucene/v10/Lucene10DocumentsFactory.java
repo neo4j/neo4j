@@ -55,7 +55,19 @@ import org.neo4j.values.storable.Value;
 import org.neo4j.values.storable.ValueGroup;
 
 public class Lucene10DocumentsFactory implements LuceneDocumentsFactory {
-    public static final LuceneDocumentsFactory INSTANCE = new Lucene10DocumentsFactory();
+    private static final LuceneDocumentsFactory INSTANCE = new Lucene10DocumentsFactory();
+
+    public static LuceneDocumentsFactory instance(boolean listOfVectorsEnabled) {
+        return listOfVectorsEnabled ? listOfVectors() : singleVector();
+    }
+
+    public static LuceneDocumentsFactory singleVector() {
+        return INSTANCE;
+    }
+
+    public static LuceneDocumentsFactory listOfVectors() {
+        return INSTANCE;
+    }
 
     @Override
     public LuceneDocument newDocument() {

@@ -31,8 +31,8 @@ import org.junit.jupiter.api.Test;
 import org.neo4j.internal.helpers.collection.Iterators;
 import org.neo4j.kernel.api.impl.index.LucenePartitionsAllDocumentsReader;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneAllDocumentsReader;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
-import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.partition.PartitionSearcher;
 import org.neo4j.shaded.lucene9.index.IndexReader;
 
@@ -93,7 +93,7 @@ class Lucene9AllDocumentsReaderTest {
     }
 
     private static LuceneDocument createDocument(String value) {
-        LuceneDocument document = LuceneDocumentsFactory.CURRENT.newDocument();
+        LuceneDocument document = LuceneContext.LUCENE_9.documentsFactory().newDocument();
         document.addStringField("value", value, true);
         return document;
     }

@@ -71,7 +71,13 @@ class VectorIndexPopulatorCompactionTest {
                 Config.defaults(LuceneSettings.vector_post_population_compaction, PostPopulationCompaction.AUTO);
         // The document structure and similarity function play no part in compaction
         populator = new VectorIndexPopulator(
-                luceneIndex, IndexUpdateIgnoreStrategy.NO_IGNORE, null, null, config, IndexMonitor.NO_MONITOR);
+                luceneIndex,
+                VectorIndexConfig.EMPTY,
+                IndexUpdateIgnoreStrategy.NO_IGNORE,
+                null,
+                null,
+                config,
+                IndexMonitor.NO_MONITOR);
     }
 
     @Test

@@ -161,7 +161,13 @@ public class VectorIndexProvider extends AbstractLuceneIndexProvider {
         IgnoreStrategy ignoreStrategy = new IgnoreStrategy(version, dimensions);
         Neo4jVectorSimilarityFunction similarityFunction = vectorSimilarityFunctionFrom(vectorIndexConfig);
         return new VectorIndexPopulator(
-                luceneIndex, ignoreStrategy, documentStructure, similarityFunction, config, indexMonitor);
+                luceneIndex,
+                vectorIndexConfig,
+                ignoreStrategy,
+                documentStructure,
+                similarityFunction,
+                config,
+                indexMonitor);
     }
 
     @Override
@@ -188,7 +194,8 @@ public class VectorIndexProvider extends AbstractLuceneIndexProvider {
 
         IgnoreStrategy ignoreStrategy = new IgnoreStrategy(version, vectorIndexConfig.dimensions());
         Neo4jVectorSimilarityFunction similarityFunction = vectorSimilarityFunctionFrom(vectorIndexConfig);
-        return new VectorIndexAccessor(luceneIndex, descriptor, ignoreStrategy, documentStructure, similarityFunction);
+        return new VectorIndexAccessor(
+                luceneIndex, vectorIndexConfig, descriptor, ignoreStrategy, documentStructure, similarityFunction);
     }
 
     @Override
