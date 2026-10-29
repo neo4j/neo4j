@@ -304,12 +304,39 @@ public abstract class StringValue extends TextValue {
         return mapper.mapString(this);
     }
 
-    // NOTE: this doesn't respect code point order for code points that doesn't fit 16bits
     @Override
     public int compareTo(TextValue other) {
+        if (this == other) {
+            return 0;
+        }
         String thisString = value();
         String thatString = other.stringValue();
-        return thisString.compareTo(thatString);
+        if (thisString == thatString) {
+            return 0;
+        }
+        int thisLength = thisString.length();
+        int thatLength = thatString.length();
+        int length = Math.min(thisLength, thatLength);
+        // regionMatches is much faster than charAt for long common prefixes; a prefix pair is already
+        // ordered by length.
+        if (thisString.regionMatches(0, thatString, 0, length)) {
+            return thisLength - thatLength;
+        }
+        for (int i = 0; i < length; i++) {
+            if (thisString.charAt(i) != thatString.charAt(i)) {
+                // Back up when the differing unit is the low half of a pair: codePointAt(i) would read the
+                // surrogate in isolation. Comparing code points keeps supplementary values after U+E000..U+FFFF.
+                int codePointIndex = i;
+                if (i > 0
+                        && Character.isHighSurrogate(thisString.charAt(i - 1))
+                        && (Character.isLowSurrogate(thisString.charAt(i))
+                                || Character.isLowSurrogate(thatString.charAt(i)))) {
+                    codePointIndex = i - 1;
+                }
+                return Integer.compare(thisString.codePointAt(codePointIndex), thatString.codePointAt(codePointIndex));
+            }
+        }
+        return thisLength - thatLength;
     }
 
     @Override

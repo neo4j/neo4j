@@ -41,6 +41,50 @@ class TextValueFuzzTest {
     private static final int ITERATIONS = 1000;
 
     @Test
+    void shouldCompareToForAllStrings() {
+        for (int i = 0; i < ITERATIONS; i++) {
+            assertCompareToOrder(random.nextString(), random.nextString());
+        }
+        String[] boundaries = {"\ue000", "\uffff", "\ud800\udc00", "\udbff\udfff", "\ue000a", "a\ue000"};
+        for (String left : boundaries) {
+            for (String right : boundaries) {
+                assertCompareToOrder(left, right);
+            }
+        }
+        String[] illFormed = {
+            "\ud800", "\udc00", "\ud800\ue000", "\ud800\udc00", "\ue000", "\ud800a", "\ud800\udc00\ud800"
+        };
+        for (String left : illFormed) {
+            for (String right : illFormed) {
+                assertStringCompareToOrder(left, right);
+            }
+        }
+    }
+
+    private void assertStringCompareToOrder(String left, String right) {
+        int expected = Integer.signum(
+                Arrays.compare(left.codePoints().toArray(), right.codePoints().toArray()));
+        assertThat(Integer.signum(stringValue(left).compareTo(stringValue(right))))
+                .isEqualTo(expected);
+        assertThat(Integer.signum(stringValue(right).compareTo(stringValue(left))))
+                .isEqualTo(-expected);
+    }
+
+    private void assertCompareToOrder(String left, String right) {
+        assertConsistent(left, right, (t1, t2) -> Math.signum(t1.compareTo(t2)));
+        int expected = Integer.signum(
+                Arrays.compare(left.codePoints().toArray(), right.codePoints().toArray()));
+        TextValue leftString = stringValue(left);
+        TextValue leftUtf8 = utf8Value(left.getBytes(UTF_8));
+        TextValue rightString = stringValue(right);
+        TextValue rightUtf8 = utf8Value(right.getBytes(UTF_8));
+        assertThat(Integer.signum(leftString.compareTo(rightString))).isEqualTo(expected);
+        assertThat(Integer.signum(leftString.compareTo(rightUtf8))).isEqualTo(expected);
+        assertThat(Integer.signum(leftUtf8.compareTo(rightString))).isEqualTo(expected);
+        assertThat(Integer.signum(leftUtf8.compareTo(rightUtf8))).isEqualTo(expected);
+    }
+
+    @Test
     void shouldCompareToForAllStringsInBasicMultilingualPlane() {
         for (int i = 0; i < ITERATIONS; i++) {
             assertConsistent(

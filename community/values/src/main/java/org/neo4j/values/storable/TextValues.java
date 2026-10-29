@@ -27,13 +27,12 @@ public final class TextValues {
     private TextValues() {}
 
     public static int compareCharToString(char c, String s) {
-        int length = s.length();
-        int x = length == 0 ? 1 : 0;
-        if (x == 0) {
-            x = Character.compare(c, s.charAt(0));
-            if (x == 0 && length > 1) {
-                x = -1;
-            }
+        if (s.isEmpty()) {
+            return 1;
+        }
+        int x = Integer.compare(c, s.codePointAt(0));
+        if (x == 0 && s.length() > 1) {
+            x = -1;
         }
         return x;
     }

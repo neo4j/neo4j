@@ -157,6 +157,34 @@ class UTF8StringValueTest {
     }
 
     @Test
+    void shouldCompareByCodePoint() {
+        String[][] pairs = {
+            {"\ue000", "\ud800\udc00"},
+            {"\uffff", "\ud800\udc00"},
+            {"a\ue000", "a\ud800\udc00"},
+            {"\ue000z", "\ud800\udc00a"}
+        };
+        for (String[] pair : pairs) {
+            assertCompareTo(pair[0], pair[1]);
+            assertThat(stringValue(pair[0]).compareTo(stringValue(pair[1]))).isLessThan(0);
+            assertThat(utf8Value(pair[0]).compareTo(utf8Value(pair[1]))).isLessThan(0);
+        }
+    }
+
+    @Test
+    void shouldOrderMismatchedSurrogatePairsConsistently() {
+        String supplementary = "\ud800\udc00";
+        String mismatched = "\ud800\ue000";
+        String bmp = "\ue000";
+
+        assertCompareTo(bmp, supplementary);
+        assertThat(stringValue(mismatched).compareTo(stringValue(supplementary)))
+                .isLessThan(0);
+        assertThat(stringValue(bmp).compareTo(stringValue(mismatched))).isGreaterThan(0);
+        assertThat(stringValue(bmp).compareTo(stringValue(supplementary))).isLessThan(0);
+    }
+
+    @Test
     void shouldReverse() {
         for (String string : STRINGS) {
             TextValue stringValue = stringValue(string);

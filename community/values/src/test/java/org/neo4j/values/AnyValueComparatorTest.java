@@ -238,6 +238,12 @@ class AnyValueComparatorTest {
         localTime(0, 0, 0, 1),
         duration(0, 0, 0, 0),
         "hello",
+        Values.charValue(Character.MIN_HIGH_SURROGATE),
+        Values.charValue(Character.MAX_HIGH_SURROGATE),
+        Values.charValue(Character.MIN_LOW_SURROGATE),
+        Values.charValue(Character.MAX_LOW_SURROGATE),
+        stringValue("\ue000"),
+        Values.charValue(Character.MAX_VALUE),
         true,
         1L,
         Math.PI,
@@ -281,9 +287,8 @@ class AnyValueComparatorTest {
         }
     }
 
-    // NOTE: These values are not added to the `Object[] objs`, since
-    // there is inconsistent ordering between UTF8StringValue and CharValue.
-    // This is a different issue, that was decided not to fix in the past.
+    // UTF-8-only coverage of code-point order. Cross-representation agreement is covered by
+    // shouldOrderTextValuesByCodePoint.
     @Test
     void shouldOrderUTF8StringValuesCorrectlyAmongstThemselves() {
         Value val1 = Values.utf8Value(utf8Str1);
@@ -467,6 +472,22 @@ class AnyValueComparatorTest {
             case UNDEFINED -> assertThat(comparator.ternaryCompare(b, a)).isEqualTo(UNDEFINED);
             default -> fail("Was not expecting " + expected);
         }
+    }
+
+    @Test
+    void shouldOrderTextValuesByCodePoint() {
+        AnyValue bmpString = Values.stringValue("\ue000");
+        AnyValue utf8BmpString = Values.utf8Value("\ue000");
+        AnyValue supplementaryString = Values.stringValue("\ud800\udc00");
+        AnyValue utf8SupplementaryString = Values.utf8Value("\ud800\udc00");
+
+        assertThat(signum(compare(comparator, bmpString, supplementaryString))).isEqualTo(-1);
+        assertThat(signum(compare(comparator, utf8BmpString, utf8SupplementaryString)))
+                .isEqualTo(-1);
+        assertThat(signum(compare(comparator, bmpString, utf8SupplementaryString)))
+                .isEqualTo(-1);
+        assertThat(signum(compare(comparator, utf8BmpString, supplementaryString)))
+                .isEqualTo(-1);
     }
 
     private static int compare(AnyValueComparator comparator, AnyValue left, AnyValue right) {

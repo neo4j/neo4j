@@ -308,6 +308,7 @@ public class ValueComparisonTest {
         Character.MAX_HIGH_SURROGATE,
         Character.MIN_LOW_SURROGATE,
         Character.MAX_LOW_SURROGATE,
+        "\ue000",
         Character.MAX_VALUE,
 
         // BOOLEAN
@@ -372,9 +373,8 @@ public class ValueComparisonTest {
         }
     }
 
-    // NOTE: These values are not added to the `Object[] objs`, since
-    // there is inconsistent ordering between UTF8StringValue and CharValue.
-    // This is a different issue, that was decided not to fix in the past.
+    // UTF-8-only coverage of code-point order. Cross-representation agreement is covered by
+    // shouldOrderTextValuesByCodePoint.
     @Test
     void shouldOrderUTF8StringValuesCorrectlyAmongstThemselves() {
         Value val1 = Values.utf8Value(utf8Str1);
@@ -391,6 +391,33 @@ public class ValueComparisonTest {
 
         int cmpVal = signum(compare(comparator, val1, val2));
         assertThat(cmpVal).isEqualTo(-1);
+    }
+
+    @Test
+    void shouldOrderTextValuesByCodePoint() {
+        Value bmpString = Values.stringValue("\ue000");
+        Value utf8BmpString = Values.utf8Value("\ue000");
+        Value supplementaryString = Values.stringValue("\ud800\udc00");
+        Value utf8SupplementaryString = Values.utf8Value("\ud800\udc00");
+
+        assertThat(signum(compare(comparator, bmpString, supplementaryString))).isEqualTo(-1);
+        assertThat(signum(compare(comparator, utf8BmpString, utf8SupplementaryString)))
+                .isEqualTo(-1);
+        assertThat(signum(compare(comparator, bmpString, utf8SupplementaryString)))
+                .isEqualTo(-1);
+        assertThat(signum(compare(comparator, utf8BmpString, supplementaryString)))
+                .isEqualTo(-1);
+    }
+
+    @Test
+    void shouldOrderTextArraysByCodePointAcrossRepresentations() {
+        Value wrappingArray = Values.stringArray(Values.stringValue("\ue000"));
+        Value utf8Array = Values.stringArray(Values.utf8Value("\ud800\udc00"));
+        Value charArray = Values.charArray(new char[] {'\ue000'});
+
+        assertThat(signum(compare(comparator, wrappingArray, utf8Array))).isEqualTo(-1);
+        assertThat(signum(compare(comparator, charArray, utf8Array))).isEqualTo(-1);
+        assertThat(signum(compare(comparator, wrappingArray, charArray))).isEqualTo(0);
     }
 
     private static <T> int compare(Comparator<T> comparator, T left, T right) {

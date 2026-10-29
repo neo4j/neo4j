@@ -105,6 +105,18 @@ class CharValueTest {
     }
 
     @Test
+    void shouldCompareCharToStringByCodePoint() {
+        assertThat(charValue('\ue000').compareTo(utf8Value("\ud800\udc00"))).isLessThan(0);
+        assertThat(utf8Value("\ud800\udc00").compareTo(charValue('\ue000'))).isGreaterThan(0);
+        assertThat(charValue('\ud800').compareTo(stringValue("\ue000"))).isLessThan(0);
+        assertThat(stringValue("\ue000").compareTo(charValue('\ud800'))).isGreaterThan(0);
+        assertThat(charValue('\ud800').compareTo(stringValue("\ud800\udc00"))).isLessThan(0);
+        assertThat(stringValue("\ud800\udc00").compareTo(charValue('\ud800'))).isGreaterThan(0);
+        assertThat(charValue('\ud800').compareTo(stringValue("\ud800\ue000"))).isLessThan(0);
+        assertThat(stringValue("\ud800\ue000").compareTo(charValue('\ud800'))).isGreaterThan(0);
+    }
+
+    @Test
     void shouldSubstring() {
         assertThat(charValue('a').substring(0, 1)).isEqualTo(charValue('a'));
         assertThat(charValue('a').substring(1, 3)).isEqualTo(EMPTY_STRING);
