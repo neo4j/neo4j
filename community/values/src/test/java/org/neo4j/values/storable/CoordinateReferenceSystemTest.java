@@ -92,6 +92,20 @@ class CoordinateReferenceSystemTest {
     }
 
     @Test
+    void shouldCalculateCartesianDistanceWithoutIntermediateOverflow() {
+        CoordinateReferenceSystem crs = CoordinateReferenceSystem.CARTESIAN;
+        assertThat(crs.getCalculator().distance(cart(1e154, 0.0), cart(-1e154, 0.0)))
+                .isEqualTo(2e154);
+    }
+
+    @Test
+    void shouldReturnInfinityWhenCartesianDistanceIsNotRepresentable() {
+        CoordinateReferenceSystem crs = CoordinateReferenceSystem.CARTESIAN;
+        assertThat(crs.getCalculator().distance(cart(Double.MAX_VALUE, 0.0), cart(-Double.MAX_VALUE, 0.0)))
+                .isInfinite();
+    }
+
+    @Test
     void shouldCalculateGeographicDistance() {
         CoordinateReferenceSystem crs = CoordinateReferenceSystem.WGS_84;
         assertThat(crs.getCalculator().distance(geo(0.0, 0.0), geo(0.0, 90.0)))
@@ -137,6 +151,20 @@ class CoordinateReferenceSystemTest {
         assertThat(crs.getCalculator().distance(cphHigh, malmo))
                 .as("3D distance should match")
                 .isCloseTo(expectedHigh, offset(0.2));
+    }
+
+    @Test
+    void shouldCalculateGeographicDistanceAtExtremeHeight() {
+        CoordinateReferenceSystem crs = CoordinateReferenceSystem.WGS_84_3D;
+        assertThat(crs.getCalculator().distance(geo(0.0, 0.0, 1e308), geo(0.0, 0.0, 1e308)))
+                .as("self distance at extreme height")
+                .isEqualTo(0.0);
+        assertThat(crs.getCalculator().distance(geo(0.0, 0.0, Double.MAX_VALUE), geo(0.0, 0.0, Double.MAX_VALUE)))
+                .as("self distance at the largest finite height")
+                .isEqualTo(0.0);
+        assertThat(crs.getCalculator().distance(geo(12.0, 55.0, 1e308), geo(12.0, 55.0, 0.0)))
+                .as("vertical distance at the same location")
+                .isEqualTo(1e308);
     }
 
     private static PointValue cart(double... coords) {

@@ -48,12 +48,20 @@ public abstract class CRSCalculator {
     public abstract List<Pair<PointValue, PointValue>> computeBBoxes(PointValue lowerLeft, PointValue upperRight);
 
     protected static double pythagoras(double[] a, double[] b) {
-        double sqrSum = 0.0;
+        double max = 0.0;
         for (int i = 0; i < a.length; i++) {
-            double diff = a[i] - b[i];
-            sqrSum += diff * diff;
+            max = Math.max(max, Math.abs(a[i] - b[i]));
         }
-        return sqrt(sqrSum);
+        if (max == 0.0 || !Double.isFinite(max)) {
+            return max;
+        }
+        // Scale by the largest difference so squaring an extreme coordinate cannot overflow.
+        double scaledSum = 0.0;
+        for (int i = 0; i < a.length; i++) {
+            double scaledDiff = (a[i] - b[i]) / max;
+            scaledSum += scaledDiff * scaledDiff;
+        }
+        return max * sqrt(scaledSum);
     }
 
     public static class CartesianCalculator extends CRSCalculator {
@@ -151,9 +159,12 @@ public abstract class CRSCalculator {
             if (dimension == 2) {
                 return EARTH_RADIUS_METERS * greatCircleDistance;
             } else if (dimension == 3) {
-                // get average height
-                double avgHeight = (p1.coordinate()[2] + p2.coordinate()[2]) / 2;
-                double distance2D = (EARTH_RADIUS_METERS + avgHeight) * greatCircleDistance;
+                // Halve before adding so two extreme heights cannot overflow.
+                double avgHeight = p1.coordinate()[2] / 2 + p2.coordinate()[2] / 2;
+                // At zero great-circle distance the radius term is irrelevant, and adding an extreme height to it
+                // would overflow to infinity before the multiplication by zero.
+                double distance2D =
+                        greatCircleDistance == 0.0 ? 0.0 : (EARTH_RADIUS_METERS + avgHeight) * greatCircleDistance;
 
                 double[] a = new double[dimension - 1];
                 double[] b = new double[dimension - 1];
