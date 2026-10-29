@@ -604,7 +604,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                         "Relationship " + relationship
                                 + " was created in this transaction, but was not found when deleting it");
             }
-            updater.onDeleteUncreated(localRelationshipCursor, localPropertyCursor);
+            updater.onDelete(localRelationshipCursor, localPropertyCursor);
             txState.relationshipDoDeleteAddedInThisBatch(relationship);
             return true;
         }
@@ -636,9 +636,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         ktx.securityAuthorizationHandler()
                 .assertAllowsDeleteRelationship(
                         ktx.securityContext(), token::relationshipTypeGetName, localRelationshipCursor.type());
-        if (transactionStateBehaviour.useIndexCommands()) {
-            updater.onDeleteUncreated(localRelationshipCursor, localPropertyCursor);
-        }
+        updater.onDelete(localRelationshipCursor, localPropertyCursor);
         txState.relationshipDoDelete(relationship, localRelationshipCursor.type(), sourceNode, targetNode);
         return true;
     }
@@ -997,7 +995,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                             "Node " + node
                                     + " was created in this transaction, but was not found when it was about to be deleted");
                 }
-                updater.onDeleteUncreated(localNodeCursor, localPropertyCursor);
+                updater.onDelete(localNodeCursor, localPropertyCursor);
                 state.nodeDoDelete(node);
                 return true;
             }
@@ -1018,9 +1016,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
             ktx.securityAuthorizationHandler()
                     .assertAllowsDeleteNode(ktx.securityContext(), token::labelGetName, localNodeCursor::labels);
-            if (transactionStateBehaviour.useIndexCommands()) {
-                updater.onDeleteUncreated(localNodeCursor, localPropertyCursor);
-            }
+            updater.onDelete(localNodeCursor, localPropertyCursor);
             ktx.txState().nodeDoDelete(node);
             return true;
         }
