@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -288,6 +289,19 @@ abstract class OperationsTest {
     @AfterEach
     void tearDown() {
         operations.release();
+    }
+
+    @Test
+    void releaseClosesRemainingCursorsWhenOneCursorCloseFails() {
+        // Allocate the transaction cursors.
+        operations.propertyCursor();
+        doThrow(new RuntimeException("close failed")).when(nodeCursor).close();
+
+        assertThatThrownBy(operations::release).isInstanceOf(RuntimeException.class);
+
+        verify(nodeCursor).close();
+        verify(propertyCursor).close();
+        verify(relationshipCursor).close();
     }
 
     @Test

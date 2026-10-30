@@ -2029,31 +2029,22 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     public void release() {
-        if (localNodeCursor != null) {
-            localNodeCursor.close();
+        try (DefaultNodeCursor localNode = localNodeCursor;
+                NodeCursor restrictedNode = restrictedNodeCursor;
+                PropertyCursor localProperty = localPropertyCursor;
+                PropertyCursor restrictedProperty = restrictedPropertyCursor;
+                DefaultRelationshipScanCursor localRelationship = localRelationshipCursor;
+                RelationshipScanCursor restrictedRelationship = restrictedRelationshipCursor) {
+            // The try-with-resources statement closes the cursors. A failure in one close does not skip the others.
+        } finally {
             localNodeCursor = null;
-        }
-        if (restrictedNodeCursor != null) {
-            restrictedNodeCursor.close();
             restrictedNodeCursor = null;
-        }
-        if (localPropertyCursor != null) {
-            localPropertyCursor.close();
             localPropertyCursor = null;
-        }
-        if (restrictedPropertyCursor != null) {
-            restrictedPropertyCursor.close();
             restrictedPropertyCursor = null;
-        }
-        if (localRelationshipCursor != null) {
-            localRelationshipCursor.close();
             localRelationshipCursor = null;
-        }
-        if (restrictedRelationshipCursor != null) {
-            restrictedRelationshipCursor.close();
             restrictedRelationshipCursor = null;
+            hasCursors = false;
         }
-        hasCursors = false;
         cursors.assertClosed();
         cursors.release();
     }
