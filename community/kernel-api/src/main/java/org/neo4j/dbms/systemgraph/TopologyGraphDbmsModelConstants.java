@@ -48,6 +48,7 @@ public interface TopologyGraphDbmsModelConstants {
     String DATABASE_STORE_MANIPULATION_PROPERTY = "store_manipulation";
     String DATABASE_PRIMARIES_PROPERTY = "primaries";
     String DATABASE_SECONDARIES_PROPERTY = "secondaries";
+    String DATABASE_TOPOLOGY_DEFINITION_PROPERTY = "topologyDefinition";
     String DATABASE_SEED_URI_PROPERTY = "seedURI";
     String DATABASE_SEED_SOURCE_DATABASE_PROPERTY = "seedSourceDatabase";
     String DATABASE_SEED_CREDENTIALS_ENCRYPTED_PROPERTY = "seedCredentialsEncrypted";
