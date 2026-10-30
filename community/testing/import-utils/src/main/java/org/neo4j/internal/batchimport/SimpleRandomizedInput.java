@@ -43,6 +43,7 @@ import java.util.Set;
 import org.neo4j.batchimport.api.InputIterable;
 import org.neo4j.batchimport.api.InputIterator;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.Group;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
@@ -399,6 +400,6 @@ public class SimpleRandomizedInput implements Input {
 
     @Override
     public Estimates validateAndEstimate(PropertySizeCalculator valueSizeCalculator, int numberOfThreads) {
-        return Input.knownEstimates(nodeCount, relationshipCount, 0, 0, 0, 0, 0);
+        return Estimates.knownEstimates(nodeCount, relationshipCount, 0, 0, 0, 0, 0);
     }
 }

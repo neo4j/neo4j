@@ -24,6 +24,7 @@ import java.io.UncheckedIOException;
 import org.neo4j.batchimport.api.InputIterable;
 import org.neo4j.batchimport.api.ReadBehaviour;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.Group;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
@@ -129,7 +130,7 @@ public class LenientStoreInput implements Input {
         long propertyStoreSize = storeSize(propertyStore) / 2
                 + storeSize(propertyStore.getStringStore()) / 2
                 + storeSize(propertyStore.getArrayStore()) / 2;
-        return Input.knownEstimates(
+        return Estimates.knownEstimates(
                 nodeStore.getIdGenerator().getHighId(),
                 relationshipStore.getIdGenerator().getHighId(),
                 propertyStore.getIdGenerator().getHighId(),

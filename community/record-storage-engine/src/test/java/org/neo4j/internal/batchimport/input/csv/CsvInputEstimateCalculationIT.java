@@ -55,6 +55,7 @@ import org.neo4j.batchimport.api.Configuration;
 import org.neo4j.batchimport.api.IndexImporterFactory;
 import org.neo4j.batchimport.api.Monitor;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
 import org.neo4j.batchimport.api.input.InputChunk;
@@ -146,7 +147,7 @@ class CsvInputEstimateCalculationIT {
     void shouldCalculateCorrectEstimates() throws Exception {
         // given a couple of input files of various layouts
         Input input = generateData();
-        Input.Estimates estimates = input.validateAndEstimate(
+        Estimates estimates = input.validateAndEstimate(
                 new PropertyValueRecordSizeCalculator(
                         defaultFormat().property().getRecordSize(NO_STORE_HEADER),
                         GraphDatabaseInternalSettings.string_block_size.defaultValue(),
@@ -247,7 +248,7 @@ class CsvInputEstimateCalculationIT {
                 INSTANCE);
 
         // when
-        Input.Estimates estimates = input.validateAndEstimate(
+        Estimates estimates = input.validateAndEstimate(
                 new PropertyValueRecordSizeCalculator(
                         defaultFormat().property().getRecordSize(NO_STORE_HEADER),
                         GraphDatabaseInternalSettings.string_block_size.defaultValue(),

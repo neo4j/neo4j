@@ -46,7 +46,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.function.Predicate;
 import org.eclipse.collections.api.set.ImmutableSet;
 import org.neo4j.batchimport.api.Configuration;
-import org.neo4j.batchimport.api.input.Input;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.pagecache.ConfigurableIOBufferFactory;
 import org.neo4j.counts.CountsStore;
@@ -680,7 +680,7 @@ public class BatchingNeoStores implements AutoCloseable, MemoryStatsVisitor.Visi
         successful = true;
     }
 
-    public boolean determineDoubleRelationshipRecordUnits(Input.Estimates inputEstimates) {
+    public boolean determineDoubleRelationshipRecordUnits(Estimates inputEstimates) {
         doubleRelationshipRecordUnits = recordFormats.hasCapability(RecordStorageCapability.SECONDARY_RECORD_UNITS)
                 && inputEstimates.numberOfRelationships() > DOUBLE_RELATIONSHIP_RECORD_UNIT_THRESHOLD;
         return doubleRelationshipRecordUnits;

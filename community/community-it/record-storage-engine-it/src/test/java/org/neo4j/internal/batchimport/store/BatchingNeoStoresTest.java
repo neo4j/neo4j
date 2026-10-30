@@ -48,7 +48,7 @@ import org.assertj.core.data.Percentage;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.neo4j.batchimport.api.Configuration;
-import org.neo4j.batchimport.api.input.Input;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.configuration.GraphDatabaseSettings;
@@ -313,8 +313,8 @@ class BatchingNeoStoresTest {
                 config,
                 INSTANCE)) {
             stores.createNew();
-            Input.Estimates estimates =
-                    Input.knownEstimates(0, DOUBLE_RELATIONSHIP_RECORD_UNIT_THRESHOLD << 1, 0, 0, 0, 0, 0);
+            Estimates estimates =
+                    Estimates.knownEstimates(0, DOUBLE_RELATIONSHIP_RECORD_UNIT_THRESHOLD << 1, 0, 0, 0, 0, 0);
 
             // when
             boolean doubleUnits = stores.determineDoubleRelationshipRecordUnits(estimates);
@@ -340,8 +340,8 @@ class BatchingNeoStoresTest {
                 config,
                 INSTANCE)) {
             stores.createNew();
-            Input.Estimates estimates =
-                    Input.knownEstimates(0, DOUBLE_RELATIONSHIP_RECORD_UNIT_THRESHOLD >> 1, 0, 0, 0, 0, 0);
+            Estimates estimates =
+                    Estimates.knownEstimates(0, DOUBLE_RELATIONSHIP_RECORD_UNIT_THRESHOLD >> 1, 0, 0, 0, 0, 0);
 
             // when
             boolean doubleUnits = stores.determineDoubleRelationshipRecordUnits(estimates);
@@ -366,8 +366,8 @@ class BatchingNeoStoresTest {
                 Config.defaults(),
                 INSTANCE)) {
             stores.createNew();
-            Input.Estimates estimates =
-                    Input.knownEstimates(0, DOUBLE_RELATIONSHIP_RECORD_UNIT_THRESHOLD << 1, 0, 0, 0, 0, 0);
+            Estimates estimates =
+                    Estimates.knownEstimates(0, DOUBLE_RELATIONSHIP_RECORD_UNIT_THRESHOLD << 1, 0, 0, 0, 0, 0);
 
             // when
             boolean doubleUnits = stores.determineDoubleRelationshipRecordUnits(estimates);

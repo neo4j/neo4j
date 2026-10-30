@@ -30,7 +30,7 @@ import static org.neo4j.kernel.impl.store.format.RecordFormatSelector.defaultFor
 import java.util.function.LongSupplier;
 import org.junit.jupiter.api.Test;
 import org.neo4j.batchimport.api.Monitor;
-import org.neo4j.batchimport.api.input.Input;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.internal.batchimport.cache.MemoryStatsVisitor;
 
 class HeapSizeSanityCheckerTest {
@@ -57,7 +57,7 @@ class HeapSizeSanityCheckerTest {
         when(baseMemorySupplier.getAsLong()).thenReturn(gibiBytes(1));
         when(memoryUser1Supplier.getAsLong()).thenReturn(gibiBytes(1));
         when(memoryUser2Supplier.getAsLong()).thenReturn(gibiBytes(1));
-        Input.Estimates estimates = Input.knownEstimates(
+        Estimates estimates = Estimates.knownEstimates(
                 1_000_000_000, 10_000_000_000L, 2_000_000_000L, 0, gibiBytes(50), gibiBytes(100), 0);
 
         // when
@@ -76,7 +76,7 @@ class HeapSizeSanityCheckerTest {
         when(baseMemorySupplier.getAsLong()).thenReturn(gibiBytes(1));
         when(memoryUser1Supplier.getAsLong()).thenReturn(gibiBytes(1));
         when(memoryUser2Supplier.getAsLong()).thenReturn(gibiBytes(1));
-        Input.Estimates estimates = Input.knownEstimates(
+        Estimates estimates = Estimates.knownEstimates(
                 1_000_000_000, 10_000_000_000L, 2_000_000_000L, 0, gibiBytes(50), gibiBytes(100), 0);
 
         // when
@@ -95,7 +95,7 @@ class HeapSizeSanityCheckerTest {
         when(baseMemorySupplier.getAsLong()).thenReturn(gibiBytes(1));
         when(memoryUser1Supplier.getAsLong()).thenReturn(gibiBytes(1));
         when(memoryUser2Supplier.getAsLong()).thenReturn(gibiBytes(1));
-        Input.Estimates estimates = Input.knownEstimates(
+        Estimates estimates = Estimates.knownEstimates(
                 1_000_000_000, 10_000_000_000L, 2_000_000_000L, 0, gibiBytes(50), gibiBytes(100), 0);
 
         // when
@@ -115,7 +115,7 @@ class HeapSizeSanityCheckerTest {
         when(memoryUser2Supplier.getAsLong()).thenReturn(gibiBytes(1));
 
         when(actualHeapSizeSupplier.getAsLong()).thenReturn(gibiBytes(2));
-        Input.Estimates estimates = Input.knownEstimates(
+        Estimates estimates = Estimates.knownEstimates(
                 1_000_000_000, 10_000_000_000L, 2_000_000_000L, 0, gibiBytes(50), gibiBytes(100), 0);
 
         // when

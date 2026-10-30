@@ -209,54 +209,77 @@ public class FileImporter {
         return relationshipFiles;
     }
 
-    public void dryRun(ImportCommand.Base type) throws IOException {
+    public void dryRun(ImportCommand.Base type, boolean resumable) throws IOException {
         printOverview(true);
 
         try (var input = importInput(type.isIncrementalImport());
                 var jobScheduler = createInitialisedScheduler()) {
-            type.doDryRun(
-                    input,
-                    fileSystem,
-                    databaseLayout,
-                    databaseConfig,
-                    storageEngineFactory,
-                    jobScheduler,
-                    contextFactory,
-                    importConfig,
-                    () -> new IndexProvidersAccess() {
-                        @Override
-                        public IndexProviderMap access(
-                                PageCache pageCache,
-                                DatabaseLayout layout,
-                                DatabaseReadOnlyChecker readOnlyChecker,
-                                MemoryTracker memoryTracker) {
-                            return unsupported();
-                        }
-
-                        @Override
-                        public IndexProviderMap access(
-                                PageCache pageCache,
-                                DatabaseLayout layout,
-                                DatabaseReadOnlyChecker readOnlyChecker,
-                                TokenHolders tokenHolders) {
-                            return unsupported();
-                        }
-
-                        @Override
-                        public void close() {}
-
-                        private IndexProviderMap unsupported() {
-                            throw new UnsupportedOperationException(
-                                    "Indexes do not need to be accessed during a dry run");
-                        }
-                    },
-                    stdOut,
-                    verbose,
-                    numShards,
-                    monitor);
+            if (resumable) {
+                type.doDryRunUsingResumableImportEngine(
+                        input,
+                        fileSystem,
+                        databaseLayout,
+                        databaseConfig,
+                        storageEngineFactory,
+                        jobScheduler,
+                        contextFactory,
+                        importConfig,
+                        dryRunIndexProvidersAccess(),
+                        stdOut,
+                        verbose,
+                        numShards,
+                        monitor,
+                        inputEncoding,
+                        nodeFiles,
+                        relationshipFiles);
+            } else {
+                type.doDryRun(
+                        input,
+                        fileSystem,
+                        databaseLayout,
+                        databaseConfig,
+                        storageEngineFactory,
+                        jobScheduler,
+                        contextFactory,
+                        importConfig,
+                        dryRunIndexProvidersAccess(),
+                        stdOut,
+                        verbose,
+                        numShards,
+                        monitor);
+            }
         } catch (Exception ex) {
             throw csvImportExceptionWrapped(databaseLayout.getDatabaseName(), ex, type.importType());
         }
+    }
+
+    private static Supplier<IndexProvidersAccess> dryRunIndexProvidersAccess() {
+        return () -> new IndexProvidersAccess() {
+            @Override
+            public IndexProviderMap access(
+                    PageCache pageCache,
+                    DatabaseLayout layout,
+                    DatabaseReadOnlyChecker readOnlyChecker,
+                    MemoryTracker memoryTracker) {
+                return unsupported();
+            }
+
+            @Override
+            public IndexProviderMap access(
+                    PageCache pageCache,
+                    DatabaseLayout layout,
+                    DatabaseReadOnlyChecker readOnlyChecker,
+                    TokenHolders tokenHolders) {
+                return unsupported();
+            }
+
+            @Override
+            public void close() {}
+
+            private IndexProviderMap unsupported() {
+                throw new UnsupportedOperationException("Indexes do not need to be accessed during a dry run");
+            }
+        };
     }
 
     /**

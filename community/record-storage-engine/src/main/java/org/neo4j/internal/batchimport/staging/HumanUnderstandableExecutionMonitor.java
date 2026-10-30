@@ -32,7 +32,7 @@ import static org.neo4j.io.ByteUnit.bytesToString;
 
 import java.io.PrintStream;
 import org.neo4j.batchimport.api.Monitor;
-import org.neo4j.batchimport.api.input.Input;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.common.DependencyResolver;
 import org.neo4j.internal.batchimport.CountGroupsStage;
 import org.neo4j.internal.batchimport.DataImporter;
@@ -110,7 +110,7 @@ public class HumanUnderstandableExecutionMonitor implements ExecutionMonitor {
     @Override
     public void initialize(DependencyResolver dependencyResolver) {
         this.dependencyResolver = dependencyResolver;
-        Input.Estimates estimates = dependencyResolver.resolveDependency(Input.Estimates.class);
+        Estimates estimates = dependencyResolver.resolveDependency(Estimates.class);
         BatchingNeoStores neoStores = dependencyResolver.resolveDependency(BatchingNeoStores.class);
         IdMapper idMapper = dependencyResolver.resolveDependency(IdMapper.class);
 
@@ -149,7 +149,7 @@ public class HumanUnderstandableExecutionMonitor implements ExecutionMonitor {
         return totalMemoryUsageOf(neoStores);
     }
 
-    private static long nodesDiskUsage(Input.Estimates estimates, BatchingNeoStores neoStores) {
+    private static long nodesDiskUsage(Estimates estimates, BatchingNeoStores neoStores) {
         return // node store
         estimates.numberOfNodes() * neoStores.getNodeStore().getRecordSize()
                 +
@@ -157,7 +157,7 @@ public class HumanUnderstandableExecutionMonitor implements ExecutionMonitor {
                 estimates.numberOfNodeLabels();
     }
 
-    private static long relationshipsDiskUsage(Input.Estimates estimates, BatchingNeoStores neoStores) {
+    private static long relationshipsDiskUsage(Estimates estimates, BatchingNeoStores neoStores) {
         return estimates.numberOfRelationships()
                 * neoStores.getRelationshipStore().getRecordSize()
                 * (neoStores.usesDoubleRelationshipRecordUnits() ? 2 : 1);
@@ -171,7 +171,7 @@ public class HumanUnderstandableExecutionMonitor implements ExecutionMonitor {
             // - import nodes
             // - prepare id mapper
             initializeNodeImport(
-                    dependencyResolver.resolveDependency(Input.Estimates.class),
+                    dependencyResolver.resolveDependency(Estimates.class),
                     dependencyResolver.resolveDependency(IdMapper.class),
                     dependencyResolver.resolveDependency(BatchingNeoStores.class));
         } else if (execution.getStageName().equals(DataImporter.RELATIONSHIP_IMPORT_NAME)) {
@@ -180,7 +180,7 @@ public class HumanUnderstandableExecutionMonitor implements ExecutionMonitor {
             // Import relationships:
             // - import relationships
             initializeRelationshipImport(
-                    dependencyResolver.resolveDependency(Input.Estimates.class),
+                    dependencyResolver.resolveDependency(Estimates.class),
                     dependencyResolver.resolveDependency(IdMapper.class),
                     dependencyResolver.resolveDependency(BatchingNeoStores.class));
         } else if (execution.getStageName().equals(NodeDegreeCountStage.NAME)) {
@@ -220,7 +220,7 @@ public class HumanUnderstandableExecutionMonitor implements ExecutionMonitor {
         }
     }
 
-    private void initializeNodeImport(Input.Estimates estimates, IdMapper idMapper, BatchingNeoStores neoStores) {
+    private void initializeNodeImport(Estimates estimates, IdMapper idMapper, BatchingNeoStores neoStores) {
         long numberOfNodes = estimates.numberOfNodes();
         // A difficulty with the goal here is that we don't know how much work there is to be done in id mapper
         // preparation stage.
@@ -248,8 +248,7 @@ public class HumanUnderstandableExecutionMonitor implements ExecutionMonitor {
                         + defensivelyPadMemoryEstimate(idMapper.memoryEstimation(numberOfNodes))));
     }
 
-    private void initializeRelationshipImport(
-            Input.Estimates estimates, IdMapper idMapper, BatchingNeoStores neoStores) {
+    private void initializeRelationshipImport(Estimates estimates, IdMapper idMapper, BatchingNeoStores neoStores) {
         long numberOfRelationships = estimates.numberOfRelationships();
         startStage(
                 ImportStage.relationshipImport,

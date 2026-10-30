@@ -45,6 +45,7 @@ import org.neo4j.batchimport.api.BatchImporter;
 import org.neo4j.batchimport.api.IndexImporterFactory;
 import org.neo4j.batchimport.api.InputIterable;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
 import org.neo4j.batchimport.api.input.InputEntityVisitor;
@@ -475,7 +476,7 @@ class MultipleIndexPopulationStressIT {
             long nodePropSize = nodePropCount * Long.BYTES;
             long relPropCount = relCount * TOKENS.length / 2;
             long relPropSize = relPropCount * Long.BYTES;
-            return Input.knownEstimates(
+            return Estimates.knownEstimates(
                     nodeCount, relCount, nodePropCount, relPropCount, nodePropSize, relPropSize, labelCount);
         }
 

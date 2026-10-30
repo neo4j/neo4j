@@ -48,6 +48,7 @@ import org.neo4j.batchimport.api.Configuration;
 import org.neo4j.batchimport.api.IndexImporterFactory;
 import org.neo4j.batchimport.api.Monitor;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.Input;
 import org.neo4j.collection.Dependencies;
 import org.neo4j.configuration.Config;
@@ -182,7 +183,7 @@ public class ImportLogic implements Closeable {
         this.input = input;
         numberArrayFactory = auto(neoStore.fileSystem(), databaseDirectory, log);
         // Some temporary caches and indexes in the import
-        Input.Estimates inputEstimates = input.validateAndEstimate(
+        Estimates inputEstimates = input.validateAndEstimate(
                 neoStore.getPropertyStore().newValueEncodedSizeCalculator(), config.maxNumberOfWorkerThreads());
         cursorContext = contextFactory.create(ID_MAPPER_PREPARATION_TAG);
         inputIdLookup = new NodeInputIdPropertyLookup(
@@ -213,7 +214,7 @@ public class ImportLogic implements Closeable {
     }
 
     protected IdMapper instantiateIdMapper(
-            Input input, Input.Estimates inputEstimates, NodeInputIdPropertyLookup inputIdLookup) {
+            Input input, Estimates inputEstimates, NodeInputIdPropertyLookup inputIdLookup) {
         return IdMappers.idMapper(
                 input.idType(),
                 numberArrayFactory,

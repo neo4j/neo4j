@@ -26,7 +26,7 @@ import static org.neo4j.kernel.impl.store.format.RecordFormatSelector.defaultFor
 
 import org.junit.jupiter.api.Test;
 import org.neo4j.batchimport.api.Monitor;
-import org.neo4j.batchimport.api.input.Input;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.kernel.impl.store.format.RecordFormats;
 
 class EstimationSanityCheckerTest {
@@ -35,7 +35,7 @@ class EstimationSanityCheckerTest {
         // given
         RecordFormats formats = defaultFormat();
         Monitor monitor = mock(Monitor.class);
-        Input.Estimates estimates = Input.knownEstimates(
+        Estimates estimates = Estimates.knownEstimates(
                 formats.node().getMaxId() - 1000,
                 formats.relationship().getMaxId() - 1000,
                 0,
@@ -58,7 +58,7 @@ class EstimationSanityCheckerTest {
         // given
         RecordFormats formats = defaultFormat();
         Monitor monitor = mock(Monitor.class);
-        Input.Estimates estimates = Input.knownEstimates(
+        Estimates estimates = Estimates.knownEstimates(
                 formats.node().getMaxId() * 2,
                 formats.relationship().getMaxId() * 2,
                 0,
@@ -81,7 +81,7 @@ class EstimationSanityCheckerTest {
         // given
         RecordFormats formats = defaultFormat();
         Monitor monitor = mock(Monitor.class);
-        Input.Estimates estimates = Input.knownEstimates(
+        Estimates estimates = Estimates.knownEstimates(
                 1000, 1000, 0, 0, 0, 0, 0); // we don't care about the rest of the estimates in this checking
 
         // when

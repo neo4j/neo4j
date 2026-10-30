@@ -731,8 +731,7 @@ public class ImportCommand {
                             : !useLegacyImporter(importer.fileInputType(), resolvedDbFormat);
 
                     if (dryRun) {
-                        // future PR/rebase needs to use resumable flag to select who does dry run
-                        importer.dryRun(this);
+                        importer.dryRun(this, resumable);
                     } else {
                         try (var ignore = maybeLockChecker().maybeCheckLock(databaseLayout)) {
                             preImport(importContext, importer);
@@ -1095,6 +1094,25 @@ public class ImportCommand {
                 boolean verbose,
                 int numShards,
                 Monitor monitor)
+                throws IOException;
+
+        protected abstract void doDryRunUsingResumableImportEngine(
+                Input input,
+                FileSystemAbstraction fileSystem,
+                DatabaseLayout databaseLayout,
+                Config databaseConfig,
+                StorageEngineFactory storageEngineFactory,
+                JobScheduler jobScheduler,
+                CursorContextFactory contextFactory,
+                Configuration importConfig,
+                Supplier<IndexProvidersAccess> indexProvidersAccess,
+                PrintStream stdOut,
+                boolean verbose,
+                int numShards,
+                Monitor monitor,
+                Charset encoding,
+                Map<Set<String>, List<FileGroup>> nodeFileGroupsByAdditionalLabels,
+                Map<String, List<FileGroup>> relationshipFileGroupsByDefaultType)
                 throws IOException;
 
         protected abstract void doImport(
@@ -1535,6 +1553,52 @@ public class ImportCommand {
                     DatabaseCreationOptions.EMPTY_CREATION_OPTIONS,
                     HardwareValidation.INFORMATION);
             batchImporter.doDryRun(input, stdOut);
+        }
+
+        @Override
+        protected void doDryRunUsingResumableImportEngine(
+                Input input,
+                FileSystemAbstraction fileSystem,
+                DatabaseLayout databaseLayout,
+                Config databaseConfig,
+                StorageEngineFactory storageEngineFactory,
+                JobScheduler jobScheduler,
+                CursorContextFactory contextFactory,
+                Configuration importConfig,
+                Supplier<IndexProvidersAccess> indexProvidersAccess,
+                PrintStream stdOut,
+                boolean verbose,
+                int numShards,
+                Monitor monitor,
+                Charset encoding,
+                Map<Set<String>, List<FileGroup>> nodeFileGroupsByAdditionalLabels,
+                Map<String, List<FileGroup>> relationshipFileGroupsByDefaultType)
+                throws IOException {
+            var batchImporter = storageEngineFactory.batchImporter(
+                    databaseLayout,
+                    fileSystem,
+                    false,
+                    PageCacheTracer.NULL,
+                    importConfig,
+                    NullLogService.getInstance(),
+                    stdOut,
+                    verbose,
+                    DefaultAdditionalIds.EMPTY,
+                    new LogTailMetadataFactoryImpl(fileSystem),
+                    databaseConfig,
+                    monitor,
+                    jobScheduler,
+                    Collector.EMPTY,
+                    LogFilesInitializer.NULL,
+                    IndexImporterFactoryImpl.EMPTY,
+                    EmptyMemoryTracker.INSTANCE,
+                    contextFactory,
+                    indexProvidersAccess,
+                    numShards,
+                    DatabaseCreationOptions.EMPTY_CREATION_OPTIONS,
+                    HardwareValidation.INFORMATION);
+            batchImporter.doDryRunUsingResumableImportEngine(
+                    input, encoding, nodeFileGroupsByAdditionalLabels, relationshipFileGroupsByDefaultType, stdOut);
         }
 
         @Override

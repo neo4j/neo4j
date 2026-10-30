@@ -22,21 +22,21 @@ package org.neo4j.internal.batchimport;
 import static org.neo4j.io.ByteUnit.gibiBytes;
 import static org.neo4j.kernel.impl.store.NoStoreHeader.NO_STORE_HEADER;
 
-import org.neo4j.batchimport.api.input.Input;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.internal.batchimport.cache.GatheringMemoryStatsVisitor;
 import org.neo4j.internal.batchimport.cache.MemoryStatsVisitor;
 import org.neo4j.kernel.impl.store.format.RecordFormats;
 
 /**
  * Aims to collect logic for calculating memory usage, optimal heap size and more, mostly based on
- * {@link Input.Estimates}. The reason why we're trying so hard to calculate
+ * {@link Estimates}. The reason why we're trying so hard to calculate
  * these things is that for large imports... getting the balance between heap and off-heap memory just right
  * will allow the importer to use available memory and can mean difference between a failed and successful import.
  *
  * The calculated numbers are a bit on the defensive side, generally adding 10% to the numbers.
  */
 public class ImportMemoryCalculator {
-    public static long estimatedStoreSize(Input.Estimates estimates, RecordFormats recordFormats) {
+    public static long estimatedStoreSize(Estimates estimates, RecordFormats recordFormats) {
         long nodeSize = estimates.numberOfNodes() * recordFormats.node().getRecordSize(NO_STORE_HEADER);
         long relationshipSize =
                 estimates.numberOfRelationships() * recordFormats.relationship().getRecordSize(NO_STORE_HEADER);
@@ -67,7 +67,7 @@ public class ImportMemoryCalculator {
      * @param recordFormats {@link RecordFormats}, containing record sizes.
      * @return an optimal minimal heap size to use for this import.
      */
-    public static long optimalMinimalHeapSize(Input.Estimates estimates, RecordFormats recordFormats) {
+    public static long optimalMinimalHeapSize(Estimates estimates, RecordFormats recordFormats) {
         long estimatedStoreSize = estimatedStoreSize(estimates, recordFormats);
 
         return // working memory

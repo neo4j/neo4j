@@ -54,6 +54,7 @@ import org.apache.parquet.io.SeekableInputStream;
 import org.eclipse.collections.api.factory.Lists;
 import org.neo4j.batchimport.api.InputIterable;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.FileGroup;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
@@ -837,7 +838,7 @@ public class ParquetInput implements Input {
             }
         }
 
-        return Input.knownEstimates(
+        return Estimates.knownEstimates(
                 numberOfNodes,
                 numberOfRelationships,
                 numberOfNodeProperties,

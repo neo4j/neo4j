@@ -20,7 +20,7 @@
 package org.neo4j.batchimport.api;
 
 import java.util.List;
-import org.neo4j.batchimport.api.input.Input.Estimates;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.internal.schema.SchemaCommand;
 
 /**

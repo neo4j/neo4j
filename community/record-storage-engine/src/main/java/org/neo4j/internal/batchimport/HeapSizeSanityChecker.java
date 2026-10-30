@@ -23,13 +23,13 @@ import static org.neo4j.io.os.OsBeanUtil.VALUE_UNAVAILABLE;
 
 import java.util.function.LongSupplier;
 import org.neo4j.batchimport.api.Monitor;
-import org.neo4j.batchimport.api.input.Input;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.internal.batchimport.cache.MemoryStatsVisitor;
 import org.neo4j.io.os.OsBeanUtil;
 import org.neo4j.kernel.impl.store.format.RecordFormats;
 
 /**
- * Sanity checking of {@link Input.Estimates} against heap size and free memory.
+ * Sanity checking of {@link Estimates} against heap size and free memory.
  * Registers warnings onto a {@link Monitor}.
  */
 class HeapSizeSanityChecker {
@@ -48,7 +48,7 @@ class HeapSizeSanityChecker {
     }
 
     void sanityCheck(
-            Input.Estimates inputEstimates,
+            Estimates inputEstimates,
             RecordFormats recordFormats,
             MemoryStatsVisitor.Visitable baseMemory,
             MemoryStatsVisitor.Visitable... memoryVisitables) {

@@ -44,6 +44,7 @@ import org.apache.logging.log4j.util.TriConsumer;
 import org.neo4j.batchimport.api.InputIterable;
 import org.neo4j.batchimport.api.InputIterator;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
 import org.neo4j.batchimport.api.input.PropertySizeCalculator;
@@ -322,7 +323,7 @@ public class CsvInput implements Input {
     }
 
     @Override
-    public Input.Estimates validateAndEstimate(PropertySizeCalculator valueSizeCalculator, int numberOfThreads)
+    public Estimates validateAndEstimate(PropertySizeCalculator valueSizeCalculator, int numberOfThreads)
             throws IOException {
         final var state = new ValidationState();
         cachedNodeHeaders = state.getCachedNodeHeaders();
@@ -357,7 +358,7 @@ public class CsvInput implements Input {
         final var propPreAllocAdditional = CsvHeaderExtractor.propertyPreAllocateRounding(
                         nodeSample.propertySize.get() + relationshipSample.propertySize.get())
                 / 2;
-        return Input.knownEstimates(
+        return Estimates.knownEstimates(
                 nodeSample.entityCount.get(),
                 relationshipSample.entityCount.get(),
                 nodeSample.propertyCount.get(),

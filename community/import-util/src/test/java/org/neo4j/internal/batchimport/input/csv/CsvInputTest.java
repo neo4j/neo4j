@@ -92,6 +92,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.neo4j.batchimport.api.InputIterator;
 import org.neo4j.batchimport.api.input.ApplicationMode;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.Group;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
@@ -2119,9 +2120,9 @@ class CsvInputTest {
         assertThat(Files.size(compressedFile)).isLessThan(Files.size(uncompressedFile));
 
         // WHEN
-        Input.Estimates uncompressedEstimates =
+        Estimates uncompressedEstimates =
                 calculateEstimates(idType, NUMBER_OF_ESTIMATE_THREADS, List.of(uncompressedFile), emptyList());
-        Input.Estimates compressedEstimates =
+        Estimates compressedEstimates =
                 calculateEstimates(idType, NUMBER_OF_ESTIMATE_THREADS, List.of(compressedFile), emptyList());
 
         // then
@@ -2137,9 +2138,9 @@ class CsvInputTest {
         assertThat(Files.size(compressedFile)).isLessThan(Files.size(uncompressedFile));
 
         // WHEN
-        Input.Estimates uncompressedEstimates =
+        Estimates uncompressedEstimates =
                 calculateEstimates(idType, NUMBER_OF_ESTIMATE_THREADS, List.of(uncompressedFile), emptyList());
-        Input.Estimates compressedEstimates =
+        Estimates compressedEstimates =
                 calculateEstimates(idType, NUMBER_OF_ESTIMATE_THREADS, List.of(compressedFile), emptyList());
 
         // then the compressed and uncompressed should be _roughly_ equal. The thing with GZIP is that there's no
@@ -2175,7 +2176,7 @@ class CsvInputTest {
         // when
         var singleThreadedEstimates = calculateEstimates(INTEGER, 1, nodeDataFiles, relationshipDataFiles);
         assertThat(singleThreadedEstimates)
-                .isEqualTo(new Input.Estimates(1000, 2000, 1000, 2000, 16890, 34200, 1000, false, false));
+                .isEqualTo(new Estimates(1000, 2000, 1000, 2000, 16890, 34200, 1000, false, false));
         for (int i = 2; i < 6; i++) {
             var parallelEstimates = calculateEstimates(INTEGER, i, nodeDataFiles, relationshipDataFiles);
             // then
@@ -3568,7 +3569,7 @@ class CsvInputTest {
         return tokenHolder;
     }
 
-    private static void assertEstimatesEquals(Input.Estimates a, Input.Estimates b, double errorMargin) {
+    private static void assertEstimatesEquals(Estimates a, Estimates b, double errorMargin) {
         var margin = withPercentage(errorMargin * 100);
         assertThat(b.numberOfNodes()).isCloseTo(a.numberOfNodes(), margin);
         assertThat(b.numberOfNodeLabels()).isCloseTo(a.numberOfNodeLabels(), margin);
@@ -3579,7 +3580,7 @@ class CsvInputTest {
         assertThat(b.sizeOfRelationshipProperties()).isCloseTo(a.sizeOfRelationshipProperties(), margin);
     }
 
-    private Input.Estimates calculateEstimates(
+    private Estimates calculateEstimates(
             IdType idType, int numberOfThreads, List<Path> nodeDataFiles, List<Path> relationshipDataFiles)
             throws IOException {
         Input input = new CsvInput(

@@ -21,7 +21,7 @@ package org.neo4j.internal.batchimport.input;
 
 import java.util.function.BiConsumer;
 import org.neo4j.batchimport.api.Monitor;
-import org.neo4j.batchimport.api.input.Input;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.kernel.impl.store.format.RecordFormats;
 
 public class EstimationSanityChecker {
@@ -33,7 +33,7 @@ public class EstimationSanityChecker {
         this.monitor = monitor;
     }
 
-    public void sanityCheck(Input.Estimates estimates) {
+    public void sanityCheck(Estimates estimates) {
         sanityCheckEstimateWithMaxId(
                 estimates.numberOfNodes(), formats.node().getMaxId(), monitor::mayExceedNodeIdCapacity);
         sanityCheckEstimateWithMaxId(

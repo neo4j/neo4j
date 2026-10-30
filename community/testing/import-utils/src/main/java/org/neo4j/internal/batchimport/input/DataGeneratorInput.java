@@ -38,6 +38,7 @@ import java.util.function.Function;
 import org.neo4j.batchimport.api.InputIterable;
 import org.neo4j.batchimport.api.InputIterator;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.Group;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
@@ -166,7 +167,7 @@ public class DataGeneratorInput implements Input {
                 sampleProperties(sample(relationships(Collector.EMPTY), sampleSize), valueSizeCalculator);
         var nodes = dataDistribution.nodeCount;
         var relationships = dataDistribution.relationshipCount;
-        return Input.knownEstimates(
+        return Estimates.knownEstimates(
                 nodes,
                 relationships,
                 (long) (nodes * nodePropertyEstimate[0]),

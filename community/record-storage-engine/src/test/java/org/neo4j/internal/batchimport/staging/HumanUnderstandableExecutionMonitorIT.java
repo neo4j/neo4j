@@ -41,6 +41,7 @@ import org.neo4j.batchimport.api.Configuration;
 import org.neo4j.batchimport.api.IndexImporterFactory;
 import org.neo4j.batchimport.api.Monitor;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.Group;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
@@ -147,7 +148,7 @@ class HumanUnderstandableExecutionMonitorIT {
         HumanUnderstandableExecutionMonitor monitor =
                 new HumanUnderstandableExecutionMonitor(Monitor.NO_MONITOR, nullStream, nullStream);
         Dependencies dependencies = new Dependencies();
-        dependencies.satisfyDependency(Input.knownEstimates(10, 10, 10, 10, 10, 10, 10));
+        dependencies.satisfyDependency(Estimates.knownEstimates(10, 10, 10, 10, 10, 10, 10));
         BatchingNeoStores neoStores = mock(BatchingNeoStores.class);
         NodeStore nodeStore = mock(NodeStore.class, RETURNS_MOCKS);
         RelationshipStore relationshipStore = mock(RelationshipStore.class, RETURNS_MOCKS);

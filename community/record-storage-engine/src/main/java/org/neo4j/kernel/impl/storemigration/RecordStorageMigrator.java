@@ -52,9 +52,9 @@ import org.neo4j.batchimport.api.InputIterable;
 import org.neo4j.batchimport.api.InputIterator;
 import org.neo4j.batchimport.api.Monitor;
 import org.neo4j.batchimport.api.input.Collector;
+import org.neo4j.batchimport.api.input.Estimates;
 import org.neo4j.batchimport.api.input.IdType;
 import org.neo4j.batchimport.api.input.Input;
-import org.neo4j.batchimport.api.input.Input.Estimates;
 import org.neo4j.batchimport.api.input.InputChunk;
 import org.neo4j.batchimport.api.input.InputEntityVisitor;
 import org.neo4j.batchimport.api.input.ReadableGroups;
@@ -407,7 +407,7 @@ public class RecordStorageMigrator extends AbstractStoreMigrationParticipant {
             var legacyPropertyStore = legacyStore.getPropertyStore();
             var legacyRelStore = legacyStore.getRelationshipStore();
             var legacyNodeStore = legacyStore.getNodeStore();
-            Estimates estimates = Input.knownEstimates(
+            Estimates estimates = Estimates.knownEstimates(
                     legacyNodeStore.getIdGenerator().getHighId(),
                     legacyRelStore.getIdGenerator().getHighId(),
                     legacyPropertyStore.getIdGenerator().getHighId(),

@@ -20,7 +20,6 @@
 package org.neo4j.batchimport.api.input;
 
 import java.io.IOException;
-import java.io.Serializable;
 import java.util.Map;
 import org.neo4j.batchimport.api.BatchImporter;
 import org.neo4j.batchimport.api.InputIterable;
@@ -35,34 +34,6 @@ import org.neo4j.token.TokenHolders;
  */
 public interface Input extends AutoCloseable {
     String CONFIG_IDENTIFIER = "identifier";
-
-    /**
-     * @param numberOfNodes estimated number of nodes for the entire input.
-     * @param numberOfRelationships estimated number of relationships for the entire input.
-     * @param numberOfNodeProperties estimated number of node properties.
-     * @param numberOfRelationshipProperties estimated number of relationship properties.
-     * @param sizeOfNodeProperties estimated size that the estimated number of node properties will require on disk.
-     * This is a separate estimate since it depends on the type and size of the actual properties.
-     * @param sizeOfRelationshipProperties estimated size that the estimated number of relationship properties will require on disk.
-     * This is a separate estimate since it depends on the type and size of the actual properties.
-     * @param numberOfNodeLabels estimated number of node labels. Examples:
-     * <ul>
-     * <li>2 nodes, 1 label each ==> 2</li>
-     * <li>1 node, 2 labels each ==> 2</li>
-     * <li>2 nodes, 2 labels each ==> 4</li>
-     * </ul>
-     */
-    record Estimates(
-            long numberOfNodes,
-            long numberOfRelationships,
-            long numberOfNodeProperties,
-            long numberOfRelationshipProperties,
-            long sizeOfNodeProperties,
-            long sizeOfRelationshipProperties,
-            long numberOfNodeLabels,
-            boolean containsNodeUpdates,
-            boolean containsRelationshipUpdates)
-            implements Serializable {}
 
     /**
      * Provides all node data for an import.
@@ -173,48 +144,6 @@ public interface Input extends AutoCloseable {
         };
     }
 
-    static Estimates knownEstimates(
-            long numberOfNodes,
-            long numberOfRelationships,
-            long numberOfNodeProperties,
-            long numberOfRelationshipProperties,
-            long sizeOfNodeProperties,
-            long sizeOfRelationshipProperties,
-            long numberOfNodeLabels) {
-        return knownEstimates(
-                numberOfNodes,
-                numberOfRelationships,
-                numberOfNodeProperties,
-                numberOfRelationshipProperties,
-                sizeOfNodeProperties,
-                sizeOfRelationshipProperties,
-                numberOfNodeLabels,
-                false,
-                false);
-    }
-
-    static Estimates knownEstimates(
-            long numberOfNodes,
-            long numberOfRelationships,
-            long numberOfNodeProperties,
-            long numberOfRelationshipProperties,
-            long sizeOfNodeProperties,
-            long sizeOfRelationshipProperties,
-            long numberOfNodeLabels,
-            boolean containsNodeUpdates,
-            boolean containsRelationshipUpdates) {
-        return new Estimates(
-                numberOfNodes,
-                numberOfRelationships,
-                numberOfNodeProperties,
-                numberOfRelationshipProperties,
-                sizeOfNodeProperties,
-                sizeOfRelationshipProperties,
-                numberOfNodeLabels,
-                containsNodeUpdates,
-                containsRelationshipUpdates);
-    }
-
     class Delegate implements Input {
         protected final Input delegate;
 
@@ -271,7 +200,7 @@ public interface Input extends AutoCloseable {
 
     static Input estimatesCachingInput(Input actual) {
         return new Input.Delegate(actual) {
-            private Input.Estimates estimates;
+            private Estimates estimates;
 
             @Override
             public Estimates validateAndEstimate(PropertySizeCalculator valueSizeCalculator, int numberOfThreads)

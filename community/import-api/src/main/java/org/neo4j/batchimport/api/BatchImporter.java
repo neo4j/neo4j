@@ -58,6 +58,16 @@ public interface BatchImporter extends Closeable {
         throw new UnsupportedOperationException("Resumable import is not supported like this.");
     }
 
+    default void doDryRunUsingResumableImportEngine(
+            Input input,
+            Charset encoding,
+            Map<Set<String>, List<FileGroup>> nodeFileGroupsByAdditionalLabels,
+            Map<String, List<FileGroup>> relationshipFileGroupsByDefaultType,
+            PrintStream output)
+            throws IOException {
+        throw new UnsupportedOperationException("Resumable dry run is not supported like this.");
+    }
+
     @Override
     default void close() throws IOException {}
 }
