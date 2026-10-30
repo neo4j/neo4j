@@ -161,6 +161,16 @@ final class RegularCypherSteps @Inject() (
     }
   }
 
+  def registerProcedures(procedure: Class[?], names: Seq[QualifiedName]): Unit = {
+    db.registerProcedure(procedure)
+    registeredProcedures = registeredProcedures ++ names
+  }
+
+  def registerFunction(function: Class[?], name: QualifiedName): Unit = {
+    db.registerFunction(function)
+    registeredProcedures = registeredProcedures.appended(name)
+  }
+
   override def registerProcedure(
     signature: String,
     results: DataTable,

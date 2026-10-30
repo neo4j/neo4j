@@ -52,7 +52,6 @@ case object ParsePipelineTransformer extends StepSequencer.Step {
     ResolveLocalFunctions,
     ResolveLocalProceduresStep1,
     UnresolveShadowedFunctions,
-    ProcedureRelocator,
     ResolveCallables,
     ResolveLocalProceduresStep2,
     ExtractLocalDefinitions

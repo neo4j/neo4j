@@ -233,8 +233,7 @@ class CypherParsing(
       resolveCallables = StrictResolveCallables(resolver),
       extractLiterals = config.extractLiterals,
       parameterTypeMapping = paramTypes,
-      resolveSimpleDynamicExpressions = config.resolveSimpleDynamicExpressions,
-      enabledVirtualGraph = config.useVirtualGraph
+      resolveSimpleDynamicExpressions = config.resolveSimpleDynamicExpressions
     )
     (startState, context, parsingConfig)
   }
@@ -257,7 +256,6 @@ case class CypherParsingConfig(
   obfuscateLiterals: () => Boolean = () => false,
   queryRouterForCompositeEnabled: Boolean = false,
   resolveSimpleDynamicExpressions: Boolean = false,
-  useVirtualGraph: Boolean = false,
   exposeFullyObfuscatedQueryView: Boolean = true
 )
 
@@ -297,8 +295,6 @@ object CypherParsingConfig {
       )
     }
 
-    val enabledVirtualGraph: Boolean = cypherConfiguration.useVirtualGraph
-
     val exposeFullyObfuscatedQueryView: Boolean = {
       AssertMacros3.checkOnlyWhenAssertionsAreEnabled(
         !GraphDatabaseInternalSettings.expose_fully_obfuscated_query_view.dynamic()
@@ -313,7 +309,6 @@ object CypherParsingConfig {
       () => cypherConfiguration.obfuscateLiterals,
       cypherConfiguration.allowCompositeQueries,
       resolveSimpleDynamicExpressions,
-      enabledVirtualGraph,
       exposeFullyObfuscatedQueryView
     )
   }

@@ -129,7 +129,6 @@ case class FabricFrontEnd(
       extractLiterals = cypherConfig.extractLiterals,
       parameterTypeMapping = ParameterValueTypeHelper.asCypherTypeMap(params, cypherConfig.useParameterSizeHint),
       resolveSimpleDynamicExpressions = cypherConfig.resolveSimpleDynamicExpressions,
-      enabledVirtualGraph = cypherConfig.useVirtualGraph,
       isFabricPipeline = true
     )
 

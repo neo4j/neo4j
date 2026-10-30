@@ -320,14 +320,6 @@ class CypherConfiguration private (val config: Config) {
   val displayPlannerVersion: Boolean =
     config.get(GraphDatabaseInternalSettings.display_planner_version).booleanValue()
 
-  val useVirtualGraph: Boolean =
-    if (config.getDeclaredSettings.containsKey("internal.virtual_graph.enabled")) {
-      val setting = config.getSetting("internal.virtual_graph.enabled")
-      java.lang.Boolean.TRUE == config.get(setting)
-    } else {
-      false
-    }
-
   val exposeFullyObfuscatedQueryView: Boolean =
     config.get(GraphDatabaseInternalSettings.expose_fully_obfuscated_query_view).booleanValue()
 
