@@ -1464,6 +1464,152 @@ class UndirectedShortestLoopCursorTest {
     }
 
     @Test
+    void shouldPreferOddLoopOverEvenLoopMetEarlierAtDepthTwoInSingleUndirectedLoop() throws KernelException {
+        try (var fixture = new Fixture()) {
+            Write write = fixture.tx.dataWrite();
+            int rel = fixture.tx.tokenWrite().relationshipTypeGetOrCreateForName("R");
+            //          (start)
+            //          /     \
+            //        (a)     (b)
+            //         |     /   \
+            //        (c)--(e)   (d)
+            //         |          |
+            //         +---(m)----+
+            //
+            // The loop through c - e has length five and the loop through m length six. Both are found at depth
+            // two, and c can meet m before it reaches e.
+            long start = write.nodeCreate();
+            long a = write.nodeCreate();
+            long b = write.nodeCreate();
+            long d = write.nodeCreate();
+            long c = write.nodeCreate();
+            long e = write.nodeCreate();
+            long m = write.nodeCreate();
+            long startToA = write.relationshipCreate(start, rel, a);
+            long startToB = write.relationshipCreate(start, rel, b);
+            long aToC = write.relationshipCreate(a, rel, c);
+            write.relationshipCreate(b, rel, d);
+            long bToE = write.relationshipCreate(b, rel, e);
+            write.relationshipCreate(d, rel, m);
+            write.relationshipCreate(c, rel, m);
+            long cToE = write.relationshipCreate(c, rel, e);
+
+            try (var cursor = fixture.undirectedSingleLoopCursor(start)) {
+                assertThat(cursor.next()).isTrue();
+                assertThat(cursor.path())
+                        .isIn(
+                                pathReference(
+                                        new long[] {start, a, c, e, b, start},
+                                        new long[] {startToA, aToC, cToE, bToE, startToB}),
+                                pathReference(
+                                        new long[] {start, b, e, c, a, start},
+                                        new long[] {startToB, bToE, cToE, aToC, startToA}));
+                assertThat(cursor.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
+    void shouldFindOddLoopThroughADirectionDependentRelationshipFilterInSingleUndirectedLoop() throws KernelException {
+        try (var fixture = new Fixture()) {
+            Write write = fixture.tx.dataWrite();
+            int rel = fixture.tx.tokenWrite().relationshipTypeGetOrCreateForName("R");
+            //          (start)
+            //          /     \
+            //        (a)     (b)
+            //         |     /   \
+            //        (c)--(e)   (d)
+            //         |          |
+            //         +---(m)----+
+            //
+            // The filter lets c reach e but not e reach c, so the loop of length five is only found from c, also
+            // when c meets m first.
+            long start = write.nodeCreate();
+            long a = write.nodeCreate();
+            long b = write.nodeCreate();
+            long d = write.nodeCreate();
+            long c = write.nodeCreate();
+            long e = write.nodeCreate();
+            long m = write.nodeCreate();
+            long startToA = write.relationshipCreate(start, rel, a);
+            long startToB = write.relationshipCreate(start, rel, b);
+            long aToC = write.relationshipCreate(a, rel, c);
+            write.relationshipCreate(b, rel, d);
+            long bToE = write.relationshipCreate(b, rel, e);
+            write.relationshipCreate(d, rel, m);
+            write.relationshipCreate(c, rel, m);
+            long cToE = write.relationshipCreate(c, rel, e);
+
+            Predicate<RelationshipTraversalEntities> relationshipFilter =
+                    r -> !(r.relationshipReference() == cToE && r.originNodeReference() == e);
+            try (var cursor = fixture.undirectedSingleLoopCursor(start, relationshipFilter)) {
+                assertThat(cursor.next()).isTrue();
+                assertThat(cursor.path())
+                        .isIn(
+                                pathReference(
+                                        new long[] {start, a, c, e, b, start},
+                                        new long[] {startToA, aToC, cToE, bToE, startToB}),
+                                pathReference(
+                                        new long[] {start, b, e, c, a, start},
+                                        new long[] {startToB, bToE, cToE, aToC, startToA}));
+                assertThat(cursor.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
+    void shouldFindOddLoopInAnUnexpandedNodeAfterAnEvenLoopInSingleUndirectedLoop() throws KernelException {
+        try (var fixture = new Fixture()) {
+            Write write = fixture.tx.dataWrite();
+            int rel = fixture.tx.tokenWrite().relationshipTypeGetOrCreateForName("R");
+            //                 (start)
+            //                /       \
+            //             (a)         (b)
+            //          /  /  \  \    /  \  \
+            //      (c1)(c2)(c3)(x)-(y)(d1)(d2)
+            //         \  |  /           |  /
+            //          +-+-+----(m)-----+-+
+            //
+            // The c and d nodes all reach m, so the loop of length six is met early in depth two. The loop of
+            // length five goes through x - y.
+            long start = write.nodeCreate();
+            long a = write.nodeCreate();
+            long b = write.nodeCreate();
+            long m = write.nodeCreate();
+            long startToA = write.relationshipCreate(start, rel, a);
+            long startToB = write.relationshipCreate(start, rel, b);
+            for (int i = 0; i < 3; i++) {
+                long c = write.nodeCreate();
+                write.relationshipCreate(a, rel, c);
+                write.relationshipCreate(c, rel, m);
+            }
+            for (int i = 0; i < 2; i++) {
+                long d = write.nodeCreate();
+                write.relationshipCreate(b, rel, d);
+                write.relationshipCreate(d, rel, m);
+            }
+            long x = write.nodeCreate();
+            long y = write.nodeCreate();
+            long aToX = write.relationshipCreate(a, rel, x);
+            long bToY = write.relationshipCreate(b, rel, y);
+            long xToY = write.relationshipCreate(x, rel, y);
+
+            try (var cursor = fixture.undirectedSingleLoopCursor(start)) {
+                assertThat(cursor.next()).isTrue();
+                assertThat(cursor.path())
+                        .isIn(
+                                pathReference(
+                                        new long[] {start, a, x, y, b, start},
+                                        new long[] {startToA, aToX, xToY, bToY, startToB}),
+                                pathReference(
+                                        new long[] {start, b, y, x, a, start},
+                                        new long[] {startToB, bToY, xToY, aToX, startToA}));
+                assertThat(cursor.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
     void shouldPreferSelfLoopOverTwoNodeLoopMetEarlierInSingleUndirectedLoop() throws KernelException {
         try (var fixture = new Fixture()) {
             Write write = fixture.tx.dataWrite();

@@ -104,7 +104,6 @@ public final class UndirectedSingleShortestLoopCursor extends UndirectedShortest
             // Level d detects loops of length 2d+1 and 2d+2; keep going while the shorter one fits.
             while (Loop.LOOP_IN_CURRENT_FRONTIER.loopLength(currentDepth) <= maxDepth) {
                 currentRoots.clear();
-                PathReference evenLoop = null;
                 while (currentFrontierIterator.hasNext()) {
                     long origin = currentFrontierIterator.next();
                     currentRoots.add(roots.get(origin));
@@ -148,16 +147,26 @@ public final class UndirectedSingleShortestLoopCursor extends UndirectedShortest
                                             return true;
                                         }
                                         // An even loop is one longer than an odd loop a later origin in this level
-                                        // may still close; hold the first one until the level is done.
-                                        if (evenLoop == null) {
-                                            evenLoop = createPath(
-                                                    pathTracing,
-                                                    foundNode,
-                                                    selectionCursor.relationshipReference(),
-                                                    origin,
-                                                    pathLength,
-                                                    currentDepth);
-                                        }
+                                        // may still close, so only that odd loop can beat it. The next frontier is
+                                        // never used from here on.
+                                        PathReference evenLoop = createPath(
+                                                pathTracing,
+                                                foundNode,
+                                                selectionCursor.relationshipReference(),
+                                                origin,
+                                                pathLength,
+                                                currentDepth);
+                                        PathReference oddLoop = findOddLoop(
+                                                origin,
+                                                selectionCursor,
+                                                currentFrontierIterator,
+                                                currentFrontier,
+                                                pathTracing,
+                                                roots,
+                                                currentDepth);
+                                        this.pathReference = oddLoop != null ? oddLoop : evenLoop;
+                                        closeInternal();
+                                        return true;
                                     }
                                 }
                                 case NO_LOOP -> {
@@ -172,11 +181,6 @@ public final class UndirectedSingleShortestLoopCursor extends UndirectedShortest
                     if (relCount == 1 && startNode == origin) {
                         return false;
                     } // If there is just one relation from startNode then we cannot find a loop (in trail mode)
-                }
-                if (evenLoop != null) {
-                    this.pathReference = evenLoop;
-                    closeInternal();
-                    return true;
                 }
                 if (nextFrontier.isEmpty()) {
                     return false;
@@ -199,6 +203,65 @@ public final class UndirectedSingleShortestLoopCursor extends UndirectedShortest
             nextFrontier.close();
             roots.close();
         }
+    }
+
+    /**
+     * Scans the rest of a level for a loop that closes inside the current frontier, without building the next
+     * frontier. The scan starts with the relationships of {@code origin} that {@code originRelationships} has not
+     * yet returned.
+     */
+    private PathReference findOddLoop(
+            long origin,
+            RelationshipTraversalCursor originRelationships,
+            LongIterator remainingOrigins,
+            HeapTrackingLongHashSet currentFrontier,
+            HeapTrackingLongObjectHashMap<Trace> pathTracing,
+            HeapTrackingLongLongHashMap roots,
+            int currentDepth) {
+        PathReference oddLoop =
+                findOddLoopFrom(origin, originRelationships, currentFrontier, pathTracing, roots, currentDepth);
+        while (oddLoop == null && remainingOrigins.hasNext()) {
+            long next = remainingOrigins.next();
+            oddLoop = findOddLoopFrom(next, relationshipsOf(next), currentFrontier, pathTracing, roots, currentDepth);
+        }
+        return oddLoop;
+    }
+
+    private RelationshipTraversalCursor relationshipsOf(long node) {
+        read.singleNode(node, nodeCursor);
+        if (!nodeCursor.next()) {
+            throw EntityNotFoundException.nodeUnexpectedlyDeleted(node);
+        }
+        return RelationshipSelections.allCursor(relCursor, nodeCursor, types);
+    }
+
+    private PathReference findOddLoopFrom(
+            long origin,
+            RelationshipTraversalCursor relationships,
+            HeapTrackingLongHashSet currentFrontier,
+            HeapTrackingLongObjectHashMap<Trace> pathTracing,
+            HeapTrackingLongLongHashMap roots,
+            int currentDepth) {
+        long originRoot = roots.get(origin);
+        while (relationships.next()) {
+            if (relationshipsFilter.test(relationships)) {
+                long foundNode = relationships.otherNodeReference();
+                boolean selfLoop = origin == startNode && foundNode == startNode;
+                boolean closesInFrontier = foundNode != origin
+                        && currentFrontier.contains(foundNode)
+                        && roots.get(foundNode) != originRoot;
+                if (selfLoop || closesInFrontier) {
+                    return createPath(
+                            pathTracing,
+                            foundNode,
+                            relationships.relationshipReference(),
+                            origin,
+                            Loop.LOOP_IN_CURRENT_FRONTIER.loopLength(currentDepth),
+                            currentDepth);
+                }
+            }
+        }
+        return null;
     }
 
     /**
