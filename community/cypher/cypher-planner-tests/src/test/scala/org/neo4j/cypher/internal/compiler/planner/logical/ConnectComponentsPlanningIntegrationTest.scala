@@ -1989,4 +1989,37 @@ class ConnectComponentsPlanningIntegrationTest extends CypherPlannerTestSuite wi
 
     }
   }
+
+  test("should project a constant sort key only after connecting components with zero cardinality") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(10)
+      // previously Sort was pushed down into both branches of Cartesian due to 0 cardinality/cost
+      .setRelationshipCardinality("()-[:R]->()", 0)
+      .setRelationshipCardinality("()-[:S]->()", 0)
+      .build()
+
+    val query =
+      """MATCH (a)-[:R]-(), (c)-[:S]-()
+        |RETURN 1
+        |ORDER BY 1
+        |""".stripMargin
+
+    val (plan, candidates) = planner.planAndRecordCostComparisonCandidates(query)
+
+    plan.stripProduceResults should equal(
+      planner.subPlanBuilder()
+        .sort("1 ASC")
+        .projection("1 AS 1")
+        .cartesianProduct()
+        .|.relationshipTypeScan("()-[:S]-()")
+        .relationshipTypeScan("()-[:R]-()")
+        .build()
+    )(SymmetricalLogicalPlanEquality)
+
+    candidates.foreach { (candidatePlan: LogicalPlan) =>
+      withClue(candidatePlan) {
+        candidatePlan.folder.findAllByClass[Sort].size should be <= 1
+      }
+    }
+  }
 }

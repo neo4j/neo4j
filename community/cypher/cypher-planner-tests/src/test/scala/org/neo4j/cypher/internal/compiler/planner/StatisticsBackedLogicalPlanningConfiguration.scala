@@ -2232,6 +2232,10 @@ class StatisticsBackedLogicalPlanningConfiguration(
     (result.logicalPlanState.logicalPlan, result.recordedCostComparisonCandidates)
   }
 
+  def planAndRecordCostComparisonCandidates(query: String): (LogicalPlan, ListSet[LogicalPlan]) = {
+    planAndRecordCostComparisonCandidates(randomVersion(), query)
+  }
+
   private def doPlan(
     version: CypherVersion,
     queryString: String,

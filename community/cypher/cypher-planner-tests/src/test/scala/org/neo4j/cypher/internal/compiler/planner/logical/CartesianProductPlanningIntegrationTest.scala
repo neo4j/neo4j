@@ -337,7 +337,7 @@ class CartesianProductPlanningIntegrationTest extends CypherPlannerTestSuite
     )(SymmetricalLogicalPlanEquality)
   }
 
-  test("Plans ExpandInto on top of CartesianProduct for single relationship - Generic ORDER BY solved in LHS") {
+  test("Plans ExpandInto on top of CartesianProduct for single relationship - Generic ORDER BY solved after expand") {
     val planner = plannerBuilder()
       .setAllNodesCardinality(10)
       .setAllRelationshipsCardinality(100)
@@ -352,11 +352,11 @@ class CartesianProductPlanningIntegrationTest extends CypherPlannerTestSuite
 
     val plan = planner.plan(query).stripProduceResults
     plan should (equal(planner.subPlanBuilder()
+      .sort("1 ASC")
+      .projection("1 AS 1")
       .expandInto("(a)-[*1..2]-(b)")
       .cartesianProduct()
       .|.nodeByIdSeek("b", Set(), 0)
-      .sort("1 ASC")
-      .projection("1 AS 1")
       .nodeByIdSeek("a", Set(), 0)
       .build()) or
       equal(planner.subPlanBuilder()
@@ -365,8 +365,6 @@ class CartesianProductPlanningIntegrationTest extends CypherPlannerTestSuite
         .expandInto("(a)-[*1..2]-(b)")
         .cartesianProduct()
         .|.nodeByIdSeek("a", Set(), 0)
-        .sort("1 ASC")
-        .projection("1 AS 1")
         .nodeByIdSeek("b", Set(), 0)
         .build()))
   }
