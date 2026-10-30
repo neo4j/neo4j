@@ -301,6 +301,37 @@ abstract class TransactionApplyTestBase[CONTEXT <: RuntimeContext](
       )
   }
 
+  test("should return the aliased imported variable when the RHS projection aliases it") {
+    val input = inputValues((1 to 6).map(Array[Any](_)): _*)
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("i", "k")
+      .transactionApply(batchSize = 2, concurrency = TransactionConcurrency.Serial, onErrorBehaviour = OnErrorContinue)
+      .|.projection("i AS k")
+      .|.argument("i")
+      .input(variables = Seq("i"))
+      .build(readOnly = false)
+
+    val result = execute(logicalQuery, runtime, input)
+
+    result should beColumns("i", "k").withRows(inOrder((1 to 6).map(i => Array[Any](i, i))))
+  }
+
+  test("should return the aliased imported node when the RHS projection aliases it") {
+    val nodes = givenGraph(nodeGraph(4))
+    val input = inputValues(nodes.map(n => Array[Any](n)): _*)
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("x", "y")
+      .transactionApply(batchSize = 2, concurrency = TransactionConcurrency.Serial, onErrorBehaviour = OnErrorContinue)
+      .|.projection("x AS y")
+      .|.argument("x")
+      .input(nodes = Seq("x"))
+      .build(readOnly = false)
+
+    val result = execute(logicalQuery, runtime, input)
+
+    result should beColumns("x", "y").withRows(inOrder(nodes.map(n => Array[Any](n, n))))
+  }
+
   test("should handle RHS with R/W dependencies on both branches of union - with aggregation on top") {
     // given
     val nodeCountA = 7
