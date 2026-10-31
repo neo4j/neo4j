@@ -591,6 +591,41 @@ abstract class TransactionApplyTestBase[CONTEXT <: RuntimeContext](
     nodes.size shouldBe Math.pow(2, numberOfIterations)
   }
 
+  test("should seek by an argument the nodes that an earlier transactionApply committed") {
+    givenGraph {
+      nodeIndex("Label", "prop")
+    }
+    val inputRows = (0 until 10).map(i => Array[Any](i.toLong))
+
+    val query = new LogicalQueryBuilder(this)
+      .produceResults("x", "sameNode")
+      .projection("m = n AS sameNode")
+      .transactionApplyRandomErrorBehaviour(this)(4)
+      .|.setNodeProperty("m", "seen", "x")
+      .|.nodeIndexOperator("m:Label(prop = x)", argumentIds = Set("x"))
+      // descending, so the first seek is for the node committed last
+      .sort("x DESC")
+      .transactionApply(3)
+      .|.create(createNodeWithProperties("n", Seq("Label"), "{prop: x}"))
+      .|.argument("x")
+      .input(variables = Seq("x"))
+      // in pipelined runtime, transactions of 3 and 4 rows and morsels of 5 rows end on different rows
+      .withMorselSize(5)
+      .build(readOnly = false)
+
+    val result = execute(query, runtime, inputValues(inputRows: _*))
+
+    result should beColumns("x", "sameNode")
+      .withRows(inputRows.map(row => Array[Any](row(0), true)))
+      .withStatistics(
+        nodesCreated = 10,
+        labelsAdded = 10,
+        propertiesSet = 20,
+        transactionsStarted = 8,
+        transactionsCommitted = 8
+      )
+  }
+
   test("statistics should report data creation from subqueries") {
     val query = new LogicalQueryBuilder(this)
       .produceResults("prop")
