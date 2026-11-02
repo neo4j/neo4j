@@ -20,7 +20,7 @@
 package org.neo4j.cypher.internal.compiler.planner.logical
 
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
-import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.SearchWithComplexPatternConverter
+import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.SearchMatchFilterConverter
 import org.neo4j.cypher.internal.compiler.planner.logical.Metrics.CardinalityModel
 import org.neo4j.cypher.internal.compiler.planner.logical.Metrics.LabelInfo
 import org.neo4j.cypher.internal.compiler.planner.logical.Metrics.QueryGraphCardinalityModel
@@ -240,7 +240,7 @@ class StatisticsBackedCardinalityModel(
       val subQueryCardinality = {
         horizon match {
           // check if this is a synthetic subquery built for SEARCH with MATCH-filter
-          case SearchWithComplexPatternConverter.MatchFilterSubquery(matchWithSearchQueryGraph) =>
+          case SearchMatchFilterConverter.MatchFilterSubquery(matchWithSearchQueryGraph) =>
             calculateCardinalityForQueryGraph(
               matchWithSearchQueryGraph,
               cardinalityAndInput.labelInfo,

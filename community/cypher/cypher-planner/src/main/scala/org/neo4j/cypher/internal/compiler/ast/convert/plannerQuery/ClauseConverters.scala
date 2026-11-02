@@ -668,13 +668,24 @@ case class ClauseConverters(statementConverters: StatementConverters) extends La
         (acc, selections)
       }
 
-    SearchWithComplexPatternConverter(
+    SearchMatchFilterConverter(
       statementConverters,
       anonymousVariableNameGenerator,
       cancellationChecker,
-      isShardedDatabase = statementConverters.isShardedDatabase
+      isShardedDatabase = statementConverters.isShardedDatabase,
+      useMatchFilterForSimplePatterns = statementConverters.useMatchFilterForSimplePatterns,
+      searchPredicatesSolvedByIndex = statementConverters.searchPredicatesSolvedByIndex
     )
-      .convertIfExists(accWithMaybeHorizon, clause, tailClauses)
+      .convertIfExists(
+        accWithMaybeHorizon,
+        clause,
+        tailClauses,
+        QueryGraph(
+          selections = remainingSelections -- inlinedSearchClausePredicates(SearchClause.fromAstOption(clause.search)),
+          searchClause = SearchClause.fromAstOption(clause.search),
+          argumentIds = accWithMaybeHorizon.currentlyAvailableVariables
+        ).addPathPatterns(pathPatterns)
+      )
       .getOrElse {
         if (clause.optional) {
           accWithMaybeHorizon.amendQueryGraph { qg =>

@@ -326,6 +326,10 @@ class SpdVectorSearchPlanningIntegrationTest extends CypherPlannerTestSuite
         getValueFromIndex = Map("content" -> DoNotGetValue)
       )
       .build()
+
+    planBuilder
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build().plan(CypherVersion.Cypher25, query).stripProduceResults shouldEqual plan
   }
 
   test(
@@ -355,6 +359,10 @@ class SpdVectorSearchPlanningIntegrationTest extends CypherPlannerTestSuite
           getValueFromIndex = Map("description" -> DoNotGetValue)
         )
         .build()
+
+    planBuilder
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build().plan(CypherVersion.Cypher25, query).stripProduceResults shouldEqual plan
   }
 
   test("complex pattern should use collect_distinct_ids on a sharded property database") {
@@ -423,6 +431,57 @@ class SpdVectorSearchPlanningIntegrationTest extends CypherPlannerTestSuite
       )
       .filter(andsReorderableAst(hasLabels(info0.unbacktick, "Info"), hasLabels(message1.unbacktick, "Message")))
       .relationshipTypeScan(s"($info0)-[:KNOWS]->($message1)")
+      .build()
+  }
+
+  test(
+    "simple pattern with WHERE predicate should use match-filter and not get the property value from node vector index"
+  ) {
+    val planner = planBuilder
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build()
+    val query =
+      """MATCH (m) WHERE m.content CONTAINS "Malmo"
+        |  SEARCH m IN (
+        |    VECTOR INDEX messageContent
+        |    FOR $embedding
+        |    LIMIT 10
+        |  )
+        |RETURN m
+        |""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection("record.inner_m AS m")
+      .unwind("group.rows AS record")
+      .apply()
+      .|.valueHashJoin("group.inner_m = m")
+      .|.|.nodeVectorIndexSearch(
+        "m",
+        Seq("Message"),
+        Seq("content"),
+        "messageContent",
+        "$embedding",
+        "10",
+        argumentIds = Set("candidateIds"),
+        getValueFromIndex = Map("content" -> DoNotGetValue),
+        entityFilter = matchEntities(varFor("candidateIds"))
+      )
+      .|.unwind("groups AS group")
+      .|.argument("candidateIds", "groups")
+      .aggregation(
+        Map.empty,
+        Map(
+          "candidateIds" -> collectDistinctIds(id(varFor("inner_m"))),
+          "groups" -> collect(mapOf("inner_m" -> varFor("inner_m"), "rows" -> varFor("rows")))
+        )
+      )
+      .aggregation(
+        Map("inner_m" -> varFor("inner_m")),
+        Map("rows" -> collect(mapOf("inner_m" -> varFor("inner_m"))))
+      )
+      .filter("inner_m.content CONTAINS 'Malmo'")
+      .allNodeScan("inner_m")
       .build()
   }
 }

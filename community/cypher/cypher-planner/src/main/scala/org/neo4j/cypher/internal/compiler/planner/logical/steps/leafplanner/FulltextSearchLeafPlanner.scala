@@ -19,20 +19,18 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.steps.leafplanner
 
+import org.neo4j.cypher.internal.compiler.helpers.SearchExceptionHandler
 import org.neo4j.cypher.internal.compiler.planner.logical.LogicalPlanningContext
-import org.neo4j.cypher.internal.compiler.planner.logical.SearchExceptionHandler
 import org.neo4j.cypher.internal.compiler.planner.logical.ordering.InterestingOrderConfig
-import org.neo4j.cypher.internal.compiler.planner.logical.steps.SearchImplicitPredicates
 import org.neo4j.cypher.internal.expressions.EntityType
-import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.LabelToken
-import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.NODE_TYPE
 import org.neo4j.cypher.internal.expressions.PropertyKeyToken
 import org.neo4j.cypher.internal.expressions.RELATIONSHIP_TYPE
 import org.neo4j.cypher.internal.expressions.RelationshipTypeToken
 import org.neo4j.cypher.internal.ir.FulltextSearchClause
 import org.neo4j.cypher.internal.ir.QueryGraph
+import org.neo4j.cypher.internal.ir.helpers.SearchImplicitPredicates
 import org.neo4j.cypher.internal.logical.plans.DoNotGetValue
 import org.neo4j.cypher.internal.logical.plans.IndexedProperty
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan
@@ -77,7 +75,7 @@ case object FulltextSearchLeafPlanner extends LeafPlanner {
               val implicitlySolvedPredicates =
                 SearchImplicitPredicates.solvedNodePredicates(
                   resultVariable,
-                  solvesIsNotNullOnIndex(resultVariable, propertyKeyTokens),
+                  guaranteedNonNullProperty(propertyKeyTokens),
                   labelTokens,
                   queryGraph.selections.flatPredicatesSet
                 )
@@ -128,7 +126,7 @@ case object FulltextSearchLeafPlanner extends LeafPlanner {
               val implicitlySolvedPredicates =
                 SearchImplicitPredicates.solvedRelationshipPredicates(
                   resultVariable,
-                  solvesIsNotNullOnIndex(resultVariable, propertyKeyTokens),
+                  guaranteedNonNullProperty(propertyKeyTokens),
                   indexedTypes,
                   queryGraph.selections.flatPredicatesSet
                 )
@@ -196,13 +194,9 @@ case object FulltextSearchLeafPlanner extends LeafPlanner {
    * fulltext index does not imply that any one particular property is non-null, since the match could
    * have come from a different indexed property.
    */
-  private def solvesIsNotNullOnIndex(
-    fulltextSearchVariable: LogicalVariable,
-    propertyKeyTokens: Seq[PropertyKeyToken]
-  ): Expression => Boolean =
+  private def guaranteedNonNullProperty(propertyKeyTokens: Seq[PropertyKeyToken]): Option[PropertyKeyToken] =
     propertyKeyTokens match {
-      case Seq(singleProperty) =>
-        SearchImplicitPredicates.solvesIsNotNull(fulltextSearchVariable, singleProperty, _)
-      case _ => _ => false
+      case Seq(singleProperty) => Some(singleProperty)
+      case _                   => None
     }
 }

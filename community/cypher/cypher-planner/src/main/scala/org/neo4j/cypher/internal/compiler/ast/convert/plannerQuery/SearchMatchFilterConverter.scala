@@ -24,15 +24,17 @@ import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Match
 import org.neo4j.cypher.internal.ast.Search
 import org.neo4j.cypher.internal.ast.SearchSource
-import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.SearchWithComplexPatternConverter.renameVariables
+import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.SearchMatchFilterConverter.renameVariables
 import org.neo4j.cypher.internal.expressions.Ands
 import org.neo4j.cypher.internal.expressions.CollectDistinctIds
 import org.neo4j.cypher.internal.expressions.CompileEntityFilter
 import org.neo4j.cypher.internal.expressions.Equals
 import org.neo4j.cypher.internal.expressions.Expression
+import org.neo4j.cypher.internal.expressions.HasTypes
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.MapExpression
 import org.neo4j.cypher.internal.expressions.MatchEntitySetFilterExpression
+import org.neo4j.cypher.internal.expressions.Ors
 import org.neo4j.cypher.internal.expressions.Property
 import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.UnPositionedVariable
@@ -69,7 +71,7 @@ import org.neo4j.exceptions.InternalException
 import scala.util.chaining.scalaUtilChainingOps
 
 /**
- * Given a MATCH-SEARCH with complex pattern:
+ * Given a MATCH-SEARCH with a complex pattern, or a simple pattern with its own predicates:
  *
  * MATCH (movie:Movie)<-[rel:DIRECTED]-(director:Person)
  *   SEARCH movie IN (
@@ -111,24 +113,26 @@ import scala.util.chaining.scalaUtilChainingOps
  * An explicit entity filter is then intersected with the candidate ids at plan time, which requires them to be a
  * materialized id set. On a sharded property database, prepared match filters are not supported.
  */
-class SearchWithComplexPatternConverter(
+class SearchMatchFilterConverter(
   statementConverters: StatementConverters,
   anonymousVariableNameGenerator: AnonymousVariableNameGenerator,
   cancellationChecker: CancellationChecker,
-  isShardedDatabase: Boolean
+  isShardedDatabase: Boolean,
+  useMatchFilterForSimplePatterns: Boolean,
+  searchPredicatesSolvedByIndex: QueryGraph => Set[Expression]
 ) {
 
   def convertIfExists(
     acc: PlannerQueryBuilder,
     matchClause: Match,
-    tailClauses: Seq[Clause]
+    tailClauses: Seq[Clause],
+    queryGraph: => QueryGraph
   ): Option[PlannerQueryBuilder] = {
     for {
       search <- matchClause.search
-      if !search.patternComplexity.isSimple && (search.source match {
-        case IndexSource(SearchSource.Vector, _, _, _, _, _, _) => true
-        case _                                                  => false
-      })
+      if isVectorSearch(search) &&
+        (!search.patternComplexity.isSimple ||
+          (useMatchFilterForSimplePatterns && hasMatchFilterWorthyPredicates(queryGraph, search.score)))
     } yield {
       val importedVariables = acc.currentlyAvailableVariables // CALL (*) { ... }
       val isolatedMatchClause = matchClause.copy(search = None, optional = false)(matchClause.position)
@@ -143,6 +147,46 @@ class SearchWithComplexPatternConverter(
         importedVariables = importedVariables,
         importedSymbolsFromLastCallSubquery = acc.importedVariables
       )
+    }
+  }
+
+  private def isVectorSearch(search: Search): Boolean = search.source match {
+    case IndexSource(SearchSource.Vector, _, _, _, _, _, _) => true
+    case _                                                  => false
+  }
+
+  private def hasMatchFilterWorthyPredicates(
+    queryGraph: QueryGraph,
+    scoreVariable: Option[LogicalVariable]
+  ): Boolean = {
+    val searchVariableIsBound =
+      queryGraph.searchClause.exists(search => queryGraph.argumentIds.contains(search.resultVariable))
+
+    // In a simple pattern, an anonymous relationship is a hop from the searched node, which the index cannot solve
+    val hasAnonymousRelationship = queryGraph.patternRelationships.exists(relationship =>
+      AnonymousVariableNameGenerator.notNamed(relationship.variable.name)
+    )
+
+    val patternRestrictsCandidates = searchVariableIsBound || hasAnonymousRelationship
+
+    val typePredicates = queryGraph.patternRelationships.flatMap { relationship =>
+      Option.when(relationship.types.nonEmpty) {
+        Ors.create(relationship.types.map(relType =>
+          HasTypes(relationship.variable, Seq(relType))(relationship.variable.position)
+        ))
+      }
+    }
+    val predicates =
+      queryGraph.selections.flatPredicatesSet
+        // The score is not available until after search results are returned, so it has to be a post-search filter
+        .filterNot(predicate =>
+          scoreVariable.exists(predicate.dependencies.contains)
+        ) ++ typePredicates
+    if (predicates.isEmpty && !patternRestrictsCandidates) {
+      false
+    } else {
+      val solved = searchPredicatesSolvedByIndex(queryGraph.withSelections(Selections.from(predicates)))
+      patternRestrictsCandidates || predicates.exists(!solved.contains(_))
     }
   }
 
@@ -292,7 +336,7 @@ class SearchWithComplexPatternConverter(
         vsc.withMatchFilterConfig(matchFilterConfig)
       case ftsc: FulltextSearchClause =>
         throw InternalException.internalError(
-          "SearchWithComplexPatternConverter",
+          "SearchMatchFilterConverter",
           s"Expected ${classOf[VectorSearchClause].getSimpleName}, got: $ftsc"
         )
     }
@@ -409,6 +453,7 @@ class SearchWithComplexPatternConverter(
       case rel if rel.variable == innerBindingVar =>
         rel.copy(
           variable = searchClause.resultVariable,
+          types = Seq.empty,
           boundaryNodes = (genVar(rel.left.name), genVar(rel.right.name))
         )
     }
@@ -528,7 +573,7 @@ class SearchWithComplexPatternConverter(
   }
 }
 
-object SearchWithComplexPatternConverter {
+object SearchMatchFilterConverter {
 
   private def renameVariables[T <: AnyRef](
     x: T,
@@ -558,7 +603,7 @@ object SearchWithComplexPatternConverter {
   }
 
   /**
-   * Recognizes a CALL subquery built by [[SearchWithComplexPatternConverter.buildSubquery]].
+   * Recognizes a CALL subquery built by [[SearchMatchFilterConverter.buildSubquery]].
    * Returns query graph containing MATCH pattern with SEARCH clause included.
    */
   object MatchFilterSubquery {

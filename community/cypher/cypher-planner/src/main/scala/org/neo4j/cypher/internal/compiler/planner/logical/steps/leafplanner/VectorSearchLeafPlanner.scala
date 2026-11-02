@@ -20,10 +20,9 @@
 package org.neo4j.cypher.internal.compiler.planner.logical.steps.leafplanner
 
 import org.neo4j.cypher.internal.ast.Where
+import org.neo4j.cypher.internal.compiler.helpers.SearchExceptionHandler
 import org.neo4j.cypher.internal.compiler.planner.logical.LogicalPlanningContext
-import org.neo4j.cypher.internal.compiler.planner.logical.SearchExceptionHandler
 import org.neo4j.cypher.internal.compiler.planner.logical.ordering.InterestingOrderConfig
-import org.neo4j.cypher.internal.compiler.planner.logical.steps.SearchImplicitPredicates
 import org.neo4j.cypher.internal.expressions.Ands
 import org.neo4j.cypher.internal.expressions.EntityType
 import org.neo4j.cypher.internal.expressions.Expression
@@ -41,6 +40,7 @@ import org.neo4j.cypher.internal.expressions.VectorFilterExpression.VectorFilter
 import org.neo4j.cypher.internal.expressions.functions.SearchFilterExpression
 import org.neo4j.cypher.internal.ir.QueryGraph
 import org.neo4j.cypher.internal.ir.VectorSearchClause
+import org.neo4j.cypher.internal.ir.helpers.SearchImplicitPredicates
 import org.neo4j.cypher.internal.logical.plans.AllQueryExpression
 import org.neo4j.cypher.internal.logical.plans.CompositeQueryExpression
 import org.neo4j.cypher.internal.logical.plans.DoNotGetValue
@@ -107,7 +107,7 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
               val implicitlySolvedPredicates =
                 SearchImplicitPredicates.solvedNodePredicates(
                   resultVariable,
-                  SearchImplicitPredicates.solvesIsNotNull(resultVariable, propertyKeyToken, _),
+                  Some(propertyKeyToken),
                   labelTokens,
                   queryGraph.selections.flatPredicatesSet
                 )
@@ -176,7 +176,7 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
               val implicitlySolvedPredicates =
                 SearchImplicitPredicates.solvedRelationshipPredicates(
                   resultVariable,
-                  SearchImplicitPredicates.solvesIsNotNull(resultVariable, propertyKeyToken, _),
+                  Some(propertyKeyToken),
                   indexedTypes,
                   queryGraph.selections.flatPredicatesSet
                 )

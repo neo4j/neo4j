@@ -19,6 +19,7 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical
 
+import org.neo4j.configuration.GraphDatabaseInternalSettings
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.VectorSearchWithComplexPattern
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
@@ -26,6 +27,7 @@ import org.neo4j.cypher.internal.compiler.planner.AttributeComparisonStrategy
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanConstructionTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningAttributesTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
+import org.neo4j.cypher.internal.compiler.planner.StatisticsBackedLogicalPlanningConfiguration
 import org.neo4j.cypher.internal.compiler.planner.StatisticsBackedLogicalPlanningConfigurationBuilder
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.SemanticDirection.OUTGOING
@@ -129,6 +131,10 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
           argumentIds = Set()
         )
         .build()
+
+    plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build().plan(CypherVersion.Cypher25, query) shouldEqual plan
   }
 
   test("node vector index search must not claim an additional (filter) property value from the index") {
@@ -526,6 +532,10 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
           argumentIds = Set()
         )
         .build()
+
+    plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build().plan(CypherVersion.Cypher25, query) shouldEqual plan
   }
 
   test(
@@ -1160,6 +1170,10 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
           score = "similarity"
         )
         .build()
+
+    plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build().plan(CypherVersion.Cypher25, query) shouldEqual plan
   }
 
   test("should not use the countStore to count when using vector search") {
@@ -1817,6 +1831,10 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
           getValueFromIndex = _ => DoNotGetValue
         )
         .build()
+
+    plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build().plan(CypherVersion.Cypher25, query) shouldEqual plan
   }
 
   test("plan a MATCH-SEARCH with another MATCH with no overlapping entities") {
@@ -1899,6 +1917,10 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
           argumentIds = Set()
         )
         .build()
+
+    plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build().plan(CypherVersion.Cypher25, query) shouldEqual plan
   }
 
   test("plan relationship vector index search with previously bound relationship") {
@@ -2528,7 +2550,7 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
             .map(_.selectivity.factor)
             .product
 
-      val expectedPlanBuilder = planner.subPlanBuilder()
+      def expectedPlanBuilder(forPlanner: StatisticsBackedLogicalPlanningConfiguration) = forPlanner.subPlanBuilder()
         .produceResults("result").withCardinality(expectedCardinality)
         .projection("movie.plot AS result").withCardinality(expectedCardinality)
         .planIf(!inlinePredicates)(_.filter(planExpressions: _*).withCardinality(expectedCardinality))
@@ -2545,7 +2567,14 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
       val actualPlanState = planner.planState(CypherVersion.Cypher25, query)
 
       withClue(s"query:\n$query\nexpectedCardinality: $expectedCardinality\n") {
-        actualPlanState should haveSamePlanAndCardinalitiesAsBuilder(expectedPlanBuilder)
+        actualPlanState should haveSamePlanAndCardinalitiesAsBuilder(expectedPlanBuilder(planner))
+        if (inlinePredicates) {
+          val enabledPlanner = plannerBuilder()
+            .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+            .build()
+          enabledPlanner.planState(CypherVersion.Cypher25, query) should
+            haveSamePlanAndCardinalitiesAsBuilder(expectedPlanBuilder(enabledPlanner))
+        }
       }
     }
   }
@@ -2593,6 +2622,325 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
         planState.planningAttributes.labelAndRelTypeInfos.isDefinedAt(s.id) shouldBe true
       }
     }
+  }
+
+  test(
+    "should not get the property value from the index when it is not needed afterwards with simple-pattern match-filter enabled"
+  ) {
+    val planner = plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build()
+    val query =
+      """MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 10
+        |  )
+        |RETURN movie.p1""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("`movie.p1`")
+        .projection("movie.p1 AS `movie.p1`")
+        .nodeVectorIndexSearch(
+          node = "movie",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "10"
+        )
+        .build()
+  }
+
+  test("should plan score filter in a query with multiple MATCH clauses with simple-pattern match-filter enabled") {
+    val planner = plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build()
+
+    val query =
+      """MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 10
+        |  ) SCORE AS similarity
+        |WHERE similarity > 0.8
+        |MATCH (node)
+        |RETURN movie.plot, similarity, node""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+    plan shouldEqual planner.planBuilder()
+      .produceResults("`movie.plot`", "similarity", "node")
+      .projection("cacheN[movie.plot] AS `movie.plot`")
+      .apply()
+      .|.allNodeScan("node", "movie", "similarity")
+      .cacheProperties("cacheNFromStore[movie.plot]")
+      .filter("similarity > 0.8")
+      .nodeVectorIndexSearch(
+        node = "movie",
+        labelNames = Seq("Movie"),
+        properties = Seq("plot", "imdbRating", "releaseYear"),
+        indexName = "moviePlots",
+        vector = "$embedding",
+        limit = "10",
+        score = "similarity"
+      )
+      .build()
+  }
+
+  test(
+    "should keep predicates depending on both score and node after SEARCH with simple-pattern match-filter enabled"
+  ) {
+    val planner = plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build()
+
+    val query =
+      """MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 10
+        |  ) SCORE AS similarity
+        |WHERE similarity > movie.p1
+        |RETURN movie, similarity""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("movie", "similarity")
+      .filter("movie.p1 < similarity")
+      .nodeVectorIndexSearch(
+        node = "movie",
+        labelNames = Seq("Movie"),
+        properties = moviePlotsProperties,
+        indexName = "moviePlots",
+        vector = "$embedding",
+        limit = "10",
+        score = "similarity"
+      )
+      .build()
+  }
+
+  test("should restrict MATCH candidates when a separate score predicate is present") {
+    val planner = plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build()
+
+    val query =
+      """MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 10
+        |  ) SCORE AS similarity
+        |WHERE movie.p1 > 0 AND similarity > 0.8
+        |RETURN movie, similarity""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("movie", "similarity")
+      .filter("similarity > 0.8")
+      .projection("record.inner_movie AS movie")
+      .unwind("group.rows AS record")
+      .apply()
+      .|.valueHashJoin("group.inner_movie = movie")
+      .|.|.nodeVectorIndexSearch(
+        node = "movie",
+        labelNames = Seq("Movie"),
+        properties = moviePlotsProperties,
+        indexName = "moviePlots",
+        vector = "$embedding",
+        limit = "10",
+        score = "similarity",
+        entityFilter = preparedEntityFilter(varFor("candidateIds")),
+        argumentIds = Set("candidateIds", "groups")
+      )
+      .|.unwind("groups AS group")
+      .|.argument("candidateIds", "groups")
+      .aggregation(
+        Map.empty,
+        Map(
+          "candidateIds" -> compileEntityFilter(id(varFor("inner_movie")), "moviePlots"),
+          "groups" -> collect(mapOf("inner_movie" -> varFor("inner_movie"), "rows" -> varFor("rows")))
+        )
+      )
+      .aggregation(
+        Map("inner_movie" -> varFor("inner_movie")),
+        Map("rows" -> collect(mapOf("inner_movie" -> varFor("inner_movie"))))
+      )
+      .filter("inner_movie.p1 > 0")
+      .nodeByLabelScan("inner_movie", "Movie")
+      .build()
+  }
+
+  test(
+    "plan relationship vector index search with predicates on relationship with simple-pattern match-filter enabled"
+  ) {
+    val planner = plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build()
+
+    val query =
+      """MATCH ()-[r]->() WHERE r.prop > 50 and r.prop2 CONTAINS "running"
+        |  SEARCH r IN (
+        |    VECTOR INDEX actsInScript
+        |    FOR $embedding
+        |    LIMIT 10
+        |  )
+        |RETURN r.plot""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("`r.plot`")
+        .projection("r.plot AS `r.plot`")
+        .projection("record.inner_r AS r")
+        .unwind("group.rows AS record")
+        .apply()
+        .|.valueHashJoin("group.inner_r = r")
+        .|.|.relationshipVectorIndexSearch(
+          pattern = "()-[r]->()",
+          typeNames = Seq("ACTS_IN"),
+          properties = Seq("script", "workingDays"),
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "10",
+          entityFilter = preparedEntityFilter(varFor("candidateIds")),
+          argumentIds = Set("candidateIds", "groups"),
+          getValueFromIndex = Map("script" -> DoNotGetValue, "workingDays" -> DoNotGetValue)
+        )
+        .|.unwind("groups AS group")
+        .|.argument("candidateIds", "groups")
+        .aggregation(
+          Map.empty,
+          Map(
+            "candidateIds" -> compileEntityFilter(id(varFor("inner_r")), "actsInScript"),
+            "groups" -> collect(mapOf("inner_r" -> varFor("inner_r"), "rows" -> varFor("rows")))
+          )
+        )
+        .aggregation(
+          Map("inner_r" -> varFor("inner_r")),
+          Map("rows" -> collect(mapOf("inner_r" -> varFor("inner_r"))))
+        )
+        .filter("inner_r.prop2 CONTAINS 'running'", "inner_r.prop > 50")
+        .allRelationshipsScan("()-[inner_r]->()")
+        .build()
+  }
+
+  test("should use getDegree when using vector search with simple-pattern match-filter enabled") {
+    val planner = plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build()
+
+    val query =
+      """MATCH (movie:Movie)
+        |  WHERE NOT (movie)-[]->()
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    LIMIT 10
+        |  )
+        |RETURN movie""".stripMargin
+
+    val plan = planner.plan(CypherVersion.Cypher25, query)
+
+    plan shouldEqual
+      planner.planBuilder()
+        .produceResults("movie")
+        .projection("record.inner_movie AS movie")
+        .unwind("group.rows AS record")
+        .apply()
+        .|.valueHashJoin("group.inner_movie = movie")
+        .|.|.nodeVectorIndexSearch(
+          node = "movie",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "10",
+          entityFilter = preparedEntityFilter(varFor("candidateIds")),
+          argumentIds = Set("candidateIds", "groups")
+        )
+        .|.unwind("groups AS group")
+        .|.argument("candidateIds", "groups")
+        .aggregation(
+          Map.empty,
+          Map(
+            "candidateIds" -> compileEntityFilter(id(varFor("inner_movie")), "moviePlots"),
+            "groups" -> collect(mapOf("inner_movie" -> varFor("inner_movie"), "rows" -> varFor("rows")))
+          )
+        )
+        .aggregation(
+          Map("inner_movie" -> varFor("inner_movie")),
+          Map("rows" -> collect(mapOf("inner_movie" -> varFor("inner_movie"))))
+        )
+        .filter(not(hasDegreeGreater("inner_movie", OUTGOING, literalInt(0))))
+        .nodeByLabelScan("inner_movie", "Movie")
+        .build()
+  }
+
+  test(
+    "should solve clause-level predicates in the inner pattern and keep inlined predicates in the index with simple-pattern match-filter enabled"
+  ) {
+    val planner = plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .build()
+    val query = """MATCH (movie:Movie)
+                  |WHERE
+                  |  movie.releaseYear > 2000 AND
+                  |  movie.releaseYear < 2010 AND
+                  |  movie.imdbRating > 8
+                  |SEARCH movie IN (
+                  |  VECTOR INDEX moviePlots
+                  |  FOR $embedding
+                  |  WHERE
+                  |    movie.releaseYear < 2010 AND
+                  |    movie.imdbRating > 8
+                  |  LIMIT 10
+                  |)
+                  |RETURN movie.plot""".stripMargin
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection("movie.plot AS `movie.plot`")
+      .projection("record.inner_movie AS movie")
+      .unwind("group.rows AS record")
+      .apply()
+      .|.valueHashJoin("group.inner_movie = movie")
+      .|.|.nodeVectorIndexSearch(
+        node = "movie",
+        labelNames = Seq("Movie"),
+        properties = Seq("plot", "imdbRating", "releaseYear"),
+        indexName = "moviePlots",
+        vector = "$embedding",
+        limit = "10",
+        entityFilter = preparedEntityFilter(varFor("candidateIds")),
+        argumentIds = Set("candidateIds", "groups"),
+        propertyFilter = Some(
+          composite(
+            rangeExpression(gt(literalInt(8))),
+            rangeExpression(lt(literalInt(2010)))
+          )
+        )
+      )
+      .|.unwind("groups AS group")
+      .|.argument("candidateIds", "groups")
+      .aggregation(
+        Map.empty,
+        Map(
+          "candidateIds" -> compileEntityFilter(id(varFor("inner_movie")), "moviePlots"),
+          "groups" -> collect(mapOf("inner_movie" -> varFor("inner_movie"), "rows" -> varFor("rows")))
+        )
+      )
+      .aggregation(
+        Map("inner_movie" -> varFor("inner_movie")),
+        Map("rows" -> collect(mapOf("inner_movie" -> varFor("inner_movie"))))
+      )
+      .filter("inner_movie.releaseYear > 2000", "inner_movie.releaseYear < 2010", "inner_movie.imdbRating > 8")
+      .nodeByLabelScan("inner_movie", "Movie")
+      .build()
   }
 }
 

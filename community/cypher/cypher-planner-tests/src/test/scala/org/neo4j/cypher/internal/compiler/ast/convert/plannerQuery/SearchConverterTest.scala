@@ -19,10 +19,12 @@
  */
 package org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery
 
+import org.neo4j.configuration.GraphDatabaseInternalSettings
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
+import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningTestSupport
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.SemanticDirection
@@ -56,13 +58,14 @@ import org.neo4j.cypher.internal.util.symbols.CTAny
 import org.scalatest.Inside
 import org.scalatest.OptionValues
 
-class SearchConverterTest extends SearchConverterTestBase
-class SearchWithComplexPatternConverterTest extends SearchWithComplexPatternConverterTestBase
+class SimpleSearchPostFilterTest extends SimpleSearchPostFilterTestBase
+class ComplexSearchMatchFilterTest extends ComplexSearchMatchFilterTestBase
+class SimpleSearchMatchFilterTest extends SimpleSearchMatchFilterTestBase
 
-abstract class SearchConverterTestBase extends CypherPlannerTestSuite with LogicalPlanningTestSupport
+abstract class SearchCommonTestBase extends CypherPlannerTestSuite with LogicalPlanningTestSupport
     with OptionValues {
 
-  private def buildSinglePlannerQuery(query: String, version: CypherVersion): SinglePlannerQuery =
+  protected def buildSinglePlannerQuery(query: String, version: CypherVersion): SinglePlannerQuery =
     buildPlannerQuery(
       version = version,
       query = query,
@@ -139,50 +142,6 @@ abstract class SearchConverterTestBase extends CypherPlannerTestSuite with Logic
     }
   }
 
-  test("MATCH-SEARCH clauses should be in separate query graph to other clauses") {
-    versionsExcept5 { version =>
-      val query =
-        """
-          |MATCH (movie:Movie) WHERE movie.plot IS NOT NULL
-          |LET embedding = [0.1, 0.2, -0.3]
-          |MATCH (movie)
-          |  SEARCH movie IN (
-          |    VECTOR INDEX moviePlots
-          |    FOR embedding
-          |    LIMIT 10
-          |  ) SCORE AS similarity
-          |MATCH (movie)<-[:DIRECTED]-+(person:Person)
-          |WHERE similarity > 0.8
-          |RETURN person.name, movie.plot""".stripMargin
-
-      val queryGraphs =
-        buildSinglePlannerQuery(query, version)
-          .allPlannerQueries
-          .map(_.queryGraph)
-
-      queryGraphs.size shouldEqual 3
-
-      val queryGraphsWithSearchClause = queryGraphs.filter(_.searchClause.nonEmpty)
-
-      val searchClause =
-        queryGraphsWithSearchClause
-          .head
-          .searchClause
-          .getOrElse(fail("Expected search clause"))
-
-      searchClause shouldEqual
-        VectorSearchClause(
-          resultVariable = v"movie",
-          indexName = "moviePlots",
-          embedding = v"embedding",
-          where = None,
-          limit = SignedDecimalIntegerLiteral("10")(pos),
-          scoreVariable = Some(v"similarity"),
-          matchFilterConfig = None
-        )
-    }
-  }
-
   test("search clause should be correctly formatted as string") {
     versionsExcept5 { version =>
       val query =
@@ -210,12 +169,11 @@ abstract class SearchConverterTestBase extends CypherPlannerTestSuite with Logic
     }
   }
 
-  test("should not include predicates inlined in SEARCH in selections") {
+  test("should keep predicates inlined in SEARCH in the search clause WHERE") {
     versionsExcept5 { version =>
       val query =
         """MATCH (m:Movie)
           |MATCH (movie:Movie)
-          |WHERE movie.rating > 6 AND movie.year > 2000
           |  SEARCH movie IN (
           |    VECTOR INDEX moviePlots
           |    FOR m.embedding
@@ -227,8 +185,7 @@ abstract class SearchConverterTestBase extends CypherPlannerTestSuite with Logic
       val qg = buildSinglePlannerQuery(query, version).tail.value.queryGraph
 
       qg.selections.flatPredicates shouldEqual Seq(
-        hasLabels("movie", "Movie"),
-        greaterThan(prop("movie", "year"), literal(2000))
+        hasLabels("movie", "Movie")
       )
 
       qg.searchClause.value shouldEqual VectorSearchClause(
@@ -345,21 +302,173 @@ abstract class SearchConverterTestBase extends CypherPlannerTestSuite with Logic
 
       val pq = buildSinglePlannerQuery(query, version)
       pq.horizon match {
-        case horizon @ SearchWithComplexPatternConverter.MatchFilterSubquery(_) =>
+        case horizon @ SearchMatchFilterConverter.MatchFilterSubquery(_) =>
           fail(s"Did not expect MATCH-filter subquery horizon, got: $horizon")
         case expected: CallSubqueryHorizon => ()
         case other                         => fail(s"Expected CallSubqueryHorizon, got: $other")
       }
     }
   }
+
+  test("simple node pattern with only label predicates should not use MATCH-filter") {
+    versionsExcept5 { version =>
+      val query =
+        """MATCH (movie)
+          |WHERE movie:Movie
+          |  SEARCH movie IN (
+          |    VECTOR INDEX moviePlots
+          |    FOR $param
+          |    LIMIT 5
+          |  )
+          |RETURN movie.title AS title """.stripMargin
+
+      val pq = buildSinglePlannerQuery(query, version)
+
+      pq.folder.findAllByClass[CallSubqueryHorizon] shouldBe empty
+    }
+  }
+
+  test("bare relationship pattern should not use MATCH-filter") {
+    versionsExcept5 { version =>
+      val query =
+        """MATCH ()-[r:DIRECTED]->()
+          |  SEARCH r IN (
+          |    VECTOR INDEX relIndex
+          |    FOR $param
+          |    LIMIT 5
+          |  )
+          |RETURN r.since AS since """.stripMargin
+
+      val pq = buildSinglePlannerQuery(query, version)
+
+      pq.folder.findAllByClass[CallSubqueryHorizon] shouldBe empty
+    }
+  }
 }
 
-abstract class SearchWithComplexPatternConverterTestBase extends SearchConverterTestBase with Inside {
+abstract class SimpleSearchPostFilterTestBase extends SearchCommonTestBase {
+
+  test("MATCH-SEARCH clauses should be in separate query graph to other clauses") {
+    versionsExcept5 { version =>
+      val query =
+        """
+          |MATCH (movie:Movie) WHERE movie.plot IS NOT NULL
+          |LET embedding = [0.1, 0.2, -0.3]
+          |MATCH (movie)
+          |  SEARCH movie IN (
+          |    VECTOR INDEX moviePlots
+          |    FOR embedding
+          |    LIMIT 10
+          |  ) SCORE AS similarity
+          |MATCH (movie)<-[:DIRECTED]-+(person:Person)
+          |WHERE similarity > 0.8
+          |RETURN person.name, movie.plot""".stripMargin
+
+      val queryGraphs =
+        buildSinglePlannerQuery(query, version)
+          .allPlannerQueries
+          .map(_.queryGraph)
+
+      queryGraphs.size shouldEqual 3
+
+      val queryGraphsWithSearchClause = queryGraphs.filter(_.searchClause.nonEmpty)
+
+      val searchClause =
+        queryGraphsWithSearchClause
+          .head
+          .searchClause
+          .getOrElse(fail("Expected search clause"))
+
+      searchClause shouldEqual
+        VectorSearchClause(
+          resultVariable = v"movie",
+          indexName = "moviePlots",
+          embedding = v"embedding",
+          where = None,
+          limit = SignedDecimalIntegerLiteral("10")(pos),
+          scoreVariable = Some(v"similarity"),
+          matchFilterConfig = None
+        )
+    }
+  }
+
+  test("should not include predicates inlined in SEARCH in selections when MATCH has a WHERE predicate") {
+    versionsExcept5 { version =>
+      val query =
+        """MATCH (m:Movie)
+          |MATCH (movie:Movie)
+          |WHERE movie.rating > 6 AND movie.year > 2000
+          |  SEARCH movie IN (
+          |    VECTOR INDEX moviePlots
+          |    FOR m.embedding
+          |    WHERE movie.rating > 6
+          |    LIMIT 5
+          |  )
+          |RETURN movie.title AS title """.stripMargin
+
+      val qg = buildSinglePlannerQuery(query, version).tail.value.queryGraph
+
+      qg.selections.flatPredicates shouldEqual Seq(
+        hasLabels("movie", "Movie"),
+        greaterThan(prop("movie", "year"), literal(2000))
+      )
+
+      qg.searchClause.value shouldEqual VectorSearchClause(
+        resultVariable = v"movie",
+        indexName = "moviePlots",
+        embedding = prop("m", "embedding"),
+        where = Some(where(greaterThan(prop("movie", "rating"), literal(6)))),
+        limit = literal(5),
+        scoreVariable = None,
+        matchFilterConfig = None
+      )
+    }
+  }
+
+  test("simple node pattern with WHERE should not use MATCH-filter by default") {
+    versionsExcept5 { version =>
+      val query =
+        """MATCH (movie:Movie)
+          |WHERE movie.rating > 6
+          |  SEARCH movie IN (
+          |    VECTOR INDEX moviePlots
+          |    FOR $param
+          |    LIMIT 5
+          |  )
+          |RETURN movie.title AS title """.stripMargin
+
+      val pq = buildSinglePlannerQuery(query, version)
+
+      pq.folder.findAllByClass[CallSubqueryHorizon] shouldBe empty
+    }
+  }
+
+  test("simple relationship pattern with WHERE should not use MATCH-filter by default") {
+    versionsExcept5 { version =>
+      val query =
+        """MATCH ()-[r:DIRECTED]->()
+          |WHERE r.since > 2000
+          |  SEARCH r IN (
+          |    VECTOR INDEX relIndex
+          |    FOR $param
+          |    LIMIT 5
+          |  )
+          |RETURN r.since AS since """.stripMargin
+
+      val pq = buildSinglePlannerQuery(query, version)
+
+      pq.folder.findAllByClass[CallSubqueryHorizon] shouldBe empty
+    }
+  }
+}
+
+abstract class ComplexSearchMatchFilterTestBase extends SimpleSearchPostFilterTestBase
+    with Inside {
 
   override def semanticFeatures: List[SemanticFeature] =
     super.semanticFeatures.prepended(SemanticFeature.VectorSearchWithComplexPattern)
 
-  private def buildSinglePlannerQuery(query: String, version: CypherVersion): SinglePlannerQuery =
+  override protected def buildSinglePlannerQuery(query: String, version: CypherVersion): SinglePlannerQuery =
     buildPlannerQuery(
       version = version,
       query = query,
@@ -387,7 +496,7 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
     val callSubqueryHorizons = searchPlannerQuery.folder.findAllByClass[CallSubqueryHorizon]
     callSubqueryHorizons should not be empty
     callSubqueryHorizons.exists(
-      SearchWithComplexPatternConverter.MatchFilterSubquery.unapply(_).isDefined
+      SearchMatchFilterConverter.MatchFilterSubquery.unapply(_).isDefined
     ) shouldBe true
   }
 
@@ -2027,7 +2136,7 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
       inside(searchPlannerQuery) {
         case RegularSinglePlannerQuery(_, _, horizon: CallSubqueryHorizon, _, _) =>
           horizon.optional shouldBe true
-          SearchWithComplexPatternConverter.MatchFilterSubquery.unapply(horizon) shouldBe defined
+          SearchMatchFilterConverter.MatchFilterSubquery.unapply(horizon) shouldBe defined
       }
     }
   }
@@ -2053,7 +2162,7 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
       val rel2 = v"inner_rel".at(2)
 
       inside(searchPlannerQuery.horizon) {
-        case SearchWithComplexPatternConverter.MatchFilterSubquery(matchFilterQueryGraph) =>
+        case SearchMatchFilterConverter.MatchFilterSubquery(matchFilterQueryGraph) =>
           matchFilterQueryGraph shouldEqual
             QueryGraph(
               patternNodes = Set(director0, movie1),
@@ -2248,7 +2357,7 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
                     r4,
                     (anonNode9, m10),
                     SemanticDirection.OUTGOING,
-                    Seq(relTypeName("ACTS_IN")),
+                    Seq.empty,
                     SimplePatternLength
                   )),
                   argumentIds = Set(candidateIds5, groups6),
@@ -2300,4 +2409,159 @@ abstract class SearchWithComplexPatternConverterTestBase extends SearchConverter
     }
   }
 
+}
+
+abstract class SimpleSearchMatchFilterTestBase extends SearchCommonTestBase
+    with LogicalPlanningIntegrationTestSupport {
+
+  override protected def buildSinglePlannerQuery(query: String, version: CypherVersion): SinglePlannerQuery =
+    plannerBuilder()
+      .addSemanticFeature(SemanticFeature.VectorSearchWithComplexPattern)
+      .setAllNodesCardinality(100)
+      .setLabelCardinality("Movie", 100)
+      .setRelationshipCardinality("()-[]->()", 100)
+      .setRelationshipCardinality("()-[:DIRECTED]->()", 100)
+      .addNodeVectorIndex("moviePlots", Seq("Movie"), "plot", Seq("rating", "prop"))
+      .addRelationshipVectorIndex("relIndex", Seq("DIRECTED"), "embedding")
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+      .enableDeduplicateNames(false)
+      .build().planState(version, query).query.asSinglePlannerQuery
+
+  extension (v: Variable) {
+
+    def at(pos: Int): LogicalVariable =
+      varFor(AnonymousVariableNameGenerator.includeName(v.name, AnonymousVariableNameGenerator.anonymousVarName(pos)))
+  }
+
+  test("simple relationship pattern with WHERE should use MATCH-filter") {
+    versionsExcept5 { version =>
+      val query =
+        """MATCH ()-[r:DIRECTED]->()
+          |WHERE r.since > 2000
+          |  SEARCH r IN (
+          |    VECTOR INDEX relIndex
+          |    FOR $param
+          |    LIMIT 5
+          |  )
+          |RETURN r.since AS since """.stripMargin
+
+      val pq = buildSinglePlannerQuery(query, version)
+
+      pq.folder.findAllByClass[CallSubqueryHorizon].exists(
+        SearchMatchFilterConverter.MatchFilterSubquery.unapply(_).isDefined
+      ) shouldBe true
+    }
+  }
+
+  test("simple node pattern with WHERE") {
+    versionsExcept5 { version =>
+      val searchQuery =
+        """
+          |MATCH (movie:Movie)
+          |WHERE movie.rating > 6
+          |  SEARCH movie IN (
+          |    VECTOR INDEX moviePlots
+          |    FOR $param
+          |    LIMIT 5
+          |  )
+          |RETURN movie.title AS title
+          |""".stripMargin
+
+      val searchPlannerQuery = buildSinglePlannerQuery(searchQuery, version)
+
+      val movie = v"movie"
+
+      val movie0 = v"inner_movie".at(0)
+      val movie1 = movie.at(1)
+      val candidateIds2 = v"candidateIds".at(2)
+      val groups3 = v"groups".at(3)
+      val group4 = v"group".at(4)
+      val rows5 = v"rows".at(5)
+      val record6 = v"record".at(6)
+
+      searchPlannerQuery shouldEqual
+        RegularSinglePlannerQuery(
+          horizon = CallSubqueryHorizon(
+            correlated = false,
+            yielding = true,
+            inTransactionsParameters = None,
+            optional = false,
+            importedVariables = Set.empty,
+            importedSymbolsFromLastCallSubquery = Set.empty,
+            callSubquery = RegularSinglePlannerQuery(
+              queryGraph = QueryGraph(
+                patternNodes = Set(movie0),
+                selections = Selections.from(Set(
+                  hasLabels(movie0, "Movie"),
+                  andedPropertyInequalities(
+                    greaterThan(prop(movie0, "rating"), literal(6))
+                  )
+                ))
+              ),
+              horizon = AggregatingQueryProjection(
+                groupingExpressions = Map(movie0 -> movie0),
+                aggregationExpressions = Map(rows5 -> collect(mapOf(movie0.name -> movie0)))
+              ),
+              tail = Some(
+                RegularSinglePlannerQuery(
+                  queryGraph = QueryGraph(argumentIds = Set(movie0, rows5)),
+                  horizon = AggregatingQueryProjection(
+                    groupingExpressions = Map.empty,
+                    aggregationExpressions = Map(
+                      candidateIds2 -> compileEntityFilter(id(movie0), "moviePlots"),
+                      groups3 -> collect(mapOf(movie0.name -> movie0, rows5.name -> rows5))
+                    )
+                  ),
+                  tail = Some(
+                    RegularSinglePlannerQuery(
+                      queryGraph = QueryGraph(
+                        patternNodes = Set(movie1),
+                        argumentIds = Set(candidateIds2, groups3),
+                        searchClause = Some(VectorSearchClause(
+                          resultVariable = movie1,
+                          indexName = "moviePlots",
+                          embedding = parameter("param", CTAny),
+                          where = None,
+                          limit = literal(5),
+                          scoreVariable = None,
+                          matchFilterConfig = Some(MatchFilterConfig(
+                            candidateIds = candidateIds2,
+                            groupsCollection = groups3,
+                            group = group4,
+                            joinPredicate = equals(prop(group4, movie0.name), movie1),
+                            usesCollectDistinctIds = false
+                          ))
+                        ))
+                      ),
+                      horizon = UnwindProjection(
+                        variable = record6,
+                        exp = prop(group4, rows5.name),
+                        importedSymbolsFromLastCallSubquery = Set.empty
+                      ),
+                      tail = Some(RegularSinglePlannerQuery(
+                        queryGraph = QueryGraph(argumentIds = Set(candidateIds2, groups3, movie1, record6)),
+                        horizon = RegularQueryProjection(projections =
+                          Map(movie -> prop(record6, movie0.name))
+                        )
+                      ))
+                    )
+                  )
+                )
+              )
+            )
+          ),
+          tail = Some(RegularSinglePlannerQuery(
+            queryGraph = QueryGraph(argumentIds = Set(movie)),
+            horizon = RegularQueryProjection(
+              projections = Map(v"title" -> prop(movie, "title")),
+              position = QueryProjection.Position.Final
+            )
+          ))
+        )
+
+      searchPlannerQuery.folder.findAllByClass[CallSubqueryHorizon].exists(
+        SearchMatchFilterConverter.MatchFilterSubquery.unapply(_).isDefined
+      ) shouldBe true
+    }
+  }
 }

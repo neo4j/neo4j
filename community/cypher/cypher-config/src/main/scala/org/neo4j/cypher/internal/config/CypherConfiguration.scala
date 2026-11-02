@@ -281,6 +281,9 @@ class CypherConfiguration private (val config: Config) {
   val dynamicLabelScansEnabled: Boolean =
     config.get(GraphDatabaseInternalSettings.cypher_enable_dynamic_label_scan).booleanValue()
 
+  val useMatchFilterForSimplePatterns: Boolean =
+    config.get(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns).booleanValue()
+
   val dynamicLabelIndexUseEnabled: Boolean =
     config.get(GraphDatabaseInternalSettings.cypher_enable_dynamic_label_index_use).booleanValue()
 

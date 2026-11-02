@@ -19,6 +19,7 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.cardinality
 
+import org.neo4j.configuration.GraphDatabaseInternalSettings
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.VectorSearchWithComplexPattern
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
@@ -55,6 +56,58 @@ class SearchCardinalityIntegrationTest extends CypherPlannerTestSuite with Cardi
       .addNodeFulltextIndex("moviePlotsText", Seq("Movie"), Seq("plot", "tagline"))
       .addNodeFulltextIndex("movieOrBookPlotsText", Seq("Movie", "Book"), Seq("plot"))
       .addRelationshipFulltextIndex("actsInScriptText", Seq("ACTED_IN"), Seq("script"))
+
+  private val matchFilterForSimplePatternsPlanner =
+    planner.withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
+
+  test(
+    "Relationship vector search with simple pattern and WHERE predicate uses match-filter"
+  ) {
+    Seq(1, 10, 20, 300, 5000).foreach(limit =>
+      queryShouldHaveCardinality(
+        matchFilterForSimplePatternsPlanner
+          .build(),
+        CypherVersion.Cypher25,
+        s"""MATCH ()-[r:ACTED_IN]->() WHERE r.script IS NOT NULL
+           |SEARCH r IN (
+           |  VECTOR INDEX actsInOrDirectsScript
+           |  FOR [1, 2, 3]
+           |  LIMIT $limit
+           |)
+           |""".stripMargin,
+        `()-[:ACTED_IN]->()`
+          * Math.min(1.0, limit / (`()-[:ACTED_IN]->()` + `()-[:DIRECTED]->()`)) // search selectivity
+          * PlannerDefaults.DEFAULT_PROPERTY_SELECTIVITY.factor // r.script IS NOT NULL selectivity
+      )
+    )
+  }
+
+  test(
+    "Node vector search with simple pattern and WHERE predicate uses match-filter"
+  ) {
+    val `(:Movie|Book)` = IndependenceCombiner.orTogetherSelectivities(Seq(
+      Selectivity(`(:Movie)` / allNodes),
+      Selectivity(`(:Book)` / allNodes)
+    )).get.factor * allNodes
+
+    Seq(1, 10, 20, 300, 5000).foreach(limit =>
+      queryShouldHaveCardinality(
+        matchFilterForSimplePatternsPlanner
+          .build(),
+        CypherVersion.Cypher25,
+        s"""MATCH (m:Movie) WHERE m.plot IS NOT NULL
+           |SEARCH m IN (
+           |  VECTOR INDEX movieOrBookPlots
+           |  FOR [1, 2, 3]
+           |  LIMIT $limit
+           |)
+           |""".stripMargin,
+        `(:Movie)`
+          * Math.min(1.0, limit / `(:Movie|Book)`) // search clause selectivity
+          * PlannerDefaults.DEFAULT_PROPERTY_SELECTIVITY.factor // m.plot IS NOT NULL selectivity
+      )
+    )
+  }
 
   test(
     "Node vector index SEARCH should produce cardinality estimate equal to the limit of the SEARCH when the limit is less than the cardinality of the index pattern"

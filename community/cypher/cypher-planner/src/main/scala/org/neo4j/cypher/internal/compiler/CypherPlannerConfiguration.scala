@@ -296,6 +296,13 @@ class CypherPlannerConfiguration(
     () => config.allowDuplicatingSubqueryExpressionsInCnfNormalizer
   }
 
+  val useMatchFilterForSimplePatterns: () => Boolean = {
+    AssertMacros3.checkOnlyWhenAssertionsAreEnabled(
+      !GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns.dynamic()
+    )
+    () => config.useMatchFilterForSimplePatterns
+  }
+
   val planningMergeJoinEnabled: () => Boolean = {
     AssertMacros3.checkOnlyWhenAssertionsAreEnabled(
       !GraphDatabaseInternalSettings.planning_merge_join_enabled.dynamic()

@@ -36,12 +36,14 @@ import org.neo4j.cypher.internal.ast.semantics.SemanticTable
 import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.composite.CompositeQueryConverter
 import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.composite.CompositeQueryFragmenter
 import org.neo4j.cypher.internal.expressions.And
+import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.NonPrefixedPatternPart
 import org.neo4j.cypher.internal.expressions.Or
 import org.neo4j.cypher.internal.expressions.Pattern
 import org.neo4j.cypher.internal.expressions.PatternElement
 import org.neo4j.cypher.internal.ir.PlannerQuery
+import org.neo4j.cypher.internal.ir.QueryGraph
 import org.neo4j.cypher.internal.ir.QueryProjection
 import org.neo4j.cypher.internal.ir.SinglePlannerQuery
 import org.neo4j.cypher.internal.ir.UnionQuery
@@ -56,7 +58,12 @@ import org.neo4j.exceptions.InternalException
 import scala.annotation.tailrec
 import scala.collection.mutable.ArrayBuffer
 
-case class StatementConverters(builderConfig: PlannerQueryBuilder.Config, isShardedDatabase: Boolean) {
+case class StatementConverters(
+  builderConfig: PlannerQueryBuilder.Config,
+  isShardedDatabase: Boolean,
+  useMatchFilterForSimplePatterns: Boolean,
+  searchPredicatesSolvedByIndex: QueryGraph => Set[Expression] = _ => Set.empty
+) {
 
   /**
    * Convert an AST SingleQuery into an IR SinglePlannerQuery
@@ -293,5 +300,9 @@ case class StatementConverters(builderConfig: PlannerQueryBuilder.Config, isShar
 object StatementConverters {
 
   def withDefaultConfig: StatementConverters =
-    StatementConverters(PlannerQueryBuilder.Config.default, isShardedDatabase = false)
+    StatementConverters(
+      PlannerQueryBuilder.Config.default,
+      isShardedDatabase = false,
+      useMatchFilterForSimplePatterns = false
+    )
 }

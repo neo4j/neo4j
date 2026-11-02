@@ -1529,6 +1529,13 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
 
     @Internal
     @Description(
+            "Feature flag to allow/disallow planning of vector SEARCH with simple patterns with predicates using a match-filter instead of a post-filter.")
+    public static final Setting<Boolean> use_match_filter_for_simple_patterns = newBuilder(
+                    "internal.cypher.use_match_filter_for_simple_patterns", BOOL, false)
+            .build();
+
+    @Internal
+    @Description(
             "Control flags to decide whether to plan remote (unique) node index seeks and remote merge unique node operators on the RHS of write queries in sharded databases.")
     public static final Setting<Set<RemoteNodeIndexWriteOperators>> remote_node_index_write_operators = newBuilder(
                     "internal.cypher.remote_node_index_write_operators",
