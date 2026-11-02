@@ -29,6 +29,8 @@ import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DEF
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DIMENSIONS_EXTRACTOR;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.HNSW_EF_CONSTRUCTION_EXTRACTOR;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.HNSW_M_EXTRACTOR;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.LIST_ENABLED_EXTRACTOR;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.LIST_ENABLED_VALIDATOR;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.OPTIONAL_DIMENSION_CONVERTER;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.OPTIONAL_QUANTIZATION_ENABLED_CONVERTER;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.QUANTIZATION_ENABLED_EXTRACTOR;
@@ -48,6 +50,7 @@ import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.hns
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.hnswM;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.hnswMDefault;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.hnswMValidator;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.listEnabledDefault;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.optionalDimensionDefault;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.optionalDimensionValidator;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.optionalQuantizationEnabledDefault;
@@ -319,7 +322,7 @@ public enum VectorIndexVersion {
                                             entry(VectorQuantizationType.NONE, 1.0),
                                             entry(VectorQuantizationType.SCALAR, 1.5),
                                             entry(VectorQuantizationType.BINARY, 2.0)),
-                                    defaultSearchExpansionFactorValidator(1.0, 10_000.0),
+                                    defaultSearchExpansionFactorValidator(1.0, MAX_DEFAULT_SEARCH_EXPANSION_FACTOR),
                                     hnswMDefault(16),
                                     hnswMValidator(1, maxHnswM()),
                                     hnswEfConstructionDefault(100),
@@ -375,7 +378,7 @@ public enum VectorIndexVersion {
                                             entry(VectorQuantizationType.NONE, 1.0),
                                             entry(VectorQuantizationType.SCALAR, 1.5),
                                             entry(VectorQuantizationType.BINARY, 3.0)),
-                                    defaultSearchExpansionFactorValidator(1.0, 10_000.0),
+                                    defaultSearchExpansionFactorValidator(1.0, MAX_DEFAULT_SEARCH_EXPANSION_FACTOR),
                                     hnswMDefault(16),
                                     hnswMValidator(1, maxHnswM()),
                                     hnswEfConstructionDefault(100),
@@ -431,7 +434,7 @@ public enum VectorIndexVersion {
                                             entry(VectorQuantizationType.NONE, 1.0),
                                             entry(VectorQuantizationType.SCALAR, 1.5),
                                             entry(VectorQuantizationType.BINARY, 3.0)),
-                                    defaultSearchExpansionFactorValidator(1.0, 10_000.0),
+                                    defaultSearchExpansionFactorValidator(1.0, MAX_DEFAULT_SEARCH_EXPANSION_FACTOR),
                                     hnswMDefault(16),
                                     hnswMValidator(1, maxHnswM()),
                                     hnswEfConstructionDefault(100),
@@ -466,7 +469,8 @@ public enum VectorIndexVersion {
                                     QUANTIZATION_ENABLED_EXTRACTOR, // allowed in initial creation
                                     QUANTIZATION_TYPE_EXTRACTOR,
                                     HNSW_M_EXTRACTOR,
-                                    HNSW_EF_CONSTRUCTION_EXTRACTOR),
+                                    HNSW_EF_CONSTRUCTION_EXTRACTOR,
+                                    LIST_ENABLED_EXTRACTOR),
                             mergeToValidatingProcessor(
                                     OPTIONAL_DIMENSION_CONVERTER,
                                     optionalDimensionDefault(OptionalInt.empty()),
@@ -487,11 +491,13 @@ public enum VectorIndexVersion {
                                             entry(VectorQuantizationType.NONE, 1.0),
                                             entry(VectorQuantizationType.SCALAR, 1.5),
                                             entry(VectorQuantizationType.BINARY, 3.0)),
-                                    defaultSearchExpansionFactorValidator(1.0, 10_000.0),
+                                    defaultSearchExpansionFactorValidator(1.0, MAX_DEFAULT_SEARCH_EXPANSION_FACTOR),
                                     hnswMDefault(16),
                                     hnswMValidator(1, maxHnswM()),
                                     hnswEfConstructionDefault(100),
-                                    hnswEfConstructionValidator(1, maxHnswEfConstruction())))));
+                                    hnswEfConstructionValidator(1, maxHnswEfConstruction()),
+                                    listEnabledDefault(false),
+                                    LIST_ENABLED_VALIDATOR))));
         }
 
         @Override
@@ -499,6 +505,8 @@ public enum VectorIndexVersion {
             return candidate instanceof VectorCandidate;
         }
     };
+
+    static final double MAX_DEFAULT_SEARCH_EXPANSION_FACTOR = 10_000.0;
 
     public static final SortedSet<VectorIndexVersion> KNOWN_VERSIONS;
     public static final SortedSet<VectorIndexVersion> KNOWN_NON_DEV_VERSIONS;

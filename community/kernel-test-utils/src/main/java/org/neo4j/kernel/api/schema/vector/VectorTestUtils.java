@@ -50,6 +50,7 @@ import org.neo4j.graphdb.schema.IndexSetting;
 import org.neo4j.graphdb.schema.IndexSettingUtil;
 import org.neo4j.internal.helpers.NameUtil;
 import org.neo4j.internal.schema.IndexConfig;
+import org.neo4j.internal.schema.InternalIndexSetting;
 import org.neo4j.internal.schema.SettingsAccessor;
 import org.neo4j.internal.schema.SettingsAccessor.IndexSettingObjectMapAccessor;
 import org.neo4j.kernel.api.impl.schema.vector.Neo4jVectorSimilarityFunction;
@@ -763,6 +764,18 @@ public class VectorTestUtils {
 
         public VectorIndexSettings withHnswEfConstruction(int efConstruction) {
             return set(IndexSetting.vector_Hnsw_Ef_Construction(), efConstruction);
+        }
+
+        public VectorIndexSettings withListEnabled(boolean listEnabled) {
+            return set(InternalIndexSetting.vector_List_Enabled(), listEnabled);
+        }
+
+        public VectorIndexSettings withListEnabled() {
+            return withListEnabled(true);
+        }
+
+        public VectorIndexSettings withListDisabled() {
+            return withListEnabled(false);
         }
 
         public IndexConfig toIndexConfig() {

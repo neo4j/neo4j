@@ -295,7 +295,7 @@ class VectorIndexV202606ConfigValidationTest {
 
     @Test
     void aboveMaxDefaultSearchExpansionFactor() {
-        double invalidExpansionFactor = Math.nextUp(Double.MAX_VALUE);
+        double invalidExpansionFactor = Math.nextUp(VectorIndexVersion.MAX_DEFAULT_SEARCH_EXPANSION_FACTOR);
         SettingsAccessor settings = VectorIndexSettings.create()
                 .withDefaultSearchExpansionFactor(invalidExpansionFactor)
                 .toSettingsAccessor();

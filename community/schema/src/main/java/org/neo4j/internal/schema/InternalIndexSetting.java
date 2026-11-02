@@ -24,6 +24,7 @@ import org.neo4j.graphdb.schema.IndexSetting;
 /// A temporary place to host in-progress {@link IndexSetting}s before moving to
 /// the more public {@link org.neo4j.graphdb.schema.IndexSettingImpl}
 public enum InternalIndexSetting implements IndexSetting {
+    VECTOR_LIST_ENABLED("vector.list.enabled", Boolean.class),
     ;
 
     private final String settingName;
@@ -42,5 +43,13 @@ public enum InternalIndexSetting implements IndexSetting {
     @Override
     public Class<?> getType() {
         return valueType;
+    }
+
+    /**
+     * Configure the index to allow lists of vectors as property type.
+     * This setting is given as an {@link Boolean}.
+     */
+    public static IndexSetting vector_List_Enabled() {
+        return InternalIndexSetting.VECTOR_LIST_ENABLED;
     }
 }

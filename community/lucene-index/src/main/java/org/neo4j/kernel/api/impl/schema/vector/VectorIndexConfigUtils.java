@@ -51,6 +51,7 @@ import org.neo4j.internal.schema.IndexSettingRecord.Valid;
 import org.neo4j.internal.schema.IndexSettingsProcessor;
 import org.neo4j.internal.schema.IndexSettingsProcessor.ValidatingIndexSettingsProcessor;
 import org.neo4j.internal.schema.IndexSettingsRequirements.DefaultRequirement;
+import org.neo4j.internal.schema.InternalIndexSetting;
 import org.neo4j.internal.schema.KnownIndexSettingRecords;
 import org.neo4j.internal.schema.MissingDependentSettingMaterializer;
 import org.neo4j.internal.schema.SingleIndexSettingConverter.IntegerToOptionalIntConverter;
@@ -81,6 +82,7 @@ public class VectorIndexConfigUtils {
     static final IndexSetting QUANTIZATION_TYPE = IndexSetting.vector_Quantization_Type();
     static final IndexSetting HNSW_M = IndexSetting.vector_Hnsw_M();
     static final IndexSetting HNSW_EF_CONSTRUCTION = IndexSetting.vector_Hnsw_Ef_Construction();
+    static final IndexSetting LIST_ENABLED = InternalIndexSetting.vector_List_Enabled();
 
     public static final SortedMap<IndexSetting, KernelVersion> INDEX_SETTING_INTRODUCED_VERSIONS;
 
@@ -96,6 +98,7 @@ public class VectorIndexConfigUtils {
         indexSettingIntroducedVersions.put(HNSW_M, KernelVersion.VERSION_VECTOR_QUANTIZATION_AND_HYPER_PARAMS);
         indexSettingIntroducedVersions.put(
                 HNSW_EF_CONSTRUCTION, KernelVersion.VERSION_VECTOR_QUANTIZATION_AND_HYPER_PARAMS);
+        indexSettingIntroducedVersions.put(LIST_ENABLED, KernelVersion.VERSION_VECTOR_INDEX_LIST_OF_VECTORS);
         INDEX_SETTING_INTRODUCED_VERSIONS = Collections.unmodifiableSortedMap(indexSettingIntroducedVersions);
     }
 
@@ -462,4 +465,16 @@ public class VectorIndexConfigUtils {
     static IndexSettingEntry hnswEfConstruction(int efConstruction) {
         return new IndexSettingEntry(HNSW_EF_CONSTRUCTION, efConstruction, Values.intValue(efConstruction));
     }
+
+    // ======================
+    //  list enabled
+    // ======================
+
+    static final IndexSettingExtractor LIST_ENABLED_EXTRACTOR = BooleanExtractor.of(LIST_ENABLED);
+
+    static IndexSettingsProcessor listEnabledDefault(boolean listEnabled) {
+        return MissingSettingMaterializer.forVerification(LIST_ENABLED, listEnabled, Values.booleanValue(listEnabled));
+    }
+
+    static final ValidatingIndexSettingsProcessor LIST_ENABLED_VALIDATOR = FinalizePending.of(LIST_ENABLED);
 }

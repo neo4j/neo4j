@@ -23,6 +23,7 @@ import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DEF
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DIMENSIONS;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.HNSW_EF_CONSTRUCTION;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.HNSW_M;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.LIST_ENABLED;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.QUANTIZATION_TYPE;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.SIMILARITY_FUNCTION;
 
@@ -45,6 +46,7 @@ public class VectorIndexConfig extends TypedIndexConfig {
     private final double defaultSearchExpansionFactor;
     private final VectorQuantizationType quantization;
     private final HnswConfig hnswConfig;
+    private final boolean listEnabled;
 
     VectorIndexConfig(VectorIndexVersion version, Set<IndexSetting> acceptedSettings, Iterable<Valid> records) {
         super(version.descriptor(), acceptedSettings, records);
@@ -54,6 +56,7 @@ public class VectorIndexConfig extends TypedIndexConfig {
         this.defaultSearchExpansionFactor = get(DEFAULT_SEARCH_EXPANSION_FACTOR);
         this.quantization = get(QUANTIZATION_TYPE);
         this.hnswConfig = new HnswConfig(get(HNSW_M), get(HNSW_EF_CONSTRUCTION));
+        this.listEnabled = acceptedSettings.contains(LIST_ENABLED) ? get(LIST_ENABLED) : false;
     }
 
     private VectorIndexConfig() {
@@ -64,6 +67,7 @@ public class VectorIndexConfig extends TypedIndexConfig {
         this.defaultSearchExpansionFactor = 0.0;
         this.quantization = VectorQuantizationType.NONE;
         this.hnswConfig = HnswConfig.DUMMY;
+        this.listEnabled = false;
     }
 
     public VectorIndexVersion version() {
@@ -99,7 +103,7 @@ public class VectorIndexConfig extends TypedIndexConfig {
     }
 
     public boolean listOfVectorsEnabled() {
-        return false;
+        return listEnabled;
     }
 
     @Override
