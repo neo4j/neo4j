@@ -1,0 +1,33 @@
+{
+  "request": {
+    "urlPath": "/v1/decisions",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.input == 'WRONG TYPE')]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "answers": [
+        {
+          "name": "q",
+          "type": "choice",
+          "choice": "a",
+          "confidence": 0.9,
+          "probabilities": [
+            {
+              "value": "a",
+              "probability": 0.9
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

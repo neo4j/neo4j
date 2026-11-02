@@ -1,0 +1,88 @@
+{
+  "request": {
+    "urlPath": "/v1/systemone",
+    "method": "POST",
+    "headers": {
+      "Content-Type": {
+        "equalTo": "application/json; charset=UTF-8"
+      },
+      "Authorization": {
+        "equalTo": "Bearer dummy-typesafe-token"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "model": "jev-latest",
+          "state": "I was charged twice for my order.",
+          "questions": {
+            "department": {
+              "type": "choice",
+              "instructions": "Which department should handle this?",
+              "criteria": {
+                "billing": "Payments and refunds",
+                "technical": "Bugs and outages"
+              }
+            },
+            "is_urgent": {
+              "type": "noul",
+              "instructions": "Is the user expressing urgency?"
+            },
+            "severity": {
+              "type": "score",
+              "instructions": "How severe is the issue?",
+              "criteria": [
+                "Low",
+                "Medium",
+                "High"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "model": "jev-1.14.0",
+      "answers": {
+        "department": {
+          "type": "choice",
+          "choice": "billing",
+          "confidence": 1.0,
+          "probabilities": {
+            "billing": 1.0,
+            "technical": 0.0
+          }
+        },
+        "is_urgent": {
+          "type": "noul",
+          "noul": 0.09
+        },
+        "severity": {
+          "type": "score",
+          "score": 1.01,
+          "confidence": 0.96,
+          "legend": {
+            "0": "Low",
+            "1": "Medium",
+            "2": "High"
+          },
+          "probabilities": {
+            "0": 0.01,
+            "1": 0.97,
+            "2": 0.02
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 370,
+        "output_tokens": 64
+      }
+    }
+  }
+}

@@ -206,6 +206,40 @@
   },
   {
     "isDeprecated": false,
+    "signature": "ai.text.decide.providers() :: (name :: STRING, requiredConfigType :: STRING, optionalConfigType :: STRING, defaultConfig :: MAP)",
+    "name": "ai.text.decide.providers",
+    "description": "Lists the available decision providers.",
+    "returnDescription": [
+      {
+        "name": "name",
+        "description": "Provider name.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "requiredConfigType",
+        "description": "The signature of the required config map.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "optionalConfigType",
+        "description": "The signature of the optional config map.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "defaultConfig",
+        "description": "The default values for the GenAI provider.",
+        "isDeprecated": false,
+        "type": "MAP"
+      }
+    ],
+    "deprecatedBy": null,
+    "argumentDescription": []
+  },
+  {
+    "isDeprecated": false,
     "signature": "ai.text.embed.providers() :: (name :: STRING, requiredConfigType :: STRING, optionalConfigType :: STRING, defaultConfig :: MAP)",
     "name": "ai.text.embed.providers",
     "description": "Lists the available vector embedding providers.",

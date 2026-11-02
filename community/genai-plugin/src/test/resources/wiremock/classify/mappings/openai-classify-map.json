@@ -1,0 +1,71 @@
+{
+  "request": {
+    "urlPath": "/v1/decisions",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "model": "gpt-6-luna",
+          "input": "I was charged twice.",
+          "questions": [
+            {
+              "type": "choice",
+              "name": "classification",
+              "instructions": "Route the ticket",
+              "choices": [
+                {
+                  "value": "billing",
+                  "description": "Payments"
+                },
+                {
+                  "value": "technical",
+                  "description": "Bugs"
+                }
+              ]
+            }
+          ]
+        },
+        "ignoreArrayOrder": true
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "model": "gpt-6-luna",
+      "answers": [
+        {
+          "type": "choice",
+          "name": "classification",
+          "choice": "billing",
+          "probabilities": [
+            {
+              "value": "billing",
+              "probability": 1.0
+            },
+            {
+              "value": "technical",
+              "probability": 0.0
+            }
+          ],
+          "confidence": 1.0
+        }
+      ],
+      "usage": {
+        "input_tokens": 114,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "output_tokens": 0,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 114
+      }
+    }
+  }
+}

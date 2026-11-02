@@ -32,6 +32,18 @@ public interface Tokens {
     }
 
     /*
+     * Typesafe access.
+     *
+     * Needs access to the model 'jev-latest'.
+     *
+     * See https://docs.typesafe.ai/api.
+     */
+    interface Typesafe {
+        /* Name of env variable containing Typesafe API token that can be used for integration testing. */
+        String TOKEN_ENV = "TYPESAFE_TOKEN";
+    }
+
+    /*
      * Vertex access.
      *
      * Needs access to the following models:

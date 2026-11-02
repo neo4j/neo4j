@@ -1,0 +1,49 @@
+{
+  "request": {
+    "urlPath": "/v1/decisions",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "model": "gpt-6-luna",
+          "input": "Help, the server is down!",
+          "questions": [
+            {
+              "type": "predicate",
+              "name": "predicate",
+              "instructions": "Is the user expressing urgency?"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "model": "gpt-6-luna",
+      "answers": [
+        {
+          "type": "predicate",
+          "name": "predicate",
+          "probability": 0.97
+        }
+      ],
+      "usage": {
+        "input_tokens": 161,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "output_tokens": 0,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 161
+      }
+    }
+  }
+}

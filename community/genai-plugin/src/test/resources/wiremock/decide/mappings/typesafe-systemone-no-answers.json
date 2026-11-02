@@ -1,0 +1,25 @@
+{
+  "request": {
+    "urlPath": "/v1/systemone",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.state == 'NO ANSWERS')]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "model": "jev-1.13.0",
+      "answers": {},
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 1
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "request": {
+    "urlPath": "/v1/decisions",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.input == 'NO ANSWERS')]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "answers": []
+    }
+  }
+}

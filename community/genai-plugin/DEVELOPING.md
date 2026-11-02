@@ -1,7 +1,7 @@
 # GenAI Plugin — Developer Guide
 
 This module (`org.neo4j.genai`) builds the JAR that provides Neo4j's built-in GenAI procedures and
-functions: calling out to LLM/embedding providers (OpenAI, Azure OpenAI, AWS Bedrock, Google Vertex AI)
+functions: calling out to LLM/embedding providers (OpenAI, Azure OpenAI, AWS Bedrock, Google Vertex AI, Typesafe)
 directly from Cypher.
 
 ## `ai.*` vs. legacy `genai.vector.*`
@@ -99,6 +99,45 @@ this stack — superseded by Converse/Nova, kept for compatibility), **OpenAI**,
 Providers: **Azure OpenAI**, **Bedrock** (Converse only — implemented via Bedrock's tool-use mechanism, no
 native structured-output API), **OpenAI**, **VertexAI**. No Nova/Titan.
 
+### Text decisions
+`ai.text.decide` answers a set of questions about some text and returns probabilities rather than free
+text. It is the general form; `classify`, `score` and `predicate` are specialisations of one question type
+each, and are implemented on top of it (they call the same `TextDecide.Providers`, so every decide provider
+supports them with no extra provider code).
+
+- `ai.text.decide(input, questions, provider, configuration = {})` :: `MAP` — `questions` is a map of
+  question name to question. Each question has a `type` and `instructions`:
+  - `predicate` (aliases `boolean`, `noul`) — yes/no. Optional `criteria: {true: STRING, false: STRING}`
+    describing what true and false mean (not supported by OpenAI, which rejects it). Answer:
+    `{type, probability}`.
+  - `choice` — pick one. `choices` is a `LIST<STRING>` or a `MAP` of choice to description. Answer:
+    `{type, choice, confidence, probabilities}`.
+  - `score` — rate on an ordered scale. `levels` is a `LIST` ordered lowest first, where each level is a
+    `STRING` or a single entry `MAP` of level to description (a `MAP` as a whole is rejected as it would not
+    retain the order). Answer: `{type, score, confidence, probabilities}`.
+
+  The result is a map of question name to answer. An empty `questions` map returns `{}`, and a null `input`
+  returns null.
+- `ai.text.decide.providers()`
+- `ai.text.classify(input, choices, provider, configuration = {})` :: `MAP {choice, confidence,
+  probabilities}` — a single choice question. `choices` is a `LIST<STRING>` or a `MAP` of choice to
+  description.
+- `ai.text.score(input, levels, provider, configuration = {})` :: `MAP {score, confidence, probabilities}` —
+  a single score question. `levels` is the same as for a decide score question.
+- `ai.text.predicate(input, condition, provider, configuration = {})` :: `FLOAT` — the probability that the
+  `condition` is true of the input.
+
+`classify` and `score` have a default instruction ("Classify the input into one of the given options" /
+"Score the input to one of the given levels") which can be overridden with an `instructions` `STRING` in
+`configuration`. `predicate` has no default instruction since `condition` is the instruction; what true and
+false mean can be described with `criteria: {true, false}` in `configuration` (rejected by OpenAI). The decide
+providers take no `vendorOptions`.
+
+There is no `.providers()` procedure of their own for `classify`/`score`/`predicate`; use
+`ai.text.decide.providers()`.
+
+Providers: **OpenAI**, **Typesafe**.
+
 ### Text embeddings
 - `ai.text.embed(resource, provider, configuration = {})` :: `VECTOR`
 - `ai.text.embed.providers()`
@@ -129,21 +168,39 @@ call), **VertexAI**.
 
 ## Providers
 
-| | Chat | Completion | Structured completion | Text embed | Image embed | Token count |
-|---|---|---|---|---|---|---|
-| Azure OpenAI | ✓ | ✓ | ✓ | ✓ | | |
-| OpenAI | ✓ | ✓ | ✓ | ✓ | | ✓ (local) |
-| Bedrock (Converse) | | ✓ | ✓ | | | ✓ |
-| Bedrock-Nova | | ✓ | | | | |
-| Bedrock-Titan | | ✓ (deprecated) | | ✓ | ✓ | |
-| Vertex AI | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| | Chat | Completion | Structured completion | Decide | Text embed | Image embed | Token count |
+|---|---|---|---|---|---|---|---|
+| Azure OpenAI | ✓ | ✓ | ✓ | | ✓ | | |
+| OpenAI | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ (local) |
+| Bedrock (Converse) | | ✓ | ✓ | | | | ✓ |
+| Bedrock-Nova | | ✓ | | | | | |
+| Bedrock-Titan | | ✓ (deprecated) | | | ✓ | ✓ | |
+| Vertex AI | | ✓ | ✓ | | ✓ | ✓ | ✓ |
+| Typesafe | | | | ✓ | | | |
+
+"Decide" covers `ai.text.decide`, `ai.text.classify`, `ai.text.score` and `ai.text.predicate`.
 
 **Azure OpenAI** — endpoint `https://<resource>.openai.azure.com/openai/v1` (overridable via the
 `genai.azureopenai.baseurl` neo4j.conf key), auth is a plain bearer token (not the `api-key` header the
 deprecated provider used). Config: `token`, `resource`, `model`, `vendorOptions`.
 
 **OpenAI** — endpoint `https://api.openai.com/v1` (overridable via `genai.openai.baseurl`), bearer auth.
-Uses the OpenAI *Responses* API shape (`output[].content[]`).
+Uses the OpenAI *Responses* API shape (`output[].content[]`). The decide functions use the `/decisions`
+endpoint (`TextDecide.Provider`, `ai/text/decide/provider/openai/OpenAi.java`), with questions sent as a list
+and answers read from `answers[]`.
+
+**Typesafe** — decide functions only (`ai/text/decide/provider/typesafe/Typesafe.java`). POST to
+`https://api.typesafe.ai/v1/systemone`, bearer auth. Config: `token`, `model`. Differences
+from the OpenAI provider that are worth knowing about:
+- Questions are sent as a map keyed by question name, and answers come back keyed the same way.
+- A predicate is a `noul` question and its answer is the `noul` number. `criteria` is `{true, false}`.
+- A choice question's `criteria` is a map of choice to description; a choice with no description is sent with
+  its own name as the description, as a criterion needs one.
+- A score question's `criteria` is a list of plain strings, so a level with a description is sent as
+  `"level: description"`. The answer's `probabilities` are keyed by index, and its `legend` holds the text
+  that was sent for each index; the provider maps that back to the original level name, so the description
+  never reaches the caller.
+- The `usage` and `model` fields of the response are dropped.
 
 **AWS Bedrock** — SigV4-signed requests to `bedrock-runtime.<region>.amazonaws.com`. Three variants:
 - `Bedrock` (Converse) — the general-purpose API, works across model families; recommended over the others.
@@ -225,11 +282,13 @@ absent, that nested class is skipped, not failed**, so `mvn verify` with no keys
 
 Env var names are declared in `src/test/java/org/neo4j/genai/ai/Tokens.java` and used by the current-gen
 ITs (`TextChatIT`, `TextCompletionIT`, `TextStructuredCompletionIT`, `TextAggregateCompletionIT`,
-`TextAggregateStructuredCompletionIT`, `TokenCountIT`, `VectorEmbeddingIT`, `ImageVectorEmbeddingIT`):
+`TextAggregateStructuredCompletionIT`, `TextDecideIT`, `TextClassifyIT`, `TextScoreIT`, `TextPredicateIT`,
+`TokenCountIT`, `VectorEmbeddingIT`, `ImageVectorEmbeddingIT`):
 
 | Env var | Provider | Notes |
 |---|---|---|
 | `OPENAI_TOKEN` | OpenAI | API key |
+| `TYPESAFE_TOKEN` | Typesafe | API key |
 | `AZURE_OPENAI_TOKEN` | Azure OpenAI | API key |
 | `AZURE_OPENAI_RESOURCE` | Azure OpenAI | resource name |
 | `BEDROCK_ACCESS_KEY` | Bedrock | AWS access key id |
@@ -261,6 +320,72 @@ without re-exporting in a shell each time.
 vars: `AZURE_OPEN_AI_DEPLOYMENT_ADA/LARGE/SMALL`). Setting the current-gen var does **not** enable the
 legacy IT, and vice versa — if you're testing `genai.vector.*` changes, check the specific `*IT` class for
 its exact variable names rather than assuming they match the table above.
+
+## Manual testing
+
+To try a change against a real server, build the plugin JAR, drop it into a local Neo4j's `plugins/` folder
+and allow the procedures to run.
+
+1. Build the JAR (the shaded plugin JAR is `neo4j-genai-plugin-<version>.jar`; ignore the `original-`,
+   `-sources`, `-javadoc` and `-tests` JARs next to it):
+
+   ```shell
+   ./mvnw package -pl public/community/genai-plugin -am -DskipTests
+   ```
+
+   The JAR ends up in `public/community/genai-plugin/target/`. If you only changed this module and the
+   others are already built and installed, `-am` can be dropped.
+
+2. Use a local Neo4j installation, either an unpacked distribution (for example the tarball built by
+   `./mvnw package -DskipTests -Dspotless.check.skip -Dlicense.skip -Denforcer.skip -T1C`, see
+   `.claude/CLAUDE.md`) or a downloaded one, and copy the JAR into its plugins folder, replacing any older
+   copy:
+
+   ```shell
+   cp public/community/genai-plugin/target/neo4j-genai-plugin-*-SNAPSHOT.jar <neo4j-home>/plugins/
+   ```
+
+3. Update `<neo4j-home>/conf/neo4j.conf` so the plugin's procedures and functions are allowed to run.
+
+   ```properties
+   dbms.security.procedures.unrestricted=genai.*,ai.*
+   ```
+
+   Provider base URLs can be overridden by `genai.openai.baseurl` and `genai.azureopenai.baseurl`, in a `genai.conf` next to it.
+
+4. Start the server (`<neo4j-home>/bin/neo4j console`), connect with `cypher-shell`, and check that the
+   callables are registered:
+
+   ```cypher
+   SHOW FUNCTIONS YIELD name WHERE name STARTS WITH 'ai.' RETURN name;
+   SHOW PROCEDURES YIELD name WHERE name STARTS WITH 'ai.' RETURN name;
+   ```
+
+5. Call them with a real key. Pass the key as a query parameter rather than inlining it (`:param token =>
+   '...'` in `cypher-shell`), so it does not end up in the query log:
+
+   ```cypher
+   RETURN ai.text.classify(
+     'I was charged twice for my order.',
+     {billing: 'Payments, invoices and refunds', technical: 'Problems using the product'},
+     'openai',
+     {token: $token, model: '<model>'}) AS result;
+
+   RETURN ai.text.score(
+     'The whole site is down.',
+     [{Low: 'Cosmetic'}, {Medium: 'Degraded'}, {High: 'Outage'}],
+     'typesafe',
+     {token: $token, model: '<model>', instructions: 'How severe is the issue?'}) AS result;
+
+   RETURN ai.text.predicate(
+     'Please fix this right now!',
+     'Is the user expressing urgency?',
+     'openai',
+     {token: $token, model: '<model>'})
+     AS result;
+   ```
+
+Stop the server before copying over a new JAR, as it is loaded at startup.
 
 ## Regenerating the callables manifests
 

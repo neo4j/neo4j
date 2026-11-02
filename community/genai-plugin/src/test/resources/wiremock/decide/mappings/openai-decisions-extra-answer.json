@@ -1,0 +1,31 @@
+{
+  "request": {
+    "urlPath": "/v1/decisions",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.input == 'EXTRA ANSWER')]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "answers": [
+        {
+          "name": "q",
+          "type": "predicate",
+          "probability": 0.9
+        },
+        {
+          "name": "other",
+          "type": "predicate",
+          "probability": 0.1
+        }
+      ]
+    }
+  }
+}

@@ -31,8 +31,12 @@ import org.neo4j.genai.ai.image.embed.ImageVectorEmbedding;
 import org.neo4j.genai.ai.text.aggregateCompletion.TextAggregateCompletion;
 import org.neo4j.genai.ai.text.aggregateStructuredCompletion.TextAggregateStructuredCompletion;
 import org.neo4j.genai.ai.text.chat.TextChat;
+import org.neo4j.genai.ai.text.classify.TextClassify;
 import org.neo4j.genai.ai.text.completion.TextCompletion;
+import org.neo4j.genai.ai.text.decide.TextDecide;
 import org.neo4j.genai.ai.text.embed.VectorEmbedding;
+import org.neo4j.genai.ai.text.predicate.TextPredicate;
+import org.neo4j.genai.ai.text.score.TextScore;
 import org.neo4j.genai.ai.text.structuredCompletion.TextStructuredCompletion;
 import org.neo4j.genai.ai.text.tokenChunking.TextChunkByToken;
 import org.neo4j.genai.ai.text.tokenCount.TextTokenCount;
@@ -51,6 +55,10 @@ public interface GenAITestExtension {
                 DeprecatedVectorEncoding.class,
                 TextCompletion.class,
                 TextStructuredCompletion.class,
+                TextDecide.class,
+                TextClassify.class,
+                TextScore.class,
+                TextPredicate.class,
                 TextAggregateCompletion.class,
                 TextAggregateStructuredCompletion.class,
                 TextTokenCount.class,

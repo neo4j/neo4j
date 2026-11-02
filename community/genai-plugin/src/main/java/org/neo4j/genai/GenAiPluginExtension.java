@@ -29,6 +29,7 @@ import org.neo4j.function.ThrowingFunction;
 import org.neo4j.genai.ai.image.embed.ImageVectorEmbedding;
 import org.neo4j.genai.ai.text.chat.TextChat;
 import org.neo4j.genai.ai.text.completion.TextCompletion;
+import org.neo4j.genai.ai.text.decide.TextDecide;
 import org.neo4j.genai.ai.text.embed.VectorEmbedding;
 import org.neo4j.genai.ai.text.structuredCompletion.TextStructuredCompletion;
 import org.neo4j.genai.ai.text.tokenCount.TextTokenCount;
@@ -82,6 +83,7 @@ public class GenAiPluginExtension extends ExtensionFactory<GenAiPluginExtension.
 
                 registerSafe(HttpService.class, httpService);
                 registerSafe(TextCompletion.Providers.class, TxtCompProv.from(httpService, providers));
+                registerSafe(TextDecide.Providers.class, TxtDecideProv.from(httpService, providers));
                 registerSafe(TextChat.Providers.class, TxtChatProv.from(httpService, providers));
                 registerSafe(TextTokenCount.Providers.class, TxtTokenCountProv.from(httpService, providers));
                 registerSafe(TextStructuredCompletion.Providers.class, TxtCompStructProv.from(httpService, providers));
@@ -156,6 +158,18 @@ record TxtCompStructProv(HttpServiceProvider httpService, ImmutableList<TextStru
 
     public static TxtCompStructProv from(HttpServiceProvider httpService, GlobalProviders globalProviders) {
         return new TxtCompStructProv(httpService, globalProviders.providers(TextStructuredCompletion.Provider.class));
+    }
+}
+
+record TxtDecideProv(HttpServiceProvider httpService, ImmutableList<TextDecide.Provider> providers)
+        implements ProcedureProvider<TextDecide.Providers> {
+    @Override
+    public TextDecide.Providers apply(Context context) throws ProcedureException {
+        return new TextDecide.Providers.Impl(providers, httpService.apply(context));
+    }
+
+    public static TxtDecideProv from(HttpServiceProvider httpService, GlobalProviders globalProviders) {
+        return new TxtDecideProv(httpService, globalProviders.providers(TextDecide.Provider.class));
     }
 }
 

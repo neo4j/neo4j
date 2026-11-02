@@ -1,0 +1,32 @@
+{
+  "request": {
+    "urlPath": "/v1/systemone",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.state == 'WRONG TYPE')]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "answers": {
+        "q": {
+          "type": "score",
+          "score": 1.0,
+          "legend": {
+            "0": "Low"
+          },
+          "probabilities": {
+            "0": 1.0
+          },
+          "confidence": 0.5
+        }
+      }
+    }
+  }
+}

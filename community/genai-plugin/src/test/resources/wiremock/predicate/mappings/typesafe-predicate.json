@@ -1,0 +1,39 @@
+{
+  "request": {
+    "urlPath": "/v1/systemone",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "model": "jev-latest",
+          "state": "Help, the server is down!",
+          "questions": {
+            "predicate": {
+              "type": "noul",
+              "instructions": "Is the user expressing urgency?"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "model": "jev-1.14.0",
+      "answers": {
+        "predicate": {
+          "type": "noul",
+          "noul": 0.97
+        }
+      },
+      "usage": {
+        "input_tokens": 279,
+        "output_tokens": 20
+      }
+    }
+  }
+}

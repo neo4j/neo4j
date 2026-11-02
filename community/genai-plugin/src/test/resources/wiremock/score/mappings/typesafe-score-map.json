@@ -1,0 +1,52 @@
+{
+  "request": {
+    "urlPath": "/v1/systemone",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "model": "jev-latest",
+          "state": "Server is down!",
+          "questions": {
+            "score": {
+              "type": "score",
+              "instructions": "How severe is the issue?",
+              "criteria": [
+                "Low: Cosmetic",
+                "High: Outage"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "model": "jev-1.14.0",
+      "answers": {
+        "score": {
+          "type": "score",
+          "score": 1.0,
+          "confidence": 1.0,
+          "legend": {
+            "0": "Low: Cosmetic",
+            "1": "High: Outage"
+          },
+          "probabilities": {
+            "0": 0.0,
+            "1": 1.0
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 299,
+        "output_tokens": 17
+      }
+    }
+  }
+}

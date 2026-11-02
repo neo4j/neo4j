@@ -1,0 +1,49 @@
+{
+  "request": {
+    "urlPath": "/v1/systemone",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "model": "jev-latest",
+          "state": "I love it!",
+          "questions": {
+            "classification": {
+              "type": "choice",
+              "instructions": "Classify the input into one of the given options",
+              "criteria": {
+                "positive": "positive",
+                "negative": "negative"
+              }
+            }
+          }
+        },
+        "ignoreArrayOrder": true
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "model": "jev-1.14.0",
+      "answers": {
+        "classification": {
+          "type": "choice",
+          "choice": "positive",
+          "confidence": 1.0,
+          "probabilities": {
+            "positive": 1.0,
+            "negative": 0.0
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 315,
+        "output_tokens": 31
+      }
+    }
+  }
+}

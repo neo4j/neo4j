@@ -193,6 +193,44 @@
   {
     "isDeprecated": false,
     "aggregating": false,
+    "signature": "ai.text.classify(input :: STRING, choices :: ANY, provider :: STRING, configuration = {} :: MAP) :: MAP",
+    "name": "ai.text.classify",
+    "description": "Classify the input into one of the given choices, with probabilities.",
+    "returnDescription": "MAP",
+    "deprecatedBy": null,
+    "category": "",
+    "isBuiltIn": false,
+    "argumentDescription": [
+      {
+        "name": "input",
+        "description": "The text to classify.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "choices",
+        "description": "The options to classify the input into. Either a list of options, or a map of the form `{<choice>: <description>}`.",
+        "isDeprecated": false,
+        "type": "ANY"
+      },
+      {
+        "name": "provider",
+        "description": "The identifier of the provider: 'OpenAI', 'Typesafe'.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "configuration",
+        "description": "Provider specific configuration, use `CALL ai.text.decide.providers()` to find the configuration needed for each provider.",
+        "isDeprecated": false,
+        "default": "DefaultParameterValue{value={}, type=MAP}",
+        "type": "MAP"
+      }
+    ]
+  },
+  {
+    "isDeprecated": false,
+    "aggregating": false,
     "signature": "ai.text.completion(prompt :: STRING, provider :: STRING, configuration = {} :: MAP) :: STRING",
     "name": "ai.text.completion",
     "description": "Generate text based on the specified prompt.",
@@ -225,6 +263,44 @@
   {
     "isDeprecated": false,
     "aggregating": false,
+    "signature": "ai.text.decide(input :: STRING, questions :: MAP, provider :: STRING, configuration = {} :: MAP) :: MAP",
+    "name": "ai.text.decide",
+    "description": "Answer a set of predicate, choice and score questions about the input, with probabilities.",
+    "returnDescription": "MAP",
+    "deprecatedBy": null,
+    "category": "",
+    "isBuiltIn": false,
+    "argumentDescription": [
+      {
+        "name": "input",
+        "description": "The text to answer the questions about.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "questions",
+        "description": "A map `{<label>: <question>}`. Each question has a `type` ('predicate', 'choice' or 'score') and `instructions`. A 'choice' question also has `choices`, a map `{<choice>: <description>}`. A 'score' question also has `levels`, a list of level labels ordered lowest first.",
+        "isDeprecated": false,
+        "type": "MAP"
+      },
+      {
+        "name": "provider",
+        "description": "The identifier of the provider: 'OpenAI', 'Typesafe'.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "configuration",
+        "description": "Provider specific configuration, use `CALL ai.text.decide.providers()` to find the configuration needed for each provider.",
+        "isDeprecated": false,
+        "default": "DefaultParameterValue{value={}, type=MAP}",
+        "type": "MAP"
+      }
+    ]
+  },
+  {
+    "isDeprecated": false,
+    "aggregating": false,
     "signature": "ai.text.embed(resource :: STRING, provider :: STRING, configuration = {} :: MAP) :: VECTOR",
     "name": "ai.text.embed",
     "description": "Encode a given resource as a vector using the named provider.",
@@ -248,6 +324,82 @@
       {
         "name": "configuration",
         "description": "Provider specific configuration, use `CALL ai.text.embed.providers()` to find the configuration needed for each provider. You can specify additional vendor options by adding `vendorOptions` with a map of values that will be passed along in the request.",
+        "isDeprecated": false,
+        "default": "DefaultParameterValue{value={}, type=MAP}",
+        "type": "MAP"
+      }
+    ]
+  },
+  {
+    "isDeprecated": false,
+    "aggregating": false,
+    "signature": "ai.text.predicate(input :: STRING, condition :: STRING, provider :: STRING, configuration = {} :: MAP) :: FLOAT",
+    "name": "ai.text.predicate",
+    "description": "Evaluate a condition about the input, giving the probability that it is true.",
+    "returnDescription": "FLOAT",
+    "deprecatedBy": null,
+    "category": "",
+    "isBuiltIn": false,
+    "argumentDescription": [
+      {
+        "name": "input",
+        "description": "The text to evaluate the condition about.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "condition",
+        "description": "The condition to evaluate, as a yes/no question or statement.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "provider",
+        "description": "The identifier of the provider: 'OpenAI', 'Typesafe'.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "configuration",
+        "description": "Provider specific configuration, use `CALL ai.text.decide.providers()` to find the configuration needed for each provider. You can describe what true and false mean by adding `criteria` with a map of optional `true` and `false` STRING descriptions.",
+        "isDeprecated": false,
+        "default": "DefaultParameterValue{value={}, type=MAP}",
+        "type": "MAP"
+      }
+    ]
+  },
+  {
+    "isDeprecated": false,
+    "aggregating": false,
+    "signature": "ai.text.score(input :: STRING, levels :: ANY, provider :: STRING, configuration = {} :: MAP) :: MAP",
+    "name": "ai.text.score",
+    "description": "Score the input on the given levels, with probabilities.",
+    "returnDescription": "MAP",
+    "deprecatedBy": null,
+    "category": "",
+    "isBuiltIn": false,
+    "argumentDescription": [
+      {
+        "name": "input",
+        "description": "The text to score.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "levels",
+        "description": "The levels to score the input on, ordered lowest first. Either a list of levels, or a list of single entry maps of level to a description of it.",
+        "isDeprecated": false,
+        "type": "ANY"
+      },
+      {
+        "name": "provider",
+        "description": "The identifier of the provider: 'OpenAI', 'Typesafe'.",
+        "isDeprecated": false,
+        "type": "STRING"
+      },
+      {
+        "name": "configuration",
+        "description": "Provider specific configuration, use `CALL ai.text.decide.providers()` to find the configuration needed for each provider.",
         "isDeprecated": false,
         "default": "DefaultParameterValue{value={}, type=MAP}",
         "type": "MAP"

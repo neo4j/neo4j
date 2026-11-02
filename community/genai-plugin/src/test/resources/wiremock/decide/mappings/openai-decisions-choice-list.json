@@ -1,0 +1,69 @@
+{
+  "request": {
+    "urlPath": "/v1/decisions",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "model": "gpt-6-luna",
+          "input": "Pick one.",
+          "questions": [
+            {
+              "type": "choice",
+              "name": "answer",
+              "instructions": "Which one?",
+              "choices": [
+                {
+                  "value": "a"
+                },
+                {
+                  "value": "b"
+                }
+              ]
+            }
+          ]
+        },
+        "ignoreArrayOrder": true
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "model": "gpt-6-luna",
+      "answers": [
+        {
+          "type": "choice",
+          "name": "answer",
+          "choice": "b",
+          "probabilities": [
+            {
+              "value": "a",
+              "probability": 0.25
+            },
+            {
+              "value": "b",
+              "probability": 0.75
+            }
+          ],
+          "confidence": 0.75
+        }
+      ],
+      "usage": {
+        "input_tokens": 107,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0
+        },
+        "output_tokens": 0,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 107
+      }
+    }
+  }
+}

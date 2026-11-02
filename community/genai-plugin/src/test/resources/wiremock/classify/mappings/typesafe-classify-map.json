@@ -1,0 +1,48 @@
+{
+  "request": {
+    "urlPath": "/v1/systemone",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "model": "jev-latest",
+          "state": "I was charged twice.",
+          "questions": {
+            "classification": {
+              "type": "choice",
+              "instructions": "Route the ticket",
+              "criteria": {
+                "billing": "Payments",
+                "technical": "Bugs"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "model": "jev-1.14.0",
+      "answers": {
+        "classification": {
+          "type": "choice",
+          "choice": "billing",
+          "confidence": 1.0,
+          "probabilities": {
+            "billing": 1.0,
+            "technical": 0.0
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 309,
+        "output_tokens": 31
+      }
+    }
+  }
+}
