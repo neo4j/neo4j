@@ -130,8 +130,9 @@ public final class BoltConnector implements SettingsDeclaration {
             .addConstraint(min(ofMillis(1)))
             .build();
 
-    @Description("The interval between every scheduled keep-alive check on all connections with active queries. "
-            + "Zero duration turns off keep-alive service.")
+    @Deprecated(since = "2026.11", forRemoval = true)
+    @Description("This setting does not have any effect since 5.0 and has been formally deprecated in 2026.11."
+            + " It has been replaced with `server.bolt.connection_keep_alive`")
     public static final Setting<Duration> connection_keep_alive_streaming_scheduling_interval = newBuilder(
                     "server.bolt.connection_keep_alive_streaming_scheduling_interval", DURATION, ofMinutes(1))
             .addConstraint(min(ofSeconds(0)))

@@ -54,8 +54,7 @@ class KeepAliveIT {
 
     @SettingsFunction
     static void customizeSettings(SettingBuilder settings) {
-        settings.set(BoltConnector.connection_keep_alive, Duration.ofMillis(20))
-                .set(BoltConnector.connection_keep_alive_streaming_scheduling_interval, Duration.ofMillis(10));
+        settings.set(BoltConnector.connection_keep_alive, Duration.ofMillis(20));
     }
 
     @BeforeEach
