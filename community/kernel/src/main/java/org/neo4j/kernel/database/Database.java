@@ -1544,6 +1544,14 @@ public class Database extends AbstractDatabase {
     }
 
     /**
+     * @return true while MVCC rollbacks after a lease change are pending, which makes {@link #lockForRaftUpgrade()}
+     * return false
+     */
+    public boolean raftUpgradeHeldBackByMvccRollback() {
+        return !mvccRollbackDone.get();
+    }
+
+    /**
      * Takes the exclusive side of the {@link RaftUpgradeBarrier} ahead of replicating a kernel version upgrade.
      * Blocks new version captures and waits for in-flight ones to drain. Must be paired with
      * {@link #unlockAfterRaftUpgrade()} on the same thread. The lock acquisition is not time bounded
