@@ -36,6 +36,8 @@ public class ShiroAuthenticationInfo extends SimpleAuthenticationInfo {
     private List<Throwable> throwables;
     protected final List<ValidityCheck> validityChecks = new ArrayList<>();
     private static final List<ValidityCheck> NO_VALIDITY_CHECKS = List.of();
+    public static final long UNKNOWN_GENERATION = -1;
+    private long loadedAtGeneration = UNKNOWN_GENERATION;
 
     // Only for failures
 
@@ -103,6 +105,14 @@ public class ShiroAuthenticationInfo extends SimpleAuthenticationInfo {
 
     public List<ValidityCheck> getValidityChecks() {
         return validityChecks;
+    }
+
+    public long getLoadedAtGeneration() {
+        return loadedAtGeneration;
+    }
+
+    public void setLoadedAtGeneration(long generation) {
+        loadedAtGeneration = generation;
     }
 
     @Override
