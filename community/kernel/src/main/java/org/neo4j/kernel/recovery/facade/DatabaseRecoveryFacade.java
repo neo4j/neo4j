@@ -22,7 +22,6 @@ package org.neo4j.kernel.recovery.facade;
 import static org.neo4j.kernel.recovery.facade.RecoveryFacadeMonitor.EMPTY_MONITOR;
 
 import java.io.IOException;
-import java.util.function.BooleanSupplier;
 import org.neo4j.configuration.Config;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.layout.DatabaseLayout;
@@ -36,6 +35,7 @@ import org.neo4j.kernel.recovery.Recovery;
 import org.neo4j.kernel.recovery.RecoveryMode;
 import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.memory.MemoryTracker;
+import org.neo4j.wal.enveloped.EnvelopedWALService;
 
 public class DatabaseRecoveryFacade implements RecoveryFacade {
     private final FileSystemAbstraction fs;
@@ -46,29 +46,7 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
     private final InternalLogProvider logProvider;
     private final KernelVersionProvider emptyLogsFallbackKernelVersion;
     private final boolean failOnCorruptedLogs;
-    private final BooleanSupplier clusteredMergedLog;
 
-    public DatabaseRecoveryFacade(
-            FileSystemAbstraction fs,
-            PageCache pageCache,
-            DatabaseTracers tracers,
-            Config config,
-            MemoryTracker memoryTracker,
-            InternalLogProvider logProvider,
-            KernelVersionProvider emptyLogsFallbackKernelVersion) {
-        this(
-                fs,
-                pageCache,
-                tracers,
-                config,
-                memoryTracker,
-                logProvider,
-                emptyLogsFallbackKernelVersion,
-                false,
-                () -> false);
-    }
-
-    // TODO MERGELOG - remove need for clusteredMergedLog with unified WAL logging infrastructure
     public DatabaseRecoveryFacade(
             FileSystemAbstraction fs,
             PageCache pageCache,
@@ -77,8 +55,7 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
             MemoryTracker memoryTracker,
             InternalLogProvider logProvider,
             KernelVersionProvider emptyLogsFallbackKernelVersion,
-            boolean failOnCorruptedLogs,
-            BooleanSupplier clusteredMergedLog) {
+            boolean failOnCorruptedLogs) {
         this.fs = fs;
         this.pageCache = pageCache;
         this.tracers = tracers;
@@ -87,7 +64,6 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
         this.logProvider = logProvider;
         this.emptyLogsFallbackKernelVersion = emptyLogsFallbackKernelVersion;
         this.failOnCorruptedLogs = failOnCorruptedLogs;
-        this.clusteredMergedLog = clusteredMergedLog;
     }
 
     @Override
@@ -97,7 +73,8 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
             RecoveryFacadeMonitor recoveryFacadeMonitor,
             RecoveryMode recoveryMode,
             ChunkedTransactionTracker chunkedTransactionTracker,
-            IncompleteTransactionAction incompleteTransactionAction)
+            IncompleteTransactionAction incompleteTransactionAction,
+            EnvelopedWALService externallyAppendedLog)
             throws IOException {
         recovery(
                 layout,
@@ -106,14 +83,16 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
                 recoveryMode,
                 false,
                 incompleteTransactionAction,
-                chunkedTransactionTracker);
+                chunkedTransactionTracker,
+                externallyAppendedLog);
     }
 
     @Override
     public void performRecovery(
             DatabaseLayout databaseLayout,
             IncompleteTransactionAction incompleteTransactionAction,
-            ChunkedTransactionTracker chunkedTransactionTracker)
+            ChunkedTransactionTracker chunkedTransactionTracker,
+            EnvelopedWALService externallyAppendedLog)
             throws IOException {
         performRecovery(
                 databaseLayout,
@@ -121,7 +100,8 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
                 EMPTY_MONITOR,
                 RecoveryMode.FULL,
                 chunkedTransactionTracker,
-                incompleteTransactionAction);
+                incompleteTransactionAction,
+                externallyAppendedLog);
     }
 
     @Override
@@ -137,7 +117,8 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
                 monitor,
                 mode,
                 chunkedTransactionTracker,
-                IncompleteTransactionAction.APPLY);
+                IncompleteTransactionAction.APPLY,
+                null);
     }
 
     @Override
@@ -153,7 +134,8 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
                 monitor,
                 RecoveryMode.FULL,
                 new ChunkedTransactionTracker(),
-                rollbackIncompleteTransactions);
+                rollbackIncompleteTransactions,
+                null);
     }
 
     @Override
@@ -170,7 +152,8 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
                 RecoveryMode.FULL,
                 true,
                 rollbackIncompleteTransactions,
-                new ChunkedTransactionTracker());
+                new ChunkedTransactionTracker(),
+                null);
     }
 
     private void recovery(
@@ -180,7 +163,8 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
             RecoveryMode mode,
             boolean force,
             IncompleteTransactionAction incompleteTransactionAction,
-            ChunkedTransactionTracker chunkedTransactionTracker)
+            ChunkedTransactionTracker chunkedTransactionTracker,
+            EnvelopedWALService externallyAppendedLog)
             throws IOException {
         monitor.recoveryStarted();
         var recoveryContext = Recovery.contextWithNoLogTail(
@@ -205,7 +189,7 @@ public class DatabaseRecoveryFacade implements RecoveryFacade {
                 .incompleteTransactionAction(incompleteTransactionAction)
                 .rollbackRegistry(chunkedTransactionTracker)
                 .recoveryMode(mode)
-                .clusteredMergedLog(clusteredMergedLog.getAsBoolean()));
+                .externallyAppendedLog(externallyAppendedLog));
         monitor.recoveryCompleted();
     }
 }

@@ -21,6 +21,7 @@ package org.neo4j.wal.enveloped;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.concurrent.locks.Lock;
 import org.neo4j.io.fs.ChannelNativeAccessor;
 import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.memory.MemoryTracker;
@@ -34,31 +35,6 @@ import org.neo4j.wal.pruning.LogPruneThreshold;
 
 public class EnvelopedWALService implements WALService {
     private final EnvelopedLogFiles delegate;
-
-    public EnvelopedWALService(
-            LogsRepository logsRepository,
-            LogHeaderFactory logHeaderFactory,
-            int segmentBlockSize,
-            int writerBufferedBlocks,
-            int totalSegments,
-            MemoryTracker memoryTracker,
-            LogPruneThreshold pruneThreshold,
-            ChannelNativeAccessor channelNativeAccessor,
-            InternalLogProvider logProvider,
-            LogTracers logTracers) {
-        this(
-                logsRepository,
-                logHeaderFactory,
-                segmentBlockSize,
-                writerBufferedBlocks,
-                totalSegments,
-                memoryTracker,
-                pruneThreshold,
-                channelNativeAccessor,
-                logProvider,
-                logTracers,
-                new EnvelopedLogHeaderCacheImpl());
-    }
 
     public EnvelopedWALService(
             LogsRepository logsRepository,
@@ -199,9 +175,6 @@ public class EnvelopedWALService implements WALService {
         return delegate.entryStreamChannels(fromIndex, toIndex);
     }
 
-    /**
-     * @see EnvelopedLogFiles#entryStreamChannels(long, long, EntryEnd, EntryEnd)
-     */
     public StoreChannelsForTransfer entryStreamChannels(
             long fromIndex, long toIndex, EntryEnd previousEnd, EntryEnd knownEnd) throws IOException {
         return delegate.entryStreamChannels(fromIndex, toIndex, previousEnd, knownEnd);
@@ -215,6 +188,10 @@ public class EnvelopedWALService implements WALService {
     @Override
     public LogHeaderFactory headerFactory() {
         return delegate.headerFactory();
+    }
+
+    public Lock pruneLock() {
+        return delegate.pruneLock();
     }
 
     @Override

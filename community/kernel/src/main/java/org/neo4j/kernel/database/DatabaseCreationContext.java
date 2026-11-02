@@ -22,6 +22,7 @@ package org.neo4j.kernel.database;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.LongFunction;
+import java.util.function.Supplier;
 import org.neo4j.common.DependencyResolver;
 import org.neo4j.configuration.DatabaseConfig;
 import org.neo4j.dbms.database.readonly.ReadOnlyDatabases;
@@ -66,6 +67,7 @@ import org.neo4j.storageengine.api.StorageEngineFactory;
 import org.neo4j.time.SystemNanoClock;
 import org.neo4j.token.TokenHolders;
 import org.neo4j.wal.checkpoint.StoreCopyCheckPointMutex;
+import org.neo4j.wal.enveloped.EnvelopedWALService;
 import org.neo4j.wal.pruning.LogPruneStrategyFactory;
 
 public interface DatabaseCreationContext {
@@ -177,4 +179,6 @@ public interface DatabaseCreationContext {
     BooleanSupplier raftTriggersUpgrade();
 
     BooleanSupplier mergedLogs();
+
+    Supplier<EnvelopedWALService> externallyAppendedLog();
 }

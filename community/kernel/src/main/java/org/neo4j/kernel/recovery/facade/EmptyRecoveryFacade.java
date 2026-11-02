@@ -24,6 +24,7 @@ import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.kernel.impl.api.ChunkedTransactionTracker;
 import org.neo4j.kernel.recovery.IncompleteTransactionAction;
 import org.neo4j.kernel.recovery.RecoveryMode;
+import org.neo4j.wal.enveloped.EnvelopedWALService;
 
 class EmptyRecoveryFacade implements RecoveryFacade {
     static RecoveryFacade INSTANCE = new EmptyRecoveryFacade();
@@ -37,7 +38,8 @@ class EmptyRecoveryFacade implements RecoveryFacade {
             RecoveryFacadeMonitor recoveryFacadeMonitor,
             RecoveryMode recoveryMode,
             ChunkedTransactionTracker chunkedTransactionTracker,
-            IncompleteTransactionAction incompleteTransactionAction)
+            IncompleteTransactionAction incompleteTransactionAction,
+            EnvelopedWALService externallyAppendedLog)
             throws IOException {
         // noop
     }
@@ -46,7 +48,8 @@ class EmptyRecoveryFacade implements RecoveryFacade {
     public void performRecovery(
             DatabaseLayout databaseLayout,
             IncompleteTransactionAction incompleteTransactionAction,
-            ChunkedTransactionTracker chunkedTransactionTracker)
+            ChunkedTransactionTracker chunkedTransactionTracker,
+            EnvelopedWALService externallyAppendedLog)
             throws IOException {}
 
     @Override

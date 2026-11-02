@@ -137,7 +137,8 @@ public class DefaultDatabaseContextFactory
                     EMPTY_CREATION_OPTIONS,
                     new LogPruneStrategyFactory(),
                     () -> false,
-                    () -> false);
+                    () -> false,
+                    () -> null);
             kernelDatabase = new Database(creationContext);
             context = new StandaloneDatabaseContext(kernelDatabase);
         }

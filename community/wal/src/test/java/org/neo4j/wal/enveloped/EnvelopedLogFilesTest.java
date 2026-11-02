@@ -38,7 +38,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
+import org.eclipse.collections.impl.map.mutable.primitive.LongObjectHashMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
@@ -65,6 +69,7 @@ import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.memory.LocalMemoryTracker;
 import org.neo4j.storageengine.api.StoreId;
 import org.neo4j.storageengine.api.StoreIdentifier;
+import org.neo4j.test.OtherThreadExecutor;
 import org.neo4j.test.RandomSupport;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.RandomSupportExtension;
@@ -1069,6 +1074,142 @@ class EnvelopedLogFilesTest {
         } finally {
             IOUtils.closeAllSilently(transfer.storeChannels());
         }
+    }
+
+    @Test
+    void pruneShouldCloseExternalReadersOfPrunedFilesOnly() throws IOException {
+        // given
+        writeEntriesSpanningTwoFiles();
+
+        // when
+        try (var prunedFileReader = registerExternalReader(BASE_VERSION);
+                var keptFileReader = registerExternalReader(BASE_VERSION + 1)) {
+            // then
+            assertThat(envelopedLogFiles.prune(2)).isOne();
+
+            assertThat(prunedFileReader.isOpen())
+                    .as("reader of pruned file is closed")
+                    .isFalse();
+            assertThat(keptFileReader.isOpen())
+                    .as("reader of kept file is open")
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void pruneShouldNotCloseUnregisteredExternalReaders() throws IOException {
+        // given
+        writeEntriesSpanningTwoFiles();
+
+        // when
+        try (var reader = registerExternalReader(BASE_VERSION)) {
+            envelopedLogFiles.getLogFile().unregisterExternalReader(BASE_VERSION, reader);
+
+            // then
+            assertThat(envelopedLogFiles.prune(2)).isOne();
+
+            assertThat(reader.isOpen()).isTrue();
+        }
+    }
+
+    @Test
+    void terminateShouldForgetClosedExternalReaders() throws IOException {
+        // given
+        writeEntriesSpanningTwoFiles();
+        var firstReader = registerExternalReader(BASE_VERSION);
+        envelopedLogFiles.getLogFile().terminateExternalReaders(BASE_VERSION);
+        assertThat(firstReader.isOpen()).isFalse();
+
+        // when a new reader of the same version must not be closed on behalf of the already terminated one
+        try (var secondReader = registerExternalReader(BASE_VERSION)) {
+            envelopedLogFiles.getLogFile().unregisterExternalReader(BASE_VERSION, secondReader);
+            envelopedLogFiles.getLogFile().terminateExternalReaders(BASE_VERSION);
+
+            // then
+            assertThat(secondReader.isOpen()).isTrue();
+        }
+    }
+
+    @Test
+    void skipShouldCloseExternalReadersOfDeletedFiles() throws IOException {
+        // given
+        writeEntriesSpanningTwoFiles();
+
+        // when
+        try (var firstReader = registerExternalReader(BASE_VERSION);
+                var lastReader = registerExternalReader(BASE_VERSION + 1)) {
+            envelopedLogFiles.getLogFile().skip(10, 0, 0, 0, 0);
+
+            // then
+            assertThat(mirroringRepository.logVersions(false)).containsExactly(BASE_VERSION + 2);
+            assertThat(firstReader.isOpen()).isFalse();
+            assertThat(lastReader.isOpen()).isFalse();
+        }
+    }
+
+    @Test
+    void removeShouldCloseAllExternalReaders() throws IOException {
+        // given
+        writeEntriesSpanningTwoFiles();
+
+        // when
+        try (var firstReader = registerExternalReader(BASE_VERSION);
+                var lastReader = registerExternalReader(BASE_VERSION + 1)) {
+            envelopedLogFiles.remove();
+
+            // then
+            assertThat(mirroringRepository.isEmpty()).isTrue();
+            assertThat(firstReader.isOpen()).isFalse();
+            assertThat(lastReader.isOpen()).isFalse();
+        }
+    }
+
+    @Test
+    void pruneShouldWaitForPruneLock() throws Exception {
+        // given
+        writeEntriesSpanningTwoFiles();
+        var pruneLock = (ReentrantLock) envelopedLogFiles.pruneLock();
+        try (var t2 = new OtherThreadExecutor("prune")) {
+            // when
+            Future<Long> prune;
+            pruneLock.lock();
+            try {
+                prune = t2.executeDontWait(() -> envelopedLogFiles.prune(2));
+                long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
+                while (!pruneLock.hasQueuedThreads()) {
+                    assertThat(System.nanoTime()).as("prune reached the lock").isLessThan(deadline);
+                    Thread.onSpinWait();
+                }
+
+                assertThat(mirroringRepository.logVersions(false))
+                        .as("nothing is pruned while the lock is held")
+                        .containsExactly(BASE_VERSION, BASE_VERSION + 1);
+            } finally {
+                pruneLock.unlock();
+            }
+
+            // then
+            assertThat(prune.get(1, TimeUnit.MINUTES)).isOne();
+            assertThat(mirroringRepository.logVersions(false)).containsExactly(BASE_VERSION + 1);
+        }
+    }
+
+    private void writeEntriesSpanningTwoFiles() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        var largeData = new byte[totalFileDataSize / 2];
+        writeData(writeChannel, largeData, 0);
+        writeData(writeChannel, largeData, 1);
+        writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(), 2);
+        writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(), 3);
+        writeChannel.prepareForFlush().flush();
+        assertThat(mirroringRepository.logVersions(false)).containsExactly(BASE_VERSION, BASE_VERSION + 1);
+    }
+
+    private StoreChannel registerExternalReader(long version) throws IOException {
+        var channel = mirroringRepository.openReadChannel(version).channel();
+        envelopedLogFiles.getLogFile().registerExternalReaders(LongObjectHashMap.newWithKeysValues(version, channel));
+        return channel;
     }
 
     private static List<byte[]> snapshotAndRewind(StoreChannelsForTransfer transfer) throws IOException {

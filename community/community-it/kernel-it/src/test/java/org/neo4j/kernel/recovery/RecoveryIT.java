@@ -121,6 +121,7 @@ import org.neo4j.internal.kernel.api.IndexReadSession;
 import org.neo4j.internal.kernel.api.NodeValueIndexCursor;
 import org.neo4j.internal.kernel.api.PropertyIndexQuery;
 import org.neo4j.internal.kernel.api.RelationshipValueIndexCursor;
+import org.neo4j.internal.nativeimpl.AbsentNativeAccess;
 import org.neo4j.internal.nativeimpl.NativeAccessProvider;
 import org.neo4j.internal.recordstorage.RecordStorageEngine;
 import org.neo4j.internal.schema.IndexDescriptor;
@@ -130,6 +131,7 @@ import org.neo4j.io.fs.DefaultFileSystemAbstraction;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.FileUtils;
 import org.neo4j.io.fs.StoreChannel;
+import org.neo4j.io.fs.filename.SequentialFileNameHelper;
 import org.neo4j.io.layout.CommonDatabaseStores;
 import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.io.layout.Neo4jLayout;
@@ -140,6 +142,8 @@ import org.neo4j.io.pagecache.impl.muninn.StoreFile;
 import org.neo4j.io.pagecache.tracing.DefaultPageCacheTracer;
 import org.neo4j.io.pagecache.tracing.PageCacheTracer;
 import org.neo4j.io.pagecache.tracing.version.VersionStorageTracer;
+import org.neo4j.kernel.KernelVersion;
+import org.neo4j.kernel.KernelVersionProvider;
 import org.neo4j.kernel.api.KernelTransaction;
 import org.neo4j.kernel.availability.CompositeDatabaseAvailabilityGuard;
 import org.neo4j.kernel.database.DatabaseTracers;
@@ -156,6 +160,7 @@ import org.neo4j.kernel.lifecycle.LifecycleAdapter;
 import org.neo4j.kernel.recovery.facade.RecoveryCriteria;
 import org.neo4j.lock.LockTracer;
 import org.neo4j.logging.AssertableLogProvider;
+import org.neo4j.logging.NullLogProvider;
 import org.neo4j.monitoring.DatabaseHealth;
 import org.neo4j.monitoring.Monitors;
 import org.neo4j.service.Services;
@@ -163,6 +168,8 @@ import org.neo4j.storageengine.api.LogMetadataProvider;
 import org.neo4j.storageengine.api.StorageEngine;
 import org.neo4j.storageengine.api.StorageEngineFactory;
 import org.neo4j.storageengine.api.StorageFileSelection;
+import org.neo4j.storageengine.api.StoreId;
+import org.neo4j.storageengine.api.StoreIdProvider;
 import org.neo4j.storageengine.api.TransactionId;
 import org.neo4j.storageengine.api.TransactionIdStore;
 import org.neo4j.test.LatestVersions;
@@ -185,6 +192,7 @@ import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.LogTailMetadata;
 import org.neo4j.wal.LoggingLogFileMonitor;
+import org.neo4j.wal.StoreChannelNativeAccessor;
 import org.neo4j.wal.TransactionLogWriter;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.checkpoint.CheckPointer;
@@ -196,10 +204,16 @@ import org.neo4j.wal.checkpoint.LogCheckPointEvent;
 import org.neo4j.wal.checkpoint.SimpleTriggerInfo;
 import org.neo4j.wal.entry.LogEntryFactory;
 import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.entry.LogSegments;
+import org.neo4j.wal.enveloped.BaseLogHeaderFactory;
+import org.neo4j.wal.enveloped.EnvelopedWALService;
 import org.neo4j.wal.enveloped.InconsistentLogFilesException;
 import org.neo4j.wal.enveloped.LogEnvelopeHeader;
+import org.neo4j.wal.enveloped.LogsRepository;
 import org.neo4j.wal.files.LogFilesBuilder;
 import org.neo4j.wal.files.LogRangeInfo;
+import org.neo4j.wal.files.TransactionLogFilesHelper;
+import org.neo4j.wal.pruning.ThresholdFactory;
 
 @PageCacheExtension
 @Neo4jLayoutExtension
@@ -1924,6 +1938,13 @@ class RecoveryIT {
     void shouldNotPruneTransactionLogsOfClusteredMergedLog() throws Throwable {
         GraphDatabaseAPI db = createDatabase(ByteUnit.kibiBytes(128));
         DatabaseLayout layout = db.databaseLayout();
+        KernelVersion kernelVersion = db.getDependencyResolver()
+                .resolveDependency(KernelVersionProvider.class)
+                .kernelVersion();
+        StoreId storeId = db.getDependencyResolver()
+                .resolveDependency(StoreIdProvider.class)
+                .getStoreId();
+        DatabaseConfig databaseConfig = db.getDependencyResolver().resolveDependency(DatabaseConfig.class);
         for (int i = 0; i < 10; i++) {
             generateSomeData(db);
         }
@@ -1940,6 +1961,21 @@ class RecoveryIT {
 
         // The cluster prunes a merged log, so recovery must leave it alone however little it is configured to keep
         Config config = defaults(Map.of(GraphDatabaseSettings.keep_logical_logs, "keep_none"));
+        var logsRepository = new LogsRepository(
+                fileSystem,
+                new SequentialFileNameHelper(
+                        layout.getTransactionLogsDirectory(), TransactionLogFilesHelper.DEFAULT_NAME));
+        var logHeaderFactory = new BaseLogHeaderFactory(databaseConfig, kernelVersion, storeId, Clocks.systemClock());
+        var externallyAppendedLog = new EnvelopedWALService(
+                logsRepository,
+                logHeaderFactory,
+                LogSegments.DEFAULT_LOG_SEGMENT_SIZE,
+                4,
+                4,
+                INSTANCE,
+                ThresholdFactory.PRUNE_ALL,
+                new StoreChannelNativeAccessor(fileSystem, new AbsentNativeAccess(), logProvider, s -> {}),
+                NullLogProvider.getInstance());
         performRecovery(Recovery.contextWithNoLogTail(
                         fileSystem,
                         pageCache,
@@ -1950,7 +1986,7 @@ class RecoveryIT {
                         IOController.DISABLED,
                         logProvider,
                         LatestVersions.LATEST_KERNEL_VERSION_PROVIDER)
-                .clusteredMergedLog(true));
+                .externallyAppendedLog(externallyAppendedLog));
         assertThat(Arrays.stream(fileSystem.listFiles(layout.getTransactionLogsDirectory()))
                         .filter(path -> path.toString().contains("transaction.db"))
                         .count())

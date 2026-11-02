@@ -25,8 +25,11 @@ import java.nio.file.Path;
 import org.neo4j.io.fs.ChannelNativeAccessor;
 import org.neo4j.io.fs.DelegatingStoreChannel;
 import org.neo4j.io.fs.StoreChannel;
+import org.neo4j.memory.MemoryTracker;
+import org.neo4j.wal.entry.IncompleteLogHeaderException;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
+import org.neo4j.wal.entry.LogHeaderReader;
 
 public class PhysicalLogVersionedStoreChannel extends DelegatingStoreChannel<StoreChannel>
         implements LogVersionedStoreChannel {
@@ -83,6 +86,48 @@ public class PhysicalLogVersionedStoreChannel extends DelegatingStoreChannel<Sto
         this.nativeChannelAccessor = nativeChannelAccessor;
         this.databaseTracer = databaseTracer;
         this.raw = raw;
+    }
+
+    /**
+     * Wraps a channel opened for reading a log file of the given version, after reading and verifying its header.
+     *
+     * @param raw {@code true} to read the file without giving the OS any advice about caching it.
+     * @throws IncompleteLogHeaderException if the file doesn't contain a complete header.
+     * @throws IllegalStateException if the header is of another version.
+     */
+    public static PhysicalLogVersionedStoreChannel openForReading(
+            StoreChannel channel,
+            Path path,
+            long version,
+            boolean raw,
+            ChannelNativeAccessor nativeChannelAccessor,
+            LogTracers logTracers,
+            MemoryTracker memoryTracker)
+            throws IOException {
+        try {
+            logTracers.openLogFile(path);
+            LogHeader header = LogHeaderReader.readLogHeader(channel, true, path, memoryTracker);
+            if (header == null) {
+                throw new IncompleteLogHeaderException(path, 0, Long.BYTES);
+            }
+            if (header.getLogVersion() != version) {
+                throw new IllegalStateException(String.format(
+                        "Unexpected log file header. Expected header version: %d, actual header: %s", version, header));
+            }
+            var versionedStoreChannel = new PhysicalLogVersionedStoreChannel(
+                    channel, version, header.getLogFormatVersion(), path, nativeChannelAccessor, logTracers, raw);
+            if (!raw) {
+                nativeChannelAccessor.adviseSequentialAccessAndKeepInCache(channel, path);
+            }
+            return versionedStoreChannel;
+        } catch (Throwable t) {
+            try {
+                channel.close();
+            } catch (IOException e) {
+                t.addSuppressed(e);
+            }
+            throw t;
+        }
     }
 
     public Path getPath() {

@@ -20,6 +20,7 @@
 package org.neo4j.kernel.database;
 
 import static java.lang.String.format;
+import static java.util.Objects.requireNonNull;
 import static org.apache.commons.lang3.ArrayUtils.EMPTY_LONG_ARRAY;
 import static org.neo4j.configuration.GraphDatabaseSettings.memory_transaction_database_max_size;
 import static org.neo4j.function.Predicates.alwaysTrue;
@@ -214,6 +215,7 @@ import org.neo4j.wal.checkpoint.CheckpointerLifecycle;
 import org.neo4j.wal.checkpoint.SimpleTriggerInfo;
 import org.neo4j.wal.checkpoint.StoreCopyCheckPointMutex;
 import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.enveloped.EnvelopedWALService;
 import org.neo4j.wal.files.LogFilesBuilder;
 import org.neo4j.wal.files.RangeLogVersionVisitor;
 import org.neo4j.wal.files.checkpoint.DetachedLogTailScanner;
@@ -303,6 +305,7 @@ public class Database extends AbstractDatabase {
     private SegmentTrackingFactory segmentTrackingFactory;
     private final AtomicBoolean mvccRollbackDone = new AtomicBoolean(false);
     private final BooleanSupplier mergedLogs;
+    private final Supplier<EnvelopedWALService> externallyAppendedLog;
     private ClusterHorizonTracker clusterHorizonTracker;
 
     public Database(DatabaseCreationContext context) {
@@ -360,6 +363,7 @@ public class Database extends AbstractDatabase {
         this.chunkedTransactionTracker = new ChunkedTransactionTracker();
         this.raftTriggersUpgrade = context.raftTriggersUpgrade();
         this.mergedLogs = context.mergedLogs();
+        this.externallyAppendedLog = context.externallyAppendedLog();
         this.databaseFacade = new GraphDatabaseFacade(
                 this,
                 databaseConfig,
@@ -529,8 +533,7 @@ public class Database extends AbstractDatabase {
                 .extensionFactories(extensionFactories)
                 .rollbackRegistry(chunkedTransactionTracker)
                 .incompleteTransactionAction(HostedOnMode.SINGLE == mode ? ROLLBACK : APPLY)
-                .clusteredMergedLog(
-                        isClusteredMergedLog()) // TODO MERGELOG - remove need for this with unified WAL logging
+                .externallyAppendedLog(externallyAppendedLogIfAny())
                 .startupChecker(new RecoveryStartupChecker(startupController, namedDatabaseId))
                 .clock(clock));
         if (recoveryResult.recoveryPerformed()) {
@@ -867,7 +870,16 @@ public class Database extends AbstractDatabase {
                 .withStorageEngineFactory(storageEngineFactory)
                 .withRecoveryOutcome(recoveryOutcome)
                 .withTailReadingMaxPosition(recoveryPredicate.get().maxPosition())
+                .withExternallyAppendedLog(externallyAppendedLogIfAny())
                 .build();
+    }
+
+    private EnvelopedWALService externallyAppendedLogIfAny() {
+        if (!isClusteredMergedLog()) {
+            return null;
+        }
+        return requireNonNull(
+                externallyAppendedLog.get(), "A replicated merged log must be appended to by the raft layer");
     }
 
     private void registerUpgradeListener(LogMetadataProvider logMetadataProvider) {
@@ -1112,7 +1124,7 @@ public class Database extends AbstractDatabase {
 
         BinarySupportedKernelVersions binarySupportedKernelVersions =
                 databaseDependencies.resolveDependency(BinarySupportedKernelVersions.class);
-        Lock pruneLock = new ReentrantLock();
+        Lock pruneLock = isClusteredMergedLog() ? externallyAppendedLogIfAny().pruneLock() : new ReentrantLock();
         final LogPruning logPruning = isClusteredMergedLog()
                 ? new CheckpointOnlyLogPruning(fs, walService, logProvider, databaseConfig, pruneLock)
                 : new LogPruningImpl(

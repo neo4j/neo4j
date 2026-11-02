@@ -65,6 +65,7 @@ import org.neo4j.wal.LogTermProvider;
 import org.neo4j.wal.RecoveryOutcome;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.LogSegments;
+import org.neo4j.wal.enveloped.EnvelopedWALService;
 
 /**
  * Transactional log files facade class builder.
@@ -114,6 +115,7 @@ public class LogFilesBuilder {
     private boolean turnOffPreallocation;
     private LogPosition tailReadingMaxPosition = LogPosition.UNSPECIFIED;
     private RecoveryOutcome recoveryOutcome = RecoveryOutcome.EMPTY_OUTCOME;
+    private EnvelopedWALService externallyAppendedLog;
 
     private LogFilesBuilder() {}
 
@@ -316,6 +318,11 @@ public class LogFilesBuilder {
         return this;
     }
 
+    public LogFilesBuilder withExternallyAppendedLog(EnvelopedWALService externallyAppendedLog) {
+        this.externallyAppendedLog = externallyAppendedLog;
+        return this;
+    }
+
     /**
      * If the logfiles have a moving tail and should only be evaluated up to a specific position.
      */
@@ -330,6 +337,9 @@ public class LogFilesBuilder {
 
         Path logsDirectory = getLogsDirectory();
         filesContext.fileSystem().mkdirs(logsDirectory);
+        if (externallyAppendedLog != null) {
+            return new MergedLogWALService(externallyAppendedLog, logsDirectory, filesContext, overrides);
+        }
         return new TransactionLogFiles(logsDirectory, filesContext, overrides);
     }
 

@@ -19,7 +19,6 @@
  */
 package org.neo4j.wal.files;
 
-import static java.lang.String.format;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.dynamic_read_only_failover;
 import static org.neo4j.configuration.GraphDatabaseSettings.read_only_databases;
 import static org.neo4j.wal.entry.LogFormat.writeLogHeader;
@@ -197,45 +196,22 @@ public class TransactionLogChannelAllocator {
         if (!fileSystem.fileExists(fileToOpen)) {
             throw new NoSuchFileException(fileToOpen.toAbsolutePath().toString());
         }
-        databaseTracer.openLogFile(fileToOpen);
 
-        StoreChannel rawChannel = null;
+        StoreChannel rawChannel;
         try {
             rawChannel = fileSystem.read(fileToOpen);
-            LogHeader header = readLogHeader(rawChannel, true, fileToOpen, logFilesContext.memoryTracker());
-            if (header == null) {
-                throw new IncompleteLogHeaderException(fileToOpen, 0, Long.BYTES);
-            }
-            if (header.getLogVersion() != version) {
-                throw new IllegalStateException(format(
-                        "Unexpected log file header. Expected header version: %d, actual header: %s", version, header));
-            }
-            var versionedStoreChannel = new PhysicalLogVersionedStoreChannel(
-                    rawChannel,
-                    version,
-                    header.getLogFormatVersion(),
-                    fileToOpen,
-                    nativeChannelAccessor,
-                    databaseTracer,
-                    raw);
-            if (!raw) {
-                nativeChannelAccessor.adviseSequentialAccessAndKeepInCache(rawChannel, fileToOpen);
-            }
-            return versionedStoreChannel;
         } catch (NoSuchFileException cause) {
             throw (NoSuchFileException)
                     new NoSuchFileException(fileToOpen.toAbsolutePath().toString()).initCause(cause);
-        } catch (Throwable unexpectedError) {
-            if (rawChannel != null) {
-                // If we managed to open the file before failing, then close the channel
-                try {
-                    rawChannel.close();
-                } catch (IOException e) {
-                    unexpectedError.addSuppressed(e);
-                }
-            }
-            throw unexpectedError;
         }
+        return PhysicalLogVersionedStoreChannel.openForReading(
+                rawChannel,
+                fileToOpen,
+                version,
+                raw,
+                nativeChannelAccessor,
+                databaseTracer,
+                logFilesContext.memoryTracker());
     }
 
     public LogHeader readLogHeaderForVersion(long version) throws IOException {

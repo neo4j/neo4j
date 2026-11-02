@@ -22,14 +22,23 @@ package org.neo4j.wal.enveloped;
 import static org.neo4j.util.Preconditions.checkArgument;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
+import org.eclipse.collections.api.block.procedure.primitive.LongObjectProcedure;
 import org.eclipse.collections.api.map.primitive.LongObjectMap;
 import org.neo4j.internal.helpers.collection.LongRange;
 import org.neo4j.io.IOUtils;
@@ -64,6 +73,7 @@ import org.neo4j.wal.entry.LogHeaderReader;
 import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.files.LogRangeInfo;
 import org.neo4j.wal.files.LogVersionVisitor;
+import org.neo4j.wal.files.RangeLogVersionVisitor;
 import org.neo4j.wal.pruning.LogPruneThreshold;
 import org.neo4j.wal.rotation.LogRotateEvents;
 import org.neo4j.wal.rotation.LogRotation;
@@ -84,33 +94,10 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
     private final InternalLog log;
     private final InternalLogProvider logProvider;
     private final EnvelopeLogFile logFile = new EnvelopeLogFile();
-    private LogChannelContext<StoreChannel> currentWriteChannel;
+    private final ConcurrentMap<Long, List<StoreChannel>> externalFileReaders = new ConcurrentHashMap<>();
+    private final Lock pruneLock = new ReentrantLock();
+    private volatile LogChannelContext<StoreChannel> currentWriteChannel;
     private EnvelopeWriteChannel appendingChannel;
-
-    EnvelopedLogFiles(
-            LogsRepository logsRepository,
-            LogHeaderFactory logHeaderFactory,
-            int segmentBlockSize,
-            int writerBufferedBlocks,
-            int totalSegments,
-            MemoryTracker memoryTracker,
-            LogPruneThreshold pruneThreshold,
-            ChannelNativeAccessor channelNativeAccessor,
-            InternalLogProvider logProvider,
-            LogTracers logTracers) {
-        this(
-                logsRepository,
-                logHeaderFactory,
-                segmentBlockSize,
-                writerBufferedBlocks,
-                totalSegments,
-                memoryTracker,
-                pruneThreshold,
-                channelNativeAccessor,
-                logProvider,
-                logTracers,
-                new EnvelopedLogHeaderCacheImpl());
-    }
 
     EnvelopedLogFiles(
             LogsRepository logsRepository,
@@ -392,24 +379,48 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
      * @return the highest index that was removed after the prune event, or -1 if there is nothing to prune
      */
     public long prune(long index) throws IOException {
-        long fileVersion = getFileVersion(index);
-        if (fileVersion == -1) {
-            return -1; // index already pruned
+        pruneLock.lock();
+        try {
+            long fileVersion = getFileVersion(index);
+            if (fileVersion == -1) {
+                return -1; // index already pruned
+            }
+            long versionToPrune = fileVersion - 1;
+            if (!logsRepository.logVersionsRange().isWithinRange(versionToPrune)) {
+                return -1;
+            }
+            var envelopeWriteChannel = logFile.currentWriteChannel();
+            var prunedVersion = logFilesPruner.pruneUpTo(
+                    versionToPrune, envelopeWriteChannel.currentIndex(), this::terminateExternalReaders);
+            if (prunedVersion == -1) {
+                return -1;
+            }
+            logHeaderCache.deleteTo(prunedVersion);
+            assert !logsRepository.isEmpty();
+            var logFilesMetadata = logFilesMetadata();
+            logFilesMetadata.next();
+            return logFilesMetadata.get().logHeader().getLastAppendIndex();
+        } finally {
+            pruneLock.unlock();
         }
-        long versionToPrune = fileVersion - 1;
-        if (!logsRepository.logVersionsRange().isWithinRange(versionToPrune)) {
-            return -1;
-        }
-        var envelopeWriteChannel = logFile.currentWriteChannel();
-        var prunedVersion = logFilesPruner.pruneUpTo(versionToPrune, envelopeWriteChannel.currentIndex());
-        if (prunedVersion == -1) {
-            return -1;
-        }
-        logHeaderCache.deleteTo(prunedVersion);
-        assert !logsRepository.isEmpty();
-        var logFilesMetadata = logFilesMetadata();
-        logFilesMetadata.next();
-        return logFilesMetadata.get().logHeader().getLastAppendIndex();
+    }
+
+    /**
+     * Held while log files are pruned. Holding it guarantees that no log file is pruned, e.g. while opening and
+     * {@link LogFile#registerExternalReaders(LongObjectMap) registering} channels for streaming log files.
+     */
+    public Lock pruneLock() {
+        return pruneLock;
+    }
+
+    private void terminateExternalReaders(long maxDeletedVersion) {
+        externalFileReaders.entrySet().removeIf(entry -> {
+            if (entry.getKey() <= maxDeletedVersion) {
+                IOUtils.closeAllSilently(entry.getValue());
+                return true;
+            }
+            return false;
+        });
     }
 
     private void rotateCurrentFile(NextLogHeader.Builder headerBuilder) throws IOException {
@@ -610,6 +621,28 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 true);
     }
 
+    /**
+     * Header of the given log file version, from the header cache if it holds that version, otherwise read from the
+     * file.
+     *
+     * @param version the log file version to get header for
+     * @param strict if {@code false} an incomplete header, e.g. of a file that is being created, returns {@code null}
+     * rather than throwing an {@link IncompleteLogHeaderException}.
+     */
+    private LogHeader logHeader(long version, boolean strict) throws IOException {
+        var cachedRange = logHeaderCache.logVersionsRange();
+        if (cachedRange != null && cachedRange.isWithinRange(version)) {
+            try {
+                return logHeaderCache.get(version);
+            } catch (NoSuchElementException e) {
+                // Removed from the cache after the range check, the file decides
+            }
+        }
+        try (var logChannelCtx = logsRepository.openReadChannel(version)) {
+            return LogHeaderReader.readLogHeader(logChannelCtx.channel(), strict, logChannelCtx.path(), memoryTracker);
+        }
+    }
+
     private LogHeader readLogHeader(LogChannelContext<StoreChannel> logChannelCtx) throws IOException {
         LogHeader header =
                 LogHeaderReader.readLogHeader(logChannelCtx.channel(), true, logChannelCtx.path(), memoryTracker);
@@ -640,21 +673,31 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
      * exist, the behaviour depends on whether the requested version is too new, so has not been created yet, or
      * too old, so existed once but has been pruned.
      * @param version Log version to attempt to open.
-     * @param skipCacheAdvice Set to {@code true} to allow the file to be cached by the OS file system cache.
+     * @param raw Set to {@code true} to allow the file to be cached by the OS file system cache.
      * @return The newly opened channel, or {@code null} if the specified version does not yet exist.
      * @throws NoSuchFileException if the requested version is older than what's available, i.e. has been pruned.
      */
-    private LogVersionedStoreChannel safeOpenChannel(long version, boolean skipCacheAdvice) throws IOException {
+    private LogVersionedStoreChannel safeOpenChannel(long version, boolean raw) throws IOException {
         var longRange = logsRepository.logVersionsRange();
         if (longRange.isWithinRange(version)) {
-            var logChannelCtx = logsRepository.openReadChannel(version);
-            var logHeader = readLogHeader(logChannelCtx);
-            return logVersionedChannel(logChannelCtx, logHeader, skipCacheAdvice);
+            return openForReading(version, raw);
         }
         if (!longRange.isEmpty() && version < longRange.from()) {
             throw new NoSuchFileException(logsRepository.pathFor(version).toString());
         }
         return null;
+    }
+
+    private PhysicalLogVersionedStoreChannel openForReading(long version, boolean raw) throws IOException {
+        var logChannelCtx = logsRepository.openReadChannel(version);
+        return PhysicalLogVersionedStoreChannel.openForReading(
+                logChannelCtx.channel(),
+                logChannelCtx.path(),
+                version,
+                raw,
+                channelNativeAccessor,
+                logTracers,
+                memoryTracker);
     }
 
     public LogFilesMetadata logFilesMetadata() throws IOException {
@@ -666,9 +709,15 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
     }
 
     public void remove() throws IOException {
-        close();
-        clearCache();
-        logsRepository.deleteLogFilesFrom(0);
+        pruneLock.lock();
+        try {
+            close();
+            clearCache();
+            terminateExternalReaders(Long.MAX_VALUE);
+            logsRepository.deleteLogFilesFrom(0);
+        } finally {
+            pruneLock.unlock();
+        }
     }
 
     /** Channels over the pure entry stream, per the {@link EnvelopeLogRangeReader#entryStreamChannels} contract. */
@@ -864,7 +913,6 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
     }
 
     private class EnvelopeLogFile implements LogFile {
-
         @Override
         public long getMaxFileSize() {
             return maxFileSize;
@@ -892,15 +940,22 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         public void skip(long index, int checksum, int offset, long term, long maxTxId) throws IOException {
             if (index > appendingChannel.currentIndex()) {
                 var prunedVersion = logsRepository.logVersionsRange().to();
-                deleteLogFilesTo(prunedVersion);
+                pruneLock.lock();
+                try {
+                    terminateExternalReaders(prunedVersion);
+                    deleteLogFilesTo(prunedVersion);
+                } finally {
+                    pruneLock.unlock();
+                }
                 long nextVersion = prunedVersion + 1;
                 var logHeader =
                         logHeaderFactory.createLogHeader(nextVersion, index, checksum, segmentBlockSize, term, maxTxId);
                 var newStoreChannel = createNewStoreChannel(nextVersion, logHeader);
                 updateState(newStoreChannel, logHeader.getLogFormatVersion(), checksum, index, term, maxTxId);
                 if (offset > 0) {
-                    logFile.currentWriteChannel().insertStartOffset(offset);
-                    logFile.currentWriteChannel().prepareForFlush().flush();
+                    EnvelopeWriteChannel channel = logFile.currentWriteChannel();
+                    channel.insertStartOffset(offset);
+                    channel.prepareForFlush().flush();
                 }
             }
         }
@@ -990,17 +1045,19 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
         @Override
         public ReadableLogChannel getReader(LogPosition position) throws IOException {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return getReader(position, new EnvelopedLogVersionBridge(EnvelopedLogFiles.this), false);
         }
 
         @Override
         public ReadableLogChannel getRawReader(LogPosition position) throws IOException {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return getReader(position, new EnvelopedLogVersionBridge(EnvelopedLogFiles.this), true);
         }
 
         @Override
         public void accept(LogFileVisitor visitor, LogPosition startingFromPosition) throws IOException {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            try (ReadableLogChannel reader = getReader(startingFromPosition)) {
+                visitor.visit(reader);
+            }
         }
 
         @Override
@@ -1010,7 +1067,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
         @Override
         public PhysicalLogVersionedStoreChannel openForVersion(long version, boolean raw) throws IOException {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return openForReading(version, raw);
         }
 
         @Override
@@ -1021,13 +1078,12 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 int previousLogFileChecksum,
                 LogFormatVersionProvider logFormatVersionProvider,
                 LogTermProvider logTermProvider,
-                long previousFileMaxTxId)
-                throws IOException {
+                long previousFileMaxTxId) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
-        public PhysicalLogVersionedStoreChannel createLogChannelForExistingVersion(long version) throws IOException {
+        public PhysicalLogVersionedStoreChannel createLogChannelForExistingVersion(long version) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
@@ -1038,51 +1094,78 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
         @Override
         public boolean hasAnyEntries(long version) {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            try {
+                var logHeader = logHeader(version, false);
+                if (logHeader == null) {
+                    return false;
+                }
+                int headerSize = Math.toIntExact(logHeader.getStartPosition().getByteOffset());
+                try (var logChannelCtx = logsRepository.openReadChannel(version);
+                        var scopedBuffer =
+                                new HeapScopedBuffer(headerSize + 5, ByteOrder.LITTLE_ENDIAN, memoryTracker)) {
+                    var channel = logChannelCtx.channel();
+                    if (channel.size() <= headerSize) {
+                        return false;
+                    }
+                    var buffer = scopedBuffer.getBuffer();
+                    channel.readAll(buffer);
+                    buffer.flip();
+                    // Read int + byte in case an envelope header has a zero checksum
+                    return buffer.getInt(headerSize) != 0 || buffer.get(headerSize + 4) != 0;
+                }
+            } catch (IOException e) {
+                return false;
+            }
         }
 
         @Override
         public void accept(LogVersionVisitor visitor) {
+            try {
+                for (Path file : logsRepository.logFiles()) {
+                    visitor.visit(file, getLogVersion(file));
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+
+        @Override
+        public void accept(LogHeaderVisitor visitor) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
-        public void accept(LogHeaderVisitor visitor) throws IOException {
+        public void combine(Path additionalSource, long overLappingAppendIndex) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
-        public void combine(Path additionalSource, long overLappingAppendIndex) throws IOException {
+        public boolean forceAfterAppend(LogForceEvents logForceEvents) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
-        public boolean forceAfterAppend(LogForceEvents logForceEvents) throws IOException {
+        public void locklessForce(LogForceEvents logAppendEvents) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
-        public void locklessForce(LogForceEvents logAppendEvents) throws IOException {
+        public void flush() {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
-        public void flush() throws IOException {
+        public void initializeMissingLogFile() {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
-        public void initializeMissingLogFile() throws IOException {
+        public void truncate() {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
-        public void truncate() throws IOException {
-            throw new UnsupportedOperationException("Not for enveloped log files");
-        }
-
-        @Override
-        public void truncate(LogPosition position) throws IOException {
+        public void truncate(LogPosition position) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
@@ -1093,28 +1176,33 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
                 Optional<Byte> kernelVersionByte,
                 int checksum,
                 long offset,
-                Optional<Byte> logFormatVersion)
-                throws IOException {
+                Optional<Byte> logFormatVersion) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
         public void registerExternalReaders(LongObjectMap<StoreChannel> internalChannels) {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            internalChannels.forEachKeyValue(
+                    (LongObjectProcedure<StoreChannel>) (version, channel) -> externalFileReaders
+                            .computeIfAbsent(version, any -> new CopyOnWriteArrayList<>())
+                            .add(channel));
         }
 
         @Override
         public void unregisterExternalReader(long version, StoreChannel channel) {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            externalFileReaders.computeIfPresent(version, (any, channels) -> {
+                channels.remove(channel);
+                return channels.isEmpty() ? null : channels;
+            });
         }
 
         @Override
         public void terminateExternalReaders(long maxDeletedVersion) {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            EnvelopedLogFiles.this.terminateExternalReaders(maxDeletedVersion);
         }
 
         @Override
-        public void delete(Long version) throws IOException {
+        public void delete(Long version) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
@@ -1130,12 +1218,12 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         }
 
         @Override
-        public boolean rotationNeeded() throws IOException {
+        public boolean rotationNeeded() {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
         @Override
-        public RotationInfo rotate(NextLogHeader.Builder headerBuilder) throws IOException {
+        public RotationInfo rotate(NextLogHeader.Builder headerBuilder) {
             throw new UnsupportedOperationException("Not for enveloped log files");
         }
 
@@ -1146,12 +1234,12 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
         @Override
         public long rotationSize() {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return maxFileSize;
         }
 
         @Override
         public PhysicalLogVersionedStoreChannel openForVersion(long version) throws IOException {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return openForVersion(version, false);
         }
 
         @Override
@@ -1179,30 +1267,38 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
 
         @Override
         public LogRangeInfo getLogRangeInfo() {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            var visitor = new RangeLogVersionVisitor();
+            accept(visitor);
+            return visitor.getLogRangeInfo();
         }
 
         @Override
         public LogHeader extractHeader(long version) throws IOException {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return logHeader(version, true);
         }
 
         @Override
         public ReadableLogChannel getReader(LogPosition position, LogVersionBridge logVersionBridge)
                 throws IOException {
-            throw new UnsupportedOperationException("Not for enveloped log files");
+            return getReader(position, logVersionBridge, false);
+        }
+
+        private ReadableLogChannel getReader(LogPosition position, LogVersionBridge logVersionBridge, boolean raw)
+                throws IOException {
+            var logChannel = openForVersion(position.getLogVersion(), raw);
+            try {
+                logChannel.position(position.getByteOffset());
+                var logHeader = extractHeader(logChannel.getLogVersion());
+                return new EnvelopeReadChannel(
+                        logChannel, logHeader.getSegmentBlockSize(), logVersionBridge, memoryTracker, raw);
+            } catch (Throwable t) {
+                IOUtils.closeAllSilently(logChannel);
+                throw t;
+            }
         }
     }
 
-    private static class EnvelopedLogRotation implements LogRotation {
-        private final EnvelopedLogFiles envelopedLogFiles;
-        private final long maxFileSize;
-
-        EnvelopedLogRotation(EnvelopedLogFiles envelopedLogFiles, long maxFileSize) {
-            this.envelopedLogFiles = envelopedLogFiles;
-            this.maxFileSize = maxFileSize;
-        }
-
+    private record EnvelopedLogRotation(EnvelopedLogFiles envelopedLogFiles, long maxFileSize) implements LogRotation {
         @Override
         public boolean rotateLogIfNeeded(LogRotateEvents logRotateEvents) {
             throw new UnsupportedOperationException("envelope channel rotation checks are done internally");
@@ -1239,13 +1335,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         }
     }
 
-    private static class EnvelopedLogVersionBridge implements LogVersionBridge {
-        private final EnvelopedLogFiles envelopedLogFiles;
-
-        public EnvelopedLogVersionBridge(EnvelopedLogFiles envelopedLogFiles) {
-            this.envelopedLogFiles = envelopedLogFiles;
-        }
-
+    private record EnvelopedLogVersionBridge(EnvelopedLogFiles envelopedLogFiles) implements LogVersionBridge {
         @Override
         public LogVersionedStoreChannel next(LogVersionedStoreChannel channel, boolean raw) throws IOException {
             var nextChannel = envelopedLogFiles.safeOpenChannel(channel.getLogVersion() + 1, raw);

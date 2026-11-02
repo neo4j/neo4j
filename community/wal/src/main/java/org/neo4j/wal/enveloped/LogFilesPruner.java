@@ -20,6 +20,7 @@
 package org.neo4j.wal.enveloped;
 
 import java.io.IOException;
+import java.util.function.LongConsumer;
 import org.neo4j.wal.pruning.LogPruneThreshold;
 
 class LogFilesPruner {
@@ -41,9 +42,10 @@ class LogFilesPruner {
      * @param desiredVersionToPrune the highest version the caller is willing to delete; anything strictly
      *                              greater is kept regardless of threshold.
      * @param currentIndex          the live append index, snapshotted before iteration begins.
+     * @param beforeDeletion        called with the highest version about to be deleted, right before deleting.
      * @return the highest version actually deleted, or {@code -1} when nothing was pruned.
      */
-    long pruneUpTo(long desiredVersionToPrune, long currentIndex) throws IOException {
+    long pruneUpTo(long desiredVersionToPrune, long currentIndex, LongConsumer beforeDeletion) throws IOException {
         var prunePredicate = threshold.forCycle(currentIndex);
 
         var upToVersion = desiredVersionToPrune + 1;
@@ -70,6 +72,7 @@ class LogFilesPruner {
         if (highestToPrune < logsRepository.logVersionsRange().from()) {
             return -1;
         }
+        beforeDeletion.accept(highestToPrune);
         logsRepository.deleteLogFilesTo(highestToPrune);
         return highestToPrune;
     }

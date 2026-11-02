@@ -235,8 +235,6 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
                 && logHeader.getKernelVersion().isGreaterThan(currentKernelVersion)) {
             // Mergedlog can have appended a version we have not yet applied and rotated the log. Let that pass without
             // rotation
-            // TODO MERGELOG have another look at this when further along with unifying
-            //  TransactionLogFile/EnvelopedLogFiles maybe need a better way to say no changes allowed by this class?
             return false;
         }
         return (currentLogFormat.usesSegments() && logHeader.getKernelVersion() != currentKernelVersion)

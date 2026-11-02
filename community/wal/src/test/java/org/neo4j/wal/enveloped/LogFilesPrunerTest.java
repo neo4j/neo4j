@@ -61,7 +61,7 @@ class LogFilesPrunerTest {
 
     @Test
     void shouldReturnMinusOneOnEmptyRepository() throws IOException {
-        long pruned = new LogFilesPruner(logsRepository, PRUNE_ALL).pruneUpTo(0, 0);
+        long pruned = new LogFilesPruner(logsRepository, PRUNE_ALL).pruneUpTo(0, 0, ignore -> {});
 
         assertThat(pruned).isEqualTo(-1);
         assertThat(logsRepository.logVersionsRange()).isEqualTo(LongRange.EMPTY_RANGE);
@@ -73,7 +73,7 @@ class LogFilesPrunerTest {
         createFileWithHeader(4, 0);
         createFileWithHeader(5, 0);
 
-        long pruned = new LogFilesPruner(logsRepository, KEEP_ALL).pruneUpTo(4, 0);
+        long pruned = new LogFilesPruner(logsRepository, KEEP_ALL).pruneUpTo(4, 0, ignore -> {});
 
         assertThat(pruned).isEqualTo(-1);
         assertThat(logsRepository.logVersionsRange()).isEqualTo(LongRange.range(3, 5));
@@ -88,7 +88,7 @@ class LogFilesPrunerTest {
 
         // desired=3 → iteration capped at upToVersion=4 (i.e. include the tail). PRUNE_ALL hits v=4 first;
         // boundary=4, prune everything strictly older within the caller's willing range: files 1, 2, 3.
-        long pruned = new LogFilesPruner(logsRepository, PRUNE_ALL).pruneUpTo(3, 0);
+        long pruned = new LogFilesPruner(logsRepository, PRUNE_ALL).pruneUpTo(3, 0, ignore -> {});
 
         assertThat(pruned).isEqualTo(3);
         assertThat(logsRepository.logVersionsRange()).isEqualTo(LongRange.range(4, 4));
@@ -101,7 +101,7 @@ class LogFilesPrunerTest {
 
         // desired=2, upToVersion=3; iterate v=3 (≤ 3, considered). PRUNE_ALL → boundary=3, highestToPrune=2 <
         // lowest=3 → no prune.
-        long pruned = new LogFilesPruner(logsRepository, PRUNE_ALL).pruneUpTo(2, 0);
+        long pruned = new LogFilesPruner(logsRepository, PRUNE_ALL).pruneUpTo(2, 0, ignore -> {});
 
         assertThat(pruned).isEqualTo(-1);
         assertThat(logsRepository.logVersionsRange()).isEqualTo(LongRange.range(3, 4));
@@ -114,7 +114,7 @@ class LogFilesPrunerTest {
 
         // Caller asks to prune up to v=5, but v=5 doesn't exist. Boundary lands on v=4
         // (newest existing); we still keep it and only delete strictly older.
-        long pruned = new LogFilesPruner(logsRepository, PRUNE_ALL).pruneUpTo(5, 0);
+        long pruned = new LogFilesPruner(logsRepository, PRUNE_ALL).pruneUpTo(5, 0, ignore -> {});
 
         assertThat(pruned).isEqualTo(3);
         assertThat(logsRepository.logVersionsRange()).isEqualTo(LongRange.range(4, 4));
@@ -130,7 +130,7 @@ class LogFilesPrunerTest {
 
         // desired=3 → upToVersion=4. Predicate sees every file (newest-first, including v=5 even though it's
         // above the prune horizon). Reaches on the 3rd call: v=5, v=4, v=3 → boundary at v=3, prune files 1, 2.
-        long pruned = new LogFilesPruner(logsRepository, reachedOnNthCall(3)).pruneUpTo(3, 0);
+        long pruned = new LogFilesPruner(logsRepository, reachedOnNthCall(3)).pruneUpTo(3, 0, ignore -> {});
 
         assertThat(pruned).isEqualTo(2);
         assertThat(logsRepository.logVersionsRange()).isEqualTo(LongRange.range(3, 5));

@@ -86,6 +86,7 @@ import org.neo4j.storageengine.VectorStoreCreator;
 import org.neo4j.time.SystemNanoClock;
 import org.neo4j.token.TokenHolders;
 import org.neo4j.wal.checkpoint.StoreCopyCheckPointMutex;
+import org.neo4j.wal.enveloped.EnvelopedWALService;
 import org.neo4j.wal.files.TransactionLogFilesHelper;
 import org.neo4j.wal.pruning.LogPruneStrategyFactory;
 
@@ -142,6 +143,7 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
     private final LogPruneStrategyFactory logPruneStrategyFactory;
     private final BooleanSupplier raftTriggersUpgrade;
     private final BooleanSupplier mergedLogs;
+    private final Supplier<EnvelopedWALService> externallyAppendedLog;
 
     public ModularDatabaseCreationContext(
             HostedOnMode mode,
@@ -179,7 +181,8 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
             DatabaseCreationOptions databaseCreationOptions,
             LogPruneStrategyFactory logPruneStrategyFactory,
             BooleanSupplier raftTriggersUpgrade,
-            BooleanSupplier mergedLogs) {
+            BooleanSupplier mergedLogs,
+            Supplier<EnvelopedWALService> externallyAppendedLog) {
         this.serverIdentity = serverIdentity;
         this.namedDatabaseId = namedDatabaseId;
         this.databaseConfig = databaseConfig;
@@ -199,6 +202,7 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
         this.logPruneStrategyFactory = logPruneStrategyFactory;
         this.raftTriggersUpgrade = raftTriggersUpgrade;
         this.mergedLogs = mergedLogs;
+        this.externallyAppendedLog = externallyAppendedLog;
         this.databaseLogService = new DatabaseLogService(databaseLogIdentifier, globalModule.getLogService());
         this.scheduler = globalModule.getJobScheduler();
         this.globalDependencies = globalDependencies;
@@ -497,6 +501,11 @@ public class ModularDatabaseCreationContext implements DatabaseCreationContext {
     @Override
     public BooleanSupplier mergedLogs() {
         return mergedLogs;
+    }
+
+    @Override
+    public Supplier<EnvelopedWALService> externallyAppendedLog() {
+        return externallyAppendedLog;
     }
 
     private DatabaseAvailabilityGuard databaseAvailabilityGuardFactory(

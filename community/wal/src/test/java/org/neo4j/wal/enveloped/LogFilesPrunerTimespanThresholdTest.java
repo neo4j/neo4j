@@ -85,7 +85,7 @@ class LogFilesPrunerTimespanThresholdTest {
         clock.forward(Duration.ofMinutes(30)); // clock is now at t=2h
 
         var threshold = ThresholdFactory.fromConfigValue(fs, NullLogProvider.getInstance(), clock, "1 hours");
-        long pruned = new LogFilesPruner(logsRepository, threshold).pruneUpTo(4, 0);
+        long pruned = new LogFilesPruner(logsRepository, threshold).pruneUpTo(4, 0, ignore -> {});
 
         assertThat(pruned).isEqualTo(1);
         assertThat(logsRepository.logVersionsRange()).isEqualTo(LongRange.range(2, 4));
@@ -101,7 +101,7 @@ class LogFilesPrunerTimespanThresholdTest {
         clock.forward(Duration.ofMinutes(120)); // If timestamps weren't provided then the boundary would be version 3
 
         var threshold = ThresholdFactory.fromConfigValue(fs, NullLogProvider.getInstance(), clock, "1 hours");
-        long pruned = new LogFilesPruner(logsRepository, threshold).pruneUpTo(4, 0);
+        long pruned = new LogFilesPruner(logsRepository, threshold).pruneUpTo(4, 0, ignore -> {});
 
         assertThat(pruned).isEqualTo(1);
         assertThat(logsRepository.logVersionsRange()).isEqualTo(LongRange.range(2, 4));

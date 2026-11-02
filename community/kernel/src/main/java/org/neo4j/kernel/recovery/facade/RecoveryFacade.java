@@ -24,6 +24,7 @@ import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.kernel.impl.api.ChunkedTransactionTracker;
 import org.neo4j.kernel.recovery.IncompleteTransactionAction;
 import org.neo4j.kernel.recovery.RecoveryMode;
+import org.neo4j.wal.enveloped.EnvelopedWALService;
 
 public interface RecoveryFacade {
     RecoveryFacade EMPTY = EmptyRecoveryFacade.INSTANCE;
@@ -34,13 +35,15 @@ public interface RecoveryFacade {
             RecoveryFacadeMonitor recoveryFacadeMonitor,
             RecoveryMode recoveryMode,
             ChunkedTransactionTracker chunkedTransactionTracker,
-            IncompleteTransactionAction incompleteTransactionAction)
+            IncompleteTransactionAction incompleteTransactionAction,
+            EnvelopedWALService externallyAppendedLog)
             throws IOException;
 
     void performRecovery(
             DatabaseLayout databaseLayout,
             IncompleteTransactionAction incompleteTransactionAction,
-            ChunkedTransactionTracker chunkedTransactionTracker)
+            ChunkedTransactionTracker chunkedTransactionTracker,
+            EnvelopedWALService externallyAppendedLog)
             throws IOException;
 
     void performRecovery(

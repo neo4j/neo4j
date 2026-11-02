@@ -459,7 +459,8 @@ class EnvelopedLogFilesCrashRecoveryTest {
                             ? new ZeroFillingPreallocator()
                             : ChannelNativeAccessor.EMPTY_ACCESSOR,
                     NullLogProvider.getInstance(),
-                    LogTracers.NULL);
+                    LogTracers.NULL,
+                    new EnvelopedLogHeaderCacheImpl());
         }
     }
 
