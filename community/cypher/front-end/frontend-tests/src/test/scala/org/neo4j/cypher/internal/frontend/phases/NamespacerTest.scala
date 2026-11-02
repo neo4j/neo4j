@@ -231,6 +231,33 @@ class NamespacerTest extends CypherFunSuite with AstConstructionTestSupport with
       List(varFor("  weight@0"), varFor("  weight@1"))
     ),
     TestCase(
+      "MATCH (n) WITH n.x AS x, reduce(x = 0, y IN [n] | x + n.x) + count(*) AS c RETURN x, c",
+      "MATCH (n) WITH n.x AS `  x@0`, reduce(`  x@1`=0, y IN [n] | `  x@1` + n.x ) + count(*) AS c " +
+        "RETURN `  x@0`, c",
+      List(varFor("  x@0"), varFor("  x@1"))
+    ),
+    TestCase(
+      "MATCH (n) WITH n.x AS x, head([x IN [n] | x + n.x]) + count(*) AS c RETURN x, c",
+      "MATCH (n) WITH n.x AS `  x@0`, head([`  x@1` IN [n] | `  x@1` + n.x]) + count(*) AS c " +
+        "RETURN `  x@0`, c",
+      List(varFor("  x@0"), varFor("  x@1"))
+    ),
+    TestCase(
+      "MATCH (n) WITH n.x AS x, CASE WHEN any(x IN [n] WHERE x + n.x > 0) THEN 1 ELSE 0 END + count(*) AS c " +
+        "RETURN x, c",
+      "MATCH (n) WITH n.x AS `  x@0`, CASE WHEN any(`  x@1` IN [n] WHERE `  x@1` + n.x > 0) THEN 1 ELSE 0 END " +
+        "+ count(*) AS c RETURN `  x@0`, c",
+      List(varFor("  x@0"), varFor("  x@1"))
+    ),
+    TestCase(
+      "MATCH (n) WITH n.x AS x, CASE WHEN allReduce(x = 0, y IN [n] | x + n.x, x > 0) THEN 1 ELSE 0 END " +
+        "+ count(*) AS c RETURN x, c",
+      "MATCH (n) WITH n.x AS `  x@0`, CASE WHEN allReduce(`  x@1` = 0, y IN [n] | `  x@1` + n.x, " +
+        "`  x@1` > 0) THEN 1 ELSE 0 END + count(*) AS c RETURN `  x@0`, c",
+      List(varFor("  x@0"), varFor("  x@1")),
+      excludedVersions = Set(CypherVersion.Cypher5)
+    ),
+    TestCase(
       "WITH 1 AS foo FOREACH (foo IN [1,2,3] | CREATE (c)) RETURN foo as bar ORDER BY foo",
       "WITH 1 AS `  foo@0` FOREACH (`  foo@1` IN [1,2,3] | CREATE (c)) RETURN `  foo@0` as bar ORDER BY `  foo@0`",
       List(varFor("  foo@0"), varFor("  foo@1"))

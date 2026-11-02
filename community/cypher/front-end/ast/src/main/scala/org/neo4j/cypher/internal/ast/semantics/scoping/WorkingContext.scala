@@ -250,7 +250,7 @@ sealed trait RegularContext extends WorkingContext {
         References.connect(lv, allSymbolsAndKeys)
       case _ =>
         recognizedItem.alias match {
-          case Some(alias) => References.connect(Seq(alias), allSymbolsAndKeys)
+          case Some(alias) => References.self(alias)
           case None        => References.empty
         }
     }

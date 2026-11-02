@@ -492,7 +492,6 @@ case class References(
   /** This scope's references with the hidden channel cleared — what a parent is allowed to see. */
   def publishedOnly: References = if (hidden.isEmpty) this else copy(hidden = Map.empty)
 
-  // TODO is this behavior we want to rely on further
   def hasSelfReference: Boolean = references.exists { case (reference, declaration) => reference == declaration }
 
   def getSelfReferences: Set[LogicalVariable] =
@@ -538,6 +537,8 @@ case class References(
 object References {
 
   def empty: References = References(Map.empty)
+
+  def self(reference: LogicalVariable): References = References(Map(Ref(reference) -> Ref(reference)))
 
   def connect(caller: LogicalVariable, incoming: Set[LogicalVariable]): References =
     References(Map(Ref(caller) -> Ref(incoming.find(caller.equals).getOrElse(caller))))
