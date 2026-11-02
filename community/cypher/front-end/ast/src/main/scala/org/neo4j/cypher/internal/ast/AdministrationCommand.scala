@@ -2321,7 +2321,7 @@ final case class CreateVirtualGraphDatabase(
         expectType(CTMap.invariant, expression)
 
     checkMap(specification.datasource) chain
-      checkMap(specification.secret) chain
+      checkIsStringLiteralOrParameter("secret name", specification.secretName) chain
       checkMap(specification.mapping)
   }
 }

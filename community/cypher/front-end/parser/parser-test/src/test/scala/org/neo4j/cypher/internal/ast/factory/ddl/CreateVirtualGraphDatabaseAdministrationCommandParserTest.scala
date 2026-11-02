@@ -34,15 +34,9 @@ import org.neo4j.cypher.internal.ast.WaitUntilComplete
 import org.neo4j.cypher.internal.ast.test.util.AstParsing.Cypher5
 import org.neo4j.cypher.internal.ast.test.util.AstParsingTestBase
 import org.neo4j.cypher.internal.expressions.LabelOrRelTypeName
-import org.neo4j.cypher.internal.expressions.Literal
 import org.neo4j.cypher.internal.expressions.PropertyKeyName
-import org.neo4j.cypher.internal.expressions.SensitiveLiteral
-import org.neo4j.cypher.internal.expressions.SensitiveParameter
-import org.neo4j.cypher.internal.expressions.SensitiveStringLiteral
-import org.neo4j.cypher.internal.expressions.StringLiteral
 import org.neo4j.cypher.internal.util.symbols.CTMap
-
-import java.nio.charset.StandardCharsets.UTF_8
+import org.neo4j.cypher.internal.util.symbols.CTString
 
 class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsingTestBase {
 
@@ -61,18 +55,18 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
       case _       => _.withSyntaxErrorContaining(error)
     }
 
-  test("create virtual graph with maps") {
+  test("create virtual graph with map specifications and a named secret") {
     assertParses(
       """CREATE VIRTUAL GRAPH DATABASE virtualMovies IF NOT EXISTS
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING {sourceURI: 'movies.json'}""".stripMargin,
       createVirtualGraph(
         IfExistsDoNothing,
         VirtualGraph.Specification(
           datasource = mapOf("type" -> literal("duckdb"), "path" -> literal("movies.db")),
           mapping = mapOf("sourceURI" -> literal("movies.json")),
-          secret = mapOf("type" -> sensitiveLiteral("anonymous"))
+          secretName = literal("secret_name")
         )(pos)
       )
     )
@@ -82,25 +76,25 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
     assertParses(
       """CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies IF NOT EXISTS
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING {sourceURI: 'movies.json'}""".stripMargin,
       createVirtualGraph(
         IfExistsInvalidSyntax,
         VirtualGraph.Specification(
           datasource = mapOf("type" -> literal("duckdb"), "path" -> literal("movies.db")),
           mapping = mapOf("sourceURI" -> literal("movies.json")),
-          secret = mapOf("type" -> sensitiveLiteral("anonymous"))
+          secretName = literal("secret_name")
         )(pos)
       )
     )
   }
 
-  test("create virtual graph with empty maps") {
+  test("create virtual graph with empty maps and a named secret") {
     assertParses(
-      "CREATE VIRTUAL GRAPH DATABASE virtualMovies SET DATASOURCE {} SET SECRET {} SET MAPPING {}",
+      "CREATE VIRTUAL GRAPH DATABASE virtualMovies SET DATASOURCE {} SET SECRET secret_name SET MAPPING {}",
       createVirtualGraph(
         IfExistsThrowError,
-        VirtualGraph.Specification(datasource = mapOf(), mapping = mapOf(), secret = mapOf())(pos)
+        VirtualGraph.Specification(datasource = mapOf(), mapping = mapOf(), secretName = literal("secret_name"))(pos)
       )
     )
   }
@@ -114,11 +108,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
         |  database: "MOVIES",
         |  schema: "V2"
         |}
-        |SET SECRET {
-        |  type: "keyfile",
-        |  username: "movie_user_ms",
-        |  filename: "file:///snowflake.p8"
-        |}
+        |SET SECRET secret_name
         |SET MAPPING {sourceURI: 'file:///movies.json'}""".stripMargin,
       createVirtualGraph(
         IfExistsReplace,
@@ -130,22 +120,18 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
             "schema" -> literal("V2")
           ),
           mapping = mapOf("sourceURI" -> literal("file:///movies.json")),
-          secret = mapOf(
-            "type" -> sensitiveLiteral("keyfile"),
-            "username" -> sensitiveLiteral("movie_user_ms"),
-            "filename" -> sensitiveLiteral("file:///snowflake.p8")
-          )
+          secretName = literal("secret_name")
         )(pos)
       )
     )
   }
 
-  test("create or replace virtual graph with empty maps") {
+  test("create or replace virtual graph with empty maps and a named secret") {
     assertParses(
-      "CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies SET DATASOURCE {} SET SECRET {} SET MAPPING {}",
+      "CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies SET DATASOURCE {} SET SECRET secret_name SET MAPPING {}",
       createVirtualGraph(
         IfExistsReplace,
-        VirtualGraph.Specification(datasource = mapOf(), mapping = mapOf(), secret = mapOf())(pos)
+        VirtualGraph.Specification(datasource = mapOf(), mapping = mapOf(), secretName = literal("secret_name"))(pos)
       )
     )
   }
@@ -154,7 +140,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
     assertParses(
       """CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING
         |NODE TABLES (movies, people)
         |EDGE TABLES (
@@ -176,7 +162,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
               )
             )
           )(pos),
-          secret = mapOf("type" -> sensitiveLiteral("anonymous"))
+          secretName = literal("secret_name")
         )(pos)
       )
     )
@@ -186,7 +172,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
     assertParses(
       """CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING
         |NODE TABLES (
         |  movies LABEL Movie PROPERTIES ARE ALL COLUMNS EXCEPT (id),
@@ -238,7 +224,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
               )
             )
           )(pos),
-          secret = mapOf("type" -> sensitiveLiteral("anonymous"))
+          secretName = literal("secret_name")
         )(pos)
       )
     )
@@ -248,7 +234,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
     assertParses(
       """CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING
         |NODE TABLES (movies)
         |OPTIONS {txLogEnrichment: 'OFF'}""".stripMargin,
@@ -264,7 +250,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
             nodeTables = Seq(nodeTable("movies")),
             edgeTables = Seq.empty
           )(pos),
-          secret = mapOf("type" -> sensitiveLiteral("anonymous"))
+          secretName = literal("secret_name")
         )(pos)
       )(pos)
     )
@@ -274,7 +260,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
     assertParses(
       """CREATE VIRTUAL GRAPH DATABASE virtualMovies
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING {sourceURI: 'movies.json'}
         |SET DEFAULT LANGUAGE CYPHER 25
         |WAIT""".stripMargin,
@@ -283,7 +269,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
         VirtualGraph.Specification(
           datasource = mapOf("type" -> literal("duckdb"), "path" -> literal("movies.db")),
           mapping = mapOf("sourceURI" -> literal("movies.json")),
-          secret = mapOf("type" -> sensitiveLiteral("anonymous"))
+          secretName = literal("secret_name")
         )(pos),
         defaultLanguage = Some(CypherVersion.Cypher25),
         waitUntilComplete = IndefiniteWait()(defaultPos)
@@ -295,7 +281,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
     assertParses(
       """CREATE VIRTUAL GRAPH DATABASE virtualMovies
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING {sourceURI: 'movies.json'}
         |NOWAIT""".stripMargin,
       createVirtualGraph(
@@ -303,38 +289,34 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
         VirtualGraph.Specification(
           datasource = mapOf("type" -> literal("duckdb"), "path" -> literal("movies.db")),
           mapping = mapOf("sourceURI" -> literal("movies.json")),
-          secret = mapOf("type" -> sensitiveLiteral("anonymous"))
+          secretName = literal("secret_name")
         )(pos)
       )
     )
   }
 
-  test("create virtual graph with parameter datasource, secret and mapping") {
-    """CREATE VIRTUAL GRAPH DATABASE virtualMovies
-      |SET DATASOURCE $datasource
-      |SET SECRET $secret
-      |SET MAPPING $mapping""".stripMargin should parseIn[Statements] {
-      case Cypher5 => _.withAnyFailure
-      case _ =>
-        _.toAst(Statements(Seq(createVirtualGraph(
-          IfExistsThrowError,
-          VirtualGraph.Specification(
-            datasource = parameter("datasource", CTMap),
-            mapping = parameter("mapping", CTMap),
-            secret = parameter("secret", CTMap)
-          )(pos)
-        )))).withAstLike { statements =>
-          val secret = statements.folder.treeFindByClass[VirtualGraph.Specification].get.secret
-          secret shouldBe a[SensitiveParameter]
-        }
-    }
+  test("create virtual graph with parameter datasource, secret name and mapping") {
+    assertParses(
+      """CREATE VIRTUAL GRAPH DATABASE virtualMovies
+        |SET DATASOURCE $datasource
+        |SET SECRET $secret
+        |SET MAPPING $mapping""".stripMargin,
+      createVirtualGraph(
+        IfExistsThrowError,
+        VirtualGraph.Specification(
+          datasource = parameter("datasource", CTMap),
+          mapping = parameter("mapping", CTMap),
+          secretName = parameter("secret", CTString)
+        )(pos)
+      )
+    )
   }
 
   test("create virtual graph with optional SET keywords") {
     assertParses(
       """CREATE VIRTUAL GRAPH DATABASE virtualMovies
         |DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SECRET {type: 'anonymous'}
+        |SECRET secret_name
         |MAPPING {sourceURI: 'movies.json'}
         |DEFAULT LANGUAGE CYPHER 25""".stripMargin,
       createVirtualGraph(
@@ -342,7 +324,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
         VirtualGraph.Specification(
           datasource = mapOf("type" -> literal("duckdb"), "path" -> literal("movies.db")),
           mapping = mapOf("sourceURI" -> literal("movies.json")),
-          secret = mapOf("type" -> sensitiveLiteral("anonymous"))
+          secretName = literal("secret_name")
         )(pos),
         defaultLanguage = Some(CypherVersion.Cypher25)
       )
@@ -353,7 +335,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
     assertParses(
       """CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING
         |NODE TABLES (movies, people)
         |EDGE TABLES (
@@ -390,7 +372,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
               )
             )
           )(pos),
-          secret = mapOf("type" -> sensitiveLiteral("anonymous"))
+          secretName = literal("secret_name")
         )(pos)
       )
     )
@@ -400,7 +382,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
     shouldNotParse(
       """CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING
         |NODE TABLES (movies, people)
         |EDGE TABLES (
@@ -416,7 +398,7 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
     shouldNotParse(
       """CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies
         |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |SET MAPPING
         |NODE TABLES (movies, people)
         |EDGE TABLES (
@@ -426,25 +408,6 @@ class CreateVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsi
         |)""".stripMargin,
       "The number of columns in the DESTINATION KEY list (2) must match the number of referenced columns (1)."
     )
-  }
-
-  test("create virtual graph makes nested secret values sensitive") {
-    """CREATE VIRTUAL GRAPH DATABASE virtualMovies
-      |SET DATASOURCE {type: 'duckdb', path: 'movies.db'}
-      |SET SECRET {type: 'basic', auth: {user: 'neo', passwords: ['p1', $p2]}, port: 5432, ssl: true}
-      |SET MAPPING {sourceURI: 'movies.json'}""".stripMargin should parseIn[Statements] {
-      case Cypher5 => _.withAnyFailure
-      case _ => _.withAstLike { statements =>
-          val secret = statements.folder.treeFindByClass[VirtualGraph.Specification].get.secret
-          secret.folder.findAllByClass[StringLiteral] shouldBe empty
-          secret.folder.findAllByClass[Literal].filterNot(_.isInstanceOf[SensitiveLiteral]) shouldBe empty
-          secret.folder.findAllByClass[SensitiveStringLiteral].map(l => new String(l.value, UTF_8)) should
-            contain theSameElementsAs Seq("basic", "neo", "p1")
-          secret.folder.findAllByClass[SensitiveLiteral].collect { case l: Literal => l.asCanonicalStringVal } should
-            contain theSameElementsAs Seq("5432", "true")
-          secret.folder.findAllByClass[SensitiveParameter].map(_.name) shouldBe Seq("p2")
-        }
-    }
   }
 
   private def createVirtualGraph(

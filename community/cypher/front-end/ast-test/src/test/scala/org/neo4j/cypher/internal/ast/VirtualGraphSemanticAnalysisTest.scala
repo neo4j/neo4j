@@ -24,7 +24,7 @@ import org.neo4j.cypher.internal.ast.semantics.SemanticFeature
 import org.neo4j.cypher.internal.ast.semantics.SemanticState
 import org.neo4j.cypher.internal.util.symbols.CTMap
 import org.neo4j.cypher.internal.util.symbols.CTNode
-import org.neo4j.cypher.internal.util.symbols.CTRelationship
+import org.neo4j.cypher.internal.util.symbols.CTString
 import org.neo4j.cypher.internal.util.test_helpers.CypherFunSuite
 
 class VirtualGraphSemanticAnalysisTest
@@ -37,7 +37,7 @@ class VirtualGraphSemanticAnalysisTest
   test("CREATE VIRTUAL GRAPH DATABASE accepts map and parameter specifications") {
     val specification = VirtualGraph.Specification(
       datasource = mapOf("type" -> literal("duckdb")),
-      secret = mapOf("type" -> sensitiveLiteral("anonymous")),
+      secretName = literal("secret_name"),
       mapping = parameter("mapping", CTMap)
     )(pos)
 
@@ -49,10 +49,22 @@ class VirtualGraphSemanticAnalysisTest
     result.state.scope(statement) shouldBe defined
   }
 
+  test("CREATE VIRTUAL GRAPH DATABASE accepts a parameter secret name") {
+    val specification = VirtualGraph.Specification(
+      datasource = mapOf("type" -> literal("duckdb")),
+      secretName = parameter("secret", CTString),
+      mapping = mapOf("sourceURI" -> literal("movies.json"))
+    )(pos)
+
+    createVirtualGraph(specification).semanticCheck
+      .run(initialState, versionedSemanticContext(CypherVersion.Cypher25))
+      .errors shouldBe empty
+  }
+
   test("CREATE VIRTUAL GRAPH DATABASE accepts a structured mapping") {
     val specification = VirtualGraph.Specification(
       datasource = mapOf("type" -> literal("duckdb")),
-      secret = mapOf("type" -> sensitiveLiteral("anonymous")),
+      secretName = literal("secret_name"),
       mapping = VirtualGraph.StructuredMapping(
         nodeTables = Seq(VirtualGraph.NodeTable(
           VirtualGraph.QualifiedTableName(Seq("movies")),
@@ -72,7 +84,7 @@ class VirtualGraphSemanticAnalysisTest
   test("CREATE VIRTUAL GRAPH DATABASE validates expressions nested in the specification") {
     val specification = VirtualGraph.Specification(
       datasource = mapOf("type" -> literal("duckdb"), "path" -> varFor("missing")),
-      secret = mapOf("type" -> sensitiveLiteral("anonymous")),
+      secretName = literal("secret_name"),
       mapping = mapOf("sourceURI" -> literal("movies.json"))
     )(pos)
 
@@ -82,30 +94,26 @@ class VirtualGraphSemanticAnalysisTest
     result.errors shouldBe Seq(SemanticError.variableNotDefined("missing", pos))
   }
 
-  test("CREATE VIRTUAL GRAPH DATABASE requires the specification fields to be maps") {
+  test("CREATE VIRTUAL GRAPH DATABASE requires datasource and mapping to be maps and the secret name to be a string") {
     val specification = VirtualGraph.Specification(
       datasource = literalInt(1),
-      secret = mapOf("type" -> sensitiveLiteral("anonymous")),
+      secretName = literalInt(2),
       mapping = mapOf("sourceURI" -> literal("movies.json"))
     )(pos)
 
     val result = createVirtualGraph(specification).semanticCheck
       .run(initialState, versionedSemanticContext(CypherVersion.Cypher25))
 
-    result.errors shouldBe Seq(
-      SemanticError.typeMismatch(
-        List("MAP"),
-        "INTEGER",
-        "Type mismatch: expected Map but was Integer",
-        pos
-      )
+    result.errors.map(_.msg) shouldBe Seq(
+      "Type mismatch: expected Map but was Integer",
+      "secret name must be a String, or a String parameter."
     )
   }
 
-  test("CREATE VIRTUAL GRAPH DATABASE rejects node and relationship specifications") {
+  test("CREATE VIRTUAL GRAPH DATABASE rejects node datasource specifications") {
     val specification = VirtualGraph.Specification(
       datasource = parameter("node", CTNode),
-      secret = parameter("relationship", CTRelationship),
+      secretName = literal("secret_name"),
       mapping = mapOf("sourceURI" -> literal("movies.json"))
     )(pos)
 
@@ -118,13 +126,6 @@ class VirtualGraphSemanticAnalysisTest
         " parameter: node",
         List("MAP"),
         "Type mismatch for parameter 'node': expected Map but was Node",
-        pos
-      ),
-      SemanticError.invalidEntityType(
-        "RELATIONSHIP",
-        " parameter: relationship",
-        List("MAP"),
-        "Type mismatch for parameter 'relationship': expected Map but was Relationship",
         pos
       )
     )

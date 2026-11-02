@@ -5842,7 +5842,7 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
   testVersionsExcept5("CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies IF NOT EXISTS") { version =>
     val specification = VirtualGraph.Specification(
       datasource = mapOf("type" -> literal("duckdb")),
-      secret = mapOf("type" -> sensitiveLiteral("anonymous")),
+      secretName = literal("secret_name"),
       mapping = mapOf("sourceURI" -> literal("movies.json"))
     )(pos)
 

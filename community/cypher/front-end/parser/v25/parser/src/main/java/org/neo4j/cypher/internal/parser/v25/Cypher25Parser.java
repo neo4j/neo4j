@@ -35950,8 +35950,8 @@ public class Cypher25Parser extends Parser {
 	@SuppressWarnings("CheckReturnValue")
 	public static class VirtualGraphSecretContext extends org.neo4j.cypher.internal.parser.AstRuleCtx {
 		public TerminalNode SECRET() { return getToken(Cypher25Parser.SECRET, 0); }
-		public MapOrParameterContext mapOrParameter() {
-			return getRuleContext(MapOrParameterContext.class,0);
+		public CommandNameExpressionContext commandNameExpression() {
+			return getRuleContext(CommandNameExpressionContext.class,0);
 		}
 		public VirtualGraphSecretContext(ParserRuleContext parent, int invokingState) {
 			super(parent, invokingState);
@@ -35968,7 +35968,7 @@ public class Cypher25Parser extends Parser {
 			setState(4835);
 			match(SECRET);
 			setState(4836);
-			mapOrParameter();
+			commandNameExpression();
 			}
 		}
 		catch (RecognitionException re) {
@@ -44767,7 +44767,7 @@ public class Cypher25Parser extends Parser {
 		"\u12de\u12dd\u0001\u0000\u0000\u0000\u12df\u0321\u0001\u0000\u0000\u0000"+
 		"\u12e0\u12e1\u0005O\u0000\u0000\u12e1\u12e2\u0003\u0398\u01cc\u0000\u12e2"+
 		"\u0323\u0001\u0000\u0000\u0000\u12e3\u12e4\u0005\u0132\u0000\u0000\u12e4"+
-		"\u12e5\u0003\u0398\u01cc\u0000\u12e5\u0325\u0001\u0000\u0000\u0000\u12e6"+
+		"\u12e5\u0003\u0378\u01bc\u0000\u12e5\u0325\u0001\u0000\u0000\u0000\u12e6"+
 		"\u12e9\u0005\u00cb\u0000\u0000\u12e7\u12ea\u0003\u0398\u01cc\u0000\u12e8"+
 		"\u12ea\u0003\u0328\u0194\u0000\u12e9\u12e7\u0001\u0000\u0000\u0000\u12e9"+
 		"\u12e8\u0001\u0000\u0000\u0000\u12ea\u0327\u0001\u0000\u0000\u0000\u12eb"+

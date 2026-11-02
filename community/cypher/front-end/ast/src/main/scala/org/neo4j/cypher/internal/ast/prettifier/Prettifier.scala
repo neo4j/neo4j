@@ -2098,8 +2098,8 @@ object Prettifier {
 
   private def stringifyVirtualGraphSpecification(specification: VirtualGraph.Specification)(implicit
     expr: ExpressionStringifier): String = {
-    val VirtualGraph.Specification(datasource, _, mapping) = specification
-    s" SET DATASOURCE ${expr(datasource)} SET SECRET { /* Redacted */ } SET MAPPING ${expr(mapping)}"
+    val VirtualGraph.Specification(datasource, secretName, mapping) = specification
+    s" SET DATASOURCE ${expr(datasource)} SET SECRET ${Prettifier.escapeName(secretName)} SET MAPPING ${expr(mapping)}"
   }
 
   private[prettifier] def stringifyOptions(options: Options)(implicit expr: ExpressionStringifier) = options match {

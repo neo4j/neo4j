@@ -26,11 +26,7 @@ import org.neo4j.cypher.internal.ast.VirtualGraph
 import org.neo4j.cypher.internal.ast.WaitUntilComplete
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.LabelOrRelTypeName
-import org.neo4j.cypher.internal.expressions.Literal
-import org.neo4j.cypher.internal.expressions.Parameter
 import org.neo4j.cypher.internal.expressions.PropertyKeyName
-import org.neo4j.cypher.internal.expressions.SensitiveStringLiteral
-import org.neo4j.cypher.internal.expressions.StringLiteral
 import org.neo4j.cypher.internal.parser.ast.util.Util.astOpt
 import org.neo4j.cypher.internal.parser.ast.util.Util.astSeq
 import org.neo4j.cypher.internal.parser.ast.util.Util.ifExistsDo
@@ -39,9 +35,6 @@ import org.neo4j.cypher.internal.parser.v25.Cypher25Parser
 import org.neo4j.cypher.internal.parser.v25.Cypher25Parser.CreateCommandContext
 import org.neo4j.cypher.internal.parser.v25.Cypher25ParserListener
 import org.neo4j.cypher.internal.util.InputPosition
-import org.neo4j.cypher.internal.util.Rewritable.RewritableAny
-import org.neo4j.cypher.internal.util.Rewriter
-import org.neo4j.cypher.internal.util.bottomUp
 
 /**
  * Builds the AST for the virtual graph syntax.
@@ -91,7 +84,7 @@ trait VirtualGraphBuilder extends Cypher25ParserListener {
 
   final override def exitVirtualGraphSecret(
     ctx: Cypher25Parser.VirtualGraphSecretContext
-  ): Unit = ctx.ast = ctx.mapOrParameter().ast[Expression]().endoRewrite(VirtualGraphBuilder.makeSensitive)
+  ): Unit = ctx.ast = ctx.commandNameExpression().ast[Expression]()
 
   final override def exitVirtualGraphMapping(
     ctx: Cypher25Parser.VirtualGraphMappingContext
@@ -254,13 +247,4 @@ trait VirtualGraphBuilder extends Cypher25ParserListener {
         Some(tableProperties.ast[VirtualGraph.TableProperties]())
       ))
     else Seq.empty
-}
-
-object VirtualGraphBuilder {
-
-  private def makeSensitive: Rewriter = bottomUp(Rewriter.lift {
-    case stringLiteral: StringLiteral => SensitiveStringLiteral.from(stringLiteral)
-    case literal: Literal             => literal.asSensitiveLiteral
-    case parameter: Parameter         => Parameter.asSensitiveParameter(parameter)
-  })
 }

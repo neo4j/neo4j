@@ -28,13 +28,13 @@ object VirtualGraph {
    * A virtual graph database specification.
    *
    * @param datasource datasource expression, needs to evaluate to a map
-   * @param secret secret expression, needs to evaluate to a map
+   * @param secretName name of the secret to use, needs to evaluate to a string
    * @param mapping mapping expression, needs to evaluate to a map
    * @param position position
    */
   final case class Specification(
     datasource: Expression,
-    secret: Expression,
+    secretName: Expression,
     mapping: Expression
   )(override val position: InputPosition) extends ASTNode
 

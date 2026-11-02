@@ -3835,23 +3835,23 @@ class PrettifierIT extends AbstractPrettifierTest {
     "create composite database foo default language cypher 25 OPTIONS {`backticked key`: \"use\"} wait" ->
       "CREATE COMPOSITE DATABASE foo DEFAULT LANGUAGE CYPHER 25 OPTIONS {`backticked key`: \"use\"} WAIT",
     FailsInCypher5(
-      "create virtual graph database foo if not exists datasource {type: 'duckdb'} secret {type: 'anonymous'} mapping {sourceURI: 'movies.json'}",
-      "CREATE VIRTUAL GRAPH DATABASE foo IF NOT EXISTS SET DATASOURCE {type: \"duckdb\"} SET SECRET { /* Redacted */ } SET MAPPING {sourceURI: \"movies.json\"}"
+      "create virtual graph database foo if not exists datasource {type: 'duckdb'} secret secret_name mapping {sourceURI: 'movies.json'}",
+      "CREATE VIRTUAL GRAPH DATABASE foo IF NOT EXISTS SET DATASOURCE {type: \"duckdb\"} SET SECRET secret_name SET MAPPING {sourceURI: \"movies.json\"}"
     ),
     FailsInCypher5(
       "create or replace virtual graph database $db set datasource $ds set secret $secret set mapping $mapping set default language cypher 25 options {txLogEnrichment: 'OFF'} wait 5 seconds",
-      "CREATE OR REPLACE VIRTUAL GRAPH DATABASE $db SET DATASOURCE $ds SET SECRET { /* Redacted */ } SET MAPPING $mapping DEFAULT LANGUAGE CYPHER 25 OPTIONS {txLogEnrichment: \"OFF\"} WAIT 5 SECONDS"
+      "CREATE OR REPLACE VIRTUAL GRAPH DATABASE $db SET DATASOURCE $ds SET SECRET $secret SET MAPPING $mapping DEFAULT LANGUAGE CYPHER 25 OPTIONS {txLogEnrichment: \"OFF\"} WAIT 5 SECONDS"
     ),
     FailsInCypher5(
-      "create virtual graph database foo set datasource {type: 'snowflake', host: 'h', database: 'MOVIES', schema: 'V2', warehouse: 'W', role: 'R'} set secret {} set mapping {}",
-      "CREATE VIRTUAL GRAPH DATABASE foo SET DATASOURCE {type: \"snowflake\", host: \"h\", database: \"MOVIES\", schema: \"V2\", warehouse: \"W\", role: \"R\"} SET SECRET { /* Redacted */ } SET MAPPING {}"
+      "create virtual graph database foo set datasource {type: 'snowflake', host: 'h', database: 'MOVIES', schema: 'V2', warehouse: 'W', role: 'R'} set secret secret_name set mapping {}",
+      "CREATE VIRTUAL GRAPH DATABASE foo SET DATASOURCE {type: \"snowflake\", host: \"h\", database: \"MOVIES\", schema: \"V2\", warehouse: \"W\", role: \"R\"} SET SECRET secret_name SET MAPPING {}"
     ),
     FailsInCypher5(
-      "create virtual graph database foo set datasource {} set secret {type: 'basic', auth: {user: 'neo', passwords: ['p1', $p2]}, port: 5432, ssl: true} set mapping {}",
-      "CREATE VIRTUAL GRAPH DATABASE foo SET DATASOURCE {} SET SECRET { /* Redacted */ } SET MAPPING {}"
+      "create virtual graph database foo set datasource {} set secret secret_name set mapping {}",
+      "CREATE VIRTUAL GRAPH DATABASE foo SET DATASOURCE {} SET SECRET secret_name SET MAPPING {}"
     ),
     FailsInCypher5(
-      """create virtual graph database foo set datasource {} set secret {} set mapping
+      """create virtual graph database foo set datasource {} set secret secret_name set mapping
         |vertex tables (
         |  db.public.movies as m key (id) label Movie properties all columns except (id, `internal id`) label Film no properties,
         |  people properties (name, born as birthYear),
@@ -3861,7 +3861,7 @@ class PrettifierIT extends AbstractPrettifierTest {
         |  acted_in key (person_id, movie_id) source key (person_id) references people (id) destination key (movie_id) references db.public.movies default label properties are all columns
         |)""".stripMargin,
       "CREATE VIRTUAL GRAPH DATABASE foo " +
-        "SET DATASOURCE {} SET SECRET { /* Redacted */ } " +
+        "SET DATASOURCE {} SET SECRET secret_name " +
         "SET MAPPING " +
         "NODE TABLES (" +
         "db.public.movies AS m KEY (id) LABEL Movie PROPERTIES ARE ALL COLUMNS EXCEPT (id, `internal id`) LABEL Film NO PROPERTIES, " +

@@ -34,7 +34,7 @@ class AlterVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsin
     shouldNotParse(
       """ALTER DATABASE virtualMovies IF EXISTS
         |SET DATASOURCE {type: 'sqlite', path: '/tmp/movies.sqlite'}
-        |SET SECRET {type: 'anonymous'}
+        |SET SECRET secret_name
         |""".stripMargin
     )
   }
@@ -45,9 +45,9 @@ class AlterVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsin
     )
   }
 
-  test("alter virtual graph secret with empty map") {
+  test("alter virtual graph secret name") {
     shouldNotParse(
-      "ALTER DATABASE foo SET SECRET {}"
+      "ALTER DATABASE foo SET SECRET secret_name"
     )
   }
 
@@ -68,7 +68,7 @@ class AlterVirtualGraphDatabaseAdministrationCommandParserTest extends AstParsin
   test("alter virtual graph with empty maps") {
     shouldNotParse(
       """ALTER DATABASE virtualMovies
-        |SET SECRET {}
+        |SET SECRET secret_name
         |SET DATASOURCE {}
         |SET MAPPING {}
         |""".stripMargin

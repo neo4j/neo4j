@@ -253,7 +253,7 @@ class PrettifierTest extends CypherFunSuite with AstConstructionTestSupport {
 
     val specification = VirtualGraph.Specification(
       MapExpression(Seq(PropertyKeyName("type")(pos) -> literalString("duckdb")))(pos),
-      MapExpression(Seq(PropertyKeyName("type")(pos) -> literalString("anonymous")))(pos),
+      literalString("secret_name"),
       mapping
     )(pos)
 
@@ -268,7 +268,7 @@ class PrettifierTest extends CypherFunSuite with AstConstructionTestSupport {
 
     prettifier.asString(command) shouldBe
       "CREATE OR REPLACE VIRTUAL GRAPH DATABASE virtualMovies SET DATASOURCE {type: \"duckdb\"} " +
-      "SET SECRET { /* Redacted */ } " +
+      "SET SECRET secret_name " +
       "SET MAPPING NODE TABLES (movies LABEL Movie PROPERTIES ARE ALL COLUMNS EXCEPT (id), people LABEL Person) " +
       "EDGE TABLES (movie_actors KEY (person_id, movie_id, role) SOURCE KEY (person_id) REFERENCES people (id) " +
       "DESTINATION KEY (movie_id) REFERENCES movies LABEL ACTED_IN)"

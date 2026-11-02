@@ -2145,7 +2145,7 @@ virtualGraphDatasource
    ;
 
 virtualGraphSecret
-   : SECRET mapOrParameter
+   : SECRET commandNameExpression
    ;
 
 virtualGraphMapping

@@ -4358,20 +4358,12 @@ class AstGenerator(
 
   def _virtualGraphSpecification: Gen[VirtualGraph.Specification] = for {
     datasource <- _virtualGraphMapOrParameter
-    secret <- _virtualGraphSecret
+    secretName <- _stringLiteralOrParameter
     mapping <- oneOf(_virtualGraphMapOrParameter, _virtualGraphStructuredMapping)
-  } yield VirtualGraph.Specification(datasource, secret, mapping)(pos)
+  } yield VirtualGraph.Specification(datasource, secretName, mapping)(pos)
 
   def _virtualGraphMapOrParameter: Gen[Expression] =
     oneOf(_map, _parameter)
-
-  // The parser makes all strings and parameters in a secret sensitive
-  def _virtualGraphSecret: Gen[Expression] =
-    oneOf(
-      zeroOrMore(tuple(_propertyKeyName, oneOf(_sensitiveStringLiteral, _sensitiveStringParameter)))
-        .map(items => MapExpression(items)(pos)),
-      _sensitiveStringParameter
-    )
 
   def _virtualGraphStructuredMapping: Gen[VirtualGraph.StructuredMapping] = for {
     nodeTables <- oneOrMore(_virtualGraphNodeTable)
