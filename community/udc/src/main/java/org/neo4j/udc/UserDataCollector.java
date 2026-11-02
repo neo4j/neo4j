@@ -25,9 +25,6 @@ import static org.neo4j.configuration.GraphDatabaseInternalSettings.udc_network_
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.udc_report_interval_ms;
 import static org.neo4j.configuration.GraphDatabaseSettings.neo4j_home;
 import static org.neo4j.configuration.GraphDatabaseSettings.udc_enabled;
-import static org.neo4j.cypher.internal.frontend.phases.SyntaxUsageMetricKey.LOAD_CSV;
-import static org.neo4j.cypher.internal.frontend.phases.SyntaxUsageMetricKey.LOAD_CSV_CALL_IN_TX;
-import static org.neo4j.cypher.internal.frontend.phases.SyntaxUsageMetricKey.LOAD_CSV_CALL_IN_TX_CONCURRENT;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -45,7 +42,6 @@ import org.neo4j.common.DependencyResolver;
 import org.neo4j.common.Edition;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseSettings;
-import org.neo4j.cypher.internal.frontend.phases.InternalUsageStats;
 import org.neo4j.dbms.api.DatabaseManagementService;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.FileSystemUtils;
@@ -221,18 +217,6 @@ public class UserDataCollector extends LifecycleAdapter {
         DependencyResolver systemDependencies = systemDatabase.getDependencyResolver();
         DatabaseSizeService databaseSizeService = systemDependencies.resolveDependency(DatabaseSizeService.class);
         List<String> databases = databaseManagementService.listDatabases();
-
-        try {
-            InternalUsageStats usageStats = systemDependencies.resolveDependency(InternalUsageStats.class);
-            result.put("loadCsv", String.valueOf(usageStats.getSyntaxUsageCount(LOAD_CSV)));
-            result.put(
-                    "loadCsvCallInTransactions", String.valueOf(usageStats.getSyntaxUsageCount(LOAD_CSV_CALL_IN_TX)));
-            result.put(
-                    "loadCsvCallInConcurrentTransactions",
-                    String.valueOf(usageStats.getSyntaxUsageCount(LOAD_CSV_CALL_IN_TX_CONCURRENT)));
-        } catch (Exception e) {
-            // Ignore failure to collect load_csv data
-        }
 
         long newReportTime = clock.nanos();
         long nodes = 0;
