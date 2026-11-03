@@ -29,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.neo4j.values.storable.Value;
+import org.neo4j.values.storable.Values;
 
 public class PatternSegmentTest {
     private static Arguments[] elementTypeStrings() {
@@ -50,6 +52,24 @@ public class PatternSegmentTest {
         var ps = spy(PatternSegment.class);
         when(ps.property()).thenReturn("p1");
         assertThat(ps.propertyString("n")).isEqualTo("n.p1");
+    }
+
+    private static Arguments[] prettyPrintValue() {
+        return new Arguments[] {
+            of(Values.stringValue("x' OR true //"), "'x\\' OR true //'"),
+            of(Values.stringValue("back\\"), "'back\\\\'"),
+            of(Values.stringArray("a", "x'] OR true //"), "['a', 'x\\'] OR true //']"),
+            of(Values.charArray(new char[] {'a', '\''}), "['a', '\\'']"),
+            of(Values.stringArray(new String[0]), "[]"),
+            of(Values.intArray(new int[] {1, 2}), "[1, 2]"),
+        };
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void prettyPrintValue(Value value, String expected) {
+        var ps = spy(PatternSegment.class);
+        assertThat(ps.prettyPrintValue(value)).isEqualTo(expected);
     }
 
     @Test

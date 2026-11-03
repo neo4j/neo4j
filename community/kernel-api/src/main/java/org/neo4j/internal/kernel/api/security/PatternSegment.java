@@ -21,6 +21,7 @@ package org.neo4j.internal.kernel.api.security;
 
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.neo4j.internal.helpers.NameUtil;
 import org.neo4j.util.Preconditions;
 import org.neo4j.values.storable.DateTimeValue;
@@ -29,6 +30,8 @@ import org.neo4j.values.storable.DurationValue;
 import org.neo4j.values.storable.LocalDateTimeValue;
 import org.neo4j.values.storable.LocalTimeValue;
 import org.neo4j.values.storable.PointValue;
+import org.neo4j.values.storable.TextArray;
+import org.neo4j.values.storable.TextValue;
 import org.neo4j.values.storable.TimeValue;
 import org.neo4j.values.storable.Value;
 import org.neo4j.values.storable.Values;
@@ -50,6 +53,15 @@ public interface PatternSegment extends Segment {
         String prettyPrintedValue = value.prettyPrint();
 
         switch (value) {
+            case TextValue textValue ->
+                // StringValue.prettyPrint() wraps the raw value in quotes without escaping; render as a
+                // Cypher string literal that round-trips through the parser instead
+                prettyPrintedValue = "'" + NameUtil.escapeSingleQuotes(textValue.stringValue()) + "'";
+            case TextArray textArray ->
+                // TextArray.prettyPrint() delegates to the same unescaped element rendering
+                prettyPrintedValue = IntStream.range(0, textArray.intSize())
+                        .mapToObj(i -> prettyPrintValue((Value) textArray.value(i)))
+                        .collect(Collectors.joining(", ", "[", "]"));
             case DateValue ignored -> method = "date";
             case LocalDateTimeValue ignored -> method = "localdatetime";
             case DateTimeValue ignored -> method = "datetime";
