@@ -328,7 +328,7 @@ public final class BoltConnectorInternalSettings implements SettingsDeclaration 
     @Internal
     @Description("Period of time between thread liveliness checks (zero disables checks)")
     public static final Setting<Duration> thread_accountant_check_period = newBuilder(
-                    "internal.dbms.bolt.thread_accountant_check_period", DURATION, Duration.ofSeconds(10))
+                    "internal.dbms.bolt.thread_accountant_check_period", DURATION, Duration.ofSeconds(0))
             .addConstraint(min(Duration.ZERO))
             .build();
 
