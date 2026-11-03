@@ -33,13 +33,8 @@ import org.neo4j.io.pagecache.PagedFile;
 import org.neo4j.io.pagecache.context.CursorContext;
 
 /**
- * A {@link Writer} which builds a tree bottom-up from keys given in ascending order, into a tree which is empty when the
- * writer is opened, with a {@link SortedLoadBuilder} building every level. The tree is built in newly acquired nodes and
- * becomes visible when the writer is closed, which is when its top node replaces the empty root, so the stable tree is not
- * touched.
- * <p>
- * A key which compares equal to the previous key, using the same comparison as the tree does when it finds where a key
- * goes, is merged with it through the {@link ValueMerger}, like the tree would do.
+ * The {@link Writer} for {@link DataTree#W_SORTED_LOAD}, building every level with a {@link SortedLoadBuilder}. Whether
+ * a key equals the previous one is decided by the comparison the tree uses to find where a key goes.
  */
 class GBPTreeSortedLoadWriter<K, V> implements Writer<K, V> {
     private final GBPTreeSortedLoad<K, V> load;
@@ -60,7 +55,10 @@ class GBPTreeSortedLoadWriter<K, V> implements Writer<K, V> {
             FreelistIdProvider freeList,
             Monitor monitor,
             Consumer<Throwable> exceptionMessageAppender,
-            StructureWriteLog structureWriteLog) {
+            StructureWriteLog structureWriteLog,
+            boolean exclusive,
+            TreeNodeLatchService rootLatchService,
+            boolean appendFastPath) {
         this.exceptionMessageAppender = exceptionMessageAppender;
         this.load = new GBPTreeSortedLoad<>(
                 layout,
@@ -75,7 +73,10 @@ class GBPTreeSortedLoadWriter<K, V> implements Writer<K, V> {
                 monitor,
                 exceptionMessageAppender,
                 structureWriteLog,
-                0);
+                0,
+                exclusive,
+                rootLatchService,
+                appendFastPath);
     }
 
     void initialize(
@@ -85,7 +86,7 @@ class GBPTreeSortedLoadWriter<K, V> implements Writer<K, V> {
         open = true;
         boolean success = false;
         try {
-            builder = load.newBuilder(SortedLoadBuilder.UNBOUNDED, cursorContext);
+            builder = load.newWriterBuilder(cursorContext);
             success = true;
         } finally {
             if (!success) {

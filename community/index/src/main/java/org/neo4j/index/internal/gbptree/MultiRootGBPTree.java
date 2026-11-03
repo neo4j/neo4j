@@ -83,6 +83,7 @@ import org.neo4j.io.pagecache.impl.muninn.StoreFile;
 import org.neo4j.io.pagecache.tracing.FileFlushEvent;
 import org.neo4j.io.pagecache.tracing.PageCacheTracer;
 import org.neo4j.memory.EmptyMemoryTracker;
+import org.neo4j.util.FeatureToggles;
 import org.neo4j.util.VisibleForTesting;
 
 /**
@@ -163,6 +164,7 @@ import org.neo4j.util.VisibleForTesting;
 public class MultiRootGBPTree<ROOT_KEY, KEY, VALUE> implements Closeable {
     private static final String INDEX_INTERNAL_TAG = "indexInternal";
     private static final int MAX_NUM_HIGH_PAGES_FOR_COMPACTION = 100_000;
+    private static final boolean APPEND_FAST_PATH = FeatureToggles.flag(MultiRootGBPTree.class, "appendFastPath", true);
 
     /**
      * For monitoring {@link GBPTree}.
@@ -652,7 +654,8 @@ public class MultiRootGBPTree<ROOT_KEY, KEY, VALUE> implements Closeable {
                     name,
                     readOnly,
                     () -> writersMustEagerlyFlush,
-                    structureWriteLog);
+                    structureWriteLog,
+                    APPEND_FAST_PATH && !engineOpenOptions.contains(GBPTreeOpenOptions.NO_APPEND_FAST_PATH));
             this.rootLayer = rootLayerConfiguration.buildRootLayer(
                     rootLayerSupport, layout, treeNodeSelector, dependencyResolver);
 
@@ -801,7 +804,10 @@ public class MultiRootGBPTree<ROOT_KEY, KEY, VALUE> implements Closeable {
             String databaseName,
             ImmutableSet<OpenOption> openOptions)
             throws IOException, MetadataMismatchException {
-        PagedFile pagedFile = pageCache.map(indexFile, databaseName, treeOpenOptions(openOptions));
+        PagedFile pagedFile = pageCache.map(
+                indexFile,
+                databaseName,
+                treeOpenOptions(openOptions).newWithoutAll(asList(GBPTreeOpenOptions.values())));
         // This index already exists, verify meta data aligns with expectations
 
         MutableBoolean pagedFileOpen = new MutableBoolean(true);

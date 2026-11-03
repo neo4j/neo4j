@@ -366,6 +366,7 @@ class GBPTreeWriter<K, V> implements Writer<K, V> {
             exceptionMessageAppender.accept(t);
             throw t;
         } finally {
+            treeLogic.forgetAppendLeaf();
             checkForceReset();
         }
         checkOutOfBounds(cursor);

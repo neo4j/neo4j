@@ -67,6 +67,15 @@ public interface KeyLayout<KEY> extends Comparator<KEY> {
     }
 
     /**
+     * Like {@link #copyKey(Object, Object)}, but {@code into} is left as it would be if {@code key} was written to a
+     * node and read back. Lets a writer remember the last key it wrote instead of reading it from the node.
+     * A layout whose keys have comparison state which {@link #writeKey} does not write must override this to reset it.
+     */
+    default KEY copyKeyAsStored(KEY key, KEY into) {
+        return copyKey(key, into);
+    }
+
+    /**
      * @param key for which to give size.
      * @return size, in bytes, of given key.
      */

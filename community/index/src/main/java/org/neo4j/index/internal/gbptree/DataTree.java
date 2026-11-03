@@ -34,9 +34,13 @@ public interface DataTree<KEY, VALUE> extends Seeker.Factory<KEY, VALUE> {
     int W_SPLIT_KEEP_ALL_RIGHT = 0b0100;
     int W_ESCALATING_COORDINATION = 0b1000;
     /**
-     * Together with {@link #W_BATCHED_SINGLE_THREADED}, builds the tree bottom-up from keys written in ascending order.
-     * The tree must be empty when the writer is opened and the written entries become visible when it is closed.
-     * Only adding entries is supported, where a key comparing equal to the previous one is merged with it.
+     * Builds the tree bottom-up from keys written in ascending order, into a tree which is empty when the writer is
+     * opened. Only adding entries is supported, where a key comparing equal to the previous one is merged with it. The
+     * entries become visible when the writer is closed.
+     * <p>
+     * A single-root tree requires {@link #W_BATCHED_SINGLE_THREADED}. On a multi-root tree it excludes other writers of the
+     * data tree, or of the whole tree with {@link #W_BATCHED_SINGLE_THREADED}. If the root is not part of the stable tree,
+     * entries are visible as they are written and removed if the writer fails.
      */
     int W_SORTED_LOAD = 0b10000;
 

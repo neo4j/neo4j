@@ -96,7 +96,7 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
         leaf = getLeaf(PAGE_SIZE, layout, offloadStore);
         internal = getInternal(PAGE_SIZE, layout, offloadStore);
         treeLogic = new InternalTreeLogic<>(
-                id, leaf, internal, layout, NO_MONITOR, TreeWriterCoordination.NO_COORDINATION, DATA_LAYER_FLAG);
+                id, leaf, internal, layout, NO_MONITOR, TreeWriterCoordination.NO_COORDINATION, DATA_LAYER_FLAG, false);
         structurePropagation = new StructurePropagation<>(layout.newKey(), layout.newKey(), layout.newKey());
 
         long firstPage = id.acquireNewId(stableGeneration, CursorCreator.bind(cursor), NULL_CONTEXT);

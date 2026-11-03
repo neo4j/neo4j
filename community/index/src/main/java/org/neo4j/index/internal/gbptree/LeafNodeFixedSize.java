@@ -257,6 +257,28 @@ class LeafNodeFixedSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
     }
 
     @Override
+    public boolean tryAppendKeyValue(
+            PageCursor cursor,
+            KEY key,
+            VALUE value,
+            int keyCount,
+            long stableGeneration,
+            long unstableGeneration,
+            CursorContext cursorContext)
+            throws IOException {
+        if (keyCount >= maxKeyCount) {
+            return false;
+        }
+        insertKeyValueAt(cursor, key, value, keyCount, keyCount, stableGeneration, unstableGeneration, cursorContext);
+        return true;
+    }
+
+    @Override
+    public boolean supportsAppendFastPath() {
+        return true;
+    }
+
+    @Override
     public int totalSpaceOfKeyValue(KEY key, VALUE value) {
         return keySize + valueSize;
     }

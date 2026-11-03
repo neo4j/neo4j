@@ -65,6 +65,8 @@ class SortedLoadBuilder<K, V> implements AutoCloseable {
     private final long stableGeneration;
     private final long unstableGeneration;
     private final int maxInternalLevels;
+    private final boolean appendFastPath;
+    private final long reusedFirstLeafId;
     private final K firstKey;
     private final K lastKey;
     private final K splitter;
@@ -79,6 +81,9 @@ class SortedLoadBuilder<K, V> implements AutoCloseable {
     private int leafKeyCount;
     private boolean broken;
 
+    /**
+     * @param reusedFirstLeafId empty leaf to build the first leaf in, or {@link TreeNodeUtil#NO_NODE_FLAG} for a new one.
+     */
     SortedLoadBuilder(
             Layout<K, V> layout,
             PagedFile pagedFile,
@@ -92,6 +97,8 @@ class SortedLoadBuilder<K, V> implements AutoCloseable {
             long stableGeneration,
             long unstableGeneration,
             int maxInternalLevels,
+            boolean appendFastPath,
+            long reusedFirstLeafId,
             CursorContext cursorContext)
             throws IOException {
         this.layout = layout;
@@ -106,6 +113,8 @@ class SortedLoadBuilder<K, V> implements AutoCloseable {
         this.stableGeneration = stableGeneration;
         this.unstableGeneration = unstableGeneration;
         this.maxInternalLevels = maxInternalLevels;
+        this.appendFastPath = appendFastPath && leafNode.supportsAppendFastPath();
+        this.reusedFirstLeafId = reusedFirstLeafId;
         this.cursorContext = cursorContext;
         this.firstKey = layout.newKey();
         this.lastKey = layout.newKey();
@@ -244,7 +253,7 @@ class SortedLoadBuilder<K, V> implements AutoCloseable {
         broken = true;
         boolean first = leafId == NO_NODE_FLAG;
         if (first) {
-            leafId = newLeafId();
+            leafId = reusedFirstLeafId != NO_NODE_FLAG ? reusedFirstLeafId : newLeafId();
             firstLeafId = leafId;
             TreeNodeUtil.goTo(leafCursor, "first leaf in sorted load", leafId);
             leafNode.initialize(leafCursor, layerType, stableGeneration, unstableGeneration);
@@ -261,17 +270,27 @@ class SortedLoadBuilder<K, V> implements AutoCloseable {
     }
 
     private void append(K key, V value) throws IOException {
+        if (appendFastPath
+                && leafNode.tryAppendKeyValue(
+                        leafCursor, key, value, leafKeyCount, stableGeneration, unstableGeneration, cursorContext)) {
+            TreeNodeUtil.setKeyCount(leafCursor, ++leafKeyCount);
+            layout.copyKeyAsStored(key, lastKey);
+            return;
+        }
         Overflow overflow = leafNode.overflow(leafCursor, leafKeyCount, key, value, cursorContext);
         if (overflow == Overflow.YES) {
             layout.minimalSplitter(lastKey, key, splitter);
             long left = leafId;
             long right = newLeafId();
             structureWriteLog.split(unstableGeneration, -1, left, right);
-            TreeNodeUtil.setRightSibling(leafCursor, right, stableGeneration, unstableGeneration);
+            // Initialized before it is linked, since readers can reach a reused first leaf
             TreeNodeUtil.goTo(leafCursor, "new leaf in sorted load", right);
             leafNode.initialize(leafCursor, layerType, stableGeneration, unstableGeneration);
             builtNodes.add(right);
             TreeNodeUtil.setLeftSibling(leafCursor, left, stableGeneration, unstableGeneration);
+            TreeNodeUtil.goTo(leafCursor, "leaf in sorted load", left);
+            TreeNodeUtil.setRightSibling(leafCursor, right, stableGeneration, unstableGeneration);
+            TreeNodeUtil.goTo(leafCursor, "new leaf in sorted load", right);
             leafId = right;
             leafKeyCount = 0;
             addToInternalLevel(0, left, splitter, right);
@@ -405,24 +424,34 @@ class SortedLoadBuilder<K, V> implements AutoCloseable {
      * Returns the nodes this builder initialized, and the offload pages of their keys, to the free list, for when what it
      * built is not going to be published. Nothing else refers to them, since they were acquired in the unstable
      * generation and never made reachable. A node which was acquired but not yet initialized is left, rather than read
-     * as whatever it held before.
+     * as whatever it held before. A reused first leaf is emptied instead.
      */
     void releaseBuiltNodes() throws IOException {
         // cursorFlags could have PF_EAGER_FLUSH set - which we _don't_ want to pass thru to freeList.releaseId
         try (PageCursor cursor = pagedFile.io(0L /*ignored*/, PF_SHARED_WRITE_LOCK, cursorContext)) {
             CursorCreator releasingCursorCreator = CursorCreator.bind(cursor);
+            MutableLongList offloadIds = LongLists.mutable.empty();
             while (!builtNodes.isEmpty()) {
                 long id = builtNodes.getLast();
                 TreeNodeUtil.goTo(cursor, "node of an unpublished sorted load", id);
                 SharedNodeBehaviour<K> node = TreeNodeUtil.isLeaf(cursor) ? leafNode : internalNode;
                 int keyCount = TreeNodeUtil.keyCount(cursor);
+                offloadIds.clear();
                 for (int pos = 0; pos < keyCount; pos++) {
                     long offloadId = node.offloadIdAt(cursor, pos);
                     if (offloadId != TreeNodeUtil.NO_OFFLOAD_ID) {
-                        release(offloadId, releasingCursorCreator);
+                        offloadIds.add(offloadId);
                     }
                 }
-                release(id, releasingCursorCreator);
+                if (id == reusedFirstLeafId) {
+                    leafNode.initialize(cursor, layerType, stableGeneration, unstableGeneration);
+                }
+                for (int i = 0; i < offloadIds.size(); i++) {
+                    release(offloadIds.get(i), releasingCursorCreator);
+                }
+                if (id != reusedFirstLeafId) {
+                    release(id, releasingCursorCreator);
+                }
                 builtNodes.removeAtIndex(builtNodes.size() - 1);
             }
         }

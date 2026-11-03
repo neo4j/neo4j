@@ -185,10 +185,31 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
             long unstableGeneration,
             CursorContext cursorContext)
             throws IOException {
-        // Where to write key?
-        int currentKeyValueOffset = DynamicSizeUtil.getAllocOffset(cursor);
         int keySize = layout.keySize(key);
         int valueSize = layout.valueSize(value);
+        int newKeyValueOffset = writeKeyValue(
+                cursor, key, value, keySize, valueSize, stableGeneration, unstableGeneration, cursorContext);
+
+        // Write to offset array
+        TreeNodeUtil.insertSlotsAt(cursor, pos, 1, keyCount, keyPosOffsetLeaf(0), DynamicSizeUtil.OFFSET_SIZE);
+        resetOffsetAtPos(cursor, pos, newKeyValueOffset);
+    }
+
+    /**
+     * @return the offset the key and value were written at, which is the new alloc offset.
+     */
+    private int writeKeyValue(
+            PageCursor cursor,
+            KEY key,
+            VALUE value,
+            int keySize,
+            int valueSize,
+            long stableGeneration,
+            long unstableGeneration,
+            CursorContext cursorContext)
+            throws IOException {
+        // Where to write key?
+        int currentKeyValueOffset = DynamicSizeUtil.getAllocOffset(cursor);
         int newKeyValueOffset;
         if (canInline(keySize + valueSize)) {
             newKeyValueOffset = currentKeyValueOffset - keySize - valueSize - getOverhead(keySize, valueSize, false);
@@ -213,10 +234,7 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
 
         // Update alloc space
         setAllocOffset(cursor, newKeyValueOffset);
-
-        // Write to offset array
-        TreeNodeUtil.insertSlotsAt(cursor, pos, 1, keyCount, keyPosOffsetLeaf(0), DynamicSizeUtil.OFFSET_SIZE);
-        resetOffsetAtPos(cursor, pos, newKeyValueOffset);
+        return newKeyValueOffset;
     }
 
     @Override
@@ -456,11 +474,41 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
     public Overflow overflow(
             PageCursor cursor, int currentKeyCount, KEY newKey, VALUE newValue, CursorContext cursorContext)
             throws IOException {
-        int neededSpace = totalSpaceOfKeyValue(newKey, newValue);
+        return overflow(cursor, currentKeyCount, layout.keySize(newKey), layout.valueSize(newValue));
+    }
+
+    private Overflow overflow(PageCursor cursor, int currentKeyCount, int keySize, int valueSize) {
+        int neededSpace = totalSpaceOfKeyValue(keySize, valueSize);
         int deadSpace = getDeadSpace(cursor);
         int allocSpace = getAllocSpace(cursor, keyPosOffsetLeaf(currentKeyCount));
 
         return DynamicSizeUtil.calculateOverflow(neededSpace, deadSpace, allocSpace);
+    }
+
+    @Override
+    public boolean tryAppendKeyValue(
+            PageCursor cursor,
+            KEY key,
+            VALUE value,
+            int keyCount,
+            long stableGeneration,
+            long unstableGeneration,
+            CursorContext cursorContext)
+            throws IOException {
+        int keySize = layout.keySize(key);
+        int valueSize = layout.valueSize(value);
+        if (overflow(cursor, keyCount, keySize, valueSize) != Overflow.NO) {
+            return false;
+        }
+        int newKeyValueOffset = writeKeyValue(
+                cursor, key, value, keySize, valueSize, stableGeneration, unstableGeneration, cursorContext);
+        resetOffsetAtPos(cursor, keyCount, newKeyValueOffset);
+        return true;
+    }
+
+    @Override
+    public boolean supportsAppendFastPath() {
+        return true;
     }
 
     @Override
@@ -597,12 +645,16 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
             double ratioToKeepInLeftOnSplit,
             CursorContext cursorContext) {
         // Find middle
-        int keyCountAfterInsert = keyCount + 1;
         int targetLeftSpace = (int) (this.totalSpace * ratioToKeepInLeftOnSplit);
         int newKeyValueSpace = totalSpaceOfKeyValue(newKey, newValue);
-        int activeSpace = totalActiveSpace(cursor, keyCount);
-        int splitPos = splitPosInLeaf(
-                cursor, insertPos, activeSpace, newKeyValueSpace, 0, keyCountAfterInsert, targetLeftSpace);
+        int splitPos;
+        if (ratioToKeepInLeftOnSplit == 1 && insertPos == keyCount && keyCount > 0 && newKeyValueSpace <= totalSpace) {
+            // Keeping all left with the new entry last, so the split is at the end
+            splitPos = keyCount;
+            assert splitPos == splitPosForInsert(cursor, insertPos, keyCount, newKeyValueSpace, targetLeftSpace);
+        } else {
+            splitPos = splitPosForInsert(cursor, insertPos, keyCount, newKeyValueSpace, targetLeftSpace);
+        }
 
         KEY leftInSplit;
         KEY rightInSplit;
@@ -889,6 +941,18 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
         setAllocOffset(toCursor, toAllocOffset);
     }
 
+    private int splitPosForInsert(
+            PageCursor cursor, int insertPos, int keyCount, int newKeyValueSpace, int targetLeftSpace) {
+        return splitPosInLeaf(
+                cursor,
+                insertPos,
+                totalActiveSpace(cursor, keyCount),
+                newKeyValueSpace,
+                0,
+                keyCount + 1,
+                targetLeftSpace);
+    }
+
     private int splitPosInLeaf(
             PageCursor cursor,
             int pos,
@@ -952,8 +1016,10 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
 
     @Override
     public int totalSpaceOfKeyValue(KEY key, VALUE value) {
-        int keySize = layout.keySize(key);
-        int valueSize = layout.valueSize(value);
+        return totalSpaceOfKeyValue(layout.keySize(key), layout.valueSize(value));
+    }
+
+    private int totalSpaceOfKeyValue(int keySize, int valueSize) {
         boolean canInline = canInline(keySize + valueSize);
         if (canInline) {
             return DynamicSizeUtil.OFFSET_SIZE + getOverhead(keySize, valueSize, false) + keySize + valueSize;

@@ -66,6 +66,13 @@ abstract class IndexLayout<KEY extends NativeIndexKey<KEY>> extends Layout.Adapt
     }
 
     @Override
+    public KEY copyKeyAsStored(KEY key, KEY into) {
+        copyKey(key, into);
+        into.setCompareId(true);
+        return into;
+    }
+
+    @Override
     public final int compare(KEY o1, KEY o2) {
         int valueComparison = compareValue(o1, o2);
         if (valueComparison == 0) {

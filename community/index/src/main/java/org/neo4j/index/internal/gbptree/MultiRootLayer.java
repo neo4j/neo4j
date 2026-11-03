@@ -605,6 +605,16 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
 
         @Override
         public Writer<DATA_KEY, DATA_VALUE> writer(int flags, CursorContext cursorContext) throws IOException {
+            if ((flags & DataTree.W_SORTED_LOAD) != 0) {
+                return support.newInitializedSortedLoadWriter(
+                        dataLayout,
+                        rootMappingInteraction,
+                        dataLeafNode,
+                        dataInternalNode,
+                        cursorContext,
+                        (flags & DataTree.W_BATCHED_SINGLE_THREADED) != 0,
+                        true);
+            }
             return support.newInitializedWriter(
                     dataLayout,
                     rootMappingInteraction,

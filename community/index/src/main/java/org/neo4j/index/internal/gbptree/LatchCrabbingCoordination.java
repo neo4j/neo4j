@@ -191,6 +191,11 @@ class LatchCrabbingCoordination implements TreeWriterCoordination {
     }
 
     @Override
+    public boolean mustUpdateChildInformation() {
+        return true;
+    }
+
+    @Override
     public boolean beforeSplittingLeaf(int bubbleEntrySize) {
         inc(Stat.LEAF_SPLITS);
         if (pessimistic) {

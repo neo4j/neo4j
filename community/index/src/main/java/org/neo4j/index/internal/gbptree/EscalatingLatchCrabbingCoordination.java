@@ -163,6 +163,11 @@ public class EscalatingLatchCrabbingCoordination implements TreeWriterCoordinati
     }
 
     @Override
+    public boolean mustUpdateChildInformation() {
+        return true;
+    }
+
+    @Override
     public boolean beforeSplittingLeaf(int bubbleEntrySize) {
         if (pessimistic) {
             return true;

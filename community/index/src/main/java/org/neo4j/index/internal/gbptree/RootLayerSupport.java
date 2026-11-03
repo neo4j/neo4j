@@ -61,6 +61,7 @@ class RootLayerSupport {
     private final boolean readOnly;
     private final BooleanSupplier writersMustEagerlyFlushSupplier;
     private final StructureWriteLog structureWriteLog;
+    private final boolean appendFastPath;
 
     RootLayerSupport(
             PagedFile pagedFile,
@@ -76,7 +77,8 @@ class RootLayerSupport {
             String treeName,
             boolean readOnly,
             BooleanSupplier writersMustEagerlyFlushSupplier,
-            StructureWriteLog structureWriteLog) {
+            StructureWriteLog structureWriteLog,
+            boolean appendFastPath) {
         this.pagedFile = pagedFile;
         this.generationSupplier = generationSupplier;
         this.exceptionDecorator = exceptionDecorator;
@@ -92,6 +94,7 @@ class RootLayerSupport {
         this.readOnly = readOnly;
         this.writersMustEagerlyFlushSupplier = writersMustEagerlyFlushSupplier;
         this.structureWriteLog = structureWriteLog;
+        this.appendFastPath = appendFastPath;
     }
 
     <K, V> SeekCursor<K, V> internalAllocateSeeker(
@@ -232,7 +235,7 @@ class RootLayerSupport {
             byte layerType)
             throws IOException {
         if ((flags & DataTree.W_SORTED_LOAD) != 0) {
-            throw new UnsupportedOperationException("W_SORTED_LOAD is only supported by a single-data-tree GBPTree");
+            throw new UnsupportedOperationException("W_SORTED_LOAD is only supported for a data tree");
         }
         boolean singleThreaded = (flags & DataTree.W_BATCHED_SINGLE_THREADED) != 0;
         boolean escalating = (flags & DataTree.W_ESCALATING_COORDINATION) != 0;
@@ -276,7 +279,15 @@ class RootLayerSupport {
                 layout,
                 pagedFile,
                 traversalMonitor,
-                new InternalTreeLogic<>(freeList, leafNode, internalNode, layout, monitor, traversalMonitor, layerType),
+                new InternalTreeLogic<>(
+                        freeList,
+                        leafNode,
+                        internalNode,
+                        layout,
+                        monitor,
+                        traversalMonitor,
+                        layerType,
+                        appendFastPath && traversalMonitor == TreeWriterCoordination.NO_COORDINATION),
                 leafNode,
                 internalNode,
                 parallel,
@@ -298,6 +309,18 @@ class RootLayerSupport {
             InternalNodeBehaviour<K> internalNode,
             CursorContext cursorContext)
             throws IOException {
+        return newInitializedSortedLoadWriter(layout, rootExchange, leafNode, internalNode, cursorContext, true, false);
+    }
+
+    <K, V> Writer<K, V> newInitializedSortedLoadWriter(
+            Layout<K, V> layout,
+            TreeRootExchange rootExchange,
+            LeafNodeBehaviour<K, V> leafNode,
+            InternalNodeBehaviour<K> internalNode,
+            CursorContext cursorContext,
+            boolean exclusive,
+            boolean multiRootDataTree)
+            throws IOException {
         checkWritable();
         var writer = new GBPTreeSortedLoadWriter<>(
                 layout,
@@ -311,7 +334,10 @@ class RootLayerSupport {
                 freeList,
                 monitor,
                 exceptionDecorator,
-                structureWriteLog);
+                structureWriteLog,
+                exclusive,
+                multiRootDataTree ? latchService : null,
+                appendFastPath);
         writer.initialize(generationSupplier, writersMustEagerlyFlushSupplier, cursorContext);
         changesSinceLastCheckpoint.set(true);
         return writer;
@@ -339,7 +365,10 @@ class RootLayerSupport {
                 monitor,
                 exceptionDecorator,
                 structureWriteLog,
-                numberOfRanges);
+                numberOfRanges,
+                true,
+                null,
+                appendFastPath);
         load.initialize(generationSupplier, writersMustEagerlyFlushSupplier, cursorContext);
         changesSinceLastCheckpoint.set(true);
         return load;

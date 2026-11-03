@@ -29,6 +29,7 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -62,15 +63,25 @@ class GBPTreeSortedLoad<K, V> implements SortedLoad<K, V> {
     private final Consumer<Throwable> exceptionMessageAppender;
     private final StructureWriteLog structureWriteLog;
     private final List<RangeWriter> ranges;
+    private final boolean exclusive;
+    private final TreeNodeLatchService rootLatchService;
+    private final boolean appendFastPath;
 
     private boolean open;
+    private TreeNodeLatch rootLatch;
     private boolean published;
     private CursorContext cursorContext;
     private int cursorFlags;
     private long stableGeneration;
     private long unstableGeneration;
     private Root oldRoot;
+    private boolean reuseRoot;
 
+    /**
+     * @param exclusive whether to be the only writer of the tree, rather than of the data tree.
+     * @param rootLatchService used to latch the root of a multi-root tree's data tree with, or {@code null} for a single-root
+     * tree.
+     */
     GBPTreeSortedLoad(
             Layout<K, V> layout,
             PagedFile pagedFile,
@@ -84,7 +95,10 @@ class GBPTreeSortedLoad<K, V> implements SortedLoad<K, V> {
             Monitor monitor,
             Consumer<Throwable> exceptionMessageAppender,
             StructureWriteLog structureWriteLog,
-            int numberOfRanges) {
+            int numberOfRanges,
+            boolean exclusive,
+            TreeNodeLatchService rootLatchService,
+            boolean appendFastPath) {
         this.layout = layout;
         this.pagedFile = pagedFile;
         this.leafNode = leafNode;
@@ -98,17 +112,22 @@ class GBPTreeSortedLoad<K, V> implements SortedLoad<K, V> {
         this.exceptionMessageAppender = exceptionMessageAppender;
         this.structureWriteLog = structureWriteLog;
         this.ranges = new ArrayList<>(Collections.nCopies(numberOfRanges, null));
+        this.exclusive = exclusive;
+        this.rootLatchService = rootLatchService;
+        this.appendFastPath = appendFastPath;
     }
 
     void initialize(
             LongSupplier generationSupplier, BooleanSupplier mustEagerlyFlushSupplier, CursorContext cursorContext)
             throws IOException {
         checkpointLock.readLock().lock();
-        if (!writerLock.writeLock().tryLock()) {
+        if (!writerLock().tryLock()) {
             checkpointLock.readLock().unlock();
             throw appendTreeInformation(
                     new IllegalStateException(
-                            "Single writer from GBPTree#writer() is already acquired by someone else or one or more parallel writers are active"));
+                            exclusive
+                                    ? "Single writer from GBPTree#writer() is already acquired by someone else or one or more parallel writers are active"
+                                    : "Sorted load of a data tree cannot co-exist with the single writer from GBPTree#writer()"));
         }
         open = true;
         boolean success = false;
@@ -122,12 +141,17 @@ class GBPTreeSortedLoad<K, V> implements SortedLoad<K, V> {
             stableGeneration = stableGeneration(generation);
             unstableGeneration = unstableGeneration(generation);
             oldRoot = rootExchange.getRoot(cursorContext);
+            if (rootLatchService != null) {
+                latchRoot(cursorContext);
+            }
             try (PageCursor cursor = pagedFile.io(0L /*ignored*/, cursorFlags, cursorContext)) {
                 oldRoot.goTo(cursor);
                 if (!TreeNodeUtil.isLeaf(cursor) || TreeNodeUtil.keyCount(cursor) != 0) {
                     throw new IllegalStateException(
                             format("A sorted load requires an empty tree, but root %s is not an empty leaf", oldRoot));
                 }
+                // Not part of the stable tree, so it can be built in place
+                reuseRoot = rootLatchService != null && TreeNodeUtil.generation(cursor) == unstableGeneration;
             }
             success = true;
         } catch (Throwable e) {
@@ -140,7 +164,50 @@ class GBPTreeSortedLoad<K, V> implements SortedLoad<K, V> {
         }
     }
 
+    private Lock writerLock() {
+        return exclusive ? writerLock.writeLock() : writerLock.readLock();
+    }
+
+    /**
+     * Latches the root until the load is closed.
+     */
+    private void latchRoot(CursorContext cursorContext) {
+        while (true) {
+            TreeNodeLatch latch = rootLatchService.latch(oldRoot.id());
+            if (!latch.tryAcquireWrite()) {
+                latch.deref();
+                throw new IllegalStateException(format(
+                        "A sorted load must be the only writer of its data tree, but root %s is held by another writer",
+                        oldRoot));
+            }
+            Root rootAfterLatch;
+            try {
+                rootAfterLatch = rootExchange.getRoot(cursorContext);
+            } catch (Throwable t) {
+                latch.releaseWrite();
+                latch.deref();
+                throw t;
+            }
+            if (rootAfterLatch.equals(oldRoot)) {
+                rootLatch = latch;
+                return;
+            }
+            latch.releaseWrite();
+            latch.deref();
+            oldRoot = rootAfterLatch;
+        }
+    }
+
     SortedLoadBuilder<K, V> newBuilder(int maxInternalLevels, CursorContext cursorContext) throws IOException {
+        return newBuilder(maxInternalLevels, NO_NODE_FLAG, cursorContext);
+    }
+
+    SortedLoadBuilder<K, V> newWriterBuilder(CursorContext cursorContext) throws IOException {
+        return newBuilder(SortedLoadBuilder.UNBOUNDED, reuseRoot ? oldRoot.id() : NO_NODE_FLAG, cursorContext);
+    }
+
+    private SortedLoadBuilder<K, V> newBuilder(int maxInternalLevels, long firstLeafId, CursorContext cursorContext)
+            throws IOException {
         return new SortedLoadBuilder<>(
                 layout,
                 pagedFile,
@@ -154,6 +221,8 @@ class GBPTreeSortedLoad<K, V> implements SortedLoad<K, V> {
                 stableGeneration,
                 unstableGeneration,
                 maxInternalLevels,
+                appendFastPath,
+                firstLeafId,
                 cursorContext);
     }
 
@@ -259,6 +328,13 @@ class GBPTreeSortedLoad<K, V> implements SortedLoad<K, V> {
 
     void publishRoot(long newRootId) throws IOException {
         long oldRootId = oldRoot.id();
+        if (reuseRoot) {
+            if (newRootId != oldRootId) {
+                rootExchange.setRoot(new Root(newRootId, unstableGeneration), cursorContext);
+            }
+            published = true;
+            return;
+        }
         StructureWriteLog.Session log = structureWriteLog.newSession();
         log.createSuccessor(unstableGeneration, -1, oldRootId, newRootId);
         rootExchange.setRoot(new Root(newRootId, unstableGeneration), cursorContext);
@@ -284,8 +360,16 @@ class GBPTreeSortedLoad<K, V> implements SortedLoad<K, V> {
                 releaseClosedRanges();
             }
         } finally {
-            writerLock.writeLock().unlock();
-            checkpointLock.readLock().unlock();
+            try {
+                if (rootLatch != null) {
+                    rootLatch.releaseWrite();
+                    rootLatch.deref();
+                    rootLatch = null;
+                }
+            } finally {
+                writerLock().unlock();
+                checkpointLock.readLock().unlock();
+            }
         }
     }
 

@@ -26,5 +26,7 @@ import java.nio.file.OpenOption;
  */
 public enum GBPTreeOpenOptions implements OpenOption {
     // do not flush index file on close
-    NO_FLUSH_ON_CLOSE
+    NO_FLUSH_ON_CLOSE,
+    // writers search the leaf for every key, even one appended after the last key they wrote
+    NO_APPEND_FAST_PATH
 }

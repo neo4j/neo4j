@@ -64,6 +64,12 @@ public interface TreeWriterCoordination extends AutoCloseable {
     void updateChildInformation(int availableSpace, int keyCount);
 
     /**
+     * @return whether {@link #updateChildInformation(int, int)} uses what it is given, so that callers can skip
+     * computing it otherwise.
+     */
+    boolean mustUpdateChildInformation();
+
+    /**
      * Called before splitting the leaf.
      * @param bubbleEntrySize size in bytes of the key which will be bubbled up to the parent.
      * @return {@code true} if operation is permitted, otherwise {@code false}.
@@ -136,6 +142,11 @@ public interface TreeWriterCoordination extends AutoCloseable {
 
         @Override
         public void updateChildInformation(int availableSpace, int keyCount) {}
+
+        @Override
+        public boolean mustUpdateChildInformation() {
+            return false;
+        }
 
         @Override
         public void beforeTraversingToChild(long treeNodeId, int childPos) {}

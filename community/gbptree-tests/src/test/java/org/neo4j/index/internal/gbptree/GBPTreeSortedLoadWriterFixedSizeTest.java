@@ -19,7 +19,7 @@
  */
 package org.neo4j.index.internal.gbptree;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.neo4j.index.internal.gbptree.DataTree.W_BATCHED_SINGLE_THREADED;
 import static org.neo4j.index.internal.gbptree.DataTree.W_SORTED_LOAD;
 import static org.neo4j.io.pagecache.context.CursorContext.NULL_CONTEXT;
@@ -63,16 +63,26 @@ class GBPTreeSortedLoadWriterFixedSizeTest extends GBPTreeSortedLoadWriterTestBa
     }
 
     @Test
-    void shouldNotSupportMultipleDataTrees() throws IOException {
+    void shouldLoadOneDataTreeOfAMultiRootTree() throws IOException {
         var rootLayout = new SimpleByteArrayLayout();
         try (var tree =
                 new GBPTreeBuilder<>(cache, fs, testDirectory.file("multi"), layout, rootLayout).buildMultiRoot()) {
             var rootKey = rootLayout.key(1);
             tree.create(rootKey, NULL_CONTEXT);
-            assertThatThrownBy(
-                            () -> tree.access(rootKey).writer(W_BATCHED_SINGLE_THREADED | W_SORTED_LOAD, NULL_CONTEXT))
-                    .isInstanceOf(UnsupportedOperationException.class);
+            try (var writer = tree.access(rootKey).writer(W_BATCHED_SINGLE_THREADED | W_SORTED_LOAD, NULL_CONTEXT)) {
+                for (long i = 0; i < manyKeys(); i++) {
+                    writer.put(key(i), value(i));
+                }
+            }
+            try (var seek = tree.access(rootKey).seek(key(0), key(manyKeys()), NULL_CONTEXT)) {
+                for (long i = 0; i < manyKeys(); i++) {
+                    assertThat(seek.next()).isTrue();
+                    assertThat(seek.key()).isEqualTo(key(i));
+                }
+                assertThat(seek.next()).isFalse();
+            }
             tree.access(rootKey).writer(W_BATCHED_SINGLE_THREADED, NULL_CONTEXT).close();
+            assertThat(GBPTreeTestUtil.consistencyCheckStrict(tree)).isTrue();
         }
     }
 }

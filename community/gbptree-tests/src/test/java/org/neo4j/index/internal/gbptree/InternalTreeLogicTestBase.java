@@ -118,7 +118,7 @@ abstract class InternalTreeLogicTestBase<KEY, VALUE> {
         internal = getInternal(PAGE_SIZE, layout, offloadStore);
         adder = getAdder();
         treeLogic = new InternalTreeLogic<>(
-                id, leaf, internal, layout, NO_MONITOR, TreeWriterCoordination.NO_COORDINATION, DATA_LAYER_FLAG);
+                id, leaf, internal, layout, NO_MONITOR, TreeWriterCoordination.NO_COORDINATION, DATA_LAYER_FLAG, false);
         dontCare = layout.newValue();
         structurePropagation = new StructurePropagation<>(layout.newKey(), layout.newKey(), layout.newKey());
     }

@@ -693,7 +693,13 @@ abstract class GBPTreeSortedLoadWriterTestBase<KEY, VALUE> {
     }
 
     GBPTree<KEY, VALUE> createTree() {
-        return new GBPTreeBuilder<>(pageCache, fileSystem, file, layout).build();
+        return new GBPTreeBuilder<>(pageCache, fileSystem, file, layout)
+                .withAppendFastPath(appendFastPath())
+                .build();
+    }
+
+    boolean appendFastPath() {
+        return true;
     }
 
     private void sortedLoad(GBPTree<KEY, VALUE> tree, List<Entry<KEY, VALUE>> entries) throws IOException {

@@ -134,6 +134,13 @@ public class GBPTreeBuilder<ROOT_KEY, KEY, VALUE> {
         return this;
     }
 
+    public GBPTreeBuilder<ROOT_KEY, KEY, VALUE> withAppendFastPath(boolean appendFastPath) {
+        this.openOptions = appendFastPath
+                ? openOptions.newWithout(GBPTreeOpenOptions.NO_APPEND_FAST_PATH)
+                : openOptions.newWith(GBPTreeOpenOptions.NO_APPEND_FAST_PATH);
+        return this;
+    }
+
     public GBPTreeBuilder<ROOT_KEY, KEY, VALUE> with(DependencyResolver dependencyResolver) {
         this.dependencyResolver = dependencyResolver;
         return this;

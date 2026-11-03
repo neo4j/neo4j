@@ -73,6 +73,27 @@ public interface LeafNodeBehaviour<KEY, VALUE> extends SharedNodeBehaviour<KEY> 
     Overflow overflow(PageCursor cursor, int currentKeyCount, KEY newKey, VALUE newValue, CursorContext cursorContext)
             throws IOException;
 
+    /**
+     * Like {@link #insertKeyValueAt} at position {@code keyCount}, but only if {@link #overflow} would answer
+     * {@link Overflow#NO}. The key count is not updated.
+     *
+     * @return whether the key and value were inserted. If not, the leaf is unchanged.
+     */
+    boolean tryAppendKeyValue(
+            PageCursor cursor,
+            KEY key,
+            VALUE value,
+            int keyCount,
+            long stableGeneration,
+            long unstableGeneration,
+            CursorContext cursorContext)
+            throws IOException;
+
+    /**
+     * @return whether the append fast path may be used.
+     */
+    boolean supportsAppendFastPath();
+
     @Override
     int availableSpace(PageCursor cursor, int currentKeyCount);
 

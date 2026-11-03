@@ -33,6 +33,7 @@ import static org.neo4j.index.internal.gbptree.StructurePropagation.KeyReplaceSt
 import static org.neo4j.index.internal.gbptree.StructurePropagation.UPDATE_LEFT_CHILD;
 import static org.neo4j.index.internal.gbptree.StructurePropagation.UPDATE_MID_CHILD;
 import static org.neo4j.index.internal.gbptree.StructurePropagation.UPDATE_RIGHT_CHILD;
+import static org.neo4j.index.internal.gbptree.TreeNodeUtil.NO_NODE_FLAG;
 import static org.neo4j.index.internal.gbptree.TreeNodeUtil.generation;
 import static org.neo4j.index.internal.gbptree.TreeNodeUtil.goTo;
 import static org.neo4j.index.internal.gbptree.TreeNodeUtil.isInternal;
@@ -108,6 +109,24 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
     final byte layerType;
     private StructureWriteLog.Session structureWriteLog;
 
+    private final boolean appendFastPath;
+
+    /**
+     * The leaf last appended to, or {@link TreeNodeUtil#NO_NODE_FLAG} if there is none.
+     */
+    private long appendLeafId = NO_NODE_FLAG;
+
+    /**
+     * The key count of {@link #appendLeafId} right after the last append.
+     */
+    private int appendKeyCount;
+
+    /**
+     * The last key of {@link #appendLeafId} right after the last append, copied as stored. A key greater than this can
+     * be appended to that leaf without searching it. {@code null} if the append fast path is not used.
+     */
+    private final KEY appendLastKey;
+
     /**
      * Current path down the tree
      * - level:-1 is uninitialized (so that a call to {@link #initialize(PageCursor, PageCursor, double, StructureWriteLog.Session)} is required)
@@ -177,7 +196,8 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
             Layout<KEY, VALUE> layout,
             Monitor monitor,
             TreeWriterCoordination coordination,
-            byte layerType) {
+            byte layerType,
+            boolean appendFastPath) {
         this.idProvider = idProvider;
         this.leafNode = leafNode;
         this.internalNode = internalNode;
@@ -188,6 +208,8 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
         this.monitor = monitor;
         this.coordination = coordination;
         this.layerType = layerType;
+        this.appendFastPath = appendFastPath && leafNode.supportsAppendFastPath();
+        this.appendLastKey = this.appendFastPath ? layout.newKey() : null;
 
         // an arbitrary depth slightly bigger than an unimaginably big tree
         levels = new Level[10];
@@ -233,10 +255,37 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
         } while (navigationCursor.shouldRetry());
         this.ratioToKeepInLeftOnSplit = ratioToKeepInLeftOnSplit;
         this.structureWriteLog = structureWriteLog;
+        forgetAppendLeaf();
     }
 
     void reset() {
         currentLevel = -1;
+        forgetAppendLeaf();
+    }
+
+    /**
+     * To be called whenever a leaf may change other than by appending to it through {@link #insertInLeaf}. The
+     * remembered key count catches most such changes, but not one which moves keys in, like a rebalance.
+     */
+    void forgetAppendLeaf() {
+        appendLeafId = NO_NODE_FLAG;
+    }
+
+    boolean appendFastPath() {
+        return appendFastPath;
+    }
+
+    private void rememberAppendLeaf(PageCursor cursor, KEY lastKey, int keyCount) {
+        appendLeafId = cursor.getCurrentPageId();
+        appendKeyCount = keyCount;
+        layout.copyKeyAsStored(lastKey, appendLastKey);
+    }
+
+    private boolean appendsToLeaf(PageCursor cursor, KEY key, int keyCount, long unstableGeneration) {
+        return appendLeafId == cursor.getCurrentPageId()
+                && appendKeyCount == keyCount
+                && generation(cursor) == unstableGeneration
+                && leafNode.keyComparator().compare(key, appendLastKey) > 0;
     }
 
     int depth() {
@@ -766,6 +815,22 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
             CursorContext cursorContext)
             throws IOException {
         int keyCount = keyCount(cursor);
+        if (appendFastPath) {
+            if (appendsToLeaf(cursor, key, keyCount, unstableGeneration)) {
+                return appendInLeaf(
+                        cursor,
+                        structurePropagation,
+                        key,
+                        value,
+                        valueMerger,
+                        createIfNotExists,
+                        keyCount,
+                        stableGeneration,
+                        unstableGeneration,
+                        cursorContext);
+            }
+            forgetAppendLeaf();
+        }
         int search = KeySearch.search(cursor, leafNode, key, readKey, keyCount, cursorContext);
         int pos = positionOf(search);
         if (isHit(search)) {
@@ -805,6 +870,42 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
                     != InsertResult.SPLIT_FAIL;
         }
         return true;
+    }
+
+    private boolean appendInLeaf(
+            PageCursor cursor,
+            StructurePropagation<KEY> structurePropagation,
+            KEY key,
+            VALUE value,
+            ValueMerger<KEY, VALUE> valueMerger,
+            boolean createIfNotExists,
+            int keyCount,
+            long stableGeneration,
+            long unstableGeneration,
+            CursorContext cursorContext)
+            throws IOException {
+        if (!createIfNotExists) {
+            return true;
+        }
+        valueMerger.added(key, value);
+        if (leafNode.tryAppendKeyValue(
+                cursor, key, value, keyCount, stableGeneration, unstableGeneration, cursorContext)) {
+            int newKeyCount = keyCount + 1;
+            TreeNodeUtil.setKeyCount(cursor, newKeyCount);
+            rememberAppendLeaf(cursor, key, newKeyCount);
+            return true;
+        }
+        return doInsertInLeaf(
+                        cursor,
+                        structurePropagation,
+                        key,
+                        value,
+                        keyCount,
+                        keyCount,
+                        stableGeneration,
+                        unstableGeneration,
+                        cursorContext)
+                != InsertResult.SPLIT_FAIL;
     }
 
     /**
@@ -919,7 +1020,7 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
         int newKeyCount =
                 leafNode.removeKeyValueAt(cursor, pos, keyCount, stableGeneration, unstableGeneration, cursorContext);
         TreeNodeUtil.setKeyCount(cursor, newKeyCount);
-        coordination.updateChildInformation(leafNode.availableSpace(cursor, newKeyCount), newKeyCount);
+        updateLeafInformation(cursor, newKeyCount);
         if (leafNode.underflow(cursor, newKeyCount)) {
             underflowInLeaf(
                     cursor, structurePropagation, newKeyCount, stableGeneration, unstableGeneration, cursorContext);
@@ -974,7 +1075,7 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
                 underflowInLeaf(
                         cursor, structurePropagation, keyCount, stableGeneration, unstableGeneration, cursorContext);
             } else {
-                coordination.updateChildInformation(leafNode.availableSpace(cursor, keyCount), keyCount);
+                updateLeafInformation(cursor, keyCount);
             }
             return true;
         }
@@ -1033,6 +1134,7 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
                     key,
                     value,
                     keyCount,
+                    pos,
                     stableGeneration,
                     unstableGeneration,
                     cursorContext)) {
@@ -1061,9 +1163,18 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
                 cursor, key, value, pos, keyCount, stableGeneration, unstableGeneration, cursorContext);
         int newKeyCount = keyCount + 1;
         TreeNodeUtil.setKeyCount(cursor, newKeyCount);
+        if (appendFastPath && pos == keyCount) {
+            rememberAppendLeaf(cursor, key, newKeyCount);
+        }
         // This update will cover both the defrag and insert
-        coordination.updateChildInformation(leafNode.availableSpace(cursor, newKeyCount), newKeyCount);
+        updateLeafInformation(cursor, newKeyCount);
         return result;
+    }
+
+    private void updateLeafInformation(PageCursor cursor, int keyCount) {
+        if (coordination.mustUpdateChildInformation()) {
+            coordination.updateChildInformation(leafNode.availableSpace(cursor, keyCount), keyCount);
+        }
     }
 
     /**
@@ -1075,6 +1186,7 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
      * @param newKey key to be inserted
      * @param newValue value to be inserted (in association with key)
      * @param keyCount number of keys in this leaf (it was already read anyway)
+     * @param pos position where the new key is to be inserted
      * @return {@code true} if {@link TreeWriterCoordination} permitted the split operation, otherwise {@code false}.
      * @throws IOException on cursor failure
      */
@@ -1084,6 +1196,7 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
             KEY newKey,
             VALUE newValue,
             int keyCount,
+            int pos,
             long stableGeneration,
             long unstableGeneration,
             CursorContext cursorContext)
@@ -1102,8 +1215,6 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
         // [left] -> [newRight] -> [oldRight]
         //
 
-        // Position where newKey / newValue is to be inserted
-        int pos = positionOf(KeySearch.search(cursor, leafNode, newKey, readKey, keyCount, cursorContext));
         // Position where to split
         int splitPos = leafNode.findSplitterForInsert(
                 cursor,
@@ -1205,6 +1316,7 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
         if (!coordination.beforeSplittingLeaf(internalNode.totalSpaceOfKeyChild(structurePropagation.rightKey))) {
             return false;
         }
+        forgetAppendLeaf();
 
         long current = cursor.getCurrentPageId();
         long oldRight = TreeNodeUtil.rightSibling(cursor, stableGeneration, unstableGeneration)
@@ -1285,6 +1397,7 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
             CursorContext cursorContext)
             throws IOException {
         assert cursorIsAtExpectedLocation(navigationCursor);
+        forgetAppendLeaf();
         if (!moveToCorrectLeaf(key, stableGeneration, unstableGeneration, cursorContext)) {
             return RemoveResult.FAIL;
         }
@@ -1413,9 +1526,11 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
                 }
             }
 
-            var keyCountAfterUpdate = keyCount(cursor);
-            coordination.updateChildInformation(
-                    internalNode.availableSpace(cursor, keyCountAfterUpdate), keyCountAfterUpdate);
+            if (coordination.mustUpdateChildInformation()) {
+                int keyCountAfterUpdate = keyCount(cursor);
+                coordination.updateChildInformation(
+                        internalNode.availableSpace(cursor, keyCountAfterUpdate), keyCountAfterUpdate);
+            }
         }
     }
 
@@ -1700,7 +1815,7 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
             underflowInLeaf(
                     cursor, structurePropagation, keyCount, stableGeneration, unstableGeneration, cursorContext);
         } else {
-            coordination.updateChildInformation(leafNode.availableSpace(cursor, keyCount), keyCount);
+            updateLeafInformation(cursor, keyCount);
         }
 
         return RemoveResult.REMOVED;

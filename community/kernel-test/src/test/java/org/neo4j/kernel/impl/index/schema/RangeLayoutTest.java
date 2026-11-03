@@ -19,11 +19,13 @@
  */
 package org.neo4j.kernel.impl.index.schema;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.neo4j.values.storable.Values;
 
 class RangeLayoutTest {
     @Test
@@ -39,5 +41,37 @@ class RangeLayoutTest {
                                     + "firstSlotCount=%s, secondSlotCount=%s.",
                             previous, i));
         }
+    }
+
+    @Test
+    void shouldCopyAKeyAsStoredWithItsEntityIdCompared() {
+        RangeLayout layout = new RangeLayout(1);
+        RangeKey relaxed = layout.newKey();
+        relaxed.initialize(5);
+        relaxed.initFromValue(0, Values.intValue(10), NativeIndexKey.Inclusion.NEUTRAL);
+        relaxed.setCompareId(false);
+        RangeKey higherId = layout.newKey();
+        higherId.initialize(6);
+        higherId.initFromValue(0, Values.intValue(10), NativeIndexKey.Inclusion.NEUTRAL);
+
+        RangeKey copy = layout.copyKeyAsStored(relaxed, layout.newKey());
+
+        assertThat(relaxed.getCompareId()).isFalse();
+        assertThat(copy.getCompareId()).isTrue();
+        assertThat(layout.compare(higherId, relaxed)).isZero();
+        assertThat(layout.compare(higherId, copy)).isPositive();
+    }
+
+    @Test
+    void shouldCopyAKeyWithItsRelaxedComparison() {
+        RangeLayout layout = new RangeLayout(1);
+        RangeKey relaxed = layout.newKey();
+        relaxed.initialize(5);
+        relaxed.initFromValue(0, Values.intValue(10), NativeIndexKey.Inclusion.NEUTRAL);
+        relaxed.setCompareId(false);
+
+        RangeKey copy = layout.copyKey(relaxed, layout.newKey());
+
+        assertThat(copy.getCompareId()).isFalse();
     }
 }
