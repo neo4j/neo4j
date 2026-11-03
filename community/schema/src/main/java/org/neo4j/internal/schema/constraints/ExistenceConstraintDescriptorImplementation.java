@@ -20,7 +20,6 @@
 package org.neo4j.internal.schema.constraints;
 
 import static org.neo4j.common.EntityType.NODE;
-import static org.neo4j.common.EntityType.RELATIONSHIP;
 import static org.neo4j.internal.schema.ConstraintType.EXISTS;
 import static org.neo4j.internal.schema.GraphTypeDependence.DEPENDENT;
 import static org.neo4j.internal.schema.GraphTypeDependence.INDEPENDENT;
@@ -41,10 +40,6 @@ import org.neo4j.string.Mask;
  */
 public class ExistenceConstraintDescriptorImplementation extends ConstraintDescriptorAdaptor
         implements ExistenceConstraintDescriptor {
-    private final GraphTypeDependence graphTypeDependence;
-    private final SchemaDescriptor schema;
-    private final String name;
-
     static ExistenceConstraintDescriptor makeExistsConstraint(SchemaDescriptor schema, boolean isDependent) {
         return new ExistenceConstraintDescriptorImplementation(
                 isDependent ? DEPENDENT : INDEPENDENT, schema, NO_ID, null);
@@ -52,45 +47,12 @@ public class ExistenceConstraintDescriptorImplementation extends ConstraintDescr
 
     private ExistenceConstraintDescriptorImplementation(
             GraphTypeDependence dependence, SchemaDescriptor schema, long id, String name) {
-        super(id);
-        this.graphTypeDependence = dependence;
-        this.schema = schema;
-        this.name = name;
-    }
-
-    @Override
-    public SchemaDescriptor schema() {
-        return schema;
-    }
-
-    @Override
-    public ConstraintType type() {
-        return ConstraintType.EXISTS;
-    }
-
-    @Override
-    public GraphTypeDependence graphTypeDependence() {
-        return graphTypeDependence;
-    }
-
-    @Override
-    public boolean enforcesPropertyExistence() {
-        return true;
+        super(dependence, schema, EXISTS, id, name);
     }
 
     @Override
     public boolean isPropertyExistenceConstraint() {
         return true;
-    }
-
-    @Override
-    public boolean isRelationshipPropertyExistenceConstraint() {
-        return schema.entityType() == RELATIONSHIP;
-    }
-
-    @Override
-    public boolean isNodePropertyExistenceConstraint() {
-        return schema.entityType() == NODE;
     }
 
     @Override
@@ -113,16 +75,6 @@ public class ExistenceConstraintDescriptorImplementation extends ConstraintDescr
     }
 
     @Override
-    public IndexBackedConstraintDescriptor withOwnedIndexId(long id) {
-        throw new IllegalStateException("ConstraintDescriptor missing IndexType when connected to index");
-    }
-
-    @Override
-    public String getName() {
-        return name;
-    }
-
-    @Override
     public boolean conflictsWith(ConstraintDescriptor other) {
         if (graphTypeDependence == DEPENDENT
                 && schema.entityType() == NODE
@@ -134,14 +86,6 @@ public class ExistenceConstraintDescriptorImplementation extends ConstraintDescr
         }
 
         return other.type() == ConstraintType.EXISTS && this.schema.equals(other.schema());
-    }
-
-    @Override
-    public final boolean equals(Object o) {
-        if (!(o instanceof ConstraintDescriptor that)) {
-            return false;
-        }
-        return equalsIgnoreName(that) && Objects.equals(this.name, that.getName());
     }
 
     @Override
@@ -159,11 +103,6 @@ public class ExistenceConstraintDescriptorImplementation extends ConstraintDescr
         }
 
         return !that.isIndexBackedConstraint();
-    }
-
-    @Override
-    public String toString() {
-        return toString(Mask.NO);
     }
 
     @Override

@@ -19,11 +19,9 @@
  */
 package org.neo4j.internal.schema.constraints;
 
-import static java.util.Objects.requireNonNull;
 import static org.neo4j.internal.schema.SchemaUserDescription.TOKEN_ID_NAME_LOOKUP;
 
 import java.util.Objects;
-import org.apache.commons.lang3.NotImplementedException;
 import org.neo4j.common.TokenNameLookup;
 import org.neo4j.internal.schema.ConstraintDescriptor;
 import org.neo4j.internal.schema.ConstraintType;
@@ -36,41 +34,22 @@ import org.neo4j.string.Mask;
 
 final class NodeLabelExistenceConstraintDescriptorImplementation extends ConstraintDescriptorAdaptor
         implements NodeLabelExistenceConstraintDescriptor {
-    private final String name;
-    private final NodeLabelExistenceSchemaDescriptor schema;
     private final int requiredLabelId;
 
     private NodeLabelExistenceConstraintDescriptorImplementation(
-            NodeLabelExistenceSchemaDescriptor schema, long id, int requiredLabelId, String name) {
-        super(id);
+            SchemaDescriptor schema, long id, int requiredLabelId, String name) {
+        super(GraphTypeDependence.DEPENDENT, schema, ConstraintType.NODE_LABEL_EXISTENCE, id, name);
         if (requiredLabelId < 0) {
             throw new IllegalArgumentException("requiredLabelId cannot be negative");
         }
-        this.schema = requireNonNull(schema, "NodeLabelExistenceSchemaDescriptor cannot be null");
         if (requiredLabelId == schema.getLabelId()) {
             throw new IllegalArgumentException("requiredLabelId cannot be same as schema labelId");
         }
         this.requiredLabelId = requiredLabelId;
-        this.name = name;
     }
 
     static NodeLabelExistenceConstraintDescriptor make(NodeLabelExistenceSchemaDescriptor schema, int requiredLabelId) {
         return new NodeLabelExistenceConstraintDescriptorImplementation(schema, NO_ID, requiredLabelId, null);
-    }
-
-    @Override
-    public SchemaDescriptor schema() {
-        return schema;
-    }
-
-    @Override
-    public ConstraintType type() {
-        return ConstraintType.NODE_LABEL_EXISTENCE;
-    }
-
-    @Override
-    public GraphTypeDependence graphTypeDependence() {
-        return GraphTypeDependence.DEPENDENT;
     }
 
     @Override
@@ -93,21 +72,8 @@ final class NodeLabelExistenceConstraintDescriptorImplementation extends Constra
     }
 
     @Override
-    public IndexBackedConstraintDescriptor withOwnedIndexId(long id) {
-        throw new NotImplementedException();
-    }
-
-    @Override
     public NodeLabelExistenceConstraintDescriptor asNodeLabelExistenceConstraint() {
         return this;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (!(o instanceof NodeLabelExistenceConstraintDescriptor that)) {
-            return false;
-        }
-        return equalsIgnoreName(that) && Objects.equals(this.name, that.getName());
     }
 
     @Override
@@ -146,11 +112,6 @@ final class NodeLabelExistenceConstraintDescriptorImplementation extends Constra
     }
 
     @Override
-    public String getName() {
-        return name;
-    }
-
-    @Override
     public int requiredLabelId() {
         return requiredLabelId;
     }
@@ -158,11 +119,6 @@ final class NodeLabelExistenceConstraintDescriptorImplementation extends Constra
     @Override
     public int schemaLabelId() {
         return schema.getLabelId();
-    }
-
-    @Override
-    public String toString() {
-        return toString(Mask.NO);
     }
 
     @Override

@@ -23,7 +23,6 @@ import static java.util.Objects.requireNonNull;
 import static org.neo4j.internal.schema.SchemaUserDescription.TOKEN_ID_NAME_LOOKUP;
 
 import java.util.Objects;
-import org.apache.commons.lang3.NotImplementedException;
 import org.neo4j.common.TokenNameLookup;
 import org.neo4j.internal.schema.ConstraintDescriptor;
 import org.neo4j.internal.schema.ConstraintType;
@@ -38,45 +37,22 @@ import org.neo4j.string.Mask;
 final class RelationshipEndpointLabelConstraintDescriptorImplementation extends ConstraintDescriptorAdaptor
         implements RelationshipEndpointLabelConstraintDescriptor {
     private final int endpointLabelId;
-    private final String name;
-    private final RelationshipEndpointLabelSchemaDescriptor schema;
     private final EndpointType endpointType;
 
     private RelationshipEndpointLabelConstraintDescriptorImplementation(
-            RelationshipEndpointLabelSchemaDescriptor schema,
-            long id,
-            int endpointLabelId,
-            String name,
-            EndpointType endpointType) {
-        super(id);
+            SchemaDescriptor schema, long id, int endpointLabelId, String name, EndpointType endpointType) {
+        super(GraphTypeDependence.DEPENDENT, schema, ConstraintType.RELATIONSHIP_ENDPOINT_LABEL, id, name);
         if (endpointLabelId < 0) {
             throw new IllegalArgumentException("endpointLabelId cannot be negative");
         }
-        this.schema = requireNonNull(schema, "SchemaDescriptor cannot be null");
         this.endpointType = requireNonNull(endpointType, "EndpointType cannot be null");
         this.endpointLabelId = endpointLabelId;
-        this.name = name;
     }
 
     static RelationshipEndpointLabelConstraintDescriptor make(
             RelationshipEndpointLabelSchemaDescriptor schema, int endpointLabelId, EndpointType endpointType) {
         return new RelationshipEndpointLabelConstraintDescriptorImplementation(
                 schema, NO_ID, endpointLabelId, null, endpointType);
-    }
-
-    @Override
-    public SchemaDescriptor schema() {
-        return schema;
-    }
-
-    @Override
-    public ConstraintType type() {
-        return ConstraintType.RELATIONSHIP_ENDPOINT_LABEL;
-    }
-
-    @Override
-    public GraphTypeDependence graphTypeDependence() {
-        return GraphTypeDependence.DEPENDENT;
     }
 
     @Override
@@ -101,21 +77,8 @@ final class RelationshipEndpointLabelConstraintDescriptorImplementation extends 
     }
 
     @Override
-    public IndexBackedConstraintDescriptor withOwnedIndexId(long id) {
-        throw new NotImplementedException();
-    }
-
-    @Override
     public RelationshipEndpointLabelConstraintDescriptor asRelationshipEndpointLabelConstraint() {
         return this;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (!(o instanceof RelationshipEndpointLabelConstraintDescriptor that)) {
-            return false;
-        }
-        return equalsIgnoreName(that) && Objects.equals(this.name, that.getName());
     }
 
     @Override
@@ -154,18 +117,8 @@ final class RelationshipEndpointLabelConstraintDescriptorImplementation extends 
     }
 
     @Override
-    public String getName() {
-        return name;
-    }
-
-    @Override
     public int endpointLabelId() {
         return endpointLabelId;
-    }
-
-    @Override
-    public String toString() {
-        return toString(Mask.NO);
     }
 
     @Override

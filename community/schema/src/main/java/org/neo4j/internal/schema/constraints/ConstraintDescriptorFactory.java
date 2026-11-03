@@ -35,19 +35,19 @@ public class ConstraintDescriptorFactory {
     }
 
     public static UniquenessConstraintDescriptor uniqueForSchema(SchemaDescriptor schema) {
-        return ConstraintDescriptorImplementation.makeUniqueConstraint(schema, IndexType.RANGE);
+        return UniquenessConstraintDescriptorImplementation.makeUniqueConstraint(schema, IndexType.RANGE);
     }
 
     public static UniquenessConstraintDescriptor uniqueForSchema(SchemaDescriptor schema, IndexType indexType) {
-        return ConstraintDescriptorImplementation.makeUniqueConstraint(schema, indexType);
+        return UniquenessConstraintDescriptorImplementation.makeUniqueConstraint(schema, indexType);
     }
 
     public static KeyConstraintDescriptor keyForSchema(SchemaDescriptor schema) {
-        return ConstraintDescriptorImplementation.makeUniqueExistsConstraint(schema, IndexType.RANGE);
+        return UniquenessConstraintDescriptorImplementation.makeUniqueExistsConstraint(schema, IndexType.RANGE);
     }
 
     public static KeyConstraintDescriptor keyForSchema(SchemaDescriptor schema, IndexType indexType) {
-        return ConstraintDescriptorImplementation.makeUniqueExistsConstraint(schema, indexType);
+        return UniquenessConstraintDescriptorImplementation.makeUniqueExistsConstraint(schema, indexType);
     }
 
     public static TypeConstraintDescriptor typeForSchema(

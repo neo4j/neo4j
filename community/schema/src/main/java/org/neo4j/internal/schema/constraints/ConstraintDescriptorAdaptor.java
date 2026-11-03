@@ -19,28 +19,49 @@
  */
 package org.neo4j.internal.schema.constraints;
 
+import static java.util.Objects.requireNonNull;
+
+import java.util.Objects;
+import org.neo4j.common.EntityType;
 import org.neo4j.internal.schema.ConstraintDescriptor;
+import org.neo4j.internal.schema.ConstraintType;
+import org.neo4j.internal.schema.GraphTypeDependence;
+import org.neo4j.internal.schema.SchemaDescriptor;
+import org.neo4j.string.Mask;
 
 public abstract class ConstraintDescriptorAdaptor implements ConstraintDescriptor {
+    protected final GraphTypeDependence graphTypeDependence;
+    protected final SchemaDescriptor schema;
+    protected final ConstraintType type;
     protected final long id;
+    protected final String name;
 
-    protected ConstraintDescriptorAdaptor(long id) {
+    protected ConstraintDescriptorAdaptor(
+            GraphTypeDependence graphTypeDependence,
+            SchemaDescriptor schema,
+            ConstraintType type,
+            long id,
+            String name) {
+        this.graphTypeDependence = requireNonNull(graphTypeDependence, "graphTypeDependence cannot be null");
+        this.schema = requireNonNull(schema, "schema cannot be null");
+        this.type = requireNonNull(type, "type cannot be null");
         this.id = id;
+        this.name = name;
     }
 
     @Override
     public boolean enforcesUniqueness() {
-        return false;
+        return type.enforcesUniqueness();
     }
 
     @Override
     public boolean enforcesPropertyExistence() {
-        return false;
+        return type.enforcesPropertyExistence();
     }
 
     @Override
     public boolean enforcesPropertyType() {
-        return false;
+        return type.enforcesPropertyType();
     }
 
     @Override
@@ -60,12 +81,12 @@ public abstract class ConstraintDescriptorAdaptor implements ConstraintDescripto
 
     @Override
     public boolean isNodePropertyTypeConstraint() {
-        return false;
+        return isPropertyTypeConstraint() && schema.entityType() == EntityType.NODE;
     }
 
     @Override
     public boolean isRelationshipPropertyTypeConstraint() {
-        return false;
+        return isPropertyTypeConstraint() && schema.entityType() == EntityType.RELATIONSHIP;
     }
 
     @Override
@@ -80,12 +101,12 @@ public abstract class ConstraintDescriptorAdaptor implements ConstraintDescripto
 
     @Override
     public boolean isRelationshipPropertyExistenceConstraint() {
-        return false;
+        return isPropertyExistenceConstraint() && schema.entityType() == EntityType.RELATIONSHIP;
     }
 
     @Override
     public boolean isNodePropertyExistenceConstraint() {
-        return false;
+        return isPropertyExistenceConstraint() && schema.entityType() == EntityType.NODE;
     }
 
     @Override
@@ -100,12 +121,12 @@ public abstract class ConstraintDescriptorAdaptor implements ConstraintDescripto
 
     @Override
     public boolean isNodeUniquenessConstraint() {
-        return false;
+        return isUniquenessConstraint() && schema.entityType() == EntityType.NODE;
     }
 
     @Override
     public boolean isRelationshipUniquenessConstraint() {
-        return false;
+        return isUniquenessConstraint() && schema.entityType() == EntityType.RELATIONSHIP;
     }
 
     @Override
@@ -114,13 +135,18 @@ public abstract class ConstraintDescriptorAdaptor implements ConstraintDescripto
     }
 
     @Override
-    public boolean isNodeKeyConstraint() {
+    public boolean isKeyConstraint() {
         return false;
     }
 
     @Override
+    public boolean isNodeKeyConstraint() {
+        return isKeyConstraint() && schema.entityType() == EntityType.NODE;
+    }
+
+    @Override
     public boolean isRelationshipKeyConstraint() {
-        return false;
+        return isKeyConstraint() && schema.entityType() == EntityType.RELATIONSHIP;
     }
 
     @Override
@@ -131,11 +157,6 @@ public abstract class ConstraintDescriptorAdaptor implements ConstraintDescripto
     @Override
     public IndexBackedConstraintDescriptor asIndexBackedConstraint() {
         throw conversionException(IndexBackedConstraintDescriptor.class);
-    }
-
-    @Override
-    public boolean isKeyConstraint() {
-        return false;
     }
 
     @Override
@@ -169,5 +190,47 @@ public abstract class ConstraintDescriptorAdaptor implements ConstraintDescripto
     IllegalStateException conversionException(Class<? extends ConstraintDescriptor> targetType) {
         return new IllegalStateException("Cannot cast this schema to a " + targetType
                 + " because it does not match that structure: " + this + ".");
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof ConstraintDescriptor that)) {
+            return false;
+        }
+        return equalsIgnoreName(that) && Objects.equals(this.getName(), that.getName());
+    }
+
+    @Override
+    public abstract int hashCode();
+
+    @Override
+    public String toString() {
+        return toString(Mask.NO);
+    }
+
+    @Override
+    public String getName() {
+        return name;
+    }
+
+    @Override
+    public SchemaDescriptor schema() {
+        return schema;
+    }
+
+    @Override
+    public ConstraintType type() {
+        return type;
+    }
+
+    @Override
+    public GraphTypeDependence graphTypeDependence() {
+        return graphTypeDependence;
+    }
+
+    @Override
+    public IndexBackedConstraintDescriptor withOwnedIndexId(long id) {
+        throw new IllegalStateException(
+                String.format("ConstraintDescriptor of type:%s cannot have an owned index", type));
     }
 }

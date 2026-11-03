@@ -20,7 +20,6 @@
 package org.neo4j.internal.schema.constraints;
 
 import static org.neo4j.common.EntityType.NODE;
-import static org.neo4j.common.EntityType.RELATIONSHIP;
 import static org.neo4j.internal.schema.ConstraintType.PROPERTY_TYPE;
 import static org.neo4j.internal.schema.GraphTypeDependence.DEPENDENT;
 import static org.neo4j.internal.schema.GraphTypeDependence.INDEPENDENT;
@@ -43,9 +42,6 @@ import org.neo4j.util.Preconditions;
  */
 public class TypeConstraintDescriptorImplementation extends ConstraintDescriptorAdaptor
         implements TypeConstraintDescriptor {
-    private final GraphTypeDependence graphTypeDependence;
-    private final SchemaDescriptor schema;
-    private final String name;
     private final PropertyTypeSet propertyType;
     private final DefaultValue defaultValue;
 
@@ -64,10 +60,7 @@ public class TypeConstraintDescriptorImplementation extends ConstraintDescriptor
             String name,
             PropertyTypeSet propertyType,
             DefaultValue defaultValue) {
-        super(id);
-        this.graphTypeDependence = dependence;
-        this.schema = schema;
-        this.name = name;
+        super(dependence, schema, ConstraintType.PROPERTY_TYPE, id, name);
         this.propertyType = propertyType;
         this.defaultValue = defaultValue;
 
@@ -77,38 +70,8 @@ public class TypeConstraintDescriptorImplementation extends ConstraintDescriptor
     }
 
     @Override
-    public SchemaDescriptor schema() {
-        return schema;
-    }
-
-    @Override
-    public ConstraintType type() {
-        return ConstraintType.PROPERTY_TYPE;
-    }
-
-    @Override
-    public GraphTypeDependence graphTypeDependence() {
-        return graphTypeDependence;
-    }
-
-    @Override
-    public boolean enforcesPropertyType() {
-        return true;
-    }
-
-    @Override
     public boolean isPropertyTypeConstraint() {
         return true;
-    }
-
-    @Override
-    public boolean isNodePropertyTypeConstraint() {
-        return schema.entityType() == NODE;
-    }
-
-    @Override
-    public boolean isRelationshipPropertyTypeConstraint() {
-        return schema.entityType() == RELATIONSHIP;
     }
 
     @Override
@@ -133,19 +96,9 @@ public class TypeConstraintDescriptorImplementation extends ConstraintDescriptor
     }
 
     @Override
-    public IndexBackedConstraintDescriptor withOwnedIndexId(long id) {
-        throw new IllegalStateException("ConstraintDescriptor missing IndexType when connected to index");
-    }
-
-    @Override
     public TypeConstraintDescriptor withDefaultValue(DefaultValue defaultValue) {
         return new TypeConstraintDescriptorImplementation(
                 graphTypeDependence, schema, id, name, propertyType, defaultValue);
-    }
-
-    @Override
-    public String getName() {
-        return name;
     }
 
     @Override
@@ -160,14 +113,6 @@ public class TypeConstraintDescriptorImplementation extends ConstraintDescriptor
         }
 
         return other.type() == ConstraintType.PROPERTY_TYPE && this.schema.equals(other.schema());
-    }
-
-    @Override
-    public final boolean equals(Object o) {
-        if (!(o instanceof ConstraintDescriptor that)) {
-            return false;
-        }
-        return equalsIgnoreName(that) && Objects.equals(this.name, that.getName());
     }
 
     @Override
@@ -205,11 +150,6 @@ public class TypeConstraintDescriptorImplementation extends ConstraintDescriptor
     @Override
     public PropertyTypeSet propertyType() {
         return propertyType;
-    }
-
-    @Override
-    public String toString() {
-        return toString(Mask.NO);
     }
 
     @Override

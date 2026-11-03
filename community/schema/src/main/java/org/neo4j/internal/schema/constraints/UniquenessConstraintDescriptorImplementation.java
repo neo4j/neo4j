@@ -19,8 +19,6 @@
  */
 package org.neo4j.internal.schema.constraints;
 
-import static org.neo4j.common.EntityType.NODE;
-import static org.neo4j.common.EntityType.RELATIONSHIP;
 import static org.neo4j.internal.schema.ConstraintType.UNIQUE;
 import static org.neo4j.internal.schema.ConstraintType.UNIQUE_EXISTS;
 import static org.neo4j.internal.schema.GraphTypeDependence.UNDESIGNATED;
@@ -42,29 +40,26 @@ import org.neo4j.util.Preconditions;
  * Internal representation of a graph key or uniqueness constraint, including the schema unit it targets (eg. label-property combination)
  * and how that schema unit is constrained (eg. "has to exist", or "must be unique").
  */
-public class ConstraintDescriptorImplementation extends ConstraintDescriptorAdaptor
-        implements ConstraintDescriptor, KeyConstraintDescriptor, UniquenessConstraintDescriptor {
-    private final ConstraintType type;
-    private final GraphTypeDependence graphTypeDependence;
-    private final SchemaDescriptor schema;
-    private final String name;
+public class UniquenessConstraintDescriptorImplementation extends ConstraintDescriptorAdaptor
+        implements KeyConstraintDescriptor, UniquenessConstraintDescriptor {
     private final Long ownedIndex;
     private final IndexType ownedIndexType;
 
     static KeyConstraintDescriptor makeUniqueExistsConstraint(SchemaDescriptor schema, IndexType indexType) {
         Preconditions.checkState(indexType != null, "Index type should be supplied for index-backed constraints");
 
-        return new ConstraintDescriptorImplementation(
+        return new UniquenessConstraintDescriptorImplementation(
                 UNIQUE_EXISTS, UNDESIGNATED, schema, NO_ID, null, null, indexType);
     }
 
     static UniquenessConstraintDescriptor makeUniqueConstraint(SchemaDescriptor schema, IndexType indexType) {
         Preconditions.checkState(indexType != null, "Index type should be supplied for index-backed constraints");
 
-        return new ConstraintDescriptorImplementation(UNIQUE, UNDESIGNATED, schema, NO_ID, null, null, indexType);
+        return new UniquenessConstraintDescriptorImplementation(
+                UNIQUE, UNDESIGNATED, schema, NO_ID, null, null, indexType);
     }
 
-    private ConstraintDescriptorImplementation(
+    private UniquenessConstraintDescriptorImplementation(
             ConstraintType type,
             GraphTypeDependence graphTypeDependence,
             SchemaDescriptor schema,
@@ -72,45 +67,9 @@ public class ConstraintDescriptorImplementation extends ConstraintDescriptorAdap
             String name,
             Long ownedIndex,
             IndexType ownedIndexType) {
-        super(id);
-        this.type = type;
-        this.graphTypeDependence = graphTypeDependence;
-        this.schema = schema;
-        this.name = name;
+        super(graphTypeDependence, schema, type, id, name);
         this.ownedIndex = ownedIndex;
         this.ownedIndexType = ownedIndexType;
-    }
-
-    // METHODS
-
-    @Override
-    public ConstraintType type() {
-        return type;
-    }
-
-    @Override
-    public GraphTypeDependence graphTypeDependence() {
-        return graphTypeDependence;
-    }
-
-    @Override
-    public SchemaDescriptor schema() {
-        return schema;
-    }
-
-    @Override
-    public boolean enforcesUniqueness() {
-        return type.enforcesUniqueness();
-    }
-
-    @Override
-    public boolean enforcesPropertyExistence() {
-        return type.enforcesPropertyExistence();
-    }
-
-    @Override
-    public boolean enforcesPropertyType() {
-        return type.enforcesPropertyType();
     }
 
     /**
@@ -144,31 +103,11 @@ public class ConstraintDescriptorImplementation extends ConstraintDescriptorAdap
     }
 
     @Override
-    public boolean isNodeUniquenessConstraint() {
-        return schema.entityType() == NODE && type == UNIQUE;
-    }
-
-    @Override
-    public boolean isRelationshipUniquenessConstraint() {
-        return schema.entityType() == RELATIONSHIP && type == UNIQUE;
-    }
-
-    @Override
     public UniquenessConstraintDescriptor asUniquenessConstraint() {
         if (!isUniquenessConstraint()) {
             throw conversionException(UniquenessConstraintDescriptor.class);
         }
         return this;
-    }
-
-    @Override
-    public boolean isNodeKeyConstraint() {
-        return schema.entityType() == NODE && type == ConstraintType.UNIQUE_EXISTS;
-    }
-
-    @Override
-    public boolean isRelationshipKeyConstraint() {
-        return schema.entityType() == RELATIONSHIP && type == ConstraintType.UNIQUE_EXISTS;
     }
 
     @Override
@@ -186,7 +125,7 @@ public class ConstraintDescriptorImplementation extends ConstraintDescriptorAdap
 
     @Override
     public boolean isKeyConstraint() {
-        return isNodeKeyConstraint() || isRelationshipKeyConstraint();
+        return type == ConstraintType.UNIQUE_EXISTS;
     }
 
     @Override
@@ -195,14 +134,6 @@ public class ConstraintDescriptorImplementation extends ConstraintDescriptorAdap
             throw conversionException(KeyConstraintDescriptor.class);
         }
         return this;
-    }
-
-    @Override
-    public final boolean equals(Object o) {
-        if (!(o instanceof ConstraintDescriptor that)) {
-            return false;
-        }
-        return equalsIgnoreName(that) && Objects.equals(this.name, that.getName());
     }
 
     @Override
@@ -250,11 +181,6 @@ public class ConstraintDescriptorImplementation extends ConstraintDescriptorAdap
     }
 
     @Override
-    public String getName() {
-        return name;
-    }
-
-    @Override
     public boolean hasOwnedIndexId() {
         return ownedIndex != null;
     }
@@ -276,32 +202,27 @@ public class ConstraintDescriptorImplementation extends ConstraintDescriptorAdap
     }
 
     @Override
-    public ConstraintDescriptorImplementation withId(long id) {
-        return new ConstraintDescriptorImplementation(
+    public UniquenessConstraintDescriptorImplementation withId(long id) {
+        return new UniquenessConstraintDescriptorImplementation(
                 type, graphTypeDependence, schema, id, name, ownedIndex, ownedIndexType);
     }
 
     @Override
-    public ConstraintDescriptorImplementation withName(String name) {
+    public UniquenessConstraintDescriptorImplementation withName(String name) {
         if (name == null) {
             return this;
         }
         name = SchemaNameUtil.sanitiseName(name);
-        return new ConstraintDescriptorImplementation(
+        return new UniquenessConstraintDescriptorImplementation(
                 type, graphTypeDependence, schema, id, name, ownedIndex, ownedIndexType);
     }
 
     @Override
-    public ConstraintDescriptorImplementation withOwnedIndexId(long ownedIndex) {
+    public UniquenessConstraintDescriptorImplementation withOwnedIndexId(long ownedIndex) {
         Preconditions.checkState(
                 ownedIndexType != null, "ConstraintDescriptor missing IndexType when connected to index");
-        return new ConstraintDescriptorImplementation(
+        return new UniquenessConstraintDescriptorImplementation(
                 type, graphTypeDependence, schema, id, name, ownedIndex, ownedIndexType);
-    }
-
-    @Override
-    public String toString() {
-        return toString(Mask.NO);
     }
 
     @Override

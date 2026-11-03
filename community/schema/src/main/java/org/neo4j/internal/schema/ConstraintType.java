@@ -37,26 +37,26 @@ public enum ConstraintType {
     RELATIONSHIP_ENDPOINT_LABEL(false, false, false),
     NODE_LABEL_EXISTENCE(false, false, false);
 
-    private final boolean isUnique;
-    private final boolean mustExist;
-    private final boolean isType;
+    private final boolean enforcesUniqueness;
+    private final boolean enforcesPropertyExistence;
+    private final boolean enforcesPropertyType;
 
-    ConstraintType(boolean isUnique, boolean mustExist, boolean isType) {
-        this.isUnique = isUnique;
-        this.mustExist = mustExist;
-        this.isType = isType;
+    ConstraintType(boolean enforcesUniqueness, boolean enforcesPropertyExistence, boolean enforcesPropertyType) {
+        this.enforcesUniqueness = enforcesUniqueness;
+        this.enforcesPropertyExistence = enforcesPropertyExistence;
+        this.enforcesPropertyType = enforcesPropertyType;
     }
 
     public boolean enforcesUniqueness() {
-        return isUnique;
+        return enforcesUniqueness;
     }
 
     public boolean enforcesPropertyExistence() {
-        return mustExist;
+        return enforcesPropertyExistence;
     }
 
     public boolean enforcesPropertyType() {
-        return isType;
+        return enforcesPropertyType;
     }
 
     public String userDescription(EntityType entityType, EndpointType endpointType) {
