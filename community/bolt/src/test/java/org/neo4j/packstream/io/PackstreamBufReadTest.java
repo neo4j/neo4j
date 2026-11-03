@@ -53,6 +53,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.function.ThrowingConsumer;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.neo4j.packstream.error.reader.LimitExceededException;
@@ -550,6 +553,28 @@ class PackstreamBufReadTest {
                 .map(invalid -> dynamicTest(
                         invalid.name(),
                         () -> assertThrowsUnexpectedTypeMarker(TypeMarker.INT64, invalid, PackstreamBuf::readInt64)));
+    }
+
+    @TestFactory
+    Stream<DynamicTest> shouldReadFloat32() {
+        return Stream.of(0.125f, 0.25f, 0.5f, 1f, 2f, 4f, 8f)
+                .map(expected -> dynamicTest(String.format("%.2f", expected), () -> {
+                    var buf = prepareBuffer(
+                            b -> b.writeByte(TypeMarker.FLOAT32.getValue()).writeFloat(expected));
+
+                    var actual = buf.readFloat32();
+
+                    assertThat(actual).isEqualTo(expected);
+                }));
+    }
+
+    @TestFactory
+    Stream<DynamicTest> readFloat32ShouldFailWithUnexpectedTypeMarker() {
+        return getValidMarkers(TypeMarker.FLOAT32)
+                .map(invalid -> dynamicTest(
+                        invalid.name(),
+                        () -> assertThrowsUnexpectedTypeMarker(
+                                TypeMarker.FLOAT32, invalid, PackstreamBuf::readFloat32)));
     }
 
     @TestFactory
@@ -1437,5 +1462,74 @@ class PackstreamBufReadTest {
 
         verify(reader).read(isNull(), eq(buf), notNull());
         verifyNoMoreInteractions(reader);
+    }
+
+    @Test
+    void shouldSkipStruct() {
+        try {
+            var buf = prepareBuffer(b -> b.writeByte(0xB1).writeByte(0x00).writeByte(0x00));
+
+            buf.skip(Type.STRUCT);
+
+            assertThat(buf.raw().readerIndex()).isEqualTo(3);
+        } catch (PackstreamReaderException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
+    void shouldSkipMap() {
+        try {
+            var buf = prepareBuffer(b -> b.writeByte(0xA1));
+
+            buf.writeString("one");
+            buf.writeString("eins");
+
+            buf.skip(Type.MAP);
+
+            assertThat(buf.raw().readerIndex()).isEqualTo(10);
+        } catch (PackstreamReaderException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
+    void shouldThrowOnSkipForUnknownType() throws PackstreamReaderException {
+        var buf = prepareBuffer(b -> b.writeByte(TypeMarker.RESERVED.getValue()));
+
+        assertThrows(IllegalArgumentException.class, () -> buf.skip(Type.RESERVED));
+    }
+
+    @ParameterizedTest
+    @MethodSource(value = "skipTestCases")
+    void shouldSkipBytes(Type typeToSkip, TypeMarker typeMarkerToSkip, int length, int expectedSkippedBytes) {
+        try {
+            var buf = prepareBuffer(b -> b.writeByte(typeMarkerToSkip.getValue()));
+
+            if (length > 0) {
+                buf.raw().writeByte((byte) length);
+
+                for (int i = 0; i < expectedSkippedBytes; i++) {
+                    buf.raw().writeByte(0);
+                }
+            }
+
+            buf.skip(typeToSkip);
+
+            assertThat(buf.raw().readerIndex()).isEqualTo(expectedSkippedBytes);
+        } catch (PackstreamReaderException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static Stream<Arguments> skipTestCases() {
+        return Stream.of(
+                Arguments.of(Type.NONE, TypeMarker.NULL, 0, 1),
+                Arguments.of(Type.BOOLEAN, TypeMarker.TRUE, 0, 1),
+                Arguments.of(Type.BYTES, TypeMarker.BYTES8, 3, 5),
+                Arguments.of(Type.FLOAT, TypeMarker.FLOAT64, 8, 9),
+                Arguments.of(Type.INT, TypeMarker.INT8, 1, 2),
+                Arguments.of(Type.STRING, TypeMarker.STRING8, 8, 10),
+                Arguments.of(Type.LIST, TypeMarker.LIST8, 3, 5));
     }
 }

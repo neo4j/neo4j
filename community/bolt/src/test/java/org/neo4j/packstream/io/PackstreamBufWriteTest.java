@@ -368,6 +368,23 @@ public class PackstreamBufWriteTest {
                 }));
     }
 
+    // todo skip and read
+
+    @TestFactory
+    Stream<DynamicTest> shouldWriteFloat32() {
+        return Stream.of(-0.125f, -0.25f, -0.5f, 0f, 0.5f, 0.25f, 0.125f)
+                .map(value -> dynamicTest(String.format("%.2f", value), () -> {
+                    var buf = prepareBuffer(b -> b.writeFloat32(value));
+
+                    var marker = buf.readUnsignedByte();
+                    var actualValue = buf.readFloat();
+
+                    assertThat(marker).isEqualTo(TypeMarker.FLOAT32.getValue());
+                    assertThat(actualValue).isEqualTo(value);
+                    assertThat(buf.isReadable()).isFalse();
+                }));
+    }
+
     @TestFactory
     Stream<DynamicTest> shouldWriteFloat64() {
         return DoubleStream.of(-0.125, -0.25, -0.5, 0, 0.5, 0.25, 0.125)
