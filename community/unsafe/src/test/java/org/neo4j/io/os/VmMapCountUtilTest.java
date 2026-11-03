@@ -40,6 +40,25 @@ class VmMapCountUtilTest {
     }
 
     @Test
+    void shouldReadMaxMapCountWithoutTrailingNewline() throws Exception {
+        Path file = Files.writeString(dir.resolve("max_map_count"), "65530");
+        assertThat(VmMapCountUtil.readMaxMapCount(file)).isEqualTo(65530);
+    }
+
+    @Test
+    void shouldReturnUnavailableWhenMaxMapCountIsImplausiblySmall() throws Exception {
+        // what Files.readString actually sees on procfs: the first digit of 65530
+        Path file = Files.writeString(dir.resolve("max_map_count"), "6\n");
+        assertThat(VmMapCountUtil.readMaxMapCount(file)).isEqualTo(VALUE_UNAVAILABLE);
+    }
+
+    @Test
+    void shouldReadSmallestPlausibleMaxMapCount() throws Exception {
+        Path file = Files.writeString(dir.resolve("max_map_count"), "1024\n");
+        assertThat(VmMapCountUtil.readMaxMapCount(file)).isEqualTo(VmMapCountUtil.MIN_PLAUSIBLE_MAX_MAP_COUNT);
+    }
+
+    @Test
     void shouldReturnUnavailableWhenMaxMapCountIsMissing() {
         assertThat(VmMapCountUtil.readMaxMapCount(dir.resolve("nonexistent"))).isEqualTo(VALUE_UNAVAILABLE);
     }
@@ -75,10 +94,15 @@ class VmMapCountUtilTest {
 
     @Test
     @EnabledOnOs(OS.LINUX)
-    void shouldReadRealFilesOnLinux() {
-        if (Files.exists(Path.of("/proc/sys/vm/max_map_count"))) {
-            assertThat(VmMapCountUtil.getMaxMapCount()).isPositive();
-            assertThat(VmMapCountUtil.getCurrentMapCount()).isPositive();
-        }
+    void shouldReadRealFilesOnLinux() throws Exception {
+        // Read the same file through a BufferedReader, whose non-zero first read gets the whole value,
+        // and hold the util to exactly that: Files.readString on procfs sees only the first digit.
+        String reference = Files.newBufferedReader(Path.of("/proc/sys/vm/max_map_count"))
+                .readLine()
+                .trim();
+        assertThat(VmMapCountUtil.getMaxMapCount())
+                .isEqualTo(Long.parseLong(reference))
+                .isGreaterThanOrEqualTo(VmMapCountUtil.MIN_PLAUSIBLE_MAX_MAP_COUNT);
+        assertThat(VmMapCountUtil.getCurrentMapCount()).isNotEqualTo(VALUE_UNAVAILABLE);
     }
 }

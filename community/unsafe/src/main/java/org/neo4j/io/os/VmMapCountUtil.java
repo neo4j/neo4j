@@ -20,6 +20,7 @@
 package org.neo4j.io.os;
 
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -55,10 +56,25 @@ public final class VmMapCountUtil {
         return LINUX ? countMappings(MAPS_FILE) : VALUE_UNAVAILABLE;
     }
 
+    // A real linux kernel limit is five-plus digits and far above what a JVM even needs to start; a
+    // smaller reading is a botched read of the file, not a limit to honour.
+    @VisibleForTesting
+    static final long MIN_PLAUSIBLE_MAX_MAP_COUNT = 1024;
+
     @VisibleForTesting
     static long readMaxMapCount(Path file) {
-        try {
-            return Long.parseLong(Files.readString(file).trim());
+        // procfs reports a size of 0 for its pseudo-files, which degrades Files.readString to a
+        // single-byte read; and sysctl files return EOF for any read at a non-zero offset. The value
+        // must therefore be read sequentially from offset zero -- if not, 65530 would read as 6.
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] buffer = new byte[64];
+            int total = 0;
+            int read;
+            while (total < buffer.length && (read = in.read(buffer, total, buffer.length - total)) != -1) {
+                total += read;
+            }
+            long max = Long.parseLong(new String(buffer, 0, total, StandardCharsets.US_ASCII).trim());
+            return max >= MIN_PLAUSIBLE_MAX_MAP_COUNT ? max : VALUE_UNAVAILABLE;
         } catch (Throwable t) {
             return VALUE_UNAVAILABLE;
         }
