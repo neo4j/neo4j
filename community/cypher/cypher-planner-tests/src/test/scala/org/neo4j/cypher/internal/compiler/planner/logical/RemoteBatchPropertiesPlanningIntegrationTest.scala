@@ -1343,6 +1343,27 @@ abstract class AbstractRemoteBatchPropertiesPlanningIntegrationTest(executionMod
       .build()
   }
 
+  test("should not group by a non-deterministic operand with grouping keys") {
+    val query =
+      """MATCH (person)
+        |WITH person, max(person.age) - person.age + rand() AS ageDifference
+        |RETURN person.name, ageDifference""".stripMargin
+
+    val plan = planner.plan(query)
+
+    plan shouldEqual planner
+      .planBuilder()
+      .produceResults("`person.name`", "ageDifference")
+      .projection("cacheN[person.name] AS `person.name`")
+      .remoteBatchProperties("cacheNFromStore[person.name]")
+      .projection("(anon_0 - cacheN[person.age]) + rand() AS ageDifference")
+      .remoteBatchProperties("cacheNFromStore[person.age]")
+      .aggregation(Seq("person AS person"), Seq("max(cacheN[person.age]) AS anon_0"))
+      .remoteBatchProperties("cacheNFromStore[person.age]")
+      .allNodeScan("person")
+      .build()
+  }
+
   test("should batch properties for collect function") {
     val query =
       """MATCH (person)

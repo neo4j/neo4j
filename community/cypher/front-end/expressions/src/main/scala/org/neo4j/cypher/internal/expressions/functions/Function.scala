@@ -249,6 +249,14 @@ object DeterministicFunction {
   def unapply(f: Function): Option[Function] = Some(f).filter(isFunctionDeterministic)
 
   def isFunctionDeterministic(f: Function): Boolean = f != Rand && f != RandomUUID && f != UnresolvedFunction
+
+  /**
+   * `uuid()` is random, while `uuid(name)` and `uuid(mostSigBits, leastSigBits)` are conversions,
+   * so determinism has to be decided per invocation.
+   */
+  def isInvocationDeterministic(invocation: FunctionInvocation): Boolean =
+    isFunctionDeterministic(invocation.function) &&
+      !(invocation.function == UUIDConstructor && invocation.args.isEmpty)
 }
 
 abstract class Function extends FunctionWithName with FunctionTypeSignatures {

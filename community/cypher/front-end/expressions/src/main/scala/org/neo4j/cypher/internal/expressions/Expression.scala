@@ -16,7 +16,7 @@
  */
 package org.neo4j.cypher.internal.expressions
 
-import org.neo4j.cypher.internal.expressions.functions.DeterministicFunction.isFunctionDeterministic
+import org.neo4j.cypher.internal.expressions.functions.DeterministicFunction.isInvocationDeterministic
 import org.neo4j.cypher.internal.label_expressions.LabelExpression.DynamicLeaf
 import org.neo4j.cypher.internal.util.ASTNode
 import org.neo4j.cypher.internal.util.Foldable.FoldingBehavior
@@ -271,7 +271,7 @@ abstract class Expression extends ASTNode {
 
   // Note! Will not consider ResolvedFunctionInvocation which can be non deterministic.
   def isDeterministic: Boolean = this.folder.treeForall {
-    case f: FunctionInvocation => isFunctionDeterministic(f.function)
+    case f: FunctionInvocation => isInvocationDeterministic(f)
     case _                     => true
   }
 
