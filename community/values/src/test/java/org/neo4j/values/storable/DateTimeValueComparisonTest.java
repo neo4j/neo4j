@@ -20,6 +20,7 @@
 package org.neo4j.values.storable;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.neo4j.values.storable.DateTimeValue.datetime;
 
 import java.time.LocalDateTime;
@@ -52,8 +53,12 @@ import org.neo4j.values.Equality;
  * | 11 | sameInstantAcrossDateBoundaryAreNotEqual            | 2000-01-01T00:30+01:00              | 1999-12-31T23:30Z                   | yes          | FALSE | A > B |
  * | 12 | zuluAndZeroOffsetAreIdentical                       | 2020-01-01T12:00Z                   | 2020-01-01T12:00+00:00              | yes          | TRUE  | EQUAL |
  *
- * Every value of an instant orders between that instant at {@link ZoneOffset#MIN} and at {@link ZoneOffset#MAX}, and
- * neighbouring instants order outside those bounds (#13, #14).
+ * Instant bounds: {@code lowerInstantBound} is the lowest storable representation of the instant and
+ * {@code upperInstantBound} the greatest. Both edges are inclusive, so every storable representation of the
+ * instant orders within {@code [lower, upper]}: the lower bound is the representation at the earliest
+ * representable offset, the upper at the latest. Non-zoned values return themselves. Named fixed-offset zone
+ * ids ({@code UTC+18:00}) are constructible but cannot be stored or indexed, so they are outside the
+ * contract; at the minimum and maximum instants the value is its own bound.
  *
  * </pre>
  */
@@ -133,10 +138,10 @@ class DateTimeValueComparisonTest {
     }
 
     @Test
-    void sameInstantValuesOrderWithinMinAndMaxOffsetOfThatInstant() {
+    void sameInstantValuesOrderWithinTheInstantBounds() {
         DateTimeValue reference = offset("2020-01-01T11:00Z");
-        DateTimeValue lower = withOffsetSameInstant(reference, ZoneOffset.MIN);
-        DateTimeValue upper = withOffsetSameInstant(reference, ZoneOffset.MAX);
+        DateTimeValue lower = reference.lowerInstantBound();
+        DateTimeValue upper = reference.upperInstantBound();
         List<DateTimeValue> sameInstant = List.of(
                 reference,
                 offset("2020-01-01T12:00+01:00"),
@@ -151,14 +156,186 @@ class DateTimeValueComparisonTest {
     }
 
     @Test
-    void neighbouringInstantsOrderOutsideMinAndMaxOffsetOfThatInstant() {
+    void namedZoneAtTheMaxOffsetOrdersAfterTheOffsetOnlyRepresentation() {
         DateTimeValue reference = offset("2020-01-01T11:00Z");
-        DateTimeValue lower = withOffsetSameInstant(reference, ZoneOffset.MIN);
-        DateTimeValue upper = withOffsetSameInstant(reference, ZoneOffset.MAX);
+        DateTimeValue named = named("2020-01-02T05:00", ZoneId.of("UTC+18:00"));
+        DateTimeValue offsetOnly = offset("2020-01-02T05:00+18:00");
+
+        assertThat(reference.compareInstant(named)).isZero();
+        assertThat(named.compareInstant(offsetOnly)).isZero();
+        assertThat(named.unsafeTernaryCompareTo(offsetOnly)).isEqualTo(Comparison.GREATER_THAN);
+    }
+
+    @Test
+    void compareInstantIgnoresOffsetAndZone() {
+        DateTimeValue reference = offset("2020-01-01T11:00Z");
+        List<DateTimeValue> sameInstant = List.of(
+                offset("2020-01-01T12:00+01:00"),
+                named("2020-01-01T12:00", STOCKHOLM),
+                named("2020-01-01T12:00", ZoneId.of("Europe/Berlin")),
+                named("2020-01-02T01:00", ZoneId.of("Pacific/Kiritimati")),
+                named("2019-12-31T23:00", ZoneId.of("Etc/GMT+12")));
+        for (DateTimeValue value : sameInstant) {
+            assertThat(reference.compareInstant(value)).isZero();
+            assertThat(value.compareInstant(reference)).isZero();
+        }
+        assertThat(offset("2020-01-01T10:59:59.999999999Z").compareInstant(reference))
+                .isNegative();
+        assertThat(offset("2020-01-01T11:00:00.000000001Z").compareInstant(reference))
+                .isPositive();
+    }
+
+    @Test
+    void compareInstantDistinguishesDstOverlapValuesThatAreEqual() {
+        DateTimeValue earlier = dstOverlapEarlier();
+        DateTimeValue later = dstOverlapLater();
+        assertThat(earlier.ternaryEquals(later)).isEqualTo(Equality.TRUE);
+        assertThat(earlier.compareInstant(later)).isNegative();
+        assertThat(later.compareInstant(earlier)).isPositive();
+    }
+
+    @Test
+    void neighbouringInstantsOrderOutsideTheInstantBounds() {
+        DateTimeValue reference = offset("2020-01-01T11:00Z");
+        DateTimeValue lower = reference.lowerInstantBound();
+        DateTimeValue upper = reference.upperInstantBound();
         assertThat(offset("2020-01-01T10:59:59.999999999Z").unsafeTernaryCompareTo(lower))
                 .isEqualTo(Comparison.SMALLER_THAN);
         assertThat(offset("2020-01-01T11:00:00.000000001Z").unsafeTernaryCompareTo(upper))
                 .isEqualTo(Comparison.GREATER_THAN);
+    }
+
+    @Test
+    void instantBoundsUseTheLowestAndGreatestStorableOffsets() {
+        DateTimeValue value = named("2020-01-01T12:00", STOCKHOLM);
+
+        DateTimeValue lower = value.lowerInstantBound();
+        DateTimeValue upper = value.upperInstantBound();
+
+        assertThat(lower.temporal().getZone()).isEqualTo(ZoneOffset.MIN);
+        assertThat(upper.temporal().getZone()).isEqualTo(ZoneOffset.MAX);
+        assertThat(lower.temporal().toInstant()).isEqualTo(value.temporal().toInstant());
+        assertThat(upper.temporal().toInstant()).isEqualTo(value.temporal().toInstant());
+    }
+
+    @Test
+    void instantBoundsFollowTheInstantOnDstOverlap() {
+        DateTimeValue earlier = dstOverlapEarlier();
+        DateTimeValue later = dstOverlapLater();
+
+        DateTimeValue earlierLower = earlier.lowerInstantBound();
+        DateTimeValue laterLower = later.lowerInstantBound();
+
+        assertThat(earlierLower.temporal().toInstant())
+                .isEqualTo(earlier.temporal().toInstant());
+        assertThat(laterLower.temporal().toInstant()).isEqualTo(later.temporal().toInstant());
+        assertThat(earlierLower.unsafeTernaryCompareTo(laterLower)).isEqualTo(Comparison.SMALLER_THAN);
+    }
+
+    @Test
+    void valuesAlreadyAtMinOffsetAreTheirOwnLowerBound() {
+        DateTimeValue atMinOffset = offset("2020-01-01T00:00-18:00");
+
+        assertThat(atMinOffset.lowerInstantBound()).isEqualTo(atMinOffset);
+    }
+
+    @Test
+    void minInstantIsItsOwnLowerBound() {
+        DateTimeValue minInstant = datetime(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MAX));
+
+        DateTimeValue lower = minInstant.lowerInstantBound();
+
+        assertThat(lower).isEqualTo(minInstant);
+    }
+
+    @Test
+    void maxInstantIsItsOwnUpperBound() {
+        DateTimeValue maxInstant = datetime(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MIN));
+
+        DateTimeValue upper = maxInstant.upperInstantBound();
+
+        assertThat(upper).isEqualTo(maxInstant);
+    }
+
+    @Test
+    void terminalInstantUpperBoundIsTheGreatestStorableRepresentation() {
+        DateTimeValue namedMax = datetime(ZonedDateTime.of(LocalDateTime.MAX, ZoneId.of("UTC-18:00")));
+
+        DateTimeValue upper = namedMax.upperInstantBound();
+
+        // The named fixed-offset zone is not storable, so the bound is the plain offset representation.
+        assertThat(upper).isEqualTo(datetime(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MIN)));
+        assertThat(upper.temporal().getZone()).isEqualTo(ZoneOffset.MIN);
+        assertThat(upper.compareInstant(namedMax)).isZero();
+    }
+
+    @Test
+    void namedFixedOffsetZonesCannotBeCompared() {
+        DateTimeValue first = named("2020-01-02T05:00", ZoneId.of("UTC+18:00"));
+        DateTimeValue second = named("2020-01-02T05:00", ZoneId.of("UTC+18:00"));
+
+        // TimeZones.map does not know synthetic fixed-offset region ids, so same-instant named zones cannot be ordered.
+        assertThatThrownBy(() -> first.unsafeTernaryCompareTo(second))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("unknown tzid 'UTC+18:00'");
+    }
+
+    @Test
+    void boundaryInstantUsesTheGreatestOffset() {
+        DateTimeValue minBoundary = datetime(ZonedDateTime.of(LocalDateTime.MIN.plusHours(18), ZoneOffset.UTC));
+        DateTimeValue maxBoundary = datetime(ZonedDateTime.of(LocalDateTime.MAX.minusHours(18), ZoneOffset.UTC));
+
+        assertThat(minBoundary.lowerInstantBound())
+                .isEqualTo(datetime(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MIN)));
+        assertThat(maxBoundary.upperInstantBound())
+                .isEqualTo(datetime(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MAX)));
+    }
+
+    @Test
+    void lowerBoundNearTheMinimumIsTheEarliestRepresentation() {
+        DateTimeValue minInstant = datetime(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MAX));
+        DateTimeValue justAbove = datetime(minInstant.temporal().plusSeconds(1));
+
+        DateTimeValue lower = justAbove.lowerInstantBound();
+
+        assertThat(justAbove.unsafeTernaryCompareTo(minInstant)).isEqualTo(Comparison.GREATER_THAN);
+        assertThat(lower.compareInstant(justAbove)).isZero();
+        assertThat(lower.temporal().getOffset()).isEqualTo(ZoneOffset.ofTotalSeconds(18 * 3600 - 1));
+        for (ZoneOffset offset : new ZoneOffset[] {ZoneOffset.ofTotalSeconds(18 * 3600 - 1), ZoneOffset.MAX}) {
+            DateTimeValue representation = datetime(justAbove.temporal().withZoneSameInstant(offset));
+            assertThat(lower.unsafeTernaryCompareTo(representation)).isNotEqualTo(Comparison.GREATER_THAN);
+        }
+    }
+
+    @Test
+    void upperBoundNearTheMinimumUsesTheGreatestOffset() {
+        DateTimeValue minInstant = datetime(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MAX));
+        DateTimeValue justAbove = datetime(minInstant.temporal().plusSeconds(1));
+
+        DateTimeValue upper = justAbove.upperInstantBound();
+
+        assertThat(upper.compareInstant(justAbove)).isZero();
+        assertThat(upper.temporal().getOffset()).isEqualTo(ZoneOffset.MAX);
+        assertThat(upper.temporal().toLocalDateTime()).isEqualTo(LocalDateTime.MIN.plusSeconds(1));
+        for (ZoneOffset offset : new ZoneOffset[] {ZoneOffset.ofTotalSeconds(18 * 3600 - 1), ZoneOffset.MAX}) {
+            DateTimeValue representation = datetime(justAbove.temporal().withZoneSameInstant(offset));
+            assertThat(upper.unsafeTernaryCompareTo(representation)).isNotEqualTo(Comparison.SMALLER_THAN);
+        }
+    }
+
+    @Test
+    void upperBoundSortsAtOrAboveEveryStorableRepresentation() {
+        DateTimeValue reference = offset("2020-01-01T11:00Z");
+        DateTimeValue upper = reference.upperInstantBound();
+
+        assertThat(upper.temporal().getOffset()).isEqualTo(ZoneOffset.MAX);
+        for (ZoneOffset offset : new ZoneOffset[] {ZoneOffset.MIN, ZoneOffset.ofTotalSeconds(18 * 3600 - 1)}) {
+            DateTimeValue representation = datetime(reference.temporal().withZoneSameInstant(offset));
+            assertThat(upper.unsafeTernaryCompareTo(representation)).isEqualTo(Comparison.GREATER_THAN);
+        }
+        // A named fixed-offset zone sorts after the plain offset but cannot be stored, so it is outside the contract.
+        DateTimeValue namedMaxOffset = datetime(reference.temporal().withZoneSameInstant(ZoneId.of("UTC+18:00")));
+        assertThat(upper.unsafeTernaryCompareTo(namedMaxOffset)).isEqualTo(Comparison.SMALLER_THAN);
     }
 
     private static void assertBehaviour(
@@ -181,10 +358,6 @@ class DateTimeValueComparisonTest {
 
     private static DateTimeValue offset(String text) {
         return datetime(ZonedDateTime.parse(text));
-    }
-
-    private static DateTimeValue withOffsetSameInstant(DateTimeValue value, ZoneOffset offset) {
-        return datetime(value.temporal().withZoneSameInstant(offset));
     }
 
     private static DateTimeValue named(String localDateTime, ZoneId zone) {

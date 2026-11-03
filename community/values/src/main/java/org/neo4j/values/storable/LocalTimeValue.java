@@ -182,6 +182,16 @@ public final class LocalTimeValue extends TemporalValue<LocalTime, LocalTimeValu
     }
 
     @Override
+    public LocalTimeValue lowerInstantBound() {
+        return this;
+    }
+
+    @Override
+    public LocalTimeValue upperInstantBound() {
+        return this;
+    }
+
+    @Override
     LocalTime temporal() {
         return value;
     }

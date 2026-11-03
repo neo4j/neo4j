@@ -28,9 +28,11 @@ import java.time.ZoneOffset;
 public final class TemporalUtil {
     public static final int NANOS_PER_MILLISECOND = 1_000_000;
     public static final long NANOS_PER_SECOND = 1_000_000_000L;
+    public static final long SECONDS_PER_DAY = DAYS.getDuration().getSeconds();
+    public static final long NANOS_PER_DAY = SECONDS_PER_DAY * NANOS_PER_SECOND;
     public static final long AVG_NANOS_PER_MONTH = 2_629_746_000_000_000L;
 
-    public static final long SECONDS_PER_DAY = DAYS.getDuration().getSeconds();
+    public static final long OFFSET_LIMIT_SECONDS = ZoneOffset.MAX.getTotalSeconds();
     public static final long AVG_SECONDS_PER_MONTH = 2_629_746;
 
     private TemporalUtil() {}

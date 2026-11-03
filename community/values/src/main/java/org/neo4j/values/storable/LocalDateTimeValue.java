@@ -291,6 +291,16 @@ public final class LocalDateTimeValue extends TemporalValue<LocalDateTime, Local
     }
 
     @Override
+    public LocalDateTimeValue lowerInstantBound() {
+        return this;
+    }
+
+    @Override
+    public LocalDateTimeValue upperInstantBound() {
+        return this;
+    }
+
+    @Override
     LocalDateTime temporal() {
         return value;
     }

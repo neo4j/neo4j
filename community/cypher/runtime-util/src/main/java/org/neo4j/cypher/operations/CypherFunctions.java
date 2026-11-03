@@ -129,11 +129,13 @@ import org.neo4j.util.Stringifier;
 import org.neo4j.values.AnyValue;
 import org.neo4j.values.AnyValues;
 import org.neo4j.values.ElementIdMapper;
+import org.neo4j.values.Equality;
 import org.neo4j.values.SequenceValue;
 import org.neo4j.values.VectorCandidate;
 import org.neo4j.values.storable.ArrayValue;
 import org.neo4j.values.storable.BooleanValue;
 import org.neo4j.values.storable.CoordinateReferenceSystem;
+import org.neo4j.values.storable.DateTimeValue;
 import org.neo4j.values.storable.DoubleValue;
 import org.neo4j.values.storable.DurationValue;
 import org.neo4j.values.storable.FloatingPointArray;
@@ -146,6 +148,7 @@ import org.neo4j.values.storable.PointValue;
 import org.neo4j.values.storable.StringValue;
 import org.neo4j.values.storable.TemporalValue;
 import org.neo4j.values.storable.TextValue;
+import org.neo4j.values.storable.TimeValue;
 import org.neo4j.values.storable.UUIDValue;
 import org.neo4j.values.storable.Value;
 import org.neo4j.values.storable.ValueGroup;
@@ -3689,6 +3692,92 @@ public final class CypherFunctions {
             throw ParameterWrongTypeException.expectedNodeFoundInstead(
                     value.toString(), value.prettyPrint(), CypherTypeValueMapper.valueType(value));
         }
+    }
+
+    private enum ChronologicalComparisonMode {
+        IS_BEFORE,
+        IS_AFTER,
+        IS_SAME_INSTANT,
+        IS_SAME_REPRESENTATION;
+    }
+
+    public static Value isBefore(AnyValue lhs, AnyValue rhs) {
+        return chronologicalCompare(ChronologicalComparisonMode.IS_BEFORE, lhs, rhs);
+    }
+
+    public static Value isAfter(AnyValue lhs, AnyValue rhs) {
+        return chronologicalCompare(ChronologicalComparisonMode.IS_AFTER, lhs, rhs);
+    }
+
+    public static Value isSameInstant(AnyValue lhs, AnyValue rhs) {
+        return chronologicalCompare(ChronologicalComparisonMode.IS_SAME_INSTANT, lhs, rhs);
+    }
+
+    public static Value isSameRepresentation(AnyValue lhs, AnyValue rhs) {
+        return chronologicalCompare(ChronologicalComparisonMode.IS_SAME_REPRESENTATION, lhs, rhs);
+    }
+
+    private static Value chronologicalCompare(ChronologicalComparisonMode mode, AnyValue lhs, AnyValue rhs) {
+        if (lhs == NO_VALUE || rhs == NO_VALUE) {
+            return NO_VALUE;
+        }
+
+        if (!(lhs instanceof TemporalValue) || !(rhs instanceof TemporalValue)) {
+            return notComparable(mode);
+        }
+
+        ValueGroup group = ((TemporalValue<?, ?>) lhs).valueGroup();
+        if (group != ((TemporalValue<?, ?>) rhs).valueGroup()) {
+            return notComparable(mode);
+        }
+
+        if (mode == ChronologicalComparisonMode.IS_SAME_REPRESENTATION) {
+            return Values.booleanValue(lhs.ternaryEquals(rhs) == Equality.TRUE);
+        }
+
+        int instantCompare =
+                switch (group) {
+                    case ZONED_DATE_TIME -> ((DateTimeValue) lhs).compareInstant((DateTimeValue) rhs);
+                    case ZONED_TIME -> ((TimeValue) lhs).compareInstant((TimeValue) rhs);
+                    default -> Values.COMPARATOR.compare((Value) lhs, (Value) rhs);
+                };
+
+        boolean result =
+                switch (mode) {
+                    case IS_BEFORE -> instantCompare < 0;
+                    case IS_AFTER -> instantCompare > 0;
+                    case IS_SAME_INSTANT -> instantCompare == 0;
+                    case IS_SAME_REPRESENTATION -> throw new IllegalStateException("handled above");
+                };
+
+        return Values.booleanValue(result);
+    }
+
+    public static AnyValue lowerInstantBound(AnyValue value) {
+        if (value == NO_VALUE) {
+            return NO_VALUE;
+        }
+        if (value instanceof TemporalValue<?, ?> temporal) {
+            return temporal.lowerInstantBound();
+        }
+        return value;
+    }
+
+    public static AnyValue upperInstantBound(AnyValue value) {
+        if (value == NO_VALUE) {
+            return NO_VALUE;
+        }
+        if (value instanceof TemporalValue<?, ?> temporal) {
+            return temporal.upperInstantBound();
+        }
+        return value;
+    }
+
+    private static Value notComparable(ChronologicalComparisonMode mode) {
+        return switch (mode) {
+            case IS_BEFORE, IS_AFTER -> NO_VALUE;
+            case IS_SAME_INSTANT, IS_SAME_REPRESENTATION -> Values.FALSE;
+        };
     }
 
     public static AnyValue isNormalized(AnyValue input, NormalForm normalForm) {

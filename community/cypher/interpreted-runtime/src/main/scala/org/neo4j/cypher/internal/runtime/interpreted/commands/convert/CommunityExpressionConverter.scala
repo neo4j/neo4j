@@ -193,6 +193,10 @@ import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.PointD
 import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.PropertiesUsingCachedExpressionsFunction
 import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.VariableCommand
 import org.neo4j.cypher.internal.runtime.interpreted.commands.predicates
+import org.neo4j.cypher.internal.runtime.interpreted.commands.predicates.ChronologicalOperator.IsAfter
+import org.neo4j.cypher.internal.runtime.interpreted.commands.predicates.ChronologicalOperator.IsBefore
+import org.neo4j.cypher.internal.runtime.interpreted.commands.predicates.ChronologicalOperator.IsSameInstant
+import org.neo4j.cypher.internal.runtime.interpreted.commands.predicates.ChronologicalOperator.IsSameRepresentation
 import org.neo4j.cypher.internal.runtime.interpreted.commands.predicates.Predicate
 import org.neo4j.cypher.internal.runtime.interpreted.commands.values.TokenType.PropertyKey
 import org.neo4j.cypher.internal.runtime.interpreted.commands.values.UnresolvedRelType
@@ -238,6 +242,22 @@ case class CommunityExpressionConverter(
         case _ => None
       }
       .map(InterpretedCommandProjection.apply)
+  }
+
+  private def chronologicalPredicate(
+    op: predicates.ChronologicalOperator,
+    lhs: Expression,
+    rhs: Expression,
+    negated: Boolean,
+    id: Id,
+    self: ExpressionConverters
+  ): Predicate = {
+    val positive = predicates.ChronologicalPredicate(
+      op,
+      self.toCommandExpression(id, lhs),
+      self.toCommandExpression(id, rhs)
+    )
+    if (negated) predicates.Not(positive) else positive
   }
 
   override def toGroupingExpression(
@@ -305,6 +325,24 @@ case class CommunityExpressionConverter(
           this.getClass.getSimpleName,
           "`IsNotNormalized` should have been rewritten away"
         )
+      case e: internal.ast.IsBefore =>
+        chronologicalPredicate(IsBefore, e.lhs, e.rhs, negated = false, id, self)
+      case e: internal.ast.IsNotBefore =>
+        chronologicalPredicate(IsBefore, e.lhs, e.rhs, negated = true, id, self)
+      case e: internal.ast.IsAfter =>
+        chronologicalPredicate(IsAfter, e.lhs, e.rhs, negated = false, id, self)
+      case e: internal.ast.IsNotAfter =>
+        chronologicalPredicate(IsAfter, e.lhs, e.rhs, negated = true, id, self)
+      case e: internal.ast.IsSameInstant =>
+        chronologicalPredicate(IsSameInstant, e.lhs, e.rhs, negated = false, id, self)
+      case e: internal.ast.IsNotSameInstant =>
+        chronologicalPredicate(IsSameInstant, e.lhs, e.rhs, negated = true, id, self)
+      case e: internal.ast.IsSameRepresentation =>
+        chronologicalPredicate(IsSameRepresentation, e.lhs, e.rhs, negated = false, id, self)
+      case e: internal.ast.IsNotSameRepresentation =>
+        chronologicalPredicate(IsSameRepresentation, e.lhs, e.rhs, negated = true, id, self)
+      case e: internal.expressions.TemporalInstantBound =>
+        commands.expressions.TemporalInstantBound(self.toCommandExpression(id, e.expr), e.edge)
       case e: internal.expressions.InequalityExpression => inequalityExpression(id, e, self)
       case e: internal.expressions.Add =>
         cypherVersion match {

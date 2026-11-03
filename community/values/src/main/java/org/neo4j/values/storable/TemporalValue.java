@@ -81,6 +81,17 @@ public abstract class TemporalValue<T extends Temporal, V extends TemporalValue<
 
     public abstract TemporalValue<T, V> sub(DurationValue duration);
 
+    /**
+     * The lowest storable representation of this value's instant, used as an inclusive lower seek bound.
+     */
+    public abstract V lowerInstantBound();
+
+    /**
+     * The greatest storable representation of this value's instant, used as an inclusive upper seek bound.
+     * Named fixed-offset zone ids are constructible but not storable, so they are outside this contract.
+     */
+    public abstract V upperInstantBound();
+
     abstract T temporal();
 
     abstract String getTemporalCypherTypeName();

@@ -237,7 +237,8 @@ object LogicalPlanStringTest {
       classOf[plans.NodeFulltextIndexSearch] -> "indexName",
       classOf[plans.DirectedRelationshipFulltextIndexSearch] -> "indexName",
       classOf[plans.UndirectedRelationshipFulltextIndexSearch] -> "indexName",
-      classOf[expressions.CompileEntityFilter] -> "indexName"
+      classOf[expressions.CompileEntityFilter] -> "indexName",
+      classOf[expressions.TemporalInstantBound] -> "edge"
     )
 
     val whiteListedClasses: Set[Class[_]] = Set[Class[_]](

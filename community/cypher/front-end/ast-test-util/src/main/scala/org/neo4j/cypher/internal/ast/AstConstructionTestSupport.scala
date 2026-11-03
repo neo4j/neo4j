@@ -159,6 +159,7 @@ import org.neo4j.cypher.internal.expressions.StarQuantifier
 import org.neo4j.cypher.internal.expressions.StartsWith
 import org.neo4j.cypher.internal.expressions.StringLiteral
 import org.neo4j.cypher.internal.expressions.Subtract
+import org.neo4j.cypher.internal.expressions.TemporalInstantBound
 import org.neo4j.cypher.internal.expressions.True
 import org.neo4j.cypher.internal.expressions.UnaryAdd
 import org.neo4j.cypher.internal.expressions.UnarySubtract
@@ -794,6 +795,9 @@ trait AstConstructionTestSupport {
 
   def isNotNormalized(expression: Expression, normalForm: NormalForm): IsNotNormalized =
     IsNotNormalized(expression, normalForm)(pos)
+
+  def temporalInstantBound(expression: Expression, edge: TemporalInstantBound.Edge): TemporalInstantBound =
+    TemporalInstantBound(expression, edge)(pos)
 
   def sliceFrom(list: Expression, from: Expression): ListSlice = ListSlice(list, Some(from), None)(pos)
 

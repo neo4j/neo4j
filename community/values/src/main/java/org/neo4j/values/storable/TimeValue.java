@@ -28,6 +28,9 @@ import static org.neo4j.values.storable.DateTimeValue.parseZoneName;
 import static org.neo4j.values.storable.LocalTimeValue.optInt;
 import static org.neo4j.values.storable.LocalTimeValue.parseTime;
 import static org.neo4j.values.storable.Values.NO_VALUE;
+import static org.neo4j.values.utils.TemporalUtil.NANOS_PER_DAY;
+import static org.neo4j.values.utils.TemporalUtil.NANOS_PER_SECOND;
+import static org.neo4j.values.utils.TemporalUtil.OFFSET_LIMIT_SECONDS;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -282,6 +285,31 @@ public final class TimeValue extends TemporalValue<OffsetTime, TimeValue> {
                     value.getOffset().getTotalSeconds(), other.value.getOffset().getTotalSeconds());
         }
         return compare;
+    }
+
+    /**
+     * The smallest offset that keeps this value's instant inside one day, as a {@link TimeValue} with the
+     * same nanos of day UTC. Offsets are whole seconds, so this is the lower edge of the range index key
+     * block that represents the instant.
+     */
+    public TimeValue lowerInstantBound() {
+        long offsetSeconds = Math.max(-OFFSET_LIMIT_SECONDS, -Math.floorDiv(nanosOfDayUTC, NANOS_PER_SECOND));
+        return time(nanosOfDayUTC, ZoneOffset.ofTotalSeconds((int) offsetSeconds));
+    }
+
+    /**
+     * The representation at the greatest offset that keeps the local time inside one day, used as an
+     * inclusive upper seek bound.
+     */
+    public TimeValue upperInstantBound() {
+        long offsetSeconds =
+                Math.min(OFFSET_LIMIT_SECONDS, Math.floorDiv(NANOS_PER_DAY - 1 - nanosOfDayUTC, NANOS_PER_SECOND));
+        return time(nanosOfDayUTC, ZoneOffset.ofTotalSeconds((int) offsetSeconds));
+    }
+
+    /** Compares the instant a zoned time denotes, ignoring the offset that represents it. */
+    public int compareInstant(TimeValue other) {
+        return Long.compare(nanosOfDayUTC, other.nanosOfDayUTC);
     }
 
     @Override

@@ -37,6 +37,7 @@ import static org.neo4j.values.storable.Values.NO_VALUE;
 
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -74,6 +75,7 @@ public final class DateTimeValue extends TemporalValue<ZonedDateTime, DateTimeVa
             new DateTimeValue(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MIN));
     public static final DateTimeValue MAX_VALUE =
             new DateTimeValue(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MAX));
+
     public static final String CYPHER_TYPE_NAME = "ZONED DATETIME";
 
     private final ZonedDateTime value;
@@ -525,6 +527,50 @@ public final class DateTimeValue extends TemporalValue<ZonedDateTime, DateTimeVa
     @Override
     protected int computeHashToMemoize() {
         return value.toInstant().hashCode();
+    }
+
+    public int compareInstant(DateTimeValue other) {
+        int cmp = Long.compare(epochSeconds, other.epochSeconds);
+        if (cmp == 0) {
+            cmp = Integer.compare(value.getNano(), other.value.getNano());
+        }
+        return cmp;
+    }
+
+    /**
+     * The value at the earliest representable offset, which orders before every representation of this
+     * instant.
+     */
+    public DateTimeValue lowerInstantBound() {
+        return withEarliestOffset(Instant.ofEpochSecond(epochSeconds, value.getNano()));
+    }
+
+    /**
+     * The earliest offset that can represent the given instant, as a value that orders before every other
+     * representation of it. Near the start of the supported range the earliest offset is not representable
+     * and a larger one must be used instead.
+     */
+    private static DateTimeValue withEarliestOffset(Instant instant) {
+        long offsetSeconds = Math.max(
+                ZoneOffset.MIN.getTotalSeconds(),
+                LocalDateTime.MIN.toEpochSecond(ZoneOffset.UTC) - instant.getEpochSecond());
+        ZoneOffset offset = ZoneOffset.ofTotalSeconds((int) offsetSeconds);
+        return new DateTimeValue(ZonedDateTime.ofInstant(instant, offset));
+    }
+
+    /**
+     * The representation at the greatest storable offset, used as an inclusive upper seek bound.
+     */
+    public DateTimeValue upperInstantBound() {
+        return withLatestOffset(Instant.ofEpochSecond(epochSeconds, value.getNano()));
+    }
+
+    private static DateTimeValue withLatestOffset(Instant instant) {
+        long offsetSeconds = Math.min(
+                ZoneOffset.MAX.getTotalSeconds(),
+                LocalDateTime.MAX.toEpochSecond(ZoneOffset.UTC) - instant.getEpochSecond());
+        ZoneOffset offset = ZoneOffset.ofTotalSeconds((int) offsetSeconds);
+        return new DateTimeValue(ZonedDateTime.ofInstant(instant, offset));
     }
 
     @Override

@@ -225,6 +225,55 @@ case class IsNormalized(expression: Expression, normalForm: NormalForm) extends 
   override def children: Seq[AstNode[_]] = Seq(expression)
 }
 
+sealed trait ChronologicalOperator {
+  def name: String
+
+  def compare(lhs: AnyValue, rhs: AnyValue): Value
+
+  override def toString: String = name
+}
+
+object ChronologicalOperator {
+
+  case object IsBefore extends ChronologicalOperator {
+    override val name: String = "IS BEFORE"
+
+    override def compare(lhs: AnyValue, rhs: AnyValue): Value = CypherFunctions.isBefore(lhs, rhs)
+  }
+
+  case object IsAfter extends ChronologicalOperator {
+    override val name: String = "IS AFTER"
+
+    override def compare(lhs: AnyValue, rhs: AnyValue): Value = CypherFunctions.isAfter(lhs, rhs)
+  }
+
+  case object IsSameInstant extends ChronologicalOperator {
+    override val name: String = "IS SAME INSTANT"
+
+    override def compare(lhs: AnyValue, rhs: AnyValue): Value = CypherFunctions.isSameInstant(lhs, rhs)
+  }
+
+  case object IsSameRepresentation extends ChronologicalOperator {
+    override val name: String = "IS SAME REPRESENTATION"
+
+    override def compare(lhs: AnyValue, rhs: AnyValue): Value = CypherFunctions.isSameRepresentation(lhs, rhs)
+  }
+}
+
+case class ChronologicalPredicate(
+  op: ChronologicalOperator,
+  lhs: Expression,
+  rhs: Expression
+) extends Predicate {
+
+  override def isMatch(ctx: ReadableRow, state: QueryState): IsMatchResult =
+    IsMatchResult(op.compare(lhs(ctx, state), rhs(ctx, state)))
+  override def toString: String = s"$op($lhs, $rhs)"
+  override def rewrite(f: Expression => Expression): Expression = f(copy(lhs = lhs.rewrite(f), rhs = rhs.rewrite(f)))
+  override def arguments: Seq[Expression] = Seq(lhs, rhs)
+  override def children: Seq[AstNode[_]] = Seq(lhs, rhs)
+}
+
 case class True() extends Predicate {
   override def isMatch(ctx: ReadableRow, state: QueryState): IsMatchResult = IsTrue
   override def toString: String = "true"

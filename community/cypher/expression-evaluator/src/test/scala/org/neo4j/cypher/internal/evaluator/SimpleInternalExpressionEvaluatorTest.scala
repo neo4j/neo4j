@@ -28,6 +28,7 @@ import org.neo4j.cypher.internal.util.test_helpers.CypherFunSuite
 import org.neo4j.values.AnyValue
 import org.neo4j.values.storable.CoordinateReferenceSystem
 import org.neo4j.values.storable.CoordinateReferenceSystem.WGS_84_3D
+import org.neo4j.values.storable.DateValue
 import org.neo4j.values.storable.Values
 import org.neo4j.values.storable.Values.intValue
 import org.neo4j.values.storable.Values.pointValue
@@ -107,9 +108,28 @@ class SimpleInternalExpressionEvaluatorTest extends CypherFunSuite {
       .shouldEqual(pointValue(WGS_84_3D, 56, 12, 1000))
   }
 
+  test("chronological comparison") {
+    val earlier = DateValue.parse("2020-01-01")
+    val later = DateValue.parse("2020-01-02")
+    val params = VirtualValues.map(Array("a", "b"), Array[AnyValue](earlier, later))
+
+    evaluator.evaluate(parse("$a IS BEFORE $b"), params = params) should equal(Values.TRUE)
+    evaluator.evaluate(parse("$a IS NOT BEFORE $b"), params = params) should equal(Values.FALSE)
+    evaluator.evaluate(parse("$a IS AFTER $b"), params = params) should equal(Values.FALSE)
+    evaluator.evaluate(parse("$a IS NOT AFTER $b"), params = params) should equal(Values.TRUE)
+    evaluator.evaluate(parse("$a IS SAME INSTANT $b"), params = params) should equal(Values.FALSE)
+    evaluator.evaluate(parse("$a IS NOT SAME INSTANT $b"), params = params) should equal(Values.TRUE)
+    evaluator.evaluate(parse("$a IS SAME REPRESENTATION $b"), params = params) should equal(Values.FALSE)
+    evaluator.evaluate(parse("$a IS NOT SAME REPRESENTATION $b"), params = params) should equal(Values.TRUE)
+    evaluator.evaluate(
+      parse("null IS BEFORE $b"),
+      params = params
+    ) should equal(Values.NO_VALUE)
+  }
+
   private def parse(cypher: String): Expression =
     AstParserFactory
-      .apply(CypherVersion.Legacy.legacyVersion())
+      .apply(CypherVersion.Cypher25)
       .apply(cypher, Neo4jCypherExceptionFactory(cypher, None), None, Seq())
       .expression()
 
