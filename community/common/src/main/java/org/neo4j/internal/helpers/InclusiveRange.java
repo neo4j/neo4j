@@ -49,4 +49,9 @@ public record InclusiveRange<T extends Comparable<T>>(T min, T max) {
     public boolean isAfter(T value) {
         return value != null && value.compareTo(min) < 0;
     }
+
+    @Override
+    public String toString() {
+        return "[" + min + "," + max + ']';
+    }
 }
