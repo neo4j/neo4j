@@ -68,7 +68,7 @@ object DirectedAllRelationshipsScanPipe {
     read.allRelationshipsScan(cursor, includeChangesFromThisTransaction)
     new BaseRelationshipCursorIterator {
       override protected def fetchNext(): Long = if (cursor.next()) cursor.reference() else -1L
-      override def close(): Unit = cursor.close()
+      override protected[this] def closeMore(): Unit = cursor.close()
       override protected def storeState(): Unit = {
         relTypeId = cursor.`type`()
         source = cursor.sourceNodeReference()

@@ -40,15 +40,10 @@ import scala.collection.mutable.ArrayBuffer
 import scala.reflect.ClassTag
 
 /**
- * Adds the method [[close]] over the normal [[Iterator]] interface.
- * Always calls close when exhausted automatically.
- * Allows to register resources to get closed as well.
- *
- * Overrides scala [[Iterator]] convenience functions to create new
- * [[ClosingIterator]]s that propagate [[close]] calls.
+ * [[close]] runs at most once. Registered resources are closed before [[closeMore]] is called.
+ * Subclasses close the iterator the first time `hasNext` returns false.
  */
-abstract class ClosingIterator[+T] extends AutoCloseable {
-  self =>
+trait ClosingIteratorBase extends AutoCloseable {
 
   /**
    * Resources that will be closed when this iterator gets closed.
@@ -58,66 +53,23 @@ abstract class ClosingIterator[+T] extends AutoCloseable {
   private var resources: java.util.ArrayDeque[AutoCloseable] = _
   private var closed = false
 
-  // ABSTRACT METHODS
   /**
    * Perform additional actions on close
    */
   protected[this] def closeMore(): Unit
-  def next(): T
-
-  /**
-   * Implements the test of whether this iterator can provide another element.
-   */
-  @inline
-  protected[this] def innerHasNext: Boolean
-
-  // PUBLIC API
-  def isEmpty: Boolean = !hasNext
-  def nonEmpty: Boolean = hasNext
-  def toSeq: Seq[T] = toIterator.toSeq
-  def toList: List[T] = toIterator.toList
-
-  def toIterator: Iterator[T] = new Iterator[T] {
-    override def hasNext: Boolean = self.hasNext
-    override def next(): T = self.next()
-  }
-
-  def toArray[B >: T : ClassTag]: Array[B] = {
-    val buffer = ArrayBuffer.empty[B]
-    while (hasNext) {
-      buffer += next()
-    }
-    buffer.toArray
-  }
-  def toSet[B >: T]: immutable.Set[B] = toIterator.toSet
-
-  def foreach[U](f: T => U): Unit = {
-    while (hasNext) {
-      f(next())
-    }
-  }
-
-  def size: Int = {
-    var count = 0
-    while (hasNext) {
-      count += 1
-      next()
-    }
-    count
-  }
 
   /**
    * Adds a resource to the list of resources that are closed by this iterator.
    * @return the same instance
    */
-  def closing(resource: AutoCloseable): self.type = {
-    if (resource != self) {
+  def closing(resource: AutoCloseable): this.type = {
+    if (resource != this) {
       if (resources == null) {
         resources = new java.util.ArrayDeque[AutoCloseable](4) // We rarely add many resources to close
       }
       resources.addLast(resource)
     }
-    self
+    this
   }
 
   /**
@@ -153,13 +105,69 @@ abstract class ClosingIterator[+T] extends AutoCloseable {
       }
     }
   }
+}
 
+/**
+ * Adds the method [[close]] over the normal [[Iterator]] interface.
+ * Allows to register resources to get closed as well.
+ *
+ * Overrides scala [[Iterator]] convenience functions to create new
+ * [[ClosingIterator]]s that propagate [[close]] calls.
+ */
+abstract class ClosingIterator[+T] extends ClosingIteratorBase {
+  self =>
+
+  // ABSTRACT METHODS
+  def next(): T
+
+  /**
+   * Implements the test of whether this iterator can provide another element.
+   */
+  @inline
+  protected[this] def innerHasNext: Boolean
+
+  // Not shared in ClosingIteratorBase, so that the JIT profiles innerHasNext separately per iterator family
   final def hasNext: Boolean = {
     val _hasNext = innerHasNext
     if (!_hasNext) {
       close()
     }
     _hasNext
+  }
+
+  // PUBLIC API
+  def isEmpty: Boolean = !hasNext
+  def nonEmpty: Boolean = hasNext
+  def toSeq: Seq[T] = toIterator.toSeq
+  def toList: List[T] = toIterator.toList
+
+  def toIterator: Iterator[T] = new Iterator[T] {
+    override def hasNext: Boolean = self.hasNext
+    override def next(): T = self.next()
+  }
+
+  def toArray[B >: T : ClassTag]: Array[B] = {
+    val buffer = ArrayBuffer.empty[B]
+    while (hasNext) {
+      buffer += next()
+    }
+    buffer.toArray
+  }
+  def toSet[B >: T]: immutable.Set[B] = toIterator.toSet
+
+  def foreach[U](f: T => U): Unit = {
+    while (hasNext) {
+      f(next())
+    }
+  }
+
+  def size: Int = {
+    var count = 0
+    while (hasNext) {
+      count += 1
+      next()
+    }
+    count
   }
 
   // CONVENIENCE METHODS
@@ -459,8 +467,7 @@ object ClosingIterator {
  * Adds the method [[close]] over the normal [[LongIterator]] interface.
  * Always calls close when exhausted automatically.
  */
-abstract class ClosingLongIterator extends LongIterator {
-  def close(): Unit
+abstract class ClosingLongIterator extends LongIterator with ClosingIteratorBase {
 
   /**
    * Implements the test of whether this iterator can provide another element.
@@ -468,6 +475,7 @@ abstract class ClosingLongIterator extends LongIterator {
   @inline
   protected[this] def innerHasNext: Boolean
 
+  // Not shared in ClosingIteratorBase, so that the JIT profiles innerHasNext separately per iterator family
   final override def hasNext: Boolean = {
     val _hasNext = innerHasNext
     if (!_hasNext) {
@@ -488,14 +496,14 @@ abstract class ClosingLongIterator extends LongIterator {
 object ClosingLongIterator {
 
   def empty: ClosingLongIterator = new ClosingLongIterator {
-    override def close(): Unit = {}
+    override protected[this] def closeMore(): Unit = {}
     override protected[this] def innerHasNext: Boolean = false
     override def next(): Long = throw new NoSuchElementException("next on empty iterator")
   }
 
   def emptyClosingRelationshipIterator: ClosingRelationshipIterator =
     new ClosingRelationshipIterator {
-      override def close(): Unit = ()
+      override protected[this] def closeMore(): Unit = ()
 
       override protected[this] def innerHasNext: Boolean = false
 
@@ -518,7 +526,7 @@ object ClosingLongIterator {
   def prepend(valueToPrepend: Long, iterator: ClosingLongIterator): ClosingLongIterator = new ClosingLongIterator {
     private var first = true
 
-    override def close(): Unit = {
+    override protected[this] def closeMore(): Unit = {
       iterator.close()
     }
 

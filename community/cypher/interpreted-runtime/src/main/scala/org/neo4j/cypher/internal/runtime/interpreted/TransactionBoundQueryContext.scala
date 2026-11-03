@@ -2112,7 +2112,7 @@ object TransactionBoundQueryContext {
 
   class ReferenceCursorIterator(refCursor: ReferenceCursor) extends PrimitiveCursorIterator {
     override protected def fetchNext(): Long = if (refCursor.next()) refCursor.reference() else -1L
-    override def close(): Unit = refCursor.close()
+    override protected[this] def closeMore(): Unit = refCursor.close()
   }
 
   trait IndexSearchMonitor {

@@ -128,7 +128,6 @@ abstract class ExpandIterator(selectionCursor: RelationshipTraversalCursor, quer
 
   override def next(): SlottedRow = {
     if (!hasNext) {
-      selectionCursor.close()
       Iterator.empty.next()
     }
     val outputRow = createOutputRow(selectionCursor.relationshipReference(), selectionCursor.otherNodeReference())

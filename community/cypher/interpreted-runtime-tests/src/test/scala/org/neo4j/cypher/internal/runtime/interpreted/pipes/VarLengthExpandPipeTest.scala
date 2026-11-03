@@ -45,7 +45,7 @@ class VarLengthExpandPipeTest extends InterpretedRuntimeTestSuite {
       private val inner = PrimitiveLongHelper.relationshipIteratorFrom((1, 1, 1, 1), (2, 2, 2, 2), (3, 3, 3, 3))
       private var _wasClosed = false
 
-      override def close(): Unit = _wasClosed = true
+      override protected[this] def closeMore(): Unit = _wasClosed = true
 
       override def wasClosed: Boolean = _wasClosed
 

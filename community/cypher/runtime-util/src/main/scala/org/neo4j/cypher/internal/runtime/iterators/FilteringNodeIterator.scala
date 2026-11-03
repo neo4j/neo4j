@@ -48,7 +48,7 @@ abstract class FilteringNodeIterator(
     -1L
   }
 
-  override def close(): Unit = longIterator.close()
+  override protected[this] def closeMore(): Unit = longIterator.close()
 }
 
 class PropertyFilteringNodeIterator(

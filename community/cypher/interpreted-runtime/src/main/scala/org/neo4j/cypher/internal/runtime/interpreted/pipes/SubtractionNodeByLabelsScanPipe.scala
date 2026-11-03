@@ -110,7 +110,7 @@ object SubtractionNodeByLabelsScanPipe {
     new PrimitiveCursorIterator {
       override protected def fetchNext(): Long = if (cursor.next()) cursor.reference() else -1L
 
-      override def close(): Unit = {
+      override protected[this] def closeMore(): Unit = {
         IOUtils.closeAll(posCursors: _*)
         IOUtils.closeAll(negCursors: _*)
       }

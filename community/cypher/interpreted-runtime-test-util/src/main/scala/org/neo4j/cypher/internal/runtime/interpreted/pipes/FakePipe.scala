@@ -84,7 +84,7 @@ object FakePipe {
     private var _count = 0
     private var _closed = false
 
-    override def close(): Unit = _closed = true
+    override protected[this] def closeMore(): Unit = _closed = true
 
     override protected[this] def innerHasNext: Boolean = inner.hasNext
 
@@ -106,7 +106,7 @@ object FakePipe {
     private var _count = 0
     private var _closed = false
 
-    override def close(): Unit = _closed = true
+    override protected[this] def closeMore(): Unit = _closed = true
 
     override protected[this] def innerHasNext: Boolean = inner.hasNext
 

@@ -200,7 +200,7 @@ object MergeIntoPipe {
 
       override protected def storeState(): Unit = {}
 
-      override def close(): Unit = {
+      override protected[this] def closeMore(): Unit = {
         traversalCursor.close()
         nodeCursor.close()
         propertyCursor.close()

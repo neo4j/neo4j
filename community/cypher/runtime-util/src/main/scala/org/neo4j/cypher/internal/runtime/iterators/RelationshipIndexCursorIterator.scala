@@ -48,5 +48,5 @@ class RelationshipIndexCursorIterator(cursor: RelationshipIndexCursor) extends B
     target = cursor.targetNodeReference()
   }
 
-  override def close(): Unit = cursor.close()
+  override protected[this] def closeMore(): Unit = cursor.close()
 }

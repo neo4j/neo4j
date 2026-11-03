@@ -116,7 +116,7 @@ object UnionNodeByLabelsScanPipe {
       new PrimitiveCursorIterator {
         override protected def fetchNext(): Long = if (cursor.next()) cursor.reference() else -1L
 
-        override def close(): Unit = IOUtils.closeAll(cursors: _*)
+        override protected[this] def closeMore(): Unit = IOUtils.closeAll(cursors: _*)
       }
     }
   }

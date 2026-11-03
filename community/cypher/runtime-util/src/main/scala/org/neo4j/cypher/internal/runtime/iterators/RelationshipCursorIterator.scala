@@ -38,7 +38,7 @@ class RelationshipCursorIterator(
     target = selectionCursor.targetNodeReference()
   }
 
-  override def close(): Unit = {
+  override protected[this] def closeMore(): Unit = {
     if (traversalCursor != null && !(traversalCursor eq selectionCursor)) {
       traversalCursor.close()
     }

@@ -292,7 +292,7 @@ final class ProfilingPipeQueryContext(
 
       override def typeId(): Int = inner.typeId()
 
-      override def close(): Unit = inner.close()
+      override protected[this] def closeMore(): Unit = inner.close()
 
       override protected[this] def innerHasNext: Boolean = inner.hasNext
     }

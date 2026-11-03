@@ -63,7 +63,6 @@ abstract class BaseRelationshipCursorIterator extends ClosingRelationshipIterato
 
   override def next(): Long = {
     if (!hasNext) {
-      close()
       Iterator.empty.next()
     }
 
@@ -75,17 +74,15 @@ abstract class BaseRelationshipCursorIterator extends ClosingRelationshipIterato
 
     current
   }
-
-  override def close(): Unit
 }
 
 object BaseRelationshipCursorIterator {
   private val NOT_INITIALIZED = -2L
   private val NO_ID = -1
 
-  val EMPTY = new BaseRelationshipCursorIterator {
+  def EMPTY: BaseRelationshipCursorIterator = new BaseRelationshipCursorIterator {
     override protected def fetchNext(): Long = -1L
     override protected def storeState(): Unit = ()
-    override def close(): Unit = ()
+    override protected[this] def closeMore(): Unit = ()
   }
 }

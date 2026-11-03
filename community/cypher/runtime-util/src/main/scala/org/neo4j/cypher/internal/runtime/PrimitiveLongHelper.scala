@@ -38,12 +38,12 @@ object PrimitiveLongHelper {
 
     override def next(): Long = f.applyAsLong(in.next())
 
-    override def close(): Unit = in.close()
+    override protected[this] def closeMore(): Unit = in.close()
   }
 
   def iteratorFrom(values: Long*): ClosingLongIterator = new ClosingLongIterator {
     private var position = 0
-    override def close(): Unit = {}
+    override protected[this] def closeMore(): Unit = {}
     override protected[this] def innerHasNext: Boolean = position < values.length
 
     override def next(): Long = {
@@ -59,7 +59,7 @@ object PrimitiveLongHelper {
   def relationshipIteratorFrom(values: (Long, Int, Long, Long)*): ClosingRelationshipIterator =
     new ClosingRelationshipIterator {
       private var position = 0
-      override def close(): Unit = {}
+      override protected[this] def closeMore(): Unit = {}
       override protected[this] def innerHasNext: Boolean = position < values.length
 
       override def next(): Long = {

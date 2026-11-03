@@ -50,7 +50,7 @@ class VarLengthExpandSlottedPipeTest extends CypherFunSuite {
       private val inner = Iterator(1L, 2L, 3L)
       private var _wasClosed = false
 
-      override def close(): Unit = _wasClosed = true
+      override protected[this] def closeMore(): Unit = _wasClosed = true
 
       override def wasClosed: Boolean = _wasClosed
 

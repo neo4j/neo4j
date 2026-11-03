@@ -34,7 +34,7 @@ import org.neo4j.values.virtual.VirtualRelationshipValue
 
 class NodeIdSeekIterator(nodeIds: java.util.Iterator[AnyValue], query: QueryContext) extends ClosingLongIterator {
   private var cachedNode: Long = computeNext()
-  override def close(): Unit = {}
+  override protected[this] def closeMore(): Unit = {}
   override protected[this] def innerHasNext: Boolean = cachedNode != StatementConstants.NO_SUCH_NODE
 
   override def next(): Long = {
@@ -76,7 +76,7 @@ class DirectedRelationshipIdSeekIterator(
   private var startNode = StatementConstants.NO_SUCH_NODE
   private var endNode = StatementConstants.NO_SUCH_NODE
   private var typ = StatementConstants.NO_SUCH_RELATIONSHIP_TYPE
-  override def close(): Unit = { cursor.close() }
+  override protected[this] def closeMore(): Unit = { cursor.close() }
 
   override protected[this] def innerHasNext: Boolean = {
     if (cachedRelationship == null) {

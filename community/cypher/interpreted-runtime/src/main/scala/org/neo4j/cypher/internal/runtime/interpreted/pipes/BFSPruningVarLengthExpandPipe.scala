@@ -242,7 +242,7 @@ object BFSPruningVarLengthExpandPipe {
         }
       }
       override def currentDepth: Int = _currentDepth
-      override def close(): Unit = IOUtils.closeAll(traversalCursor, nodeCursor, cursor)
+      override protected[this] def closeMore(): Unit = IOUtils.closeAll(traversalCursor, nodeCursor, cursor)
     }
   }
 }

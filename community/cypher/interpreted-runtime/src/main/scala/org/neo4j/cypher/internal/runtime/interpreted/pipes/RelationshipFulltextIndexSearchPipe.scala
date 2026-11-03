@@ -116,7 +116,7 @@ abstract class RelationshipFulltextIndexSearchPipe(
       cursor.reference()
     }
 
-    override def close(): Unit = {
+    override protected[this] def closeMore(): Unit = {
       cursor.close()
     }
 

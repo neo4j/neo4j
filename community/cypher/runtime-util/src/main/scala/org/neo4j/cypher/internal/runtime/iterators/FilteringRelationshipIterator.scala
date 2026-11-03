@@ -53,7 +53,7 @@ abstract class FilteringRelationshipIterator(
     relTypeId = cursor.`type`()
   }
 
-  override def close(): Unit = longIterator.close()
+  override protected[this] def closeMore(): Unit = longIterator.close()
 }
 
 class PropertyFilteringRelationshipIterator(

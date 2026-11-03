@@ -187,6 +187,6 @@ object DirectedUnionRelationshipTypesScanPipe {
     cursors: Array[RelationshipTypeIndexCursor]
   ) extends BaseRelationshipCursorIterator {
 
-    final override def close(): Unit = IOUtils.closeAll(cursors: _*)
+    final override protected[this] def closeMore(): Unit = IOUtils.closeAll(cursors: _*)
   }
 }
