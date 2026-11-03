@@ -28,6 +28,7 @@ import static org.neo4j.internal.schema.SchemaDescriptors.forLabel;
 import static org.neo4j.internal.schema.SchemaDescriptors.forRelType;
 import static org.neo4j.kernel.impl.api.index.IndexUpdateMode.ONLINE;
 import static org.neo4j.storageengine.api.EagerValueIndexEntryUpdate.add;
+import static org.neo4j.values.storable.Values.doubleValue;
 import static org.neo4j.values.storable.Values.intValue;
 import static org.neo4j.values.storable.Values.pointValue;
 import static org.neo4j.values.storable.Values.stringValue;
@@ -165,6 +166,43 @@ class SchemaComplianceCheckerTest extends CheckerTestBase {
                 long nodeId2 = node(nodeIdGenerator.nextId(CursorContext.NULL_CONTEXT), false, propId, label1);
                 property(propId, NULL, NULL, propertyValue(propertyKey1, value));
                 indexValue(index, nodeId2, value);
+            }
+        }
+
+        // when
+        checkIndexed(nodeId);
+
+        // then
+        expect(
+                ConsistencyReport.NodeConsistencyReport.class,
+                report -> report.uniqueIndexNotUnique(any(), any(), anyLong()));
+    }
+
+    @Test
+    void shouldReportNotUniquelyIndexedInDifferentNumericRepresentations() throws Exception {
+        // The index treats 1 and 1.0 as the same value, so a uniqueness constraint must not let both in,
+        // and the consistency checker must report them if they got in anyway.
+        LabelSchemaDescriptor descriptor = forLabel(label1, propertyKey1);
+        var index = uniqueIndex(descriptor);
+        long nodeId;
+        IdGenerator propertyIdGenerator = propertyStore.getIdGenerator();
+        IdGenerator nodeIdGenerator = nodeStore.getIdGenerator();
+        try (AutoCloseable ignored = tx()) {
+            Value first = intValue(1);
+            Value second = doubleValue(1.0);
+            // (N1) indexed w/ property A
+            {
+                long propId = propertyIdGenerator.nextId(CursorContext.NULL_CONTEXT);
+                nodeId = node(nodeIdGenerator.nextId(CursorContext.NULL_CONTEXT), false, propId, label1);
+                property(propId, NULL, NULL, propertyValue(propertyKey1, first));
+                indexValue(index, nodeId, first);
+            }
+            // (N2) indexed w/ property A, in a different representation of the same value
+            {
+                long propId = propertyIdGenerator.nextId(CursorContext.NULL_CONTEXT);
+                long nodeId2 = node(nodeIdGenerator.nextId(CursorContext.NULL_CONTEXT), false, propId, label1);
+                property(propId, NULL, NULL, propertyValue(propertyKey1, second));
+                indexValue(index, nodeId2, second);
             }
         }
 
