@@ -403,30 +403,35 @@ public class DetachedLogTailScanner {
                                     new PostCheckpointInfo(
                                             startEntry.getAppendIndex(),
                                             startEntry.kernelVersion().version(),
+                                            true,
                                             false,
                                             termProvider);
                                 case LogEntryChunkStart chunkStart ->
                                     new PostCheckpointInfo(
                                             chunkStart.getAppendIndex(),
                                             chunkStart.kernelVersion().version(),
+                                            true,
                                             false,
                                             termProvider);
                                 case LogEntryRollback rollback ->
                                     new PostCheckpointInfo(
                                             rollback.getAppendIndex(),
                                             rollback.kernelVersion().version(),
+                                            true,
                                             false,
                                             termProvider);
                                 case LogEntryEmpty empty ->
                                     new PostCheckpointInfo(
                                             empty.getAppendIndex(),
                                             empty.kernelVersion().version(),
+                                            true,
                                             false,
                                             termProvider);
                                 default ->
                                     new PostCheckpointInfo(
                                             UNKNOWN_APPEND_INDEX,
                                             logEntry.kernelVersion().version(),
+                                            false,
                                             true,
                                             termProvider);
                             };
@@ -455,7 +460,7 @@ public class DetachedLogTailScanner {
                 corruptedTransactionLogs = true;
             }
         }
-        return new PostCheckpointInfo(UNKNOWN_APPEND_INDEX, NO_ENTRY, corruptedTransactionLogs, termProvider);
+        return new PostCheckpointInfo(UNKNOWN_APPEND_INDEX, NO_ENTRY, false, corruptedTransactionLogs, termProvider);
     }
 
     private CheckpointInfo loadConsensusIndexIfNeeded(LogFile logFile, CheckpointInfo checkpoint) throws IOException {
@@ -670,9 +675,13 @@ public class DetachedLogTailScanner {
     }
 
     private record PostCheckpointInfo(
-            long appendIndex, byte kernelVersion, boolean corruptedLogs, LogTermProvider logTermProvider) {
+            long appendIndex,
+            byte kernelVersion,
+            boolean entryFound,
+            boolean corruptedLogs,
+            LogTermProvider logTermProvider) {
         public boolean isPresent() {
-            return (appendIndex >= BASE_APPEND_INDEX) || corruptedLogs;
+            return entryFound || corruptedLogs;
         }
 
         public byte getEntryVersion() {
@@ -699,7 +708,13 @@ public class DetachedLogTailScanner {
         }
 
         PostCheckpointInfo toPostCheckpointInfo(LogTermProvider fallbackTermProvider) {
-            return new PostCheckpointInfo(getAppendIndex(), getEntryVersion(), corruptedLogs, fallbackTermProvider);
+            long appendIndex = getAppendIndex();
+            return new PostCheckpointInfo(
+                    appendIndex,
+                    getEntryVersion(),
+                    appendIndex >= BASE_APPEND_INDEX,
+                    corruptedLogs,
+                    fallbackTermProvider);
         }
 
         private long getAppendIndex() {

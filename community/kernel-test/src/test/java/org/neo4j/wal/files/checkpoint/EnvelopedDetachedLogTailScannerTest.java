@@ -45,6 +45,7 @@ import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.impl.api.TestCommand;
 import org.neo4j.kernel.impl.api.TestCommandReaderFactory;
 import org.neo4j.kernel.lifecycle.LifeSupport;
+import org.neo4j.storageengine.AppendIndexProvider;
 import org.neo4j.storageengine.api.Leases;
 import org.neo4j.storageengine.api.LogMetadataProvider;
 import org.neo4j.storageengine.api.StoreId;
@@ -87,6 +88,11 @@ public class EnvelopedDetachedLogTailScannerTest {
     }
 
     private WALService setupLogFiles(long rotationThreshold) throws IOException {
+        return setupLogFiles(rotationThreshold, null);
+    }
+
+    private WALService setupLogFiles(long rotationThreshold, AppendIndexProvider appendIndexProvider)
+            throws IOException {
         var storeId = new StoreId(1, 2, "engine-1", "format-1", 3, 4);
         var config = Config.newBuilder()
                 .set(
@@ -101,6 +107,7 @@ public class EnvelopedDetachedLogTailScannerTest {
                 .withRotationThreshold(rotationThreshold)
                 .withEnvelopeSegmentBlockSizeBytes(SEGMENT_BLOCK_SIZE_BYTES)
                 .withConfig(config)
+                .withAppendIndexProvider(appendIndexProvider)
                 .build();
     }
 
@@ -138,6 +145,36 @@ public class EnvelopedDetachedLogTailScannerTest {
         var logFiles = setupLogFiles();
         var logTailInformation = logFiles.getTailMetadata();
         assertThat(logTailInformation.getLastCheckPoint()).isEmpty();
+        assertThat(logTailInformation.isRecoveryRequired()).isTrue();
+    }
+
+    @Test
+    void noCheckpointWithFirstEntryAtAppendIndexZeroShouldRequireRecovery() throws IOException {
+        // Merged logs start at append index 0, which must not be mistaken for an unknown append index.
+        var logLifeCycle = new LifeSupport();
+        var logFiles = setupLogFiles(4096L, new AppendIndexProvider() {
+            @Override
+            public long nextAppendIndex() {
+                return 0;
+            }
+
+            @Override
+            public long getLastAppendIndex() {
+                return -1;
+            }
+        });
+        try {
+            logLifeCycle.start();
+            logLifeCycle.add(logFiles);
+            var logWriter = (TransactionLogWriter) logFiles.getLogFile().getTransactionLogWriter();
+            writeTxEntries(logWriter.getWriter(), 1, 0, BASE_CHECKSUM);
+        } finally {
+            logLifeCycle.shutdown();
+        }
+
+        var logTailInformation = (LogTailInformation) setupLogFiles().getTailMetadata();
+        assertThat(logTailInformation.getLastCheckPoint()).isEmpty();
+        assertThat(logTailInformation.hasRecordsToRecover()).isTrue();
         assertThat(logTailInformation.isRecoveryRequired()).isTrue();
     }
 
