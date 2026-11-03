@@ -193,43 +193,33 @@ public final class NumberValues {
         return -compareDoubleAgainstLong(rhs, lhs);
     }
 
-    public static boolean numbersEqual(IntegralArray lhs, IntegralArray rhs) {
-        int length = lhs.intSize();
-        if (length != rhs.intSize()) {
-            return false;
+    /**
+     * Whether {@link #compareDoubleAgainstLong} finds {@code value} equal to some long,
+     * i.e. whether {@link #equalLongCandidate} returns a long the index treats as equal to {@code value}.
+     * False for fractional values, -0.0, NaN, infinities, and magnitudes from 2^63.
+     */
+    public static boolean hasEqualLong(double value) {
+        double magnitude = Math.abs(value);
+        if (magnitude < 0x1p53) {
+            return Double.compare(value, (long) value) == 0;
         }
-        for (int i = 0; i < length; i++) {
-            if (lhs.longValue(i) != rhs.longValue(i)) {
-                return false;
-            }
-        }
-        return true;
+        // From 2^53 to 2^63 every double is integral and its shortest round-trip decimal fits in a long,
+        // so the comparison always finds it equal to that decimal as a long. NaN and infinities fail both
+        // magnitude checks.
+        return magnitude < 0x1p63;
     }
 
-    public static boolean numbersEqual(FloatingPointArray lhs, FloatingPointArray rhs) {
-        int length = lhs.intSize();
-        if (length != rhs.intSize()) {
-            return false;
-        }
-        for (int i = 0; i < length; i++) {
-            if (lhs.doubleValue(i) != rhs.doubleValue(i)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    public static boolean numbersEqual(FloatingPointArray fps, IntegralArray ins) {
-        int length = ins.intSize();
-        if (length != fps.intSize()) {
-            return false;
-        }
-        for (int i = 0; i < length; i++) {
-            if (!numbersEqual(fps.doubleValue(i), ins.longValue(i))) {
-                return false;
-            }
-        }
-        return true;
+    /**
+     * Returns the only long that {@link #compareDoubleAgainstLong} can find equal to {@code value},
+     * provided {@link #hasEqualLong} is true; otherwise the truncation of {@code value},
+     * which the index does not treat as equal.
+     */
+    public static long equalLongCandidate(double value) {
+        double magnitude = Math.abs(value);
+        // From 2^53 the comparison uses the shortest decimal that round-trips, not the exact value.
+        return magnitude >= 0x1p53 && magnitude < 0x1p63
+                ? BigDecimal.valueOf(value).longValue()
+                : (long) value;
     }
 
     public static int compareIntegerArrays(IntegralArray a, IntegralArray b) {

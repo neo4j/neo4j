@@ -20,6 +20,7 @@
 package org.neo4j.kernel.impl.api.integrationtest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.neo4j.internal.kernel.api.PropertyIndexQuery.exact;
 
@@ -39,6 +40,7 @@ import org.neo4j.internal.schema.LabelSchemaDescriptor;
 import org.neo4j.internal.schema.SchemaDescriptors;
 import org.neo4j.kernel.api.KernelTransaction;
 import org.neo4j.kernel.api.StatementConstants;
+import org.neo4j.kernel.api.exceptions.schema.UniquePropertyValueValidationException;
 import org.neo4j.kernel.impl.locking.forseti.ForsetiClient;
 import org.neo4j.test.OtherThreadExecutor;
 import org.neo4j.test.Race;
@@ -228,6 +230,50 @@ class NodeGetUniqueFromIndexSeekIT extends KernelIntegrationTest {
             commit();
             future.get();
         }
+    }
+
+    @Test
+    void shouldBlockCreatorOfEqualValueInOtherRepresentationAfterLockingMiss() throws Exception {
+        IndexDescriptor index = createUniquenessConstraint(labelId, propertyId1);
+
+        Write write = dataWriteInNewTransaction();
+        try (NodeValueIndexCursor cursor = kernelTransaction
+                .cursors()
+                .allocateNodeValueIndexCursor(kernelTransaction.cursorContext(), kernelTransaction.memoryTracker())) {
+            long foundId = kernelTransaction
+                    .dataRead()
+                    .lockingNodeUniqueIndexSeek(
+                            kernelTransaction.dataRead().indexReadSession(index),
+                            cursor,
+                            exact(propertyId1, Values.doubleValue(42.0)));
+            assertTrue(isNoSuchNode(foundId));
+        }
+
+        try (OtherThreadExecutor other = new OtherThreadExecutor("Transaction Thread 2")) {
+            var future = other.executeDontWait(() -> {
+                try (KernelTransaction tx =
+                        kernel.beginTransaction(KernelTransaction.Type.IMPLICIT, LoginContext.AUTH_DISABLED)) {
+                    Write otherWrite = tx.dataWrite();
+                    long nodeId = otherWrite.nodeCreate();
+                    otherWrite.nodeAddLabel(nodeId, labelId);
+                    otherWrite.nodeSetProperty(nodeId, propertyId1, Values.longValue(42));
+                    tx.commit();
+                    return true;
+                } catch (UniquePropertyValueValidationException e) {
+                    return false;
+                }
+            });
+            other.waitUntilWaiting(details -> details.isAt(ForsetiClient.class, "acquireExclusive"));
+
+            long nodeId = write.nodeCreate();
+            write.nodeAddLabel(nodeId, labelId);
+            write.nodeSetProperty(nodeId, propertyId1, Values.doubleValue(42.0));
+            commit();
+
+            assertFalse(future.get());
+        }
+        assertEquals(1, countNodes(newTransaction()));
+        commit();
     }
 
     @Test

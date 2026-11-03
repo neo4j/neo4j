@@ -28,9 +28,12 @@ import static org.neo4j.graphdb.RelationshipType.withName;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.neo4j.exceptions.InvalidArgumentException;
 import org.neo4j.graphdb.ConstraintViolationException;
 import org.neo4j.graphdb.GraphDatabaseService;
@@ -39,6 +42,7 @@ import org.neo4j.graphdb.RelationshipType;
 import org.neo4j.graphdb.Transaction;
 import org.neo4j.graphdb.schema.ConstraintCreator;
 import org.neo4j.graphdb.schema.Schema;
+import org.neo4j.kernel.impl.locking.forseti.ForsetiClient;
 import org.neo4j.test.extension.ImpermanentDbmsExtension;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.OtherThread;
@@ -71,21 +75,30 @@ public class UniquenessConstraintValidationConcurrencyIT {
     }
 
     @ParameterizedTest
-    @EnumSource(EntityControl.class)
-    void shouldPreventConcurrentCreationOfConflictingData(EntityControl entityControl) throws Exception {
+    @MethodSource("conflictingValues")
+    void shouldPreventConcurrentCreationOfConflictingData(
+            EntityControl entityControl, Object value, Object conflictingValue) throws Exception {
         createTestConstraint(entityControl);
 
         Future<Boolean> result;
         try (var tx = database.beginTx()) {
-            entityControl.createEntityWithTokenAndProp(tx, VALUE);
+            entityControl.createEntityWithTokenAndProp(tx, value);
             try {
-                result = otherThread.execute(createEntity(entityControl, VALUE));
+                result = otherThread.execute(createEntity(entityControl, conflictingValue));
             } finally {
                 waitUntilWaiting();
             }
             tx.commit();
         }
         assertFalse(result.get(), "entity creation should fail");
+    }
+
+    static Stream<Arguments> conflictingValues() {
+        return Stream.of(
+                Arguments.of(EntityControl.NODE, VALUE, VALUE),
+                Arguments.of(EntityControl.RELATIONSHIP, VALUE, VALUE),
+                Arguments.of(EntityControl.NODE, 42L, 42.0d),
+                Arguments.of(EntityControl.NODE, 42.0d, 42L));
     }
 
     @ParameterizedTest
@@ -133,13 +146,13 @@ public class UniquenessConstraintValidationConcurrencyIT {
 
     private void waitUntilWaiting() {
         try {
-            otherThread.get().waitUntilWaiting();
+            otherThread.get().waitUntilWaiting(details -> details.isAt(ForsetiClient.class, "acquireExclusive"));
         } catch (TimeoutException e) {
             throw new RuntimeException(e);
         }
     }
 
-    public Callable<Boolean> createEntity(EntityControl entityControl, String propertyValue) {
+    public Callable<Boolean> createEntity(EntityControl entityControl, Object propertyValue) {
         return () -> {
             try (Transaction tx = database.beginTx()) {
                 entityControl.createEntityWithTokenAndProp(tx, propertyValue);
@@ -160,7 +173,7 @@ public class UniquenessConstraintValidationConcurrencyIT {
             }
 
             @Override
-            void createEntityWithTokenAndProp(Transaction tx, String value) {
+            void createEntityWithTokenAndProp(Transaction tx, Object value) {
                 tx.createNode(label(TOKEN)).setProperty(KEY, value);
             }
         },
@@ -171,7 +184,7 @@ public class UniquenessConstraintValidationConcurrencyIT {
             }
 
             @Override
-            void createEntityWithTokenAndProp(Transaction tx, String value) {
+            void createEntityWithTokenAndProp(Transaction tx, Object value) {
                 Node node = tx.createNode();
                 node.createRelationshipTo(node, RelationshipType.withName(TOKEN))
                         .setProperty(KEY, value);
@@ -180,6 +193,6 @@ public class UniquenessConstraintValidationConcurrencyIT {
 
         abstract ConstraintCreator constraint(Schema schema);
 
-        abstract void createEntityWithTokenAndProp(Transaction tx, String value);
+        abstract void createEntityWithTokenAndProp(Transaction tx, Object value);
     }
 }

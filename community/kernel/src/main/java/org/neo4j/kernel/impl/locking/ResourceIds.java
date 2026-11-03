@@ -21,7 +21,11 @@ package org.neo4j.kernel.impl.locking;
 
 import org.neo4j.hashing.HashFunction;
 import org.neo4j.internal.kernel.api.PropertyIndexQuery;
+import org.neo4j.values.storable.FloatingPointArray;
+import org.neo4j.values.storable.FloatingPointValue;
+import org.neo4j.values.storable.NumberValues;
 import org.neo4j.values.storable.Value;
+import org.neo4j.values.storable.Values;
 
 public final class ResourceIds {
     // The hash code function we use for index entries and schema names, since Neo4j 4.0.
@@ -31,7 +35,9 @@ public final class ResourceIds {
     private ResourceIds() {}
 
     /**
-     * Produces a 64-bit hashcode for locking index entries.
+     * Produces a 64-bit hashcode for locking index entries. Predicates the index finds equal produce the same id,
+     * except text or text arrays containing unpaired surrogates, and FLOAT32/FLOAT64 vectors whose coordinates
+     * differ only in the sign of zero.
      */
     public static long indexEntryResourceId(int labelId, PropertyIndexQuery.ExactPredicate... predicates) {
         return indexEntryResourceId_4_x(labelId, predicates);
@@ -60,10 +66,32 @@ public final class ResourceIds {
         for (PropertyIndexQuery.ExactPredicate predicate : predicates) {
             int propertyKeyId = predicate.propertyKeyId();
             hash = HASH_40.update(hash, propertyKeyId);
-            Value value = predicate.value();
+            Value value = lockKey(predicate.value());
             hash = value.updateHash(HASH_40, hash);
         }
 
         return HASH_40.finalise(hash);
+    }
+
+    /**
+     * Returns the integral form of a floating-point value or array if the index finds it equal to one, else the value.
+     */
+    private static Value lockKey(Value value) {
+        if (value instanceof FloatingPointValue fp) {
+            double d = fp.doubleValue();
+            return NumberValues.hasEqualLong(d) ? Values.longValue(NumberValues.equalLongCandidate(d)) : value;
+        }
+        if (value instanceof FloatingPointArray fa) {
+            long[] longs = new long[fa.intSize()];
+            for (int i = 0; i < longs.length; i++) {
+                double d = fa.doubleValue(i);
+                if (!NumberValues.hasEqualLong(d)) {
+                    return value;
+                }
+                longs[i] = NumberValues.equalLongCandidate(d);
+            }
+            return Values.longArray(longs);
+        }
+        return value;
     }
 }

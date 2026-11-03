@@ -91,4 +91,73 @@ class NumberValuesTest {
 
         assertThat(hash(bytes)).isEqualTo(hash(shorts));
     }
+
+    // hasEqualLong and equalLongCandidate must agree with compareDoubleAgainstLong
+    @Test
+    void shouldKeepHasEqualLongAndEqualLongCandidateInAgreementWithCompareDoubleAgainstLong() {
+        assertAgreementWithComparison(
+                0.0,
+                -0.0,
+                0.5,
+                -0.5,
+                1.5,
+                42.0,
+                -42.0,
+                Double.NaN,
+                Double.MIN_VALUE,
+                Double.POSITIVE_INFINITY,
+                Double.NEGATIVE_INFINITY,
+                Double.MAX_VALUE,
+                0x1p53,
+                Math.nextDown(0x1p53),
+                Math.nextUp(0x1p53),
+                -0x1p53,
+                Math.nextUp(-0x1p53),
+                Math.nextDown(-0x1p53),
+                0x1p60,
+                Math.nextDown(0x1p60),
+                Math.nextUp(0x1p60),
+                -0x1p60,
+                Math.nextDown(-0x1p60),
+                Math.nextUp(-0x1p60),
+                0x1p63,
+                Math.nextDown(0x1p63),
+                Math.nextUp(0x1p63),
+                -0x1p63,
+                Math.nextUp(-0x1p63),
+                Math.nextDown(-0x1p63),
+                (double) Long.MAX_VALUE,
+                (double) Long.MIN_VALUE,
+                1e100,
+                -1e100);
+
+        Random random = new Random(42);
+        for (int i = 0; i < 10_000; i++) {
+            assertAgreementWithComparison((double) random.nextLong());
+            assertAgreementWithComparison(Double.longBitsToDouble(random.nextLong()));
+            assertAgreementWithComparison(random.nextDouble() * Math.pow(2.0, random.nextInt(-20, 70)));
+        }
+    }
+
+    private static void assertAgreementWithComparison(double... values) {
+        for (double value : values) {
+            long candidate = NumberValues.equalLongCandidate(value);
+            boolean comparisonFindsEqual = NumberValues.compareDoubleAgainstLong(value, candidate) == 0;
+            assertThat(NumberValues.hasEqualLong(value))
+                    .as("hasEqualLong(%s) should agree with compareDoubleAgainstLong(%s, %d)", value, value, candidate)
+                    .isEqualTo(comparisonFindsEqual);
+            if (comparisonFindsEqual) {
+                assertThat(NumberValues.compareDoubleAgainstLong(value, candidate - 1))
+                        .as(
+                                "compareDoubleAgainstLong(%s, %d) should not find a neighbour long equal",
+                                value, candidate - 1)
+                        .isNotEqualTo(0);
+                assertThat(NumberValues.compareDoubleAgainstLong(value, candidate + 1))
+                        .as(
+                                "compareDoubleAgainstLong(%s, %d) should not find a neighbour long equal",
+                                value, candidate + 1)
+                        .isNotEqualTo(0);
+            }
+        }
+    }
 }

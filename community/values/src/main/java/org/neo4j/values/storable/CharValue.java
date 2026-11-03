@@ -72,8 +72,9 @@ public final class CharValue extends TextValue {
     }
 
     public static long updateHash(HashFunction hashFunction, long hash, char value) {
-        hash = hashFunction.update(hash, value);
-        return hashFunction.update(hash, 1); // Pretend we're a string of length 1.
+        // Pretend we're a string of length 1.
+        hash = hashFunction.update(hash, (long) value << 32);
+        return hashFunction.update(hash, 1);
     }
 
     @Override
