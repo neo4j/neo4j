@@ -45,7 +45,7 @@ public interface TransactionStateBehaviour {
     boolean useIndexCommands();
 
     /**
-     * @return whether the storage engine persists an ontology set via {@code Write#setOntology}.
+     * @return whether the storage engine persists an ontology set via {@code SchemaWrite#setOntology}.
      */
     default boolean supportsOntology() {
         return false;

@@ -30,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -92,7 +91,6 @@ import org.neo4j.internal.schema.constraints.ConstraintDescriptorFactory;
 import org.neo4j.internal.schema.constraints.IndexBackedConstraintDescriptor;
 import org.neo4j.internal.schema.constraints.UniquenessConstraintDescriptor;
 import org.neo4j.kernel.api.schema.index.TestIndexDescriptorFactory;
-import org.neo4j.kernel.impl.api.chunk.ChunkSink;
 import org.neo4j.kernel.impl.api.chunk.ChunkedTransactionSink;
 import org.neo4j.kernel.impl.transaction.tracing.TransactionEvent;
 import org.neo4j.memory.LocalMemoryTracker;
@@ -763,6 +761,25 @@ class TxStateTest {
         assertThat(visitedOntologyChanges()).isEmpty();
     }
 
+    @Test
+    void shouldRejectOntologyInChunkedState() {
+        state.markAsMultiChunk();
+
+        assertThatThrownBy(() -> state.setOntology("x"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessage("cannot set the ontology on a multi-chunk transaction");
+        assertThat(state.hasOntologyChange()).isFalse();
+    }
+
+    @Test
+    void shouldNotChunkAfterOntologyChange() {
+        state.setOntology("x");
+
+        assertThatThrownBy(() -> state.nodeDoCreate(1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("cannot perform data changes after setting the ontology");
+    }
+
     private List<String> visitedOntologyChanges() throws Exception {
         var visited = new ArrayList<String>();
         state.accept(new TxStateVisitor.Adapter() {
@@ -1344,27 +1361,6 @@ class TxStateTest {
 
         assertTrue(state.hasDataChanges());
         assertTrue(state.hasChanges());
-    }
-
-    @Test
-    void shouldNotOfferChunkWhileOntologyChangeIsPending() {
-        var chunkWriter = mock(ChunkSink.class);
-        var chunkedState = new TxState(
-                collectionsFactory,
-                memoryTracker,
-                TransactionStateBehaviour.DEFAULT_BEHAVIOUR,
-                ApplyEnrichmentStrategy.NO_ENRICHMENT,
-                chunkWriter,
-                TxStateMemoryConsumer.EMPTY_CONSUMER,
-                TransactionEvent.NULL);
-
-        chunkedState.nodeDoCreate(1);
-        verify(chunkWriter).write(chunkedState, TransactionEvent.NULL);
-
-        chunkedState.setOntology("value");
-        chunkedState.nodeDoCreate(2);
-        chunkedState.nodeDoDelete(1);
-        verifyNoMoreInteractions(chunkWriter);
     }
 
     @Test

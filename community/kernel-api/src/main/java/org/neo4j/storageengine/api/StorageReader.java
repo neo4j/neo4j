@@ -34,6 +34,7 @@ import org.neo4j.internal.schema.constraints.IndexBackedConstraintDescriptor;
 import org.neo4j.internal.schema.constraints.TypeConstraintDescriptor;
 import org.neo4j.io.pagecache.context.CursorContext;
 import org.neo4j.memory.MemoryTracker;
+import org.neo4j.storageengine.OntologyNotSupportedException;
 import org.neo4j.storageengine.api.cursor.StoreCursors;
 
 /**
@@ -202,9 +203,10 @@ public interface StorageReader extends AutoCloseable, StorageSchemaReader {
     TokenNameLookup tokenNameLookup();
 
     /**
-     * @return the committed ontology, or {@code null} if none is set or the engine does not support it.
+     * @return the committed ontology, or {@code null} if none is set.
+     * @throws OntologyNotSupportedException if the engine does not support ontologies.
      */
     default String ontology() {
-        return null;
+        throw new OntologyNotSupportedException();
     }
 }

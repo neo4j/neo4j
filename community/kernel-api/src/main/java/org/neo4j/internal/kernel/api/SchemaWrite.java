@@ -35,6 +35,7 @@ import org.neo4j.internal.schema.RelationshipEndpointLabelSchemaDescriptor;
 import org.neo4j.internal.schema.SchemaDescriptor;
 import org.neo4j.internal.schema.constraints.DefaultValue;
 import org.neo4j.internal.schema.constraints.PropertyTypeSet;
+import org.neo4j.storageengine.OntologyNotSupportedException;
 
 /**
  * Surface for creating and dropping indexes and constraints.
@@ -195,4 +196,11 @@ public interface SchemaWrite {
      * @param canDropDependent if the drop is allowed to drop a dependent constraint
      */
     void constraintDrop(ConstraintDescriptor constraint, boolean canDropDependent) throws SchemaKernelException;
+
+    /**
+     * Replace the ontology of this database. {@code null} or an empty string clears it.
+     * Requires schema write privilege and a storage engine that supports it.
+     * @throws OntologyNotSupportedException if the storage engine does not support ontologies.
+     */
+    void setOntology(String value);
 }

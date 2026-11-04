@@ -154,4 +154,10 @@ public class RestrictedSchemaWrite implements SchemaWrite {
         securityAuthorizationHandler.assertSchemaWrites(securityContext, PrivilegeAction.DROP_CONSTRAINT);
         inner.constraintDrop(constraint, canDropDependent);
     }
+
+    @Override
+    public void setOntology(String value) {
+        securityAuthorizationHandler.assertSchemaWrites(securityContext, PrivilegeAction.CREATE_INDEX);
+        inner.setOntology(value);
+    }
 }

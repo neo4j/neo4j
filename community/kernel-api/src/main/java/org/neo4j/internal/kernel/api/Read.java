@@ -25,6 +25,7 @@ import org.neo4j.internal.kernel.api.exceptions.schema.IndexNotFoundKernelExcept
 import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.internal.schema.IndexOrder;
 import org.neo4j.io.pagecache.context.CursorContext;
+import org.neo4j.storageengine.OntologyNotSupportedException;
 import org.neo4j.storageengine.api.PropertySelection;
 import org.neo4j.storageengine.api.Reference;
 import org.neo4j.storageengine.api.RelationshipSelection;
@@ -439,6 +440,7 @@ public interface Read {
 
     /**
      * @return the ontology, including a change made in the current transaction, or {@code null} if none is set.
+     * @throws OntologyNotSupportedException if the engine does not support ontologies.
      */
     String ontology();
 

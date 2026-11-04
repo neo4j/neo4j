@@ -34,6 +34,7 @@ import org.neo4j.internal.schema.SchemaState;
 import org.neo4j.internal.schema.constraints.KeyConstraintDescriptor;
 import org.neo4j.internal.schema.constraints.UniquenessConstraintDescriptor;
 import org.neo4j.memory.MemoryTracker;
+import org.neo4j.storageengine.OntologyNotSupportedException;
 import org.neo4j.storageengine.api.ConstraintRuleAccessor;
 import org.neo4j.storageengine.api.StorageProperty;
 import org.neo4j.storageengine.api.cursor.StoreCursors;
@@ -245,6 +246,6 @@ class TransactionToRecordStateVisitor extends TxStateVisitor.Adapter {
 
     @Override
     public void visitOntologyChange(String after) {
-        throw new UnsupportedOperationException("The ontology is not supported by the record format");
+        throw new OntologyNotSupportedException("The ontology is not supported by the record format");
     }
 }

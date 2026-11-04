@@ -522,9 +522,10 @@ public class TxState implements TransactionState {
 
     private void checkChunk() {
         // A chunk commit releases the locks, and the exclusive ontology lock must be held until the real commit.
-        if (!ontologyChanged) {
-            chunkWriter.write(this, transactionEvent);
+        if (ontologyChanged) {
+            throw new IllegalStateException("cannot perform data changes after setting the ontology");
         }
+        chunkWriter.write(this, transactionEvent);
     }
 
     @Override
@@ -1022,6 +1023,7 @@ public class TxState implements TransactionState {
 
     @Override
     public void setOntology(String value) {
+        assert !isMultiChunk : "cannot set the ontology on a multi-chunk transaction";
         ontologyChanged = true;
         ontology = value == null || value.isEmpty() ? null : value;
         changed();

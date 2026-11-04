@@ -1780,6 +1780,11 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .build();
 
     @Internal
+    @Description("A feature toggle behind which the ontology feature is developed")
+    public static final Setting<Boolean> ontology =
+            newBuilder("internal.dbms.feature_flag.ontology", BOOL, false).build();
+
+    @Internal
     @Description("A feature toggle behind which show setting feature is developed")
     public static final Setting<Boolean> show_setting =
             newBuilder("internal.dbms.show_setting", BOOL, true).build();

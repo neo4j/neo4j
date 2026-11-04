@@ -28,6 +28,7 @@ import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.FloatCoordinateTy
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.LocalCallables
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.MultipleDatabases
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.OidcCredentialForwarding
+import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.Ontology
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.RelationshipPropertyValueAccessRules
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.ScopeQueries
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature.SecretManager
@@ -176,6 +177,7 @@ object FrontEndCompilationPhases extends FrontEndCompilationPhases {
       GraphDatabaseInternalSettings.value_in_list_property -> ValueInListProperty.productPrefix,
       GraphDatabaseInternalSettings.user_tags_in_property_rules -> UserTagsInPropertyRules.productPrefix,
       GraphDatabaseInternalSettings.secrets_manager_enabled -> SecretManager.productPrefix,
+      GraphDatabaseInternalSettings.ontology -> Ontology.productPrefix,
       GraphDatabaseInternalSettings.cypher_float_coordinate_types_enabled -> FloatCoordinateTypes.productPrefix
     )
   }

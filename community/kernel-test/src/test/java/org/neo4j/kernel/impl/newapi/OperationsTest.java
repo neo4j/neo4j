@@ -107,6 +107,7 @@ import org.neo4j.logging.Level;
 import org.neo4j.logging.NullLogProvider;
 import org.neo4j.logging.SecurityLogHelper;
 import org.neo4j.scheduler.JobScheduler;
+import org.neo4j.storageengine.OntologyNotSupportedException;
 import org.neo4j.storageengine.api.CommandCreationContext;
 import org.neo4j.storageengine.api.PropertySelection;
 import org.neo4j.storageengine.api.StorageEngine;
@@ -405,7 +406,20 @@ abstract class OperationsTest {
     void setOntologyShouldFailWhenStorageEngineDoesNotSupportIt() {
         kernelVersion = KernelVersion.VERSION_ONTOLOGY_STORE;
 
-        assertThatThrownBy(() -> operations.setOntology("x")).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> operations.setOntology("x")).isInstanceOf(OntologyNotSupportedException.class);
+        verify(txState, never()).setOntology(any());
+        verify(locks, never()).acquireExclusive(any(), eq(ResourceType.ONTOLOGY), any(long[].class));
+    }
+
+    @Test
+    void setOntologyShouldFailAfterChunkCommit() {
+        kernelVersion = KernelVersion.VERSION_ONTOLOGY_STORE;
+        supportsOntology = true;
+        when(txState.isMultiChunk()).thenReturn(true);
+
+        assertThatThrownBy(() -> operations.setOntology("x"))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage("The ontology can not be set in a transaction that has already committed a chunk");
         verify(txState, never()).setOntology(any());
         verify(locks, never()).acquireExclusive(any(), eq(ResourceType.ONTOLOGY), any(long[].class));
     }
@@ -419,19 +433,6 @@ abstract class OperationsTest {
 
         verify(locks).acquireExclusive(any(), eq(ResourceType.ONTOLOGY), eq(0L));
         verify(txState).setOntology("x");
-    }
-
-    @Test
-    void setOntologyShouldFailWhenTransactionHasCommittedAChunk() {
-        kernelVersion = KernelVersion.VERSION_ONTOLOGY_STORE;
-        supportsOntology = true;
-        ((TxState) txState).markAsMultiChunk();
-
-        assertThatThrownBy(() -> operations.setOntology("x"))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("chunk");
-        verify(txState, never()).setOntology(any());
-        verify(locks, never()).acquireExclusive(any(), eq(ResourceType.ONTOLOGY), any(long[].class));
     }
 
     @Test

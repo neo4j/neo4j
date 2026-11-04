@@ -131,6 +131,10 @@ object SemanticFeature {
     override def name: String = "secret manager"
   }
 
+  case object Ontology extends SemanticFeature with FeatureToString {
+    override def name: String = "ontology"
+  }
+
   case object FloatCoordinateTypes extends SemanticFeature with FeatureToString {
     override def name: String = "BFLOAT16/FLOAT16 coordinate types"
   }
@@ -162,6 +166,7 @@ object SemanticFeature {
     ValueInListProperty,
     UserTagsInPropertyRules,
     SecretManager,
+    Ontology,
     FloatCoordinateTypes,
     VirtualGraph
   )

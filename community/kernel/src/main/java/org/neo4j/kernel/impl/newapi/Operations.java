@@ -200,6 +200,7 @@ import org.neo4j.scheduler.JobHandle;
 import org.neo4j.scheduler.JobHandles;
 import org.neo4j.scheduler.JobMonitoringParams;
 import org.neo4j.scheduler.JobScheduler;
+import org.neo4j.storageengine.OntologyNotSupportedException;
 import org.neo4j.storageengine.api.CommandCreationContext;
 import org.neo4j.storageengine.api.NodeIdAllocator;
 import org.neo4j.storageengine.api.PropertySelection;
@@ -3232,7 +3233,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         ktx.securityAuthorizationHandler().assertSchemaWrites(ktx.securityContext(), PrivilegeAction.CREATE_INDEX);
         assertSupportedInVersion(KernelVersion.VERSION_ONTOLOGY_STORE, "Setting the ontology");
         if (!transactionStateBehaviour.supportsOntology()) {
-            throw new UnsupportedOperationException("The ontology is not supported by this storage engine");
+            throw new OntologyNotSupportedException();
         }
         if (ktx.txState().isMultiChunk()) {
             throw new UnsupportedOperationException(
