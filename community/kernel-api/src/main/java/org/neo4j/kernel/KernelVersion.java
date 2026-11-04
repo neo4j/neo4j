@@ -140,7 +140,7 @@ public enum KernelVersion {
     public static final KernelVersion VERSION_CHECKPOINT_CONSENSUS_INDEX_INTRODUCED = V2026_10;
     public static final KernelVersion VERSION_CHECKPOINT_BATCH_CHECKSUM_INTRODUCED = V2026_11;
     public static final KernelVersion VERSION_TYPE_CONSTRAINT_DEFAULT_VALUE_INTRODUCED = GLORIOUS_FUTURE;
-    public static final KernelVersion VERSION_SPD_ALL_SHARDS_UPGRADE_COMMAND = GLORIOUS_FUTURE;
+    public static final KernelVersion VERSION_SPD_ALL_SHARDS_UPGRADE_COMMAND = V2026_11;
     public static final KernelVersion VERSION_VECTOR_INDEX_LIST_OF_VECTORS = GLORIOUS_FUTURE;
 
     // Keep updated each time there is an new schema rule added

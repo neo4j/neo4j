@@ -138,9 +138,9 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .build();
 
     @Internal
-    @Description("Trigger the upgrade at the clustering layer. Default is false")
+    @Description("Trigger the upgrade at the clustering layer")
     public static final Setting<Boolean> use_clustering_upgrade_mechanism = newBuilder(
-                    "internal.dbms.use_clustering_upgrade_mechanism", BOOL, false)
+                    "internal.dbms.use_clustering_upgrade_mechanism", BOOL, true)
             .build();
 
     @Internal
