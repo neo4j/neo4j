@@ -21,6 +21,7 @@ package org.neo4j.dbms.routing;
 
 import static org.neo4j.values.storable.Values.NO_VALUE;
 
+import java.util.Map;
 import java.util.Optional;
 import org.neo4j.configuration.connectors.BoltConnector;
 import org.neo4j.configuration.connectors.ConnectorPortRegister;
@@ -29,12 +30,27 @@ import org.neo4j.configuration.helpers.SocketAddress;
 import org.neo4j.configuration.helpers.SocketAddressParser;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.values.storable.TextValue;
+import org.neo4j.values.storable.Values;
 import org.neo4j.values.virtual.MapValue;
+import org.neo4j.values.virtual.MapValueBuilder;
 
 public class RoutingTableServiceHelpers {
     public static final String FROM_ALIAS_KEY = "alias";
     public static final String ADDRESS_CONTEXT_KEY = "address";
     public static final String POLICY_KEY = "policy";
+
+    /**
+     * Fills in whatever {@code routingContext} does not mention from the context the client supplied on connect.
+     * Keys present in {@code routingContext}, including explicit nulls, are kept.
+     */
+    public static MapValue withConnectionDefaults(MapValue routingContext, Map<String, String> connectionContext) {
+        if (connectionContext == null || connectionContext.isEmpty()) {
+            return routingContext;
+        }
+        var defaults = new MapValueBuilder();
+        connectionContext.forEach((key, value) -> defaults.add(key, Values.stringValue(value)));
+        return defaults.build().mergeMaps(routingContext);
+    }
 
     public static SocketAddress findClientProvidedAddress(MapValue routingContext) throws RoutingException {
         var value = Optional.ofNullable(routingContext.get(ADDRESS_CONTEXT_KEY)).filter(v -> v != NO_VALUE);

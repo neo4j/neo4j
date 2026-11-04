@@ -27,6 +27,7 @@ import static org.neo4j.internal.kernel.api.procs.DefaultParameterValue.nullValu
 import static org.neo4j.internal.kernel.api.procs.ProcedureSignature.procedureSignature;
 import static org.neo4j.values.storable.Values.NO_VALUE;
 
+import java.util.Map;
 import org.neo4j.collection.ResourceRawIterator;
 import org.neo4j.dbms.routing.RoutingException;
 import org.neo4j.dbms.routing.RoutingService;
@@ -96,7 +97,7 @@ public final class GetRoutingTableProcedure implements CallableProcedure {
         var routingContext = extractRoutingContext(input);
 
         try {
-            var result = routingService.route(databaseName, user, routingContext, false);
+            var result = routingService.route(databaseName, user, routingContext, connectionContext(ctx), false);
             log.info(
                     "Routing result for database %s and routing context %s is %s",
                     databaseName, routingContext, result);
@@ -105,6 +106,14 @@ public final class GetRoutingTableProcedure implements CallableProcedure {
             throw ProcedureException.generalProcedureExceptionNoCause(
                     signature.name().toString(), ex.status(), ex);
         }
+    }
+
+    private static Map<String, String> connectionContext(Context ctx) {
+        var transaction = ctx.internalTransactionOrNull();
+        if (transaction == null || transaction.routingInfo() == null) {
+            return Map.of();
+        }
+        return transaction.routingInfo().parameters();
     }
 
     private String extractDatabaseName(AnyValue[] input) {

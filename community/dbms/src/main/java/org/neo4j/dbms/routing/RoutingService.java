@@ -19,9 +19,26 @@
  */
 package org.neo4j.dbms.routing;
 
+import java.util.Map;
 import org.neo4j.values.virtual.MapValue;
 
 public interface RoutingService {
     RoutingResult route(String databaseName, String user, MapValue routingContext, boolean isDefaultDatabase)
             throws RoutingException;
+
+    /**
+     * Routes on behalf of a caller that is not the Bolt {@code ROUTE} message, such as the routing procedure.
+     *
+     * @param connectionContext the routing context the client supplied when establishing its connection. Implementations
+     *                          may use it to answer as {@code ROUTE} would have, but are not required to.
+     */
+    default RoutingResult route(
+            String databaseName,
+            String user,
+            MapValue routingContext,
+            Map<String, String> connectionContext,
+            boolean isDefaultDatabase)
+            throws RoutingException {
+        return route(databaseName, user, routingContext, isDefaultDatabase);
+    }
 }
