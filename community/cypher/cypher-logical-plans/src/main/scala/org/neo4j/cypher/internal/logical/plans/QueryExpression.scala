@@ -106,7 +106,9 @@ case class IntersectionMatchEntitySetQueryExpression[T](sets: Seq[MatchEntitySet
     IntersectionMatchEntitySetQueryExpression(sets.map(_.map(f)))
 
   def expression: T =
-    throw new NotImplementedError("expression not supplied for DisjunctionMatchEntitySetQueryExpression")
+    throw new NotImplementedError("expression not supplied for IntersectionMatchEntitySetQueryExpression")
+
+  override def expressions: Seq[T] = sets.flatMap(_.expressions)
 }
 
 case class PreparedEntityFilterExpression[T](expression: T) extends EntityFilterQueryExpression[T] {

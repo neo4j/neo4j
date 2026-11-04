@@ -2488,6 +2488,79 @@ abstract class VectorSearchPlanningIntegrationTestBase extends CypherPlannerTest
       .build()
   }
 
+  test("plan node vector search with COLLECT subquery in property filter") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (movie:Movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    WHERE movie.releaseYear IN COLLECT { MATCH (m:Movie) RETURN m.releaseYear }
+        |    LIMIT 5
+        |  )
+        |RETURN movie""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual
+      planner.planBuilder()
+        .produceResults("movie")
+        .apply()
+        .|.nodeVectorIndexSearch(
+          node = "movie",
+          labelNames = Seq("Movie"),
+          properties = moviePlotsProperties,
+          indexName = "moviePlots",
+          vector = "$embedding",
+          limit = "5",
+          propertyFilter = Some(composite(AllQueryExpression, many(varFor("anon_0")))),
+          argumentIds = Set("anon_0")
+        )
+        .rollUpApply("anon_0", "m.releaseYear")
+        .|.projection("m.releaseYear AS `m.releaseYear`")
+        .|.nodeByLabelScan("m", "Movie")
+        .argument()
+        .build()
+  }
+
+  test("plan undirected relationship vector search with COLLECT subqueries in both entity and property filters") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH ()-[r:ACTS_IN]-()
+        |  SEARCH r IN (
+        |    VECTOR INDEX actsInScript
+        |    FOR $embedding
+        |    WHERE id(r) IN COLLECT { MATCH ()-[r1:ACTS_IN]->() RETURN id(r1) }
+        |      AND r.workingDays IN COLLECT { MATCH ()-[r2:ACTS_IN]->() RETURN r2.workingDays }
+        |    LIMIT 5
+        |  )
+        |RETURN r""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual
+      planner.planBuilder()
+        .produceResults("r")
+        .apply()
+        .|.relationshipVectorIndexSearch(
+          pattern = "()-[r]-()",
+          typeNames = Seq("ACTS_IN"),
+          properties = actsInScriptProperties,
+          indexName = "actsInScript",
+          vector = "$embedding",
+          limit = "5",
+          entityFilter = matchEntities(varFor("anon_0")),
+          propertyFilter = Some(many(varFor("anon_1"))),
+          argumentIds = Set("anon_0", "anon_1")
+        )
+        .rollUpApply("anon_1", "r2.workingDays")
+        .|.projection("r2.workingDays AS `r2.workingDays`")
+        .|.relationshipTypeScan("()-[r2:ACTS_IN]->()")
+        .rollUpApply("anon_0", "id(r1)")
+        .|.projection("id(r1) AS `id(r1)`")
+        .|.relationshipTypeScan("()-[r1:ACTS_IN]->()")
+        .argument()
+        .build()
+  }
+
   test("should apply selectivities of inlined SEARCH predicates to vector search cardinality") {
     val planner = plannerBuilder().build()
 
@@ -3385,6 +3458,82 @@ abstract class VectorSearchWithComplexPatternPlanningIntegrationTestBase
       .filter(s"$movie1:Movie")
       .expandAll(s"($director0)-[:DIRECTED]->($movie1)")
       .nodeByLabelScan(director0, "Person")
+      .build()
+  }
+
+  test("explicit COLLECT entity filter from SEARCH WHERE is intersected with the implicit match-filter") {
+    val planner = plannerBuilder()
+      .enableDeduplicateNames(false)
+      .build()
+
+    val query =
+      """MATCH (p:Person)-[:ACTS_IN]->(movie:Movie)
+        |  SEARCH movie IN (
+        |    VECTOR INDEX moviePlots
+        |    FOR $embedding
+        |    WHERE id(movie) IN COLLECT { MATCH (p)-[:DIRECTED]->(m:Movie) RETURN id(m) }
+        |    LIMIT 10
+        |  )
+        |RETURN movie""".stripMargin
+
+    val unnamed0 = anonVarName(0)
+    val movie0 = "inner_movie".at(0)
+    val p1 = "inner_p".at(1)
+    val movie2 = "movie".at(2)
+    val candidateIds3 = "candidateIds".at(3)
+    val groups4 = "groups".at(4)
+    val group5 = "group".at(5)
+    val rows6 = "rows".at(6)
+    val record7 = "record".at(7)
+
+    val plan = planner.plan(CypherVersion.Cypher25, query).stripProduceResults
+    plan shouldEqual planner.subPlanBuilder()
+      .projection(s"$record7.$movie0 AS movie", s"$record7.$p1 AS p")
+      .unwind(s"$group5.$rows6 AS $record7")
+      .apply()
+      .|.valueHashJoin(s"$group5.$movie0 = $movie2")
+      .|.|.apply()
+      .|.|.|.nodeVectorIndexSearch(
+        node = movie2.unbacktick,
+        labelNames = Seq("Movie"),
+        properties = moviePlotsProperties,
+        indexName = "moviePlots",
+        vector = "$embedding",
+        limit = "10",
+        entityFilter = intersection(unnamed0.unbacktick.toVar, candidateIds3.unbacktick.toVar),
+        propertyFilter = Some(composite(AllQueryExpression, AllQueryExpression)),
+        argumentIds = Set(p1.unbacktick, candidateIds3.unbacktick, groups4.unbacktick, unnamed0.unbacktick)
+      )
+      .|.|.rollUpApply(unnamed0.unbacktick, "id(m)")
+      .|.|.|.projection("id(m) AS `id(m)`")
+      .|.|.|.filter("m:Movie")
+      .|.|.|.expandAll(s"($p1)-[:DIRECTED]->(m)")
+      .|.|.|.argument(p1.unbacktick)
+      .|.|.argument(p1.unbacktick, candidateIds3.unbacktick, groups4.unbacktick)
+      .|.unwind(s"$groups4 AS $group5")
+      .|.argument(p1.unbacktick, candidateIds3.unbacktick, groups4.unbacktick)
+      .aggregation(
+        Map(p1.unbacktick -> p1.unbacktick.toVar),
+        Map(
+          candidateIds3.unbacktick -> collectDistinctIds(id(movie0.unbacktick.toVar)),
+          groups4.unbacktick -> collect(mapOf(
+            movie0.unbacktick -> movie0.unbacktick.toVar,
+            rows6.unbacktick -> rows6.unbacktick.toVar
+          ))
+        )
+      )
+      .aggregation(
+        Map(p1.unbacktick -> p1.unbacktick.toVar, movie0.unbacktick -> movie0.unbacktick.toVar),
+        Map(
+          rows6.unbacktick -> collect(mapOf(
+            movie0.unbacktick -> movie0.unbacktick.toVar,
+            p1.unbacktick -> p1.unbacktick.toVar
+          ))
+        )
+      )
+      .filter(s"$movie0:Movie")
+      .expandAll(s"($p1)-[:ACTS_IN]->($movie0)")
+      .nodeByLabelScan(p1, "Person")
       .build()
   }
 

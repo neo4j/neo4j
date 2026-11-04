@@ -2194,6 +2194,9 @@ case class LogicalPlanProducer(
     // While we cannot have subqueries in limit expressions today, we apply the solver here as a precautionary measure,
     // should we change that restriction in the future.
     val rewrittenLimit = solver.solve(limit)
+    val rewrittenEntityFilter = maybeEntityFilter.map(_.map(solver.solve(_)))
+    val rewrittenFilter = maybeFilter.map(_.map(solver.solve(_)))
+    val entityFiltering = computeEntityFiltering(rewrittenEntityFilter, maybeMatchFilterConfig)
     val newArguments = solver.newArguments
     val allArgumentIds = argumentIds.union(newArguments)
 
@@ -2206,8 +2209,8 @@ case class LogicalPlanProducer(
         indexName = indexName,
         vector = rewrittenEmbedding,
         limit = rewrittenLimit,
-        entityFilter = computeEntityFiltering(maybeEntityFilter, maybeMatchFilterConfig),
-        maybePropertyFilter = maybeFilter,
+        entityFilter = entityFiltering,
+        maybePropertyFilter = rewrittenFilter,
         argumentIds = allArgumentIds
       )(idGen)
 
@@ -2437,6 +2440,9 @@ case class LogicalPlanProducer(
 
     val rewrittenEmbedding = solver.solve(embedding)
     val rewrittenLimit = solver.solve(limit)
+    val rewrittenEntityFilter = maybeEntityFilter.map(_.map(solver.solve(_)))
+    val rewrittenFilter = maybeFilter.map(_.map(solver.solve(_)))
+    val entityFiltering = computeEntityFiltering(rewrittenEntityFilter, maybeMatchFilterConfig)
     val newArguments = solver.newArguments
     val allArgumentIds = argumentIds.union(newArguments)
 
@@ -2453,8 +2459,8 @@ case class LogicalPlanProducer(
             indexName = indexName,
             vector = rewrittenEmbedding,
             limit = rewrittenLimit,
-            entityFilter = computeEntityFiltering(maybeEntityFilter, maybeMatchFilterConfig),
-            maybePropertyFilter = maybeFilter,
+            entityFilter = entityFiltering,
+            maybePropertyFilter = rewrittenFilter,
             argumentIds = allArgumentIds
           )(idGen)
         case _ => DirectedRelationshipVectorIndexSearch(
@@ -2467,8 +2473,8 @@ case class LogicalPlanProducer(
             indexName = indexName,
             vector = rewrittenEmbedding,
             limit = rewrittenLimit,
-            entityFilter = computeEntityFiltering(maybeEntityFilter, maybeMatchFilterConfig),
-            maybePropertyFilter = maybeFilter,
+            entityFilter = entityFiltering,
+            maybePropertyFilter = rewrittenFilter,
             argumentIds = allArgumentIds
           )(idGen)
       }
