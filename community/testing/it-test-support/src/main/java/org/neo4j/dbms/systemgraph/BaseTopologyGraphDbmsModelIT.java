@@ -153,7 +153,7 @@ public abstract class BaseTopologyGraphDbmsModelIT implements TopologyGraphDbmsM
                 relationship.setProperty(HOSTED_ON_INITIAL_PROPERTY, true);
             }
             if (mode == HostedOnMode.PRIMARY && raftMemberId != null) {
-                relationship.setProperty(HOSTED_ON_RAFT_MEMBER_ID_PROPERTY, raftMemberId.toString());
+                relationship.setProperty(HOSTED_ON_ALLOCATION_ID_PROPERTY, raftMemberId.toString());
             }
             tx.commit();
         }

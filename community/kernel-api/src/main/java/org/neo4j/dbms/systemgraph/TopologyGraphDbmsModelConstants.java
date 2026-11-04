@@ -133,7 +133,8 @@ public interface TopologyGraphDbmsModelConstants {
     String HOSTED_ON_INSTALLED_AT_PROPERTY = "installed_at";
     String HOSTED_ON_INITIAL_PROPERTY =
             "bootstrapper"; // the key and the value mismatch here, because of backward compatibility
-    String HOSTED_ON_RAFT_MEMBER_ID_PROPERTY = "raftMemberId";
+    String HOSTED_ON_ALLOCATION_ID_PROPERTY =
+            "raftMemberId"; // the key and the value mismatch here, because of backward compatibility
     String HOSTED_ON_MODE_PROPERTY = "mode";
     String WAS_HOSTED_ON_REMOVED_AT_PROPERTY = "removed_at";
     String WAS_HOSTED_ON_INITIAL_PROPERTY =
