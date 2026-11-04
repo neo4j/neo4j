@@ -188,6 +188,16 @@ class CypherQueryObfuscatorIT extends CypherITTestSuite {
     typedFullyObfuscatedText should include("$`OBFUSCATED STRING 2`") // ordinary literal redacted in the typed view
   }
 
+  test("SEARCH index name stays visible in every obfuscated view while other literals are redacted") {
+    val query = "MATCH (n) SEARCH n IN (VECTOR INDEX myIndex FOR n.embedding WHERE n.prop = 42 LIMIT 5) RETURN n"
+    val ob = obfuscatorFactory.obfuscatorForQuery(query, CypherVersion.Cypher25)
+    ob.fullyObfuscatedQuery(query, org.neo4j.values.virtual.MapValue.EMPTY, 0).text() should equal(
+      "MATCH (n) SEARCH n IN (VECTOR INDEX myIndex FOR n.embedding WHERE n.prop = ****** LIMIT 5) RETURN n"
+    )
+    // the index name must survive so that the obfuscated query still parses
+    ob.sensitiveObfuscatedQuery(query, org.neo4j.values.virtual.MapValue.EMPTY, 0).text() should equal(query)
+  }
+
   test("structural literals stay visible while a credential URL is redacted in every view") {
     val query = "LOAD CSV FROM 'ftp://user:password@host/file.csv' AS line FIELDTERMINATOR ';' RETURN line LIMIT 5"
     val expected = "LOAD CSV FROM ****** AS line FIELDTERMINATOR ';' RETURN line LIMIT 5"

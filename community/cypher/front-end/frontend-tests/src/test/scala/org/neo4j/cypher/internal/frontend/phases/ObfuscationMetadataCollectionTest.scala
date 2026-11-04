@@ -222,6 +222,33 @@ class ObfuscationMetadataCollectionTest extends CypherFunSuite with AstConstruct
     metadata.allLiteralOffsets should equal(metadata.sensitiveLiteralOffsets)
   }
 
+  test("the SEARCH index name is exempt from the all-literals view") {
+    val query = "MATCH (n) SEARCH n IN (VECTOR INDEX myIndex FOR n.embedding LIMIT 5) RETURN n"
+    val metadata = collect(parse(query), extractWith = None)
+    metadata.sensitiveLiteralOffsets shouldBe empty
+    metadata.allLiteralOffsets shouldBe empty
+  }
+
+  test("a backticked SEARCH index name is exempt") {
+    val query = "MATCH (n) SEARCH n IN (VECTOR INDEX `my index` FOR n.embedding LIMIT 5) RETURN n"
+    val metadata = collect(parse(query), extractWith = None)
+    metadata.allLiteralOffsets shouldBe empty
+  }
+
+  test("the SEARCH index name is exempt while WHERE literals are still collected") {
+    val query = "MATCH (n) SEARCH n IN (VECTOR INDEX myIndex FOR n.embedding WHERE n.prop = 42 LIMIT 5) RETURN n"
+    val metadata = collect(parse(query), extractWith = None)
+    metadata.sensitiveLiteralOffsets shouldBe empty
+    metadata.allLiteralOffsets.map(_.start(0)) should equal(Vector(query.indexOf("42")))
+  }
+
+  test("the FULLTEXT SEARCH index name is exempt while the analyzer literal is still collected") {
+    val query =
+      "MATCH (n) SEARCH n IN (FULLTEXT INDEX myIndex FOR n.description WITH ANALYZER 'english' LIMIT 10) RETURN n"
+    val metadata = collect(parse(query), extractWith = None)
+    metadata.allLiteralOffsets.map(_.start(0)) should equal(Vector(query.indexOf("'english'")))
+  }
+
   test("exemptions survive merged collector passes") {
     val query = "MATCH (n) WHERE n.prop = 1 RETURN n SKIP 2 LIMIT 3"
     val context = new ErrorCollectingContext(version)

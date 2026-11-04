@@ -16,6 +16,7 @@
  */
 package org.neo4j.cypher.internal.frontend.phases
 
+import org.neo4j.cypher.internal.ast.IndexSource
 import org.neo4j.cypher.internal.ast.Limit
 import org.neo4j.cypher.internal.ast.LoadCSV
 import org.neo4j.cypher.internal.ast.Skip
@@ -164,6 +165,10 @@ case object ObfuscationMetadataCollection
           SkipChildren(slicing.folder.treeFold(acc)(sensitiveOnly))
       case loadCsv: LoadCSV => acc =>
           SkipChildren(loadCsv.urlString.folder.treeFold(acc)(partial))
+      case indexSource: IndexSource => acc =>
+          SkipChildren(
+            indexSource.treeChildren.filterNot(_ eq indexSource.indexName).toSeq.folder.treeFold(acc)(partial)
+          )
       case literal: Literal => { case acc @ Offsets(sensitive, all) =>
         val sensitiveLiteral = literal.asSensitiveLiteral
         if (sensitiveLiteral.literalLength > 0) {
