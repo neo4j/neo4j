@@ -33,6 +33,7 @@ import static org.neo4j.configuration.SettingConstraints.max;
 import static org.neo4j.configuration.SettingConstraints.min;
 import static org.neo4j.configuration.SettingConstraints.range;
 import static org.neo4j.configuration.SettingConstraints.resolution;
+import static org.neo4j.configuration.SettingConstraints.valueDependency;
 import static org.neo4j.configuration.SettingImpl.newBuilder;
 import static org.neo4j.configuration.SettingValueParsers.BOOL;
 import static org.neo4j.configuration.SettingValueParsers.BYTES;
@@ -2554,6 +2555,13 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
     @Description("Feature toggle for license service procedures")
     public static final Setting<Boolean> license_management_enabled =
             newBuilder("internal.dbms.license.management_enabled", BOOL, false).build();
+
+    @Internal
+    @Description("Feature toggle for license token UDC")
+    public static final Setting<Boolean> license_management_udc_enabled = newBuilder(
+                    "internal.dbms.license.management_udc_enabled", BOOL, false)
+            .addConstraint(valueDependency(List.of(true), license_management_enabled))
+            .build();
 
     public static HeapEstimatorCacheConfig extractCustomHeapEstimatorCacheConfig(Config config) {
         return new HeapEstimatorCacheConfig(

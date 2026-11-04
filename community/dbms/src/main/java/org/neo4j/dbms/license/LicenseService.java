@@ -20,6 +20,7 @@
 package org.neo4j.dbms.license;
 
 import java.time.Instant;
+import java.util.Objects;
 import org.neo4j.graphdb.Transaction;
 import org.neo4j.kernel.lifecycle.Lifecycle;
 import org.neo4j.kernel.lifecycle.LifecycleAdapter;
@@ -57,7 +58,16 @@ public interface LicenseService extends Lifecycle {
                 String issuedFor,
                 Instant notBefore,
                 Instant expires)
-                implements Status {}
+                implements Status {
+            public License {
+                Objects.requireNonNull(type);
+                Objects.requireNonNull(state);
+                Objects.requireNonNull(identifier);
+                Objects.requireNonNull(issuedFor);
+                Objects.requireNonNull(notBefore);
+                Objects.requireNonNull(expires);
+            }
+        }
 
         record NoLicense() implements Status {}
     }
