@@ -53,6 +53,9 @@ import org.neo4j.cypher.internal.expressions.functions.CharacterLength
 import org.neo4j.cypher.internal.expressions.functions.Coalesce
 import org.neo4j.cypher.internal.expressions.functions.CollDistinct
 import org.neo4j.cypher.internal.expressions.functions.CollFlatten
+import org.neo4j.cypher.internal.expressions.functions.CollHasAllOf
+import org.neo4j.cypher.internal.expressions.functions.CollHasAnyOf
+import org.neo4j.cypher.internal.expressions.functions.CollHasNoneOf
 import org.neo4j.cypher.internal.expressions.functions.CollIndexOf
 import org.neo4j.cypher.internal.expressions.functions.CollInsert
 import org.neo4j.cypher.internal.expressions.functions.CollMax
@@ -1053,6 +1056,24 @@ case class CommunityExpressionConverter(
       case CollSort =>
         commands.expressions.CollSortFunction(
           self.toCommandExpression(id, invocation.arguments.head)
+        )
+      case CollHasAllOf =>
+        commands.expressions.CollHasAllOfFunction(
+          self.toCommandExpression(id, invocation.arguments.head),
+          self.toCommandExpression(id, invocation.arguments(1)),
+          id.x
+        )
+      case CollHasAnyOf =>
+        commands.expressions.CollHasAnyOfFunction(
+          self.toCommandExpression(id, invocation.arguments.head),
+          self.toCommandExpression(id, invocation.arguments(1)),
+          id.x
+        )
+      case CollHasNoneOf =>
+        commands.expressions.CollHasNoneOfFunction(
+          self.toCommandExpression(id, invocation.arguments.head),
+          self.toCommandExpression(id, invocation.arguments(1)),
+          id.x
         )
       case CollIndexOf =>
         commands.expressions.CollIndexOfFunction(

@@ -41,6 +41,9 @@ import org.neo4j.cypher.internal.expressions.functions.Cardinality
 import org.neo4j.cypher.internal.expressions.functions.Coalesce
 import org.neo4j.cypher.internal.expressions.functions.CollDistinct
 import org.neo4j.cypher.internal.expressions.functions.CollFlatten
+import org.neo4j.cypher.internal.expressions.functions.CollHasAllOf
+import org.neo4j.cypher.internal.expressions.functions.CollHasAnyOf
+import org.neo4j.cypher.internal.expressions.functions.CollHasNoneOf
 import org.neo4j.cypher.internal.expressions.functions.CollIndexOf
 import org.neo4j.cypher.internal.expressions.functions.CollInsert
 import org.neo4j.cypher.internal.expressions.functions.CollMax
@@ -171,6 +174,21 @@ object SemanticFunctionCheck extends SemanticAnalysisTooling {
         case CollFlatten =>
           checkFunctionTypeSignatures(semanticCheckContext, CollFlatten, invocation) ifOkChain {
             specifyType(CTAny.covariant, invocation)
+          }
+
+        case CollHasAllOf =>
+          checkFunctionTypeSignatures(semanticCheckContext, CollHasAllOf, invocation) ifOkChain {
+            specifyType(CTBoolean, invocation)
+          }
+
+        case CollHasAnyOf =>
+          checkFunctionTypeSignatures(semanticCheckContext, CollHasAnyOf, invocation) ifOkChain {
+            specifyType(CTBoolean, invocation)
+          }
+
+        case CollHasNoneOf =>
+          checkFunctionTypeSignatures(semanticCheckContext, CollHasNoneOf, invocation) ifOkChain {
+            specifyType(CTBoolean, invocation)
           }
 
         case CollIndexOf =>

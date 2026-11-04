@@ -264,6 +264,9 @@ public interface NamingRestrictions {
         var cypher25Additional = List.of(
                 "coll.distinct",
                 "coll.flatten",
+                "coll.hasAllOf",
+                "coll.hasAnyOf",
+                "coll.hasNoneOf",
                 "coll.indexOf",
                 "coll.insert",
                 "coll.max",

@@ -345,6 +345,69 @@ abstract class ProfileMemoryTestBase[CONTEXT <: RuntimeContext](
     assertOnMemory(logicalQuery, NO_INPUT, 6, 2)
   }
 
+  test("should profile memory of coll.hasAnyOf") {
+    givenGraph {
+      // we need a bigger value than SIZE here since each worker has a separate InCache
+      // and there is a delay before we start to cache things
+      nodeGraph(1000)
+    }
+
+    // when
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("y")
+      .apply()
+      .|.projection("coll.hasAnyOf([43], list) AS y")
+      .|.allNodeScan("x", "list")
+      .projection(s"range(1, 256) AS list")
+      .argument()
+      .build()
+
+    // then
+    assertOnMemory(logicalQuery, NO_INPUT, 6, 2)
+  }
+
+  test("should profile memory of coll.hasAllOf") {
+    givenGraph {
+      // we need a bigger value than SIZE here since each worker has a separate InCache
+      // and there is a delay before we start to cache things
+      nodeGraph(1000)
+    }
+
+    // when
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("y")
+      .apply()
+      .|.projection("coll.hasAllOf(list, [43]) AS y")
+      .|.allNodeScan("x", "list")
+      .projection(s"range(1, 256) AS list")
+      .argument()
+      .build()
+
+    // then
+    assertOnMemory(logicalQuery, NO_INPUT, 6, 2)
+  }
+
+  test("should profile memory of coll.hasNoneOf") {
+    givenGraph {
+      // we need a bigger value than SIZE here since each worker has a separate InCache
+      // and there is a delay before we start to cache things
+      nodeGraph(1000)
+    }
+
+    // when
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("y")
+      .apply()
+      .|.projection("coll.hasNoneOf([43], list) AS y")
+      .|.allNodeScan("x", "list")
+      .projection(s"range(1, 256) AS list")
+      .argument()
+      .build()
+
+    // then
+    assertOnMemory(logicalQuery, NO_INPUT, 6, 2)
+  }
+
   test("should profile memory of varExpand") {
     givenGraph {
       circleGraph(SIZE)

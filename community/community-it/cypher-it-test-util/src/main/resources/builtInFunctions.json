@@ -708,6 +708,117 @@
     "category": "List"
   },
   {
+    "name": "coll.hasAllOf",
+    "aggregating": false,
+    "isDeprecated": false,
+    "deprecatedBy": null,
+    "isBuiltIn": true,
+    "rolesBoostedExecution": [],
+    "returnDescription": "BOOLEAN",
+    "description": "Returns true if every element of `subset` is in `list`, false if any is missing, and null if the result cannot be determined.",
+    "rolesExecution": [
+      "PUBLIC",
+      "admin",
+      "architect",
+      "editor",
+      "publisher",
+      "reader"
+    ],
+    "cypherVersionScope": [
+      25
+    ],
+    "signature": "coll.hasAllOf(list :: LIST<ANY>, subset :: LIST<ANY>) :: BOOLEAN",
+    "argumentDescription": [
+      {
+        "name": "list",
+        "description": "The list to search for the elements of `subset`.",
+        "isDeprecated": false,
+        "type": "LIST<ANY>"
+      },
+      {
+        "name": "subset",
+        "description": "The elements that must all be present in `list`.",
+        "isDeprecated": false,
+        "type": "LIST<ANY>"
+      }
+    ],
+    "category": "List"
+  },
+  {
+    "name": "coll.hasAnyOf",
+    "aggregating": false,
+    "isDeprecated": false,
+    "deprecatedBy": null,
+    "isBuiltIn": true,
+    "rolesBoostedExecution": [],
+    "returnDescription": "BOOLEAN",
+    "description": "Returns true if any element of `list1` is also in `list2`, false if none are, and null if the result cannot be determined.",
+    "rolesExecution": [
+      "PUBLIC",
+      "admin",
+      "architect",
+      "editor",
+      "publisher",
+      "reader"
+    ],
+    "cypherVersionScope": [
+      25
+    ],
+    "signature": "coll.hasAnyOf(list1 :: LIST<ANY>, list2 :: LIST<ANY>) :: BOOLEAN",
+    "argumentDescription": [
+      {
+        "name": "list1",
+        "description": "The list to search for any element of `list2`.",
+        "isDeprecated": false,
+        "type": "LIST<ANY>"
+      },
+      {
+        "name": "list2",
+        "description": "The elements to search for in `list1`.",
+        "isDeprecated": false,
+        "type": "LIST<ANY>"
+      }
+    ],
+    "category": "List"
+  },
+  {
+    "name": "coll.hasNoneOf",
+    "aggregating": false,
+    "isDeprecated": false,
+    "deprecatedBy": null,
+    "isBuiltIn": true,
+    "rolesBoostedExecution": [],
+    "returnDescription": "BOOLEAN",
+    "description": "Returns true if no element of `list1` is in `list2`, false if any is, and null if the result cannot be determined.",
+    "rolesExecution": [
+      "PUBLIC",
+      "admin",
+      "architect",
+      "editor",
+      "publisher",
+      "reader"
+    ],
+    "cypherVersionScope": [
+      25
+    ],
+    "signature": "coll.hasNoneOf(list1 :: LIST<ANY>, list2 :: LIST<ANY>) :: BOOLEAN",
+    "argumentDescription": [
+      {
+        "name": "list1",
+        "description": "The list to search for any element of `list2`.",
+        "isDeprecated": false,
+        "type": "LIST<ANY>"
+      },
+      {
+        "name": "list2",
+        "description": "The elements to look for in `list1`.",
+        "isDeprecated": false,
+        "type": "LIST<ANY>"
+      }
+    ],
+    "category": "List"
+  },
+  {
     "name": "coll.indexOf",
     "aggregating": false,
     "isDeprecated": false,

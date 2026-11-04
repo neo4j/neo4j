@@ -121,6 +121,7 @@ import org.neo4j.kernel.api.impl.schema.vector.VectorSimilarity;
 import org.neo4j.kernel.api.vector.GQLVectorDistanceFunction;
 import org.neo4j.kernel.api.vector.GQLVectorNorm;
 import org.neo4j.kernel.api.vector.VectorSimilarityFunction;
+import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.LongReference;
 import org.neo4j.token.api.TokenConstants;
 import org.neo4j.token.api.TokenType;
@@ -155,6 +156,7 @@ import org.neo4j.values.storable.ValueGroup;
 import org.neo4j.values.storable.ValueRepresentation;
 import org.neo4j.values.storable.Values;
 import org.neo4j.values.storable.VectorValue;
+import org.neo4j.values.utils.InCache;
 import org.neo4j.values.virtual.CompositeDatabaseValue;
 import org.neo4j.values.virtual.IdentifiedVirtualValue;
 import org.neo4j.values.virtual.ListValue;
@@ -1264,12 +1266,7 @@ public final class CypherFunctions {
 
             return fromList(newList);
         } else {
-            throw CypherTypeException.functionArgumentWrongType(
-                    String.format("Invalid input for function 'coll.sort()': Expected %s to be a list", list),
-                    "coll.sort",
-                    list.prettyPrint(),
-                    List.of("LIST<ANY>"),
-                    CypherTypeValueMapper.valueType(list));
+            throw expectedList("coll.sort", list);
         }
     }
 
@@ -1279,13 +1276,69 @@ public final class CypherFunctions {
         } else if (list instanceof SequenceValue sequence) {
             return intValue(sequence.indexOf(value));
         } else {
-            throw CypherTypeException.functionArgumentWrongType(
-                    String.format("Invalid input for function 'coll.indexOf()': Expected %s to be a list", list),
-                    "coll.indexOf",
-                    list.prettyPrint(),
-                    List.of("LIST<ANY>"),
-                    CypherTypeValueMapper.valueType(list));
+            throw expectedList("coll.indexOf", list);
         }
+    }
+
+    public static AnyValue collHasAnyOf(AnyValue list1, AnyValue list2, InCache cache, MemoryTracker memoryTracker) {
+        if (list1 == NO_VALUE || list2 == NO_VALUE) {
+            return NO_VALUE;
+        }
+        ListValue first = asListArgument("coll.hasAnyOf", list1);
+        ListValue second = asListArgument("coll.hasAnyOf", list2);
+        boolean sawNull = false;
+        for (AnyValue element : first) {
+            AnyValue found = cache.check(element, second, memoryTracker);
+            if (found == TRUE) {
+                return TRUE;
+            } else if (found == NO_VALUE) {
+                sawNull = true;
+            }
+        }
+        return sawNull ? NO_VALUE : FALSE;
+    }
+
+    public static AnyValue collHasAllOf(AnyValue list, AnyValue subset, InCache cache, MemoryTracker memoryTracker) {
+        if (list == NO_VALUE || subset == NO_VALUE) {
+            return NO_VALUE;
+        }
+        ListValue searched = asListArgument("coll.hasAllOf", list);
+        ListValue required = asListArgument("coll.hasAllOf", subset);
+        boolean sawNull = false;
+        for (AnyValue element : required) {
+            AnyValue found = cache.check(element, searched, memoryTracker);
+            if (found == FALSE) {
+                return FALSE;
+            } else if (found == NO_VALUE) {
+                sawNull = true;
+            }
+        }
+        return sawNull ? NO_VALUE : TRUE;
+    }
+
+    public static AnyValue collHasNoneOf(AnyValue list1, AnyValue list2, InCache cache, MemoryTracker memoryTracker) {
+        if (list1 == NO_VALUE || list2 == NO_VALUE) {
+            return NO_VALUE;
+        }
+        ListValue first = asListArgument("coll.hasNoneOf", list1);
+        ListValue second = asListArgument("coll.hasNoneOf", list2);
+        boolean sawNull = false;
+        for (AnyValue element : first) {
+            AnyValue found = cache.check(element, second, memoryTracker);
+            if (found == TRUE) {
+                return FALSE;
+            } else if (found == NO_VALUE) {
+                sawNull = true;
+            }
+        }
+        return sawNull ? NO_VALUE : TRUE;
+    }
+
+    private static ListValue asListArgument(String functionName, AnyValue value) {
+        if (value instanceof SequenceValue) {
+            return asList(value);
+        }
+        throw expectedList(functionName, value);
     }
 
     public static AnyValue collMax(AnyValue list) {
@@ -1315,12 +1368,7 @@ public final class CypherFunctions {
 
             return maxValue;
         } else {
-            throw CypherTypeException.functionArgumentWrongType(
-                    String.format("Invalid input for function 'coll.max()': Expected %s to be a list", list),
-                    "coll.max",
-                    list.prettyPrint(),
-                    List.of("LIST<ANY>"),
-                    CypherTypeValueMapper.valueType(list));
+            throw expectedList("coll.max", list);
         }
     }
 
@@ -1347,12 +1395,7 @@ public final class CypherFunctions {
             }
             return minValue;
         } else {
-            throw CypherTypeException.functionArgumentWrongType(
-                    String.format("Invalid input for function 'coll.min()': Expected %s to be a list", list),
-                    "coll.min",
-                    list.prettyPrint(),
-                    List.of("LIST<ANY>"),
-                    CypherTypeValueMapper.valueType(list));
+            throw expectedList("coll.min", list);
         }
     }
 
@@ -1362,12 +1405,7 @@ public final class CypherFunctions {
         } else if (list instanceof SequenceValue sequence) {
             return sequence.flatten(1);
         } else {
-            throw CypherTypeException.functionArgumentWrongType(
-                    String.format("Invalid input for function 'coll.flatten()': Expected %s to be a list", list),
-                    "coll.flatten",
-                    list.prettyPrint(),
-                    List.of("LIST<ANY>"),
-                    CypherTypeValueMapper.valueType(list));
+            throw expectedList("coll.flatten", list);
         }
     }
 
@@ -1389,12 +1427,7 @@ public final class CypherFunctions {
 
             return sequence.flatten(maxDepth);
         } else {
-            throw CypherTypeException.functionArgumentWrongType(
-                    String.format("Invalid input for function 'coll.flatten()': Expected %s to be a list", list),
-                    "coll.flatten",
-                    list.prettyPrint(),
-                    List.of("LIST<ANY>"),
-                    CypherTypeValueMapper.valueType(list));
+            throw expectedList("coll.flatten", list);
         }
     }
 
@@ -1416,12 +1449,7 @@ public final class CypherFunctions {
 
             return sequence.insertAt(givenIndex, value);
         } else {
-            throw CypherTypeException.functionArgumentWrongType(
-                    String.format("Invalid input for function 'coll.insert()': Expected %s to be a list", list),
-                    "coll.insert",
-                    list.prettyPrint(),
-                    List.of("LIST<ANY>"),
-                    CypherTypeValueMapper.valueType(list));
+            throw expectedList("coll.insert", list);
         }
     }
 
@@ -1449,12 +1477,7 @@ public final class CypherFunctions {
 
             return sequence.remove(givenIndex);
         } else {
-            throw CypherTypeException.functionArgumentWrongType(
-                    String.format("Invalid input for function 'coll.remove()': Expected %s to be a list", list),
-                    "coll.remove",
-                    list.prettyPrint(),
-                    List.of("LIST<ANY>"),
-                    CypherTypeValueMapper.valueType(list));
+            throw expectedList("coll.remove", list);
         }
     }
 
@@ -1464,12 +1487,7 @@ public final class CypherFunctions {
         } else if (list instanceof SequenceValue sequence) {
             return sequence.asListValue().distinct();
         } else {
-            throw CypherTypeException.functionArgumentWrongType(
-                    String.format("Invalid input for function 'coll.distinct()': Expected %s to be a list", list),
-                    "coll.distinct",
-                    list.prettyPrint(),
-                    List.of("LIST<ANY>"),
-                    CypherTypeValueMapper.valueType(list));
+            throw expectedList("coll.distinct", list);
         }
     }
 
@@ -1485,12 +1503,7 @@ public final class CypherFunctions {
             if (lists[i] instanceof SequenceValue sequence) {
                 sequences[i] = sequence;
             } else {
-                throw CypherTypeException.functionArgumentWrongType(
-                        String.format("Invalid input for function 'coll.zip()': Expected %s to be a list", lists[i]),
-                        "coll.zip",
-                        lists[i].prettyPrint(),
-                        List.of("LIST<ANY>"),
-                        CypherTypeValueMapper.valueType(lists[i]));
+                throw expectedList("coll.zip", lists[i]);
             }
         }
         return SequenceValue.zip(sequences);
@@ -4077,6 +4090,15 @@ public final class CypherFunctions {
             throw CypherTypeException.expectedNode(
                     String.valueOf(item), item.prettyPrint(), CypherTypeValueMapper.valueType(item));
         }
+    }
+
+    private static CypherTypeException expectedList(String functionName, AnyValue value) {
+        return CypherTypeException.functionArgumentWrongType(
+                String.format("Invalid input for function '%s()': Expected %s to be a list", functionName, value),
+                functionName,
+                value.prettyPrint(),
+                List.of("LIST<ANY>"),
+                CypherTypeValueMapper.valueType(value));
     }
 
     private static CypherTypeException needsNumbers(String method, AnyValue in) {
