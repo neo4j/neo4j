@@ -561,6 +561,9 @@ class AnonymizeQueryTest extends AnonymizerTestBase {
       "CREATE SECRET $param OF TYPE string SET secret_string FROM EXTERNAL SECRET $ref",
       "CREATE SECRET $Xparam OF TYPE string SET secret_string FROM EXTERNAL SECRET $Xref"
     )
+    assertRewrite(CypherVersion.Cypher25, "DROP SECRET foo", "DROP SECRET `string[foo]`")
+    assertRewrite(CypherVersion.Cypher25, "DROP SECRET foo IF EXISTS", "DROP SECRET `string[foo]` IF EXISTS")
+    assertRewrite(CypherVersion.Cypher25, "DROP SECRET $param", "DROP SECRET $Xparam")
   }
 
   test("administration privilege commands") {

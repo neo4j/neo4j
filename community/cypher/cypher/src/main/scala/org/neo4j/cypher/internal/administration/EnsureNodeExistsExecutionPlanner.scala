@@ -26,19 +26,27 @@ import org.neo4j.cypher.internal.AdministrationCommandRuntime.checkNamespaceExis
 import org.neo4j.cypher.internal.AdministrationCommandRuntime.getDatabaseNameFields
 import org.neo4j.cypher.internal.AdministrationCommandRuntime.getNameFields
 import org.neo4j.cypher.internal.AdministrationCommandRuntime.getParameterName
+import org.neo4j.cypher.internal.AdministrationCommandRuntime.runtimeStringValue
 import org.neo4j.cypher.internal.AdministrationCommandRuntimeContext
 import org.neo4j.cypher.internal.ExecutionEngine
 import org.neo4j.cypher.internal.ExecutionPlan
 import org.neo4j.cypher.internal.ast.DatabaseName
 import org.neo4j.cypher.internal.expressions.Parameter
+import org.neo4j.cypher.internal.logical.plans.AdministrationEntity
 import org.neo4j.cypher.internal.logical.plans.AuthRuleEntity
-import org.neo4j.cypher.internal.logical.plans.RBACEntity
+import org.neo4j.cypher.internal.logical.plans.NameValidator
 import org.neo4j.cypher.internal.logical.plans.RoleEntity
+import org.neo4j.cypher.internal.logical.plans.SecretEntity
 import org.neo4j.cypher.internal.logical.plans.UserEntity
+import org.neo4j.cypher.internal.procs.InitAndFinally
+import org.neo4j.cypher.internal.procs.InitAndFinallyFunctions
+import org.neo4j.cypher.internal.procs.NoInitAndFinally
 import org.neo4j.cypher.internal.procs.ParameterTransformer
 import org.neo4j.cypher.internal.procs.QueryHandler
 import org.neo4j.cypher.internal.procs.ThrowException
 import org.neo4j.cypher.internal.procs.UpdatingSystemCommandExecutionPlan
+import org.neo4j.dbms.systemgraph.SecretManagerSystemGraphDbmsModelConstants.SECRET
+import org.neo4j.dbms.systemgraph.SecretManagerSystemGraphDbmsModelConstants.SECRET_NAME_PROPERTY
 import org.neo4j.dbms.systemgraph.SecurityGraphDbmsModel.AUTH_RULE
 import org.neo4j.dbms.systemgraph.SecurityGraphDbmsModel.AUTH_RULE_NAME_PROPERTY
 import org.neo4j.dbms.systemgraph.SecurityGraphDbmsModel.ROLE
@@ -63,7 +71,7 @@ case class EnsureNodeExistsExecutionPlanner(
 
   def planEnsureNodeExists(
     command: String,
-    entity: RBACEntity,
+    entity: AdministrationEntity,
     name: Either[String, Parameter],
     valueMapper: String => String,
     extraFilter: String => String,
@@ -75,6 +83,7 @@ case class EnsureNodeExistsExecutionPlanner(
       case UserEntity     => (USER, USER_NAME_PROPERTY, PrivilegeGqlCodeEntity.USER)
       case RoleEntity     => (ROLE, ROLE_NAME_PROPERTY, PrivilegeGqlCodeEntity.ROLE)
       case AuthRuleEntity => (AUTH_RULE, AUTH_RULE_NAME_PROPERTY, PrivilegeGqlCodeEntity.AUTHRULE)
+      case SecretEntity   => (SECRET, SECRET_NAME_PROPERTY, PrivilegeGqlCodeEntity.SECRET)
     }
     val nameFields = getNameFields("name", name, valueMapper = valueMapper)
     UpdatingSystemCommandExecutionPlan(
@@ -87,9 +96,19 @@ case class EnsureNodeExistsExecutionPlanner(
       VirtualValues.map(Array(nameFields.nameKey), Array(nameFields.nameValue)),
       queryHandler(command, action, labelDescription, name, getParameterName(name), gqlEntity),
       sourcePlan,
+      initAndFinally = secretNameValidation(entity, name),
       parameterTransformer = ParameterTransformer().convert(nameFields.nameConverter)
     )
   }
+
+  private def secretNameValidation(entity: AdministrationEntity, name: Either[String, Parameter]): InitAndFinally =
+    entity match {
+      case SecretEntity =>
+        InitAndFinallyFunctions(initFunction =
+          params => NameValidator.assertValidSecretName(runtimeStringValue(name, params))
+        )
+      case _ => NoInitAndFinally
+    }
 
   def planEnsureDatabaseNameNodeExists(
     command: String,

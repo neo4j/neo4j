@@ -2837,6 +2837,16 @@ public enum GqlStatusInfoCodes implements GqlStatusInfo {
             },
             "unsupported trim specification",
             ErrorClassification.CLIENT_ERROR),
+    STATUS_42NAQ(
+            "A secret with the name { %s } was not found. Verify that the spelling is correct.",
+            new GqlParams.GqlParam[] {GqlParams.StringParam.secret},
+            "no such secret",
+            ErrorClassification.CLIENT_ERROR),
+    STATUS_42NAR(
+            "A secret with the name { %s } already exists.",
+            new GqlParams.GqlParam[] {GqlParams.StringParam.secret},
+            "secret already exists",
+            ErrorClassification.CLIENT_ERROR),
     STATUS_42NFC(
             "Authentication and/or authorization could not be validated. See security logs for details.",
             "auth info validation error",

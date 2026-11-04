@@ -3592,6 +3592,11 @@ class PrettifierIT extends AbstractPrettifierTest {
       "create secret `ab%$c` of type string set secret_string from external secret 'secret'",
       """CREATE SECRET `ab%$c` OF TYPE string SET secret_string FROM EXTERNAL SECRET "secret""""
     ),
+    // DROP SECRET
+    FailsInCypher5("drop secret abc", "DROP SECRET abc"),
+    FailsInCypher5("drop secret $abc", "DROP SECRET $abc"),
+    FailsInCypher5("drop secret abc if exists", "DROP SECRET abc IF EXISTS"),
+    FailsInCypher5("drop secret `ab%$c`", "DROP SECRET `ab%$c`"),
     // GRANT ROLE TO AUTH RULE
     FailsInCypher5("grant role abc to auth rule xyz", "GRANT ROLE abc TO AUTH RULE xyz"),
     FailsInCypher5("grant roles abc to auth rule xyz", "GRANT ROLE abc TO AUTH RULE xyz"),

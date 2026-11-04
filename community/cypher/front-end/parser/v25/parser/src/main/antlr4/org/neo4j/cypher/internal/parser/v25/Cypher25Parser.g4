@@ -1050,6 +1050,7 @@ dropCommand
       | dropServer
       | dropUser
       | dropAuthRule
+      | dropSecret
    )
    ;
 
@@ -2012,6 +2013,10 @@ showAuthRules
 
 createSecret
     : SECRET commandNameExpression (IF NOT EXISTS)? OF TYPE symbolicNameString secretSetClause+
+    ;
+
+dropSecret
+    : SECRET commandNameExpression (IF EXISTS)?
     ;
 
 secretSetClause

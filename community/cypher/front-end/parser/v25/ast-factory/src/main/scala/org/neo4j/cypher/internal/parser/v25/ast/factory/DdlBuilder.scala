@@ -44,6 +44,7 @@ import org.neo4j.cypher.internal.ast.DropDatabaseAlias
 import org.neo4j.cypher.internal.ast.DropDatabaseAliasAction
 import org.neo4j.cypher.internal.ast.DropIndexOnName
 import org.neo4j.cypher.internal.ast.DropRole
+import org.neo4j.cypher.internal.ast.DropSecret
 import org.neo4j.cypher.internal.ast.DropServer
 import org.neo4j.cypher.internal.ast.DropUser
 import org.neo4j.cypher.internal.ast.DumpData
@@ -483,6 +484,10 @@ trait DdlBuilder extends Cypher25ParserListener {
 
   def exitDropAuthRule(ctx: Cypher25Parser.DropAuthRuleContext): Unit = {
     ctx.ast = DropAuthRule(ctx.commandNameExpression().ast(), ctx.EXISTS() != null)(pos(ctx.getParent))
+  }
+
+  final override def exitDropSecret(ctx: Cypher25Parser.DropSecretContext): Unit = {
+    ctx.ast = DropSecret(ctx.commandNameExpression().ast(), ctx.EXISTS() != null)(pos(ctx.getParent))
   }
 
   def exitAuthRuleSetClause(ctx: Cypher25Parser.AuthRuleSetClauseContext): Unit = {

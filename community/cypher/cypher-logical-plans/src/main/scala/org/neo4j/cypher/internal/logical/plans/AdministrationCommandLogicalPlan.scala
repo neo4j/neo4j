@@ -580,15 +580,19 @@ case class ShowPrivilegeCommands(
 case class LogSystemCommand(source: AdministrationCommandLogicalPlan, command: String)(implicit idGen: IdGen)
     extends SecurityAdministrationLogicalPlan(Some(source))
 
-sealed trait RBACEntity
+sealed trait AdministrationEntity
+
+sealed trait RBACEntity extends AdministrationEntity
 case object UserEntity extends RBACEntity
 case object RoleEntity extends RBACEntity
 case object AuthRuleEntity extends RBACEntity
 
+case object SecretEntity extends AdministrationEntity
+
 case class DoNothingIfNotExists(
   source: PrivilegePlan,
   command: String,
-  entity: RBACEntity,
+  entity: AdministrationEntity,
   name: Either[String, Parameter],
   operation: String,
   valueMapper: String => String = s => s
@@ -597,7 +601,7 @@ case class DoNothingIfNotExists(
 case class DoNothingIfExists(
   source: PrivilegePlan,
   command: String,
-  entity: RBACEntity,
+  entity: AdministrationEntity,
   name: Either[String, Parameter],
   valueMapper: String => String = s => s
 )(implicit idGen: IdGen) extends SecurityAdministrationLogicalPlan(Some(source))
@@ -621,7 +625,7 @@ case class DoNothingIfDatabaseExists(
 case class EnsureNodeExists(
   source: PrivilegePlan,
   command: String,
-  entity: RBACEntity,
+  entity: AdministrationEntity,
   name: Either[String, Parameter],
   valueMapper: String => String = s => s,
   extraFilter: String => String = _ => "",

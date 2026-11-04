@@ -142,6 +142,7 @@ import org.neo4j.cypher.internal.ast.DropIndexAction
 import org.neo4j.cypher.internal.ast.DropIndexOnName
 import org.neo4j.cypher.internal.ast.DropRole
 import org.neo4j.cypher.internal.ast.DropRoleAction
+import org.neo4j.cypher.internal.ast.DropSecret
 import org.neo4j.cypher.internal.ast.DropSecretAction
 import org.neo4j.cypher.internal.ast.DropServer
 import org.neo4j.cypher.internal.ast.DropUser
@@ -3747,8 +3748,13 @@ class AstGenerator(
     case SecretFieldKind.Reference => SecretFieldReference(spec.name, value)(pos)
   }
 
+  def _dropSecret: Gen[DropSecret] = for {
+    secretName <- _stringLiteralOrParameter
+    ifExists <- boolean
+  } yield DropSecret(secretName, ifExists)(pos)
+
   def _secretCommand: Gen[AdministrationCommand] =
-    _createSecret.filterNot(_ => usesCypher5)
+    oneOf(_createSecret, _dropSecret).filterNot(_ => usesCypher5)
 
   // Role commands
 

@@ -5623,6 +5623,39 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
     ).errors shouldBe empty
   }
 
+  testVersionsExcept5("Drop secret without feature flag") { version =>
+    val dropSecret = DropSecret(literalString("secret"), ifExists = false)(p)
+
+    dropSecret.semanticCheck.run(initialState, versionedSemanticContext(version)).errors shouldBe
+      SemanticCheckResult.error(
+        initialState,
+        FeatureError.notAvailableInThisImplementation(SemanticFeature.SecretManager, "The `DROP SECRET` clause", p)
+      ).errors
+  }
+
+  testVersionsExcept5("DROP SECRET foo passes") { version =>
+    val dropSecret = DropSecret(literalString("foo"), ifExists = false)(p)
+
+    dropSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version)).errors shouldBe empty
+  }
+
+  testVersionsExcept5("DROP SECRET foo IF EXISTS passes") { version =>
+    val dropSecret = DropSecret(literalString("foo"), ifExists = true)(p)
+
+    dropSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version)).errors shouldBe empty
+  }
+
+  testVersionsExcept5("DROP SECRET with a non-string name fails") { version =>
+    val dropSecret = DropSecret(literalInt(1), ifExists = false)(p)
+
+    val result =
+      dropSecret.semanticCheck.run(initialStateWithSecretManager, versionedSemanticContext(version))
+    result.errors should have size 1
+
+    result.errors.head.msg shouldBe "secret name must be a String, or a String parameter."
+    result.errors.head.gqlStatusObject shouldBe gqlSecretValueNotString("1", "secret name")
+  }
+
   testVersionsExcept5("CREATE SECRET with an invalid type fails") { version =>
     val createSecret = CreateSecret(
       literalString("foo"),

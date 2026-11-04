@@ -82,6 +82,7 @@ import org.neo4j.cypher.internal.ast.DropDatabaseAction
 import org.neo4j.cypher.internal.ast.DropDatabaseAlias
 import org.neo4j.cypher.internal.ast.DropRole
 import org.neo4j.cypher.internal.ast.DropRoleAction
+import org.neo4j.cypher.internal.ast.DropSecret
 import org.neo4j.cypher.internal.ast.DropSecretAction
 import org.neo4j.cypher.internal.ast.DropServer
 import org.neo4j.cypher.internal.ast.DropUser
@@ -685,6 +686,23 @@ case object AdministrationCommandPlanBuilder extends Phase[PlannerContext, BaseS
           ),
           prettifier.asString(c)
         ))
+
+      // DROP SECRET foo [IF EXISTS]
+      case c @ DropSecret(secretName, ifExists) =>
+        val assertAllowed = plans.AssertAllowedDbmsActions(DropSecretAction)
+        val source =
+          if (ifExists)
+            plans.DoNothingIfNotExists(assertAllowed, "DROP SECRET", plans.SecretEntity, secretName, "delete")
+          else
+            plans.EnsureNodeExists(
+              assertAllowed,
+              "DROP SECRET",
+              plans.SecretEntity,
+              secretName,
+              labelDescription = "Secret",
+              action = "delete"
+            )
+        Some(plans.LogSystemCommand(plans.DropSecret(source, secretName), prettifier.asString(c)))
 
       // ALTER AUTH RULE foo [IF EXISTS] [SET CONDITION expr] [SET ENABLED true|false]
       case c @ AlterAuthRule(authRuleName, ifExists, _) =>

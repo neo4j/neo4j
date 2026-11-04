@@ -83,6 +83,7 @@ import org.neo4j.cypher.internal.ast.DropDatabase
 import org.neo4j.cypher.internal.ast.DropDatabaseAlias
 import org.neo4j.cypher.internal.ast.DropIndexOnName
 import org.neo4j.cypher.internal.ast.DropRole
+import org.neo4j.cypher.internal.ast.DropSecret
 import org.neo4j.cypher.internal.ast.DropServer
 import org.neo4j.cypher.internal.ast.DropUser
 import org.neo4j.cypher.internal.ast.Element
@@ -744,6 +745,10 @@ case class Prettifier(
           case _                                         => ""
         }
         s"${x.name} ${Prettifier.escapeName(secretName)}$ifNotExists OF TYPE $secretType ${secretFieldsToString(fields)(expr)}"
+
+      case x @ DropSecret(secretName, ifExists) =>
+        val ifExistsString = if (ifExists) " IF EXISTS" else ""
+        s"${x.name} ${Prettifier.escapeName(secretName)}$ifExistsString"
 
       // Role commands
 

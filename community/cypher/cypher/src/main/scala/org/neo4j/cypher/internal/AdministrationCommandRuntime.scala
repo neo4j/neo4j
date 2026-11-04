@@ -70,7 +70,6 @@ import org.neo4j.dbms.systemgraph.SecurityGraphDbmsModel.USER_NAME_PROPERTY
 import org.neo4j.dbms.systemgraph.SecurityGraphDbmsModel.USER_SUSPENDED_PROPERTY
 import org.neo4j.dbms.systemgraph.TopologyGraphDbmsModelConstants.COMPOSITE_DATABASE_LABEL
 import org.neo4j.dbms.systemgraph.TopologyGraphDbmsModelConstants.DATABASE_DEFAULT_LANGUAGE_PROPERTY
-import org.neo4j.dbms.systemgraph.TopologyGraphDbmsModelConstants.DATABASE_NAME
 import org.neo4j.dbms.systemgraph.TopologyGraphDbmsModelConstants.DATABASE_NAME_LABEL
 import org.neo4j.dbms.systemgraph.TopologyGraphDbmsModelConstants.DATABASE_NAME_PROPERTY
 import org.neo4j.dbms.systemgraph.TopologyGraphDbmsModelConstants.DEFAULT_NAMESPACE
@@ -670,11 +669,12 @@ object AdministrationCommandRuntime {
     securityAuthorizationHandler: SecurityAuthorizationHandler
   ): ExecutionPlan = {
     val entity = entityType match {
-      case PrivilegeGqlCodeEntity.USER           => USER
-      case PrivilegeGqlCodeEntity.ROLE           => ROLE
-      case PrivilegeGqlCodeEntity.AUTHRULE       => AUTH_RULE
-      case PrivilegeGqlCodeEntity.DATABASE       => DATABASE_NAME
-      case PrivilegeGqlCodeEntity.DATABASE_ALIAS => DATABASE_NAME
+      case PrivilegeGqlCodeEntity.USER     => USER
+      case PrivilegeGqlCodeEntity.ROLE     => ROLE
+      case PrivilegeGqlCodeEntity.AUTHRULE => AUTH_RULE
+      case PrivilegeGqlCodeEntity.DATABASE | PrivilegeGqlCodeEntity.DATABASE_ALIAS |
+        PrivilegeGqlCodeEntity.SECRET =>
+        throw new IllegalStateException(s"${entityType.getDescription} cannot be renamed")
     }
     val fromNameFields = getNameFields("fromName", fromName)
     val toNameFields = getNameFields("toName", toName)

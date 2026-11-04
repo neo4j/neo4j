@@ -31,6 +31,7 @@ import java.util.List;
  | Database     | 42N11          | 42N00         |
  | Composite DB | 42N11          | 42N00         |
  | DB Alias     | 42N11          | 42N00         |
+ | Secrets      | 42NAR          | 42NAQ         |
 
  This allows for compile time type checking
 */
@@ -40,9 +41,8 @@ public enum PrivilegeGqlCodeEntity {
     AUTHRULE("Auth rule"),
     // DB, ALIAS and COMPOSITE produce the exact same GQL status codes, but with different legacy messages.
     DATABASE("Database"),
-    DATABASE_ALIAS("Database alias");
-    // TODO: add a SECRET entity (with a dedicated "secret already exists" GQL status) once the secret error
-    //  codes are defined, and use it from CREATE SECRET like the entities above.
+    DATABASE_ALIAS("Database alias"),
+    SECRET("Secret");
 
     public final String description;
 
@@ -66,6 +66,7 @@ public enum PrivilegeGqlCodeEntity {
                     case ROLE -> roleNotFound(name);
                     case AUTHRULE -> authRuleNotFound(name);
                     case DATABASE, DATABASE_ALIAS -> databaseNotFound(name);
+                    case SECRET -> secretNotFound(name);
                 };
 
         var paramCause = paramName == null
@@ -89,6 +90,7 @@ public enum PrivilegeGqlCodeEntity {
             case ROLE -> invalidReference(roleAlreadyExists(name));
             case AUTHRULE -> invalidReference(authRuleAlreadyExists(name));
             case DATABASE, DATABASE_ALIAS -> invalidReference(databaseAlreadyExists(name));
+            case SECRET -> invalidReference(secretAlreadyExists(name));
         };
     }
 
@@ -150,6 +152,18 @@ public enum PrivilegeGqlCodeEntity {
     private static ErrorGqlStatusObject databaseAlreadyExists(String name) {
         return ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_42N11)
                 .withParam(GqlParams.ListParam.dbList, List.of(name))
+                .build();
+    }
+
+    private static ErrorGqlStatusObject secretNotFound(String name) {
+        return ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_42NAQ)
+                .withParam(GqlParams.StringParam.secret, name)
+                .build();
+    }
+
+    private static ErrorGqlStatusObject secretAlreadyExists(String name) {
+        return ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_42NAR)
+                .withParam(GqlParams.StringParam.secret, name)
                 .build();
     }
 }

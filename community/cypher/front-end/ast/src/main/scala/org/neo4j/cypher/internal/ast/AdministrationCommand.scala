@@ -1501,6 +1501,18 @@ final case class CreateSecret(
     }
 }
 
+final case class DropSecret(secretName: Expression, ifExists: Boolean)(val position: InputPosition)
+    extends WriteAdministrationCommand with Secrets {
+
+  override def name: String = "DROP SECRET"
+
+  override def semanticCheck: SemanticCheck =
+    super.semanticCheck chain
+      featureCheck(name, position) chain
+      checkIsStringLiteralOrParameter("secret name", secretName) chain
+      SemanticState.recordCurrentScope(this)
+}
+
 sealed trait SecretField extends ASTNode {
   def fieldName: String
   def kind: SecretFieldKind

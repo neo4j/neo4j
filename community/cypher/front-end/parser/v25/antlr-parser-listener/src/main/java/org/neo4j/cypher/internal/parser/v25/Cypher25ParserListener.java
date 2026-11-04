@@ -769,6 +769,8 @@ public interface Cypher25ParserListener extends ParseTreeListener {
 
     void exitCreateSecret(Cypher25Parser.CreateSecretContext ctx);
 
+    void exitDropSecret(Cypher25Parser.DropSecretContext ctx);
+
     void exitSecretSetClause(Cypher25Parser.SecretSetClauseContext ctx);
 
     void exitCreateCompositeDatabase(Cypher25Parser.CreateCompositeDatabaseContext ctx);
