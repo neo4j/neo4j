@@ -1136,7 +1136,11 @@ public final class Recovery {
         @Override
         public void addListener(AvailabilityListener listener) {
             super.addListener(listener);
-            listener.available();
+            // Listeners registered while the recovery lifecycle is initialising are notified by start() instead, so
+            // only notify here when already available to avoid a duplicate available() call.
+            if (isAvailable()) {
+                listener.available();
+            }
         }
     }
 
