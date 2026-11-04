@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.OptionalLong;
 import org.neo4j.common.EntityType;
 import org.neo4j.exceptions.KernelException;
+import org.neo4j.internal.jfrevent.UniqueIndexConflictEvent;
 import org.neo4j.internal.kernel.api.Cursor;
 import org.neo4j.internal.kernel.api.CursorFactory;
 import org.neo4j.internal.kernel.api.IndexQueryConstraints;
@@ -312,8 +313,10 @@ public class KernelRead implements Read {
         if (cursor.next()) {
             if (multiVersioned) {
                 // in mvcc case throw transient exception so query is retried with updated visibility
+                String indexName = indexSession.reference().getName();
+                UniqueIndexConflictEvent.record(indexName);
                 throw TransactionConflictException.uniqueIndexEntryConflict(
-                        indexSession.reference().getName(), cursorContext.getVersionContext());
+                        indexName, cursorContext.getVersionContext());
             }
             entityLocks.acquireSharedIndexEntryLock(indexEntryId);
             entityLocks.releaseExclusiveIndexEntryLock(indexEntryId);
