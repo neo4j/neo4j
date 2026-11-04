@@ -466,7 +466,7 @@ abstract class GBPTreeSortedLoadWriterTestBase<KEY, VALUE> {
         List<List<Entry<KEY, VALUE>>> ranges = randomRanges(entries, 7);
         List<Integer> candidates = new ArrayList<>();
         for (int i = 0; i < ranges.size(); i++) {
-            if (ranges.get(i).size() >= 2) {
+            if (ranges.get(i).size() > 2) {
                 candidates.add(i);
             }
         }
