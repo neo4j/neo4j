@@ -693,7 +693,8 @@ public class TxStateIndexChanges {
             if (to == NO_VALUE) {
                 final var max = Values.maxValue(valueGroup, from);
                 selectedUpper = getCompositeValueTuple(size, equalityValues, max, false);
-                selectedIncludeUpper = false;
+                // The synthetic upper bound is a value of the type, so it must include a stored value equal to max
+                selectedIncludeUpper = true;
             } else {
                 selectedUpper = getCompositeValueTuple(size, equalityValues, to, false);
                 selectedIncludeUpper = predicate.toInclusive();

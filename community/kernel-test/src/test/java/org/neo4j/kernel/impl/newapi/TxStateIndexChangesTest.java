@@ -50,6 +50,9 @@ import static org.neo4j.values.storable.Values.longValue;
 import static org.neo4j.values.storable.Values.pointValue;
 import static org.neo4j.values.storable.Values.stringValue;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -77,6 +80,7 @@ import org.neo4j.kernel.impl.newapi.TxStateIndexChanges.AddedWithValuesAndRemove
 import org.neo4j.kernel.impl.util.ValueUtils;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.storageengine.api.txstate.ReadableTransactionState;
+import org.neo4j.values.storable.DateTimeValue;
 import org.neo4j.values.storable.PointValue;
 import org.neo4j.values.storable.Value;
 import org.neo4j.values.storable.ValueTuple;
@@ -340,6 +344,45 @@ class TxStateIndexChangesTest {
 
                     assertContains(indexOrder, changes, changesWithValues, expected);
                 });
+    }
+
+    @Test
+    void shouldIncludeExtremeDateTimeWithOpenUpperBound() {
+        DateTimeValue extreme = DateTimeValue.datetime(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MIN));
+        DateTimeValue ordinary = DateTimeValue.datetime(ZonedDateTime.of(2020, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC));
+        ReadableTransactionState state = new TxStateBuilder()
+                .withAdded(42L, extreme)
+                .withAdded(43L, ordinary)
+                .build();
+        PropertyIndexQuery.RangePredicate<?> predicate = PropertyIndexQuery.range(-1, ordinary, false, null, false);
+
+        AddedAndRemoved changes = indexUpdatesForRangeSeek(state, index, new Value[0], predicate, IndexOrder.NONE);
+        AddedWithValuesAndRemoved changesWithValues =
+                indexUpdatesWithValuesForRangeSeek(state, index, new Value[0], predicate, IndexOrder.NONE);
+
+        assertContains(changes.added(), 42L);
+        assertContains(changesWithValues.added(), entityWithPropertyValues(42L, extreme));
+    }
+
+    @Test
+    void shouldIncludeExtremeDateTimeWithOpenLowerBound() {
+        DateTimeValue extreme = DateTimeValue.datetime(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MAX));
+        DateTimeValue ordinary = DateTimeValue.datetime(ZonedDateTime.of(2020, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC));
+        ReadableTransactionState state = new TxStateBuilder()
+                .withAdded(42L, extreme)
+                .withAdded(43L, ordinary)
+                .build();
+        PropertyIndexQuery.RangePredicate<?> predicate = PropertyIndexQuery.range(-1, null, false, ordinary, true);
+
+        AddedAndRemoved changes = indexUpdatesForRangeSeek(state, index, new Value[0], predicate, IndexOrder.NONE);
+        AddedWithValuesAndRemoved changesWithValues =
+                indexUpdatesWithValuesForRangeSeek(state, index, new Value[0], predicate, IndexOrder.NONE);
+
+        assertContains(changes.added(), 42L, 43L);
+        assertContains(
+                changesWithValues.added(),
+                entityWithPropertyValues(42L, extreme),
+                entityWithPropertyValues(43L, ordinary));
     }
 
     @TestFactory

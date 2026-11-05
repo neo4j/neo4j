@@ -65,6 +65,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetTime;
 import java.time.Period;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAmount;
 import java.util.ArrayList;
@@ -611,6 +612,8 @@ abstract class IndexKeyStateTest<KEY extends GenericKey<KEY>> {
         assertLowest(PointValue.MIN_VALUE);
         // ZONED_DATE_TIME
         assertLowest(DateTimeValue.MIN_VALUE);
+        assertLowest(DateTimeValue.datetime(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MAX)));
+        assertLowest(DateTimeValue.datetime(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MIN)));
         // LOCAL_DATE_TIME
         assertLowest(LocalDateTimeValue.MIN_VALUE);
         // DATE
@@ -674,6 +677,8 @@ abstract class IndexKeyStateTest<KEY extends GenericKey<KEY>> {
         assertHighest(PointValue.MAX_VALUE);
         // ZONED_DATE_TIME
         assertHighest(DateTimeValue.MAX_VALUE);
+        assertHighest(DateTimeValue.datetime(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MIN)));
+        assertHighest(DateTimeValue.datetime(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MAX)));
         // LOCAL_DATE_TIME
         assertHighest(LocalDateTimeValue.MAX_VALUE);
         // DATE

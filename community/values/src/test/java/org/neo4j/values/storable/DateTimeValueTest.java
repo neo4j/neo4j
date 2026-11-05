@@ -525,7 +525,7 @@ class DateTimeValueTest {
                 .isInstanceOf(ArithmeticException.class)
                 .hasGqlStatus(GqlStatusInfoCodes.STATUS_22003)
                 .hasStatusDescription(
-                        "error: data exception - numeric value out of range. The numeric value +999999999-12-31T23:59:59.999999999+18:00 + PT0.000000001S is outside the required range.")
+                        "error: data exception - numeric value out of range. The numeric value +999999999-12-31T23:59:59.999999999-18:00 + PT0.000000001S is outside the required range.")
                 .gqlCause()
                 .hasGqlStatus(GqlStatusInfoCodes.STATUS_22N28)
                 .hasStatusDescription(
@@ -558,11 +558,21 @@ class DateTimeValueTest {
                 .isInstanceOf(ArithmeticException.class)
                 .hasGqlStatus(GqlStatusInfoCodes.STATUS_22003)
                 .hasStatusDescription(
-                        "error: data exception - numeric value out of range. The numeric value -999999999-01-01T00:00-18:00 - PT1S is outside the required range.")
+                        "error: data exception - numeric value out of range. The numeric value -999999999-01-01T00:00+18:00 - PT1S is outside the required range.")
                 .gqlCause()
                 .hasGqlStatus(GqlStatusInfoCodes.STATUS_22N28)
                 .hasStatusDescription(
                         "error: data exception - overflow error. The result of the operation '-' has caused an overflow.");
+    }
+
+    @Test
+    void minAndMaxAreTheExtremeInstants() {
+        assertThat(DateTimeValue.MIN_VALUE.asObjectCopy())
+                .isEqualTo(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MAX))
+                .isBefore(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MIN));
+        assertThat(DateTimeValue.MAX_VALUE.asObjectCopy())
+                .isEqualTo(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MIN))
+                .isAfter(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MAX));
     }
 
     @Test

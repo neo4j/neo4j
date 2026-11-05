@@ -33,6 +33,9 @@ import static org.neo4j.kernel.impl.index.schema.IndexUsageTracking.NO_USAGE_TRA
 import static org.neo4j.kernel.impl.index.schema.ValueCreatorUtil.FRACTION_DUPLICATE_NON_UNIQUE;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -75,6 +78,7 @@ import org.neo4j.storageengine.api.schema.SimpleEntityValueClient;
 import org.neo4j.test.RandomSupport;
 import org.neo4j.values.ElementIdMapper;
 import org.neo4j.values.storable.CoordinateReferenceSystem;
+import org.neo4j.values.storable.DateTimeValue;
 import org.neo4j.values.storable.RandomValues;
 import org.neo4j.values.storable.StringValue;
 import org.neo4j.values.storable.Value;
@@ -154,6 +158,29 @@ class RangeIndexAccessorTest extends GenericNativeIndexAccessorTests<RangeKey> {
                     .containsMessageWithAll("Tried to query index with illegal query. A %s predicate is not allowed"
                             .formatted(predicate.type()))
                     .containsException(e);
+        }
+    }
+
+    @Test
+    void shouldReturnExtremeDateTimesForOpenEndedRangePredicates() throws Exception {
+        // given
+        Value min = DateTimeValue.datetime(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MAX));
+        Value max = DateTimeValue.datetime(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MIN));
+        Value ordinary = DateTimeValue.datetime(ZonedDateTime.of(2020, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC));
+        processAll(
+                EagerValueIndexEntryUpdate.add(1, INDEX_DESCRIPTOR, min),
+                EagerValueIndexEntryUpdate.add(2, INDEX_DESCRIPTOR, ordinary),
+                EagerValueIndexEntryUpdate.add(3, INDEX_DESCRIPTOR, max));
+
+        // when
+        ValueIndexReader reader = accessor.newValueReader(NO_USAGE_TRACKING);
+        try (NodeValueIterator result = query(reader, PropertyIndexQuery.range(0, ordinary, false, null, false))) {
+            // then
+            assertEntityIdHits(new long[] {3}, result);
+        }
+        try (NodeValueIterator result = query(reader, PropertyIndexQuery.range(0, null, false, ordinary, true))) {
+            // then
+            assertEntityIdHits(new long[] {1, 2}, result);
         }
     }
 

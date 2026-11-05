@@ -72,9 +72,9 @@ public final class DateTimeValue extends TemporalValue<ZonedDateTime, DateTimeVa
     private static final long INSTANCE_SIZE = shallowSizeOfInstance(DateTimeValue.class) + ZONED_DATE_TIME_SIZE;
 
     public static final DateTimeValue MIN_VALUE =
-            new DateTimeValue(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MIN));
+            new DateTimeValue(ZonedDateTime.of(LocalDateTime.MIN, ZoneOffset.MAX));
     public static final DateTimeValue MAX_VALUE =
-            new DateTimeValue(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MAX));
+            new DateTimeValue(ZonedDateTime.of(LocalDateTime.MAX, ZoneOffset.MIN));
 
     public static final String CYPHER_TYPE_NAME = "ZONED DATETIME";
 
