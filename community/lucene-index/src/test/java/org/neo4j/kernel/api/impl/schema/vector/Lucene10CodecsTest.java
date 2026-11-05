@@ -44,6 +44,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriterConfig;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
 import org.neo4j.kernel.api.impl.index.lucene.codec.LuceneCodec;
 import org.neo4j.kernel.api.impl.index.lucene.v10.LuceneDirectoryReaderAccess;
 import org.neo4j.kernel.api.impl.index.lucene.v10.codec.Lucene10Codec;
@@ -72,7 +73,8 @@ public class Lucene10CodecsTest {
                 VECTOR_INDEX_VERSION.indexSettingValidator(KERNEL_VERSION).validateToTypedConfig(indexSettings);
 
         LuceneCodec codec = CONTEXT.codecsFactory().codecFor(config);
-        LuceneIndexWriterConfig writerConfig = new LuceneIndexWriterConfig(new KeywordAnalyzer()).setCodec(codec);
+        LuceneIndexWriterConfig writerConfig =
+                new LuceneIndexWriterConfig(new KeywordAnalyzer(), LuceneMetricReporter.NO_OP).setCodec(codec);
         writerConfig.setMergingParameters(1.0, 10, LOG_BYTE_SIZED, 10, 10, 10, 8.0, 10);
         VectorDocumentStructure documentStructure = VectorDocumentStructures.documentStructureFor(VECTOR_INDEX_VERSION);
         LuceneDocumentsFactory documentFactory = CONTEXT.documentsFactory();

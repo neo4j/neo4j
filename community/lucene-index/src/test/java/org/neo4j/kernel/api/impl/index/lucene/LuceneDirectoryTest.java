@@ -108,7 +108,8 @@ public class LuceneDirectoryTest {
             ThrowingConsumer<LuceneIndexWriter, ? extends IOException> testBlock)
             throws IOException {
 
-        LuceneIndexWriterConfig indexWriterConfig = new LuceneIndexWriterConfig(new KeywordAnalyzer());
+        LuceneIndexWriterConfig indexWriterConfig =
+                new LuceneIndexWriterConfig(new KeywordAnalyzer(), LuceneMetricReporter.NO_OP);
         indexWriterConfig
                 .setLogProvider(logProvider)
                 .setMergingParameters(

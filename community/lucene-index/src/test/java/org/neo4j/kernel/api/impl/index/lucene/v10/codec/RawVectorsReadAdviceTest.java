@@ -66,6 +66,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriterConfig;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
 import org.neo4j.kernel.api.impl.index.lucene.codec.LuceneCodec;
 import org.neo4j.kernel.api.impl.index.lucene.v10.Lucene10Directory;
 import org.neo4j.kernel.api.impl.index.lucene.v10.LuceneDirectoryReaderAccess;
@@ -362,7 +363,8 @@ class RawVectorsReadAdviceTest {
     private static void write(LuceneDirectory directory, double noCFSRatio) throws IOException {
         VectorIndexConfig config = indexConfig();
         LuceneCodec codec = CONTEXT.codecsFactory().codecFor(config);
-        LuceneIndexWriterConfig writerConfig = new LuceneIndexWriterConfig(new KeywordAnalyzer()).setCodec(codec);
+        LuceneIndexWriterConfig writerConfig =
+                new LuceneIndexWriterConfig(new KeywordAnalyzer(), LuceneMetricReporter.NO_OP).setCodec(codec);
         writerConfig.setMergingParameters(noCFSRatio, 1024, LOG_BYTE_SIZED, 10, 10, 1000, 8.0, 1000);
 
         VectorDocumentStructure documentStructure = documentStructure();

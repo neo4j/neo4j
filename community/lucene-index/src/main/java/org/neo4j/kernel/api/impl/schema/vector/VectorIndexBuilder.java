@@ -25,13 +25,10 @@ import org.neo4j.dbms.database.readonly.DatabaseReadOnlyChecker;
 import org.neo4j.function.Factory;
 import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
-import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
-import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.WritableDatabaseIndex;
 import org.neo4j.kernel.api.impl.index.builder.AbstractLuceneIndexBuilder;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriterConfig;
-import org.neo4j.kernel.api.impl.index.lucene.codec.LuceneCodec;
 import org.neo4j.kernel.api.impl.index.partition.WritableIndexPartitionFactory;
 import org.neo4j.kernel.api.impl.index.storage.PartitionedIndexStorage;
 import org.neo4j.logging.LogProvider;
@@ -47,7 +44,6 @@ class VectorIndexBuilder extends AbstractLuceneIndexBuilder<VectorIndexBuilder> 
             IndexDescriptor descriptor,
             VectorIndexConfig vectorIndexConfig,
             VectorDocumentStructure documentStructure,
-            LuceneCodec codec,
             DatabaseReadOnlyChecker readOnlyChecker,
             Config config,
             LogProvider logProvider) {
@@ -56,17 +52,12 @@ class VectorIndexBuilder extends AbstractLuceneIndexBuilder<VectorIndexBuilder> 
         this.vectorIndexConfig = vectorIndexConfig;
         this.documentStructure = documentStructure;
         this.config = config;
-
-        IndexWriterConfigBuilder writerConfigBuilder = new IndexWriterConfigBuilder(
-                        IndexWriterConfigMode.VECTOR, config)
-                .withLogProvider(logProvider)
-                .withCodec(codec);
-        this.writerConfigFactory = writerConfigBuilder::build;
     }
 
     /**
      * Create new lucene schema index builder.
-     * @param descriptor The descriptor for this index
+     *
+     * @param descriptor        The descriptor for this index
      * @param vectorIndexConfig The vector index config for the index
      * @param documentStructure The lucene document structure for this index
      * @return {@link VectorIndexBuilder} that can be used to build vector index built on Lucene
@@ -75,12 +66,11 @@ class VectorIndexBuilder extends AbstractLuceneIndexBuilder<VectorIndexBuilder> 
             IndexDescriptor descriptor,
             VectorIndexConfig vectorIndexConfig,
             VectorDocumentStructure documentStructure,
-            LuceneCodec codec,
             DatabaseReadOnlyChecker readOnlyChecker,
             Config config,
             LogProvider logProvider) {
         return new VectorIndexBuilder(
-                descriptor, vectorIndexConfig, documentStructure, codec, readOnlyChecker, config, logProvider);
+                descriptor, vectorIndexConfig, documentStructure, readOnlyChecker, config, logProvider);
     }
 
     /**

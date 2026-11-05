@@ -28,6 +28,7 @@ import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.core.KeywordAnalyzer;
 import org.neo4j.configuration.Config;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriterConfig;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
 import org.neo4j.kernel.api.impl.index.lucene.codec.LuceneCodec;
 import org.neo4j.logging.LogProvider;
 import org.neo4j.logging.NullLogProvider;
@@ -44,6 +45,7 @@ public final class IndexWriterConfigBuilder {
     private LogProvider logProvider = NullLogProvider.getInstance();
     private Analyzer analyzer = KEYWORD_ANALYZER;
     private LuceneCodec codec;
+    private LuceneMetricReporter metricReporter = LuceneMetricReporter.NO_OP;
 
     public IndexWriterConfigBuilder(IndexWriterConfigMode mode, Config config) {
         this.mode = mode;
@@ -65,8 +67,14 @@ public final class IndexWriterConfigBuilder {
         return this;
     }
 
+    public IndexWriterConfigBuilder withMetricReporter(LuceneMetricReporter metricReporter) {
+        this.metricReporter = metricReporter;
+        return this;
+    }
+
     public LuceneIndexWriterConfig build() {
-        LuceneIndexWriterConfig writerConfig = new LuceneIndexWriterConfig(analyzer).setLogProvider(logProvider);
+        LuceneIndexWriterConfig writerConfig =
+                new LuceneIndexWriterConfig(analyzer, metricReporter).setLogProvider(logProvider);
         if (codec != null) {
             writerConfig.setCodec(codec);
         }

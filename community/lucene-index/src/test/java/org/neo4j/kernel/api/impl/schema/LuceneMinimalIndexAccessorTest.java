@@ -36,6 +36,8 @@ import org.neo4j.internal.schema.SchemaDescriptors;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.kernel.api.IndexFileSnapshotter;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.LuceneMinimalIndexAccessor;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
@@ -98,8 +100,12 @@ class LuceneMinimalIndexAccessorTest {
                 directory.directory("root"));
 
         DatabaseReadOnlyChecker readOnlyChecker = DatabaseReadOnlyChecker.writable();
+        IndexWriterConfigBuilder configBuilder = new IndexWriterConfigBuilder(
+                        IndexWriterConfigMode.TEXT, Config.defaults())
+                .withLogProvider(NullLogProvider.getInstance());
         try (DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         indexDescriptor, readOnlyChecker, Config.defaults(), NullLogProvider.getInstance())
+                .withWriterConfig(configBuilder::build)
                 .withIndexStorage(storage)
                 .withFileSystem(fs)
                 .build()) {

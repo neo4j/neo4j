@@ -73,6 +73,8 @@ import org.neo4j.io.fs.EphemeralFileSystemAbstraction;
 import org.neo4j.io.pagecache.context.CursorContext;
 import org.neo4j.kernel.api.exceptions.index.IndexEntryConflictException;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 import org.neo4j.kernel.api.impl.schema.TaskCoordinator;
 import org.neo4j.kernel.api.impl.schema.text.TextIndexAccessor;
@@ -140,9 +142,12 @@ public class TextIndexAccessorTest {
     void init(LuceneContext luceneContext) throws IOException {
         dirFactory = DirectoryFactory.inMemory(luceneContext);
         Path dir = Path.of("dir");
+        IndexWriterConfigBuilder configBuilder = new IndexWriterConfigBuilder(IndexWriterConfigMode.TEXT, CONFIG)
+                .withLogProvider(NullLogProvider.getInstance());
         DatabaseIndex<ValueIndexReader> databaseIndex = TextIndexBuilder.create(
                         GENERAL_INDEX, writable(), CONFIG, NullLogProvider.getInstance())
                 .withFileSystem(FILE_SYSTEM)
+                .withWriterConfig(configBuilder::build)
                 .withDirectoryFactory(dirFactory)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(dir.resolve("1"))

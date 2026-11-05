@@ -36,6 +36,8 @@ import org.neo4j.internal.schema.IndexType;
 import org.neo4j.io.IOUtils;
 import org.neo4j.io.fs.DefaultFileSystemAbstraction;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocument;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
@@ -146,10 +148,14 @@ class TextIndexTest {
     }
 
     private DatabaseIndex<ValueIndexReader> newSchemaIndex(LuceneContext luceneContext) {
+        IndexWriterConfigBuilder configBuilder = new IndexWriterConfigBuilder(
+                        IndexWriterConfigMode.TEXT, Config.defaults())
+                .withLogProvider(NullLogProvider.getInstance());
         TextIndexBuilder builder =
                 TextIndexBuilder.create(descriptor, writable(), Config.defaults(), NullLogProvider.getInstance());
         return builder.withIndexRootFolder(testDir.directory("index").resolve("testIndex"))
                 .withDirectoryFactory(dirFactory)
+                .withWriterConfig(configBuilder::build)
                 .withLuceneContext(luceneContext)
                 .withFileSystem(fs)
                 .build();

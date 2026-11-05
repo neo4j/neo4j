@@ -47,6 +47,8 @@ import org.neo4j.io.IOUtils;
 import org.neo4j.io.fs.DefaultFileSystemAbstraction;
 import org.neo4j.io.pagecache.context.CursorContext;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 import org.neo4j.kernel.api.impl.index.storage.PartitionedIndexStorage;
@@ -88,7 +90,11 @@ class TextIndexPopulatorTest {
                 .withIndexProvider(AllIndexProviderDescriptors.TEXT_V1_DESCRIPTOR)
                 .materialise(13)
                 .withIndexCapability(TextIndexProvider.CAPABILITY);
+        IndexWriterConfigBuilder configBuilder = new IndexWriterConfigBuilder(
+                        IndexWriterConfigMode.TEXT, Config.defaults())
+                .withLogProvider(NullLogProvider.getInstance());
         index = TextIndexBuilder.create(indexDescriptor, writable(), Config.defaults(), NullLogProvider.getInstance())
+                .withWriterConfig(configBuilder::build)
                 .withIndexStorage(indexStorage)
                 .build();
     }

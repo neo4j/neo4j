@@ -38,6 +38,8 @@ import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
 import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
 import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricsMonitor.IndexMetricKey;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 import org.neo4j.kernel.api.impl.schema.AbstractTextIndexProvider;
 import org.neo4j.kernel.api.impl.schema.TextIndexCapability;
@@ -98,6 +100,8 @@ public class TextIndexProvider extends AbstractTextIndexProvider {
             IndexPopulator.Configuration configuration) {
         IndexWriterConfigBuilder writerConfigBuilder = new IndexWriterConfigBuilder(
                         IndexWriterConfigMode.TEXT_POPULATION, config)
+                .withMetricReporter(new LuceneMetricReporter(
+                        metricsMonitor, new IndexMetricKey(descriptor.getIndexType(), descriptor.getName())))
                 .withLogProvider(logProvider);
         DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         descriptor, readOnlyChecker, config, logProvider)
@@ -133,7 +137,12 @@ public class TextIndexProvider extends AbstractTextIndexProvider {
     }
 
     private TextIndexBuilder builder(IndexDescriptor descriptor, IndexSamplingConfig samplingConfig) {
+        IndexWriterConfigBuilder writerConfigBuilder = new IndexWriterConfigBuilder(IndexWriterConfigMode.TEXT, config)
+                .withLogProvider(logProvider)
+                .withMetricReporter(new LuceneMetricReporter(
+                        metricsMonitor, new IndexMetricKey(descriptor.getIndexType(), descriptor.getName())));
         return TextIndexBuilder.create(descriptor, readOnlyChecker, config, logProvider)
+                .withWriterConfig(writerConfigBuilder::build)
                 .withSamplingConfig(samplingConfig)
                 .withIndexStorage(getIndexStorage(descriptor.getId()));
     }

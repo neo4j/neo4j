@@ -44,7 +44,7 @@ import org.neo4j.memory.LocalMemoryTracker;
 
 class LuceneEntityFilterBuilderTest {
     private static final LuceneIndexWriterConfig WRITER_CONFIG =
-            LuceneIndexWriterConfig.analyzerOnly(new KeywordAnalyzer());
+            LuceneIndexWriterConfig.analyzerOnly(new KeywordAnalyzer(), LuceneMetricReporter.NO_OP);
 
     @Test
     void resolvesIdsToDocIds() throws Exception {

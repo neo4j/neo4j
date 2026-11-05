@@ -43,6 +43,7 @@ import org.neo4j.kernel.api.impl.index.DatabaseIndex;
 import org.neo4j.kernel.api.impl.index.LuceneMinimalIndexAccessor;
 import org.neo4j.kernel.api.impl.index.MinimalDatabaseIndex;
 import org.neo4j.kernel.api.impl.index.SchemaIndexMigrator;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricsMonitor;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 import org.neo4j.kernel.api.impl.index.storage.IndexStorageFactory;
 import org.neo4j.kernel.api.impl.index.storage.PartitionedIndexStorage;
@@ -65,6 +66,7 @@ public abstract class AbstractLuceneIndexProvider extends IndexProvider {
     protected final Config config;
     protected final DatabaseReadOnlyChecker readOnlyChecker;
     protected final LogProvider logProvider;
+    protected final LuceneMetricsMonitor metricsMonitor;
     private final Log log;
 
     public AbstractLuceneIndexProvider(
@@ -82,6 +84,7 @@ public abstract class AbstractLuceneIndexProvider extends IndexProvider {
         this.supportedIndexType = supportedIndexType;
         this.readOnlyChecker = readOnlyChecker;
         this.monitor = monitors.newMonitor(Monitor.class, descriptor.toString());
+        this.metricsMonitor = monitors.newMonitor(LuceneMetricsMonitor.class);
         this.indexStorageFactory = buildIndexStorageFactory(fileSystem, directoryFactory, config);
         this.config = config;
         this.fileSystem = fileSystem;

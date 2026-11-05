@@ -50,6 +50,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexSearcher;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriterConfig;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneQueryContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings;
 import org.neo4j.kernel.api.impl.index.lucene.codec.LuceneCodec;
@@ -401,7 +402,8 @@ class Lucene10PrefetchCandidatesQueryTest {
     private static LuceneDirectory binaryQuantizedIndex() throws IOException {
         VectorIndexConfig config = indexConfig();
         LuceneCodec codec = CONTEXT.codecsFactory().codecFor(config);
-        LuceneIndexWriterConfig writerConfig = new LuceneIndexWriterConfig(new KeywordAnalyzer()).setCodec(codec);
+        LuceneIndexWriterConfig writerConfig =
+                new LuceneIndexWriterConfig(new KeywordAnalyzer(), LuceneMetricReporter.NO_OP).setCodec(codec);
         // never merge, so the two commits stay two segments and the per-leaf path is exercised
         writerConfig.setMergingParameters(1.0, 10, LOG_BYTE_SIZED, 10, 10, 1000, 8.0, 1000);
 

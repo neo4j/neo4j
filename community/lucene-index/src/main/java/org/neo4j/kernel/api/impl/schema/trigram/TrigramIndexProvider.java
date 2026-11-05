@@ -38,6 +38,8 @@ import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
 import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
 import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricsMonitor.IndexMetricKey;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 import org.neo4j.kernel.api.impl.schema.AbstractTextIndexProvider;
 import org.neo4j.kernel.api.impl.schema.TextIndexCapability;
@@ -100,6 +102,8 @@ public class TrigramIndexProvider extends AbstractTextIndexProvider {
             IndexPopulator.Configuration configuration) {
         IndexWriterConfigBuilder writerConfigBuilder = new IndexWriterConfigBuilder(
                         IndexWriterConfigMode.TEXT_POPULATION, config)
+                .withMetricReporter(new LuceneMetricReporter(
+                        metricsMonitor, new IndexMetricKey(descriptor.getIndexType(), descriptor.getName())))
                 .withLogProvider(logProvider);
         DatabaseIndex<ValueIndexReader> luceneIndex = TrigramIndexBuilder.create(
                         descriptor, readOnlyChecker, config, logProvider)
@@ -136,7 +140,12 @@ public class TrigramIndexProvider extends AbstractTextIndexProvider {
     }
 
     private TrigramIndexBuilder builder(IndexDescriptor descriptor) {
+        IndexWriterConfigBuilder writerConfigBuilder = new IndexWriterConfigBuilder(IndexWriterConfigMode.TEXT, config)
+                .withLogProvider(logProvider)
+                .withMetricReporter(new LuceneMetricReporter(
+                        metricsMonitor, new IndexMetricKey(descriptor.getIndexType(), descriptor.getName())));
         return TrigramIndexBuilder.create(descriptor, readOnlyChecker, config, logProvider)
+                .withWriterConfig(writerConfigBuilder::build)
                 .withIndexStorage(getIndexStorage(descriptor.getId()));
     }
 

@@ -54,6 +54,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexSearcher;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriterConfig;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneQueryContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
@@ -75,7 +76,7 @@ public class Lucene10RescoringQueryTest {
     private static final int MAX_EF_SEARCH = Config.defaults().get(LuceneSettings.vector_hnsw_max_ef_search);
 
     private static final LuceneIndexWriterConfig WRITER_CONFIG =
-            LuceneIndexWriterConfig.analyzerOnly(new KeywordAnalyzer());
+            LuceneIndexWriterConfig.analyzerOnly(new KeywordAnalyzer(), LuceneMetricReporter.NO_OP);
     private static final VectorDocumentStructure DOCUMENT_STRUCTURE = mock(VectorDocumentStructure.class);
     private static final IndexQueryConstraints QUERY_CONSTRAINTS =
             IndexQueryConstraints.unconstrained().limit(TOP_K);

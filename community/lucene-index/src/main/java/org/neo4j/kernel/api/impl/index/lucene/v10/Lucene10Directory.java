@@ -54,6 +54,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectory;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDirectoryReader;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriterConfig;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
 import org.neo4j.kernel.api.impl.index.lucene.codec.LuceneCodec;
 import org.neo4j.kernel.api.impl.index.lucene.v10.codec.Lucene10Codec;
 import org.neo4j.logging.Log;
@@ -184,7 +185,8 @@ public class Lucene10Directory implements LuceneDirectory {
             cms.setDefaultMaxMergesAndThreads(false);
             mergeScheduler = cms;
         }
-        indexWriterConfig.setMergeScheduler(new LoggedMergeScheduler(mergeScheduler, config.logProvider));
+        indexWriterConfig.setMergeScheduler(
+                new LoggedMergeScheduler(mergeScheduler, config.logProvider, config.metricReporter));
 
         indexWriterConfig.setMergePolicy(mergePolicy(config));
 
@@ -269,17 +271,20 @@ public class Lucene10Directory implements LuceneDirectory {
     private static final class LoggedMergeScheduler extends MergeScheduler implements Abortable {
         private final MergeScheduler delegate;
         private final Log log;
+        private final LuceneMetricReporter metricReporter;
 
-        private LoggedMergeScheduler(MergeScheduler delegate, LogProvider logProvider) {
+        private LoggedMergeScheduler(
+                MergeScheduler delegate, LogProvider logProvider, LuceneMetricReporter metricReporter) {
             this.delegate = delegate;
             this.log = logProvider.getLog(getClass());
+            this.metricReporter = metricReporter;
         }
 
         @Override
         public void merge(MergeSource mergeSource, MergeTrigger trigger) throws IOException {
             LogMergeListener mergeListener = new LogMergeListener(log, trigger.name());
             try (mergeListener) {
-                mergeSource = new LoggedMergeSource(mergeSource, mergeListener);
+                mergeSource = new LoggedMergeSource(mergeSource, mergeListener, metricReporter);
                 delegate.merge(mergeSource, trigger);
             } catch (Exception e) {
                 mergeListener.thrown(e);
@@ -298,7 +303,11 @@ public class Lucene10Directory implements LuceneDirectory {
     /**
      * This is a delegate wrapper around a {@link MergeSource} to inject some custom logging
      */
-    private record LoggedMergeSource(MergeSource delegate, LogMergeListener mergeListener) implements MergeSource {
+    private record LoggedMergeSource(
+            MergeSource delegate, LogMergeListener mergeListener, LuceneMetricReporter reporter)
+            implements MergeSource {
+        private static final long NO_VALUE = 0;
+
         @Override
         public OneMerge getNextMerge() {
             return delegate.getNextMerge();
@@ -324,6 +333,24 @@ public class Lucene10Directory implements LuceneDirectory {
                 mergeListener.thrown(e);
                 throw e;
             }
+            reporter.reportMetrics(merge.isAborted(), getBytesBeforeMerge(merge), getBytesAfterMerge(merge));
+        }
+
+        private long getBytesBeforeMerge(OneMerge merge) {
+            if (merge.getMergeInfo() != null) {
+                return merge.totalBytesSize();
+            }
+            return NO_VALUE;
+        }
+
+        private long getBytesAfterMerge(OneMerge merge) {
+            if (merge.getMergeInfo() != null) {
+                try {
+                    return merge.getMergeInfo().sizeInBytes();
+                } catch (Exception ignored) {
+                }
+            }
+            return NO_VALUE;
         }
     }
 }

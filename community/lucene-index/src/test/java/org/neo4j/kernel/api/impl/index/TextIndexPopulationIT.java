@@ -106,10 +106,13 @@ class TextIndexPopulationIT {
     @MethodSource("provideParameters")
     void partitionedIndexPopulation(LuceneContext luceneContext, int affectedNodes) throws Exception {
         Path rootFolder = testDir.directory("partitionIndex" + affectedNodes).resolve("uniqueIndex" + affectedNodes);
+        IndexWriterConfigBuilder configBuilder = new IndexWriterConfigBuilder(IndexWriterConfigMode.TEXT, CONFIG)
+                .withLogProvider(NullLogProvider.getInstance());
         try (DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         DESCRIPTOR, writable(), CONFIG, NullLogProvider.getInstance())
                 .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, CONFIG, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
+                .withWriterConfig(configBuilder::build)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(rootFolder)
                 .build()) {

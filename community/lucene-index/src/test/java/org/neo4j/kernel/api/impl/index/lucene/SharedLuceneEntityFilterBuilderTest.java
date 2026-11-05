@@ -43,7 +43,7 @@ import org.neo4j.test.Race;
  */
 class SharedLuceneEntityFilterBuilderTest {
     private static final LuceneIndexWriterConfig WRITER_CONFIG =
-            LuceneIndexWriterConfig.analyzerOnly(new KeywordAnalyzer());
+            LuceneIndexWriterConfig.analyzerOnly(new KeywordAnalyzer(), LuceneMetricReporter.NO_OP);
 
     @Test
     void singleWriterResolvesIds() throws Exception {

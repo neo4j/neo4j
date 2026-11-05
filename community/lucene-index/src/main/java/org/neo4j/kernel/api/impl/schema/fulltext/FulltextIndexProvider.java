@@ -63,6 +63,9 @@ import org.neo4j.kernel.api.impl.index.DatabaseIndex;
 import org.neo4j.kernel.api.impl.index.LuceneMinimalIndexAccessor;
 import org.neo4j.kernel.api.impl.index.MinimalDatabaseIndex;
 import org.neo4j.kernel.api.impl.index.SchemaIndexMigrator;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricsMonitor;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricsMonitor.IndexMetricKey;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
 import org.neo4j.kernel.api.impl.index.storage.IndexStorageFactory;
 import org.neo4j.kernel.api.impl.index.storage.PartitionedIndexStorage;
@@ -79,6 +82,7 @@ import org.neo4j.logging.InternalLog;
 import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.logging.LogProvider;
 import org.neo4j.memory.MemoryTracker;
+import org.neo4j.monitoring.Monitors;
 import org.neo4j.scheduler.JobScheduler;
 import org.neo4j.service.Services;
 import org.neo4j.storageengine.api.StorageEngineFactory;
@@ -117,6 +121,7 @@ public class FulltextIndexProvider extends IndexProvider {
     private final InternalLog log;
     private final IndexUpdateSink indexUpdateSink;
     private final IndexStorageFactory indexStorageFactory;
+    private final LuceneMetricsMonitor metricsMonitor;
 
     public FulltextIndexProvider(
             IndexProviderDescriptor descriptor,
@@ -128,7 +133,8 @@ public class FulltextIndexProvider extends IndexProvider {
             DirectoryFactory directoryFactory,
             DatabaseReadOnlyChecker readOnlyChecker,
             JobScheduler scheduler,
-            InternalLogProvider logProvider) {
+            InternalLogProvider logProvider,
+            Monitors monitors) {
         super(kernelVersion, descriptor, directoryStructureFactory);
         this.fileSystem = fileSystem;
         this.config = config;
@@ -137,6 +143,7 @@ public class FulltextIndexProvider extends IndexProvider {
         this.scheduler = scheduler;
         this.logProvider = logProvider;
         this.log = logProvider.getLog(getClass());
+        this.metricsMonitor = monitors.newMonitor(LuceneMetricsMonitor.class);
 
         defaultAnalyzerName = config.get(FulltextSettings.fulltext_default_analyzer);
         defaultEventuallyConsistentSetting = config.get(FulltextSettings.eventually_consistent);
@@ -257,6 +264,8 @@ public class FulltextIndexProvider extends IndexProvider {
             PartitionedIndexStorage indexStorage = getIndexStorage(descriptor.getId());
             Analyzer analyzer = FulltextIndexAnalyzerLoader.INSTANCE.createAnalyzer(descriptor, tokenNameLookup);
             String[] propertyNames = createPropertyNames(descriptor, tokenNameLookup);
+            LuceneMetricReporter metricReporter = new LuceneMetricReporter(
+                    metricsMonitor, new IndexMetricKey(descriptor.getIndexType(), descriptor.getName()));
             DatabaseIndex<FulltextIndexReader> fulltextIndex = FulltextIndexBuilder.create(
                             descriptor,
                             config,
@@ -264,7 +273,8 @@ public class FulltextIndexProvider extends IndexProvider {
                             tokenHolders.propertyKeyTokens(),
                             analyzer,
                             propertyNames,
-                            logProvider)
+                            logProvider,
+                            metricReporter)
                     .withFileSystem(fileSystem)
                     .withIndexStorage(indexStorage)
                     .withPopulatingMode(true)
@@ -293,6 +303,8 @@ public class FulltextIndexProvider extends IndexProvider {
         PartitionedIndexStorage indexStorage = getIndexStorage(index.getId());
         Analyzer analyzer = FulltextIndexAnalyzerLoader.INSTANCE.createAnalyzer(index, tokenHolders);
         String[] propertyNames = createPropertyNames(index, tokenHolders);
+        LuceneMetricReporter metricReporter =
+                new LuceneMetricReporter(metricsMonitor, new IndexMetricKey(index.getIndexType(), index.getName()));
         FulltextIndexBuilder fulltextIndexBuilder = FulltextIndexBuilder.create(
                         index,
                         config,
@@ -300,7 +312,8 @@ public class FulltextIndexProvider extends IndexProvider {
                         tokenHolders.propertyKeyTokens(),
                         analyzer,
                         propertyNames,
-                        logProvider)
+                        logProvider,
+                        metricReporter)
                 .withFileSystem(fileSystem)
                 .withIndexStorage(indexStorage)
                 .withPopulatingMode(false);

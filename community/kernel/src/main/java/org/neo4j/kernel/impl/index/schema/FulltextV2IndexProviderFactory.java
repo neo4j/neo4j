@@ -87,7 +87,8 @@ public class FulltextV2IndexProviderFactory extends AbstractIndexProviderFactory
                 directoryFactory,
                 readOnlyDatabaseChecker,
                 scheduler,
-                logProvider);
+                logProvider,
+                monitors);
     }
 
     private static IndexDirectoryStructure.Factory subProviderDirectoryStructure(Path storeDir) {

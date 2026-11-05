@@ -46,6 +46,8 @@ import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
 import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.JobSchedulerExecutorService;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricsMonitor.IndexMetricKey;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings;
 import org.neo4j.kernel.api.impl.index.lucene.codec.LuceneCodec;
 import org.neo4j.kernel.api.impl.index.storage.DirectoryFactory;
@@ -146,9 +148,11 @@ public class VectorIndexProvider extends AbstractLuceneIndexProvider {
         IndexWriterConfigBuilder writerConfigBuilder = new IndexWriterConfigBuilder(
                         IndexWriterConfigMode.VECTOR_POPULATION, config)
                 .withLogProvider(logProvider)
+                .withMetricReporter(new LuceneMetricReporter(
+                        metricsMonitor, new IndexMetricKey(descriptor.getIndexType(), descriptor.getName())))
                 .withCodec(codec);
         DatabaseIndex<VectorIndexReader> luceneIndex = VectorIndexBuilder.create(
-                        descriptor, vectorIndexConfig, documentStructure, codec, readOnlyChecker, config, logProvider)
+                        descriptor, vectorIndexConfig, documentStructure, readOnlyChecker, config, logProvider)
                 .withFileSystem(fileSystem)
                 .withIndexStorage(getIndexStorage(descriptor.getId()))
                 .withWriterConfig(writerConfigBuilder::build)
@@ -183,8 +187,15 @@ public class VectorIndexProvider extends AbstractLuceneIndexProvider {
         VectorIndexConfig vectorIndexConfig = settingsValidator()
                 .interpretAuthoritativeToTypedConfig(new IndexConfigAccessor(descriptor.getIndexConfig()));
         LuceneCodec codec = codecForVectorIndex(vectorIndexConfig, false);
+        IndexWriterConfigBuilder writerConfigBuilder = new IndexWriterConfigBuilder(
+                        IndexWriterConfigMode.VECTOR, config)
+                .withLogProvider(logProvider)
+                .withMetricReporter(new LuceneMetricReporter(
+                        metricsMonitor, new IndexMetricKey(descriptor.getIndexType(), descriptor.getName())))
+                .withCodec(codec);
         VectorIndexBuilder builder = VectorIndexBuilder.create(
-                        descriptor, vectorIndexConfig, documentStructure, codec, readOnlyChecker, config, logProvider)
+                        descriptor, vectorIndexConfig, documentStructure, readOnlyChecker, config, logProvider)
+                .withWriterConfig(writerConfigBuilder::build)
                 .withIndexStorage(getIndexStorage(descriptor.getId()));
         if (readOnly) {
             builder = builder.permanentlyReadOnly();

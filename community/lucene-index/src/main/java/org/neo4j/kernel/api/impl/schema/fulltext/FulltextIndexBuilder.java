@@ -27,6 +27,7 @@ import org.neo4j.kernel.api.impl.index.DatabaseIndex;
 import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
 import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.builder.AbstractLuceneIndexBuilder;
+import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
 import org.neo4j.kernel.api.impl.index.partition.WritableIndexPartitionFactory;
 import org.neo4j.logging.LogProvider;
 import org.neo4j.token.api.TokenHolder;
@@ -36,6 +37,7 @@ public class FulltextIndexBuilder extends AbstractLuceneIndexBuilder<FulltextInd
     private final TokenHolder propertyKeyTokenHolder;
     private final Analyzer analyzer;
     private final String[] propertyNames;
+    private final LuceneMetricReporter metricReporter;
     private boolean populating;
     private IndexUpdateSink indexUpdateSink = NullIndexUpdateSink.INSTANCE;
     private final Config config;
@@ -47,13 +49,15 @@ public class FulltextIndexBuilder extends AbstractLuceneIndexBuilder<FulltextInd
             TokenHolder propertyKeyTokenHolder,
             Analyzer analyzer,
             String[] propertyNames,
-            LogProvider logProvider) {
+            LogProvider logProvider,
+            LuceneMetricReporter metricReporter) {
         super(readOnlyChecker, logProvider);
         this.config = config;
         this.descriptor = descriptor;
         this.analyzer = analyzer;
         this.propertyNames = propertyNames;
         this.propertyKeyTokenHolder = propertyKeyTokenHolder;
+        this.metricReporter = metricReporter;
     }
 
     /**
@@ -70,9 +74,17 @@ public class FulltextIndexBuilder extends AbstractLuceneIndexBuilder<FulltextInd
             TokenHolder propertyKeyTokenHolder,
             Analyzer analyzer,
             String[] propertyNames,
-            LogProvider logProvider) {
+            LogProvider logProvider,
+            LuceneMetricReporter metricReporter) {
         return new FulltextIndexBuilder(
-                descriptor, config, readOnlyChecker, propertyKeyTokenHolder, analyzer, propertyNames, logProvider);
+                descriptor,
+                config,
+                readOnlyChecker,
+                propertyKeyTokenHolder,
+                analyzer,
+                propertyNames,
+                logProvider,
+                metricReporter);
     }
 
     /**
@@ -101,6 +113,7 @@ public class FulltextIndexBuilder extends AbstractLuceneIndexBuilder<FulltextInd
         IndexWriterConfigMode mode = populating ? IndexWriterConfigMode.TEXT_POPULATION : IndexWriterConfigMode.TEXT;
         IndexWriterConfigBuilder writerConfigBuilder = new IndexWriterConfigBuilder(mode, config)
                 .withLogProvider(logProvider)
+                .withMetricReporter(metricReporter)
                 .withAnalyzer(analyzer);
 
         WritableIndexPartitionFactory partitionFactory = new WritableIndexPartitionFactory(writerConfigBuilder::build);

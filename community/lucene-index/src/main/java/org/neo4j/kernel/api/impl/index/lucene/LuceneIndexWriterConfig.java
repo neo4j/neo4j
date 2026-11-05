@@ -31,6 +31,7 @@ public class LuceneIndexWriterConfig {
     public final boolean analyzerOnly;
     public final Analyzer analyzer;
     public LogProvider logProvider = NullLogProvider.getInstance();
+    public final LuceneMetricReporter metricReporter;
     public boolean useOnThreadConcurrentMergeScheduler;
     public Integer maxBufferedDocs;
     public Double RAMBufferSizeMB;
@@ -53,17 +54,19 @@ public class LuceneIndexWriterConfig {
     /**
      * Only configure analyzer, use for in memory only implementation that does not require anything else.
      */
-    public static LuceneIndexWriterConfig analyzerOnly(Analyzer analyzer) {
-        return new LuceneIndexWriterConfig(analyzer, true);
+    public static LuceneIndexWriterConfig analyzerOnly(Analyzer analyzer, LuceneMetricReporter luceneMetricReporter) {
+        return new LuceneIndexWriterConfig(analyzer, true, luceneMetricReporter);
     }
 
-    public LuceneIndexWriterConfig(Analyzer analyzer) {
-        this(analyzer, false);
+    public LuceneIndexWriterConfig(Analyzer analyzer, LuceneMetricReporter luceneMetricReporter) {
+        this(analyzer, false, luceneMetricReporter);
     }
 
-    private LuceneIndexWriterConfig(Analyzer analyzer, boolean analyzerOnly) {
+    private LuceneIndexWriterConfig(
+            Analyzer analyzer, boolean analyzerOnly, LuceneMetricReporter luceneMetricsMonitor) {
         this.analyzer = analyzer;
         this.analyzerOnly = analyzerOnly;
+        this.metricReporter = luceneMetricsMonitor;
     }
 
     public LuceneIndexWriterConfig setLogProvider(LogProvider logProvider) {

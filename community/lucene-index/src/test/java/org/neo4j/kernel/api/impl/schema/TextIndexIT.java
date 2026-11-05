@@ -53,6 +53,8 @@ import org.neo4j.io.fs.DefaultFileSystemAbstraction;
 import org.neo4j.io.pagecache.tracing.FileFlushEvent;
 import org.neo4j.kernel.api.exceptions.index.IndexEntryConflictException;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
+import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.LucenePartitionsAllDocumentsReader;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneDocumentsFactory;
@@ -128,10 +130,12 @@ class TextIndexIT {
     @ParameterizedTest
     @EnumSource
     void updateMultiplePartitionedIndex(LuceneContext luceneContext) throws IOException {
+        IndexWriterConfigBuilder configBuilder = createConfigBuilder();
         try (DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
                 .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
+                .withWriterConfig(configBuilder::build)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(testDir.directory("partitionedIndexForUpdates"))
                 .build()) {
@@ -151,15 +155,23 @@ class TextIndexIT {
         }
     }
 
+    private IndexWriterConfigBuilder createConfigBuilder() {
+        IndexWriterConfigBuilder configBuilder = new IndexWriterConfigBuilder(IndexWriterConfigMode.TEXT, config)
+                .withLogProvider(NullLogProvider.getInstance());
+        return configBuilder;
+    }
+
     @ParameterizedTest
     @EnumSource
     void createPopulateDropIndex(LuceneContext luceneContext) throws Exception {
         Path crudOperation = testDir.directory("indexCRUDOperation");
+        IndexWriterConfigBuilder configBuilder = createConfigBuilder();
         try (DatabaseIndex<ValueIndexReader> crudIndex = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
                 .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
                 .withLuceneContext(luceneContext)
+                .withWriterConfig(configBuilder::build)
                 .withIndexRootFolder(crudOperation.resolve("crudIndex"))
                 .build()) {
             crudIndex.open();
@@ -180,10 +192,12 @@ class TextIndexIT {
     @ParameterizedTest
     @EnumSource
     void createFailPartitionedIndex(LuceneContext luceneContext) throws Exception {
+        IndexWriterConfigBuilder configBuilder = createConfigBuilder();
         try (DatabaseIndex<ValueIndexReader> failedIndex = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
                 .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
+                .withWriterConfig(configBuilder::build)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(testDir.directory("failedIndexFolder").resolve("failedIndex"))
                 .build()) {
@@ -204,10 +218,12 @@ class TextIndexIT {
     @EnumSource
     void openClosePartitionedIndex(LuceneContext luceneContext) throws IOException {
         Path indexRootFolder = testDir.directory("reopenIndexFolder").resolve("reopenIndex");
+        IndexWriterConfigBuilder configBuilder = createConfigBuilder();
         TextIndexBuilder textIndexBuilder = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
                 .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
+                .withWriterConfig(configBuilder::build)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(indexRootFolder);
         try (DatabaseIndex<ValueIndexReader> reopenIndex = textIndexBuilder.build()) {
@@ -250,10 +266,12 @@ class TextIndexIT {
     }
 
     private TextIndexAccessor createDefaultIndexAccessor(LuceneContext luceneContext) throws IOException {
+        IndexWriterConfigBuilder configBuilder = createConfigBuilder();
         DatabaseIndex<ValueIndexReader> index = TextIndexBuilder.create(
                         descriptor, writable(), config, NullLogProvider.getInstance())
                 .withDirectoryFactory(DirectoryFactory.persistent(luceneContext, config, NullLogProvider.getInstance()))
                 .withFileSystem(fileSystem)
+                .withWriterConfig(configBuilder::build)
                 .withLuceneContext(luceneContext)
                 .withIndexRootFolder(testDir.directory("testIndex"))
                 .build();

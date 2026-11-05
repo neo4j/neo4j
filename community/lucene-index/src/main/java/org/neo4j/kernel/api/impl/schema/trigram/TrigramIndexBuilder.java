@@ -25,8 +25,6 @@ import org.neo4j.dbms.database.readonly.DatabaseReadOnlyChecker;
 import org.neo4j.function.Factory;
 import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.kernel.api.impl.index.DatabaseIndex;
-import org.neo4j.kernel.api.impl.index.IndexWriterConfigBuilder;
-import org.neo4j.kernel.api.impl.index.IndexWriterConfigMode;
 import org.neo4j.kernel.api.impl.index.WritableDatabaseIndex;
 import org.neo4j.kernel.api.impl.index.builder.AbstractLuceneIndexBuilder;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexWriter;
@@ -49,17 +47,13 @@ public class TrigramIndexBuilder extends AbstractLuceneIndexBuilder<TrigramIndex
         super(readOnlyChecker, logProvider);
         this.descriptor = descriptor;
         this.config = config;
-
-        IndexWriterConfigBuilder writerConfigBuilder =
-                new IndexWriterConfigBuilder(IndexWriterConfigMode.TEXT, config).withLogProvider(logProvider);
-        this.writerConfigFactory = writerConfigBuilder::build;
     }
 
     /**
      * Create new lucene schema index builder.
      *
-     * @return {@link TrigramIndexBuilder} that can be used to build trigram based Text index built on Lucene
      * @param descriptor The descriptor for this index
+     * @return {@link TrigramIndexBuilder} that can be used to build trigram based Text index built on Lucene
      */
     public static TrigramIndexBuilder create(
             IndexDescriptor descriptor,
