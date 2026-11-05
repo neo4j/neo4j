@@ -111,7 +111,7 @@
     <ge-HikariCP.version>7.1.0</ge-HikariCP.version>
     <ge-bigquery-jdbc.version>1.6.0</ge-bigquery-jdbc.version>
     <ge-clickhouse-jdbc.version>0.11.0-rc1</ge-clickhouse-jdbc.version>
-    <ge-databricks-jdbc.version>3.4.3</ge-databricks-jdbc.version>
+    <ge-databricks-jdbc.version>3.4.5</ge-databricks-jdbc.version>
     <ge-datasource-proxy.version>1.11.0</ge-datasource-proxy.version>
     <ge-duckdb_jdbc.version>1.5.6.0</ge-duckdb_jdbc.version>
     <ge-flyway-core.version>13.6.0</ge-flyway-core.version>
