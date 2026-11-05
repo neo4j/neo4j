@@ -2563,6 +2563,13 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .addConstraint(valueDependency(List.of(true), license_management_enabled))
             .build();
 
+    @Internal
+    @Description("Directory from which the server can load license tokens.")
+    public static final Setting<Path> license_management_directory = newBuilder(
+                    "internal.dbms.license.management_directory", PATH, Path.of("license"))
+            .setDependency(GraphDatabaseSettings.neo4j_home)
+            .build();
+
     public static HeapEstimatorCacheConfig extractCustomHeapEstimatorCacheConfig(Config config) {
         return new HeapEstimatorCacheConfig(
                 config.get(GraphDatabaseInternalSettings.heap_estimator_cache_size_limit),
