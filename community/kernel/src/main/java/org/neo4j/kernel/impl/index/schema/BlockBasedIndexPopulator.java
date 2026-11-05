@@ -525,19 +525,25 @@ public abstract class BlockBasedIndexPopulator<KEY extends NativeIndexKey<KEY>> 
                 ScopedBuffer singleBlockScopedBuffer = allocator.allocate((int) kibiBytes(8), memoryTracker)) {
             // Get the initial list of parts
             List<BlockEntryCursor<KEY, NullValue>> parts = new ArrayList<>();
-            for (ThreadLocalBlockStorage part : allScanUpdates) {
-                ScopedBuffer readScopedBuffer = allocator.allocate(bufferSize, memoryTracker);
-                readBuffers.addBuffer(readScopedBuffer);
-                // The legacy merger holds on to the keys it is handed so they have to be new instances, whereas
-                // PartMerger copies them into its recycled batches
-                try (BlockReader<KEY, NullValue> reader = part.blockStorage.reader(legacyPartMerge)) {
-                    // reader has a channel open, but only for the purpose of traversing the blocks.
-                    // nextBlock will open its own channel so it's OK to close the reader after getting that block
-                    parts.add(reader.nextBlock(readScopedBuffer));
-                    Preconditions.checkState(
-                            reader.nextBlock(singleBlockScopedBuffer) == null,
-                            "Final BlockStorage had multiple blocks");
+            try {
+                for (ThreadLocalBlockStorage part : allScanUpdates) {
+                    ScopedBuffer readScopedBuffer = allocator.allocate(bufferSize, memoryTracker);
+                    readBuffers.addBuffer(readScopedBuffer);
+                    // The legacy merger holds on to the keys it is handed so they have to be new instances, whereas
+                    // PartMerger copies them into its recycled batches
+                    try (BlockReader<KEY, NullValue> reader = part.blockStorage.reader(legacyPartMerge)) {
+                        // reader has a channel open, but only for the purpose of traversing the blocks.
+                        // The block keeps the file open after the reader is closed, until the block is closed too
+                        parts.add(reader.nextBlock(readScopedBuffer));
+                        Preconditions.checkState(
+                                reader.nextBlock(singleBlockScopedBuffer) == null,
+                                "Final BlockStorage had multiple blocks");
+                    }
                 }
+            } catch (Throwable t) {
+                // Only the merger closes the parts, so the ones gathered before a failure are closed here
+                IOUtils.closeAllAddingSuppressed(t, parts);
+                throw t;
             }
 
             Comparator<KEY> samplingComparator = descriptor.isUnique() ? null : layout::compareValue;
