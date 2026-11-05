@@ -438,13 +438,17 @@ public abstract sealed class AbstractNettyConnection implements BoltTestConnecti
         var totalBits = mask.length();
         var encodedLength = totalBits / 7 + (totalBits % 7 == 0 ? 0 : 1);
 
-        for (var i = 0; i < encodedLength; i++) {
-            var b = mask.readN(Math.min(7, mask.readable()));
-            if (i + 1 < encodedLength) {
-                b ^= 0x80;
-            }
+        try {
+            for (var i = 0; i < encodedLength; i++) {
+                var b = mask.readN(Math.min(7, mask.readable()));
+                if (i + 1 < encodedLength) {
+                    b ^= 0x80;
+                }
 
-            buf.writeByte(b);
+                buf.writeByte(b);
+            }
+        } finally {
+            mask.release();
         }
     }
 
@@ -541,6 +545,7 @@ public abstract sealed class AbstractNettyConnection implements BoltTestConnecti
 
         var capabilityMask = this.receiveBitMask();
         var capabilities = ProtocolCapability.fromBitMask(capabilityMask);
+        capabilityMask.release();
 
         return new ProtocolProposal(negotiationVersion, versions, capabilities);
     }

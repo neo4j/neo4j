@@ -20,16 +20,18 @@
 package org.neo4j.bolt.testing.client.handler;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelOutboundHandler;
 import io.netty.channel.ChannelPromise;
+import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.websocketx.BinaryWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.CloseWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.WebSocketClientHandshaker;
+import java.net.SocketAddress;
 
-public class WebSocketHandler extends ChannelDuplexHandler {
+public class WebSocketHandler extends SimpleChannelInboundHandler<Object> implements ChannelOutboundHandler {
     private final WebSocketClientHandshaker handshaker;
     private ChannelPromise handshakePromise;
 
@@ -74,38 +76,68 @@ public class WebSocketHandler extends ChannelDuplexHandler {
     }
 
     @Override
-    public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
-        if (msg instanceof FullHttpResponse response) {
-            if (!this.handshaker.isHandshakeComplete()) {
-                this.handshaker.finishHandshake(ctx.channel(), response);
-                this.handshakePromise.setSuccess();
-                return;
+    protected void channelRead0(ChannelHandlerContext ctx, Object msg) throws Exception {
+        switch (msg) {
+            case FullHttpResponse res -> {
+                if (!this.handshaker.isHandshakeComplete()) {
+                    this.handshaker.finishHandshake(ctx.channel(), res);
+                    this.handshakePromise.setSuccess();
+                }
             }
-
-            throw new IllegalStateException("Received HTTP response during WebSocket session");
+            case CloseWebSocketFrame close -> ctx.channel().close();
+            case TextWebSocketFrame text ->
+                throw new IllegalStateException(
+                        "Received plain text WebSocket frame during binary session: " + text.text());
+            case BinaryWebSocketFrame data -> ctx.fireChannelRead(data.retain().content());
+            default ->
+                throw new IllegalStateException(
+                        "Received arbitrary message of type " + msg.getClass().getName() + " during WebSocket session");
         }
-
-        if (msg instanceof CloseWebSocketFrame) {
-            ctx.channel().close();
-        } else if (msg instanceof TextWebSocketFrame frame) {
-            // TODO: Better output representation in logging output
-            throw new IllegalStateException(
-                    "Received plain text WebSocket frame during binary session: " + frame.text());
-        } else if (msg instanceof BinaryWebSocketFrame frame) {
-            super.channelRead(ctx, frame.content().retain());
-            return;
-        }
-
-        throw new IllegalStateException(
-                "Received arbitrary message of type " + msg.getClass().getName() + " during WebSocket session");
     }
 
     @Override
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
         if (msg instanceof ByteBuf content) {
-            msg = new BinaryWebSocketFrame(content.retain());
+            msg = new BinaryWebSocketFrame(content);
         }
 
-        super.write(ctx, msg, promise);
+        ctx.write(msg, promise);
+    }
+
+    @Override
+    public void bind(ChannelHandlerContext ctx, SocketAddress localAddress, ChannelPromise promise) throws Exception {
+        ctx.bind(localAddress, promise);
+    }
+
+    @Override
+    public void connect(
+            ChannelHandlerContext ctx, SocketAddress remoteAddress, SocketAddress localAddress, ChannelPromise promise)
+            throws Exception {
+        ctx.connect(remoteAddress, localAddress, promise);
+    }
+
+    @Override
+    public void disconnect(ChannelHandlerContext ctx, ChannelPromise promise) throws Exception {
+        ctx.disconnect(promise);
+    }
+
+    @Override
+    public void close(ChannelHandlerContext ctx, ChannelPromise promise) throws Exception {
+        ctx.close(promise);
+    }
+
+    @Override
+    public void deregister(ChannelHandlerContext ctx, ChannelPromise promise) throws Exception {
+        ctx.deregister(promise);
+    }
+
+    @Override
+    public void read(ChannelHandlerContext ctx) throws Exception {
+        ctx.read();
+    }
+
+    @Override
+    public void flush(ChannelHandlerContext ctx) throws Exception {
+        ctx.flush();
     }
 }

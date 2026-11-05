@@ -24,7 +24,7 @@
   <properties>
     <moduleName>org.neo4j.community.bolt.it</moduleName>
     <test.vm.heap.size>4G</test.vm.heap.size>
-    <test.vm.netty.leakDetection.level>DISABLED</test.vm.netty.leakDetection.level>
+    <test.vm.netty.leakDetection.level>PARANOID</test.vm.netty.leakDetection.level>
   </properties>
 
   <dependencies>

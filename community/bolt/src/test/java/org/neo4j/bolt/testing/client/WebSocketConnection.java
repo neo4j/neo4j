@@ -54,7 +54,6 @@ public sealed class WebSocketConnection extends SocketConnection permits SecureW
         var uri = this.webSocketAddress();
         var handler = new WebSocketHandler(
                 WebSocketClientHandshakerFactory.newHandshaker(uri, WebSocketVersion.V13, null, false, null));
-
         ch.pipeline()
                 .addBefore(INBOUND_HANDLER_NAME, "httpClientCodec", new HttpClientCodec())
                 .addBefore(INBOUND_HANDLER_NAME, "httpObjectAggregator", new HttpObjectAggregator(65_535))
