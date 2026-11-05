@@ -31,19 +31,23 @@ trait VariableCheckingWithLocalCallablesTestSuite extends VariableCheckingTestSu
 
   for {
     seed <- seedToDebug
-    TestQuery(query, outcome, _, _) = {
+    TestQuery(query, outcome, _, _, _) = {
       val tcs = testCases()
-      SurroundGivenQueriesWithLocalCallablesDefinition.sampleBySeed(tcs, seed)
+      SurroundGivenQueriesWithLocalCallablesDefinition.sampleBySeed(
+        tcs,
+        VariableCheckingWithLocalCallablesTestSuite.getAllTestCases,
+        seed
+      )
     }
   } {
-    test(query) {
-      check(ignoreBeforeCypher25(Outcome.relaxedForFuzzing(outcome)))
+    test(s"randomized query for seed $seedToDebug") {
+      check(query, ignoreBeforeCypher25(Outcome.relaxedForFuzzing(outcome)))
     }
   }
 
   // regular test cases
   for {
-    TestQuery(query, outcome, _, _) <- testCases()
+    TestQuery(query, outcome, _, _, _) <- testCases()
   } {
     test(query) {
       check(outcome)
@@ -52,17 +56,17 @@ trait VariableCheckingWithLocalCallablesTestSuite extends VariableCheckingTestSu
 
   // fuzzed test cases
   for {
-    TestQuery(query, outcome, _, _) <- {
+    (TestQuery(query, outcome, _, _, seedOpt), index) <- {
       val tcs = testCases()
       SurroundGivenQueriesWithLocalCallablesDefinition.sample(
         tcs,
         VariableCheckingWithLocalCallablesTestSuite.getAllTestCases,
         Math.max(3, 5 * Math.round(Math.log(tcs.size.toDouble)).toInt)
-      )
+      ).zipWithIndex
     }
   } {
-    test(query) {
-      check(ignoreBeforeCypher25(Outcome.relaxedForFuzzing(outcome)))
+    test(s"randomized query for seed ${seedOpt.getOrElse("-/ no seed provided /-")}") {
+      check(query, ignoreBeforeCypher25(Outcome.relaxedForFuzzing(outcome)))
     }
   }
 }

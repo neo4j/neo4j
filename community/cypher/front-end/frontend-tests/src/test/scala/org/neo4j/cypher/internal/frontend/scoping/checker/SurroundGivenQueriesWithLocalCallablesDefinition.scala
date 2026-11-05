@@ -25,31 +25,6 @@ import scala.util.Random
 
 object SurroundGivenQueriesWithLocalCallablesDefinition extends LocalCallableGenHelpers {
 
-  def forAll(queries: Seq[TestQuery])(implicit rand: Random): Iterable[TestQuery] = {
-    val indexes = queries.indices
-    for {
-      testQueryIndex <- indexes
-      testQuery = queries(testQueryIndex)
-      filteredQueries = queries.filter(_.compositionRestriction != NoLocalCallableBody)
-      seed = calcSeed(testQueryIndex)
-    } yield {
-      _surround(testQuery, seed, filteredQueries)
-    }
-  }
-
-  def sample(queries: Seq[TestQuery], numSamples: Int): Iterable[TestQuery] = {
-    for {
-      sampleNum <- 1 to numSamples
-      seed = calcSeed(sampleNum)
-      sampleRand = new Random(seed)
-      filteredQueries = queries.filter(_.compositionRestriction != NoLocalCallableBody)
-      testQueryIndex = pickOne(filteredQueries.indices)(sampleRand)
-      testQuery = filteredQueries(testQueryIndex)
-    } yield {
-      _surround(testQuery, seed, filteredQueries)(sampleRand)
-    }
-  }
-
   def sample(testQueries: Seq[TestQuery], poolQueries: Seq[TestQuery], numSamples: Int): Iterable[TestQuery] = {
     for {
       sampleNum <- 1 to numSamples
@@ -64,12 +39,13 @@ object SurroundGivenQueriesWithLocalCallablesDefinition extends LocalCallableGen
     }
   }
 
-  def sampleBySeed(queries: Seq[TestQuery], seed: Int): TestQuery = {
+  def sampleBySeed(queries: Seq[TestQuery], poolQueries: Seq[TestQuery], seed: Int): TestQuery = {
     val sampleRand = new Random(seed)
     val filteredQueries = queries.filter(_.compositionRestriction != NoLocalCallableBody)
+    val filteredPoolQueries = poolQueries.filter(_.compositionRestriction != NoLocalCallableBody)
     val testQueryIndex = pickOne(filteredQueries.indices)(sampleRand)
     val testQuery = filteredQueries(testQueryIndex)
-    _surround(testQuery, seed, filteredQueries)(sampleRand)
+    _surround(testQuery, seed, filteredPoolQueries)(sampleRand)
   }
 
   private def calcSeed(sampleNum: Int): Int = (sampleNum + 1) * 13
@@ -104,11 +80,7 @@ object SurroundGivenQueriesWithLocalCallablesDefinition extends LocalCallableGen
     val candidateQueries = (baselineTestQuery ++ queries).filter(tq => tq != query && tq.outcome == Passes)
     val maxNestingLevel = pickOne(1 to 3)
     val surroundTestQuery = _nest(query, candidateQueries, maxNestingLevel)
-    surroundTestQuery.copy(
-      cypher =
-        s"""/* seed: $seed */
-           |${surroundTestQuery.cypher}""".stripMargin
-    )
+    surroundTestQuery.copy(seed = Some(seed))
   }
 
   private def _nest(

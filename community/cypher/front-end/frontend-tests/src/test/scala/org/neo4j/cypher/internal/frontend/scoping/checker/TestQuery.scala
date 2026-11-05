@@ -23,7 +23,8 @@ case class TestQuery(
   cypher: String,
   outcome: Outcome,
   returnColumns: Seq[String],
-  compositionRestriction: CompositionRestriction = Unrestricted
+  compositionRestriction: CompositionRestriction = Unrestricted,
+  seed: Option[Int] = None
 )
 
 sealed trait CompositionRestriction
