@@ -142,6 +142,7 @@ public class MainService implements PropertyChangeListener {
             // Ignore errors while flushing logs
         }
         stopReportingTasks();
+        metricsService.stop();
         migrationService.stop();
         this.configuration.removePropertyChangeListeners();
         if (state.isConnected()) {
@@ -237,6 +238,7 @@ public class MainService implements PropertyChangeListener {
                             1,
                             interval,
                             TimeUnit.SECONDS));
+                    metricsService.startReporting();
                     break;
                 case QUERIES:
                     if (!queryMonitorAdded) {
@@ -295,6 +297,7 @@ public class MainService implements PropertyChangeListener {
             jobHandles.forEach(jobHandle -> jobHandle.cancel(false));
             jobHandles.clear();
         }
+        metricsService.stopReporting();
         if (queryMonitorAdded) {
             monitoring.removeMonitorListener(this.queryInterceptor);
             queryMonitorAdded = false;

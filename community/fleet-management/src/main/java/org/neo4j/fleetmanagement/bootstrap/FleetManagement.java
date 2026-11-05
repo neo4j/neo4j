@@ -53,6 +53,7 @@ import org.neo4j.kernel.lifecycle.LifecycleAdapter;
 import org.neo4j.logging.Log;
 import org.neo4j.logging.internal.LogService;
 import org.neo4j.monitoring.Monitors;
+import org.neo4j.scheduler.JobScheduler;
 
 public class FleetManagement extends LifecycleAdapter {
     private MainService mainService;
@@ -70,7 +71,8 @@ public class FleetManagement extends LifecycleAdapter {
             ServerIdentity serverIdentity,
             Monitors monitoring,
             State state,
-            DatabaseContextProvider<DatabaseContext> databaseContextProvider) {
+            DatabaseContextProvider<DatabaseContext> databaseContextProvider,
+            JobScheduler jobScheduler) {
 
         if (!config.get(FleetManagementSettings.fleet_manager_enabled)) {
             // Stop immediately if disabled
@@ -110,8 +112,17 @@ public class FleetManagement extends LifecycleAdapter {
                 new ConnectService(config, fs, transactor, serverIdentity, upstream, this.state, configuration);
         var reportingService =
                 new TopologyService(config, fs, transactor, serverIdentity, upstream, this.state, configuration);
-        var metricsService =
-                new MetricsService(transactor, serverIdentity, upstream, config, this.state, configuration, dbmsInfo);
+        var metricsService = new MetricsService(
+                transactor,
+                serverIdentity,
+                upstream,
+                config,
+                this.state,
+                configuration,
+                dbmsInfo,
+                databaseContextProvider,
+                fs,
+                jobScheduler);
         this.configService = new ConfigService(transactor, serverIdentity, upstream, config, this.state, configuration);
         var pingService = new PingService(config, fs, transactor, upstream, serverIdentity, this.state, configuration);
         var queryService = new QueryService(transactor, serverIdentity, upstream, this.state, configuration);

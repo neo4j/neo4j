@@ -35,6 +35,7 @@ import org.neo4j.kernel.lifecycle.Lifecycle;
 import org.neo4j.logging.LogProvider;
 import org.neo4j.logging.internal.LogService;
 import org.neo4j.monitoring.Monitors;
+import org.neo4j.scheduler.JobScheduler;
 
 @ServiceProvider
 public class FleetManagementFactory extends ExtensionFactory<FleetManagementFactory.Dependencies> {
@@ -53,7 +54,8 @@ public class FleetManagementFactory extends ExtensionFactory<FleetManagementFact
                 dependencies.serverIdentity(),
                 dependencies.monitoring(),
                 dependencies.state(),
-                dependencies.databaseContextProvider());
+                dependencies.databaseContextProvider(),
+                dependencies.jobScheduler());
     }
 
     public interface Dependencies {
@@ -78,5 +80,7 @@ public class FleetManagementFactory extends ExtensionFactory<FleetManagementFact
         State state();
 
         DatabaseContextProvider<DatabaseContext> databaseContextProvider();
+
+        JobScheduler jobScheduler();
     }
 }

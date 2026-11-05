@@ -31,15 +31,15 @@ public class DataPoint {
     private final Double value;
 
     public DataPoint(Double value) {
-        this.value = value;
+        this(Map.of(), value);
     }
 
     public DataPoint(Integer value) {
-        this.value = value.doubleValue();
+        this(Map.of(), value.doubleValue());
     }
 
     public DataPoint(Long value) {
-        this.value = value.doubleValue();
+        this(Map.of(), value.doubleValue());
     }
 
     public DataPoint(Map<String, String> tags, Double value) {

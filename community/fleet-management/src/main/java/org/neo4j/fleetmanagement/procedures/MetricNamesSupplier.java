@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.neo4j.fleetmanagement.metrics.CpuCollector;
+import org.neo4j.fleetmanagement.metrics.DatabaseStoreSizeCollector;
+import org.neo4j.fleetmanagement.metrics.DiskUsageCollector;
 import org.neo4j.fleetmanagement.metrics.MemoryCollector;
 import org.neo4j.fleetmanagement.metrics.model.MetricsDefinition;
 
@@ -49,6 +51,12 @@ public class MetricNamesSupplier implements Supplier<List<String>> {
                 .map(m -> m.metricName)
                 .collect(Collectors.toList()));
         neo4jMetrics.addAll(Arrays.stream(CpuCollector.MetricNames.values())
+                .map(m -> m.metricName)
+                .collect(Collectors.toList()));
+        neo4jMetrics.addAll(Arrays.stream(DiskUsageCollector.MetricNames.values())
+                .map(m -> m.metricName)
+                .collect(Collectors.toList()));
+        neo4jMetrics.addAll(Arrays.stream(DatabaseStoreSizeCollector.MetricNames.values())
                 .map(m -> m.metricName)
                 .collect(Collectors.toList()));
         return neo4jMetrics;

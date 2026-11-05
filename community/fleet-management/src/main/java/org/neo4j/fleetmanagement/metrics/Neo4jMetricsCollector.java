@@ -46,12 +46,15 @@ public class Neo4jMetricsCollector implements ICollector, PropertyChangeListener
     private Map<Pattern, MetricsDefinition> jmxMetricSpecifications;
     private final Configuration configuration;
     private final String query;
+    private final String objectNamePrefix;
 
     public Neo4jMetricsCollector(Config config, Configuration configuration) {
         this.configuration = configuration;
         jmxMetricSpecifications = new HashMap<>();
         updateJmxMetricSpecifications(configuration.getMetrics());
-        query = String.format("%s.metrics:*", getMetricsPrefix(config));
+        var metricsPrefix = getMetricsPrefix(config);
+        query = String.format("%s.metrics:*", metricsPrefix);
+        objectNamePrefix = String.format("%s.metrics:name=", metricsPrefix);
     }
 
     @Override
@@ -117,7 +120,7 @@ public class Neo4jMetricsCollector implements ICollector, PropertyChangeListener
     }
 
     private MetricContext getMetricContext(ObjectName name) {
-        var strippedName = name.getCanonicalName().replace("neo4j.metrics:name=", "");
+        var strippedName = name.getCanonicalName().replace(objectNamePrefix, "");
         Map<String, String> tags = new HashMap<>();
         for (var entry : jmxMetricSpecifications.entrySet()) {
             var matcher = entry.getKey().matcher(strippedName);

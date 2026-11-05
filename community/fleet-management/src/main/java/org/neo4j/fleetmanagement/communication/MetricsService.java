@@ -22,6 +22,7 @@ package org.neo4j.fleetmanagement.communication;
 import java.util.List;
 import java.util.Map;
 import org.neo4j.configuration.Config;
+import org.neo4j.dbms.database.DatabaseContextProvider;
 import org.neo4j.dbms.identity.ServerIdentity;
 import org.neo4j.fleetmanagement.bootstrap.FleetManagerTask;
 import org.neo4j.fleetmanagement.communication.model.DataPoint;
@@ -33,7 +34,9 @@ import org.neo4j.fleetmanagement.configuration.State;
 import org.neo4j.fleetmanagement.metrics.MetricsCollection;
 import org.neo4j.fleetmanagement.topology.TopologyMapper;
 import org.neo4j.fleetmanagement.transactions.ITransactor;
+import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.kernel.impl.factory.DbmsInfo;
+import org.neo4j.scheduler.JobScheduler;
 
 public class MetricsService extends AbstractReportingService {
     private final ServerIdentity serverIdentity;
@@ -47,15 +50,31 @@ public class MetricsService extends AbstractReportingService {
             Config config,
             State state,
             Configuration configuration,
-            DbmsInfo dbmsInfo) {
+            DbmsInfo dbmsInfo,
+            DatabaseContextProvider<?> databaseContextProvider,
+            FileSystemAbstraction fs,
+            JobScheduler jobScheduler) {
         super(transactor, upstream, state, configuration);
 
-        this.metricsCollection = new MetricsCollection(config, configuration, dbmsInfo);
+        this.metricsCollection =
+                new MetricsCollection(config, configuration, dbmsInfo, databaseContextProvider, fs, jobScheduler);
         this.serverIdentity = serverIdentity;
     }
 
     public void start() {
         this.metricsCollection.start();
+    }
+
+    public void stop() {
+        this.metricsCollection.stop();
+    }
+
+    public void startReporting() {
+        this.metricsCollection.startReporting();
+    }
+
+    public void stopReporting() {
+        this.metricsCollection.stopReporting();
     }
 
     @Override

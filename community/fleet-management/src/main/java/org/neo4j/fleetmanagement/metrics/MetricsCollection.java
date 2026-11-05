@@ -20,26 +20,62 @@
 package org.neo4j.fleetmanagement.metrics;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.neo4j.common.Edition;
 import org.neo4j.configuration.Config;
+import org.neo4j.dbms.database.DatabaseContextProvider;
 import org.neo4j.fleetmanagement.communication.model.DataPoint;
 import org.neo4j.fleetmanagement.configuration.Configuration;
+import org.neo4j.fleetmanagement.utils.Logger;
+import org.neo4j.io.fs.FileSystemAbstraction;
+import org.neo4j.kernel.database.NamedDatabaseId;
 import org.neo4j.kernel.impl.factory.DbmsInfo;
+import org.neo4j.scheduler.JobScheduler;
 
 public class MetricsCollection {
     private final List<ICollector> collectors;
 
-    public MetricsCollection(Config config, Configuration configuration, DbmsInfo dbmsInfo) {
-        var collectors = new ArrayList<>(List.of(new CpuCollector(), new MemoryCollector()));
+    public MetricsCollection(
+            Config config,
+            Configuration configuration,
+            DbmsInfo dbmsInfo,
+            DatabaseContextProvider<?> databaseContextProvider,
+            FileSystemAbstraction fs,
+            JobScheduler jobScheduler) {
+        this(createCollectors(config, configuration, dbmsInfo, databaseContextProvider, fs, jobScheduler));
+    }
+
+    MetricsCollection(List<ICollector> collectors) {
+        this.collectors = collectors;
+    }
+
+    private static List<ICollector> createCollectors(
+            Config config,
+            Configuration configuration,
+            DbmsInfo dbmsInfo,
+            DatabaseContextProvider<?> databaseContextProvider,
+            FileSystemAbstraction fs,
+            JobScheduler jobScheduler) {
+        var collectors = new ArrayList<ICollector>(List.of(new CpuCollector(), new MemoryCollector()));
         if (Edition.COMMUNITY.equals(dbmsInfo.edition)) {
             collectors.add(new CommunityEditionNeo4jMetricsCollector(config));
         } else {
+            // Disk and per-database store sizes are Enterprise-only, matching what the legacy NOM agent collected
+            collectors.add(new DiskUsageCollector(config));
+            collectors.add(new DatabaseStoreSizeCollector(
+                    config, fs, () -> databaseNames(databaseContextProvider), jobScheduler));
             collectors.add(new Neo4jMetricsCollector(config, configuration));
         }
-        this.collectors = collectors;
+        return collectors;
+    }
+
+    private static Collection<String> databaseNames(DatabaseContextProvider<?> databaseContextProvider) {
+        return databaseContextProvider.registeredDatabases().keySet().stream()
+                .map(NamedDatabaseId::name)
+                .toList();
     }
 
     public void start() {
@@ -48,10 +84,56 @@ public class MetricsCollection {
         }
     }
 
+    public void stop() {
+        for (ICollector collector : collectors) {
+            try {
+                collector.stop();
+            } catch (Exception e) {
+                Logger.getNeo4jLogger()
+                        .warn(
+                                "Fleet manager failed to stop %s metrics collector",
+                                collector.getClass().getSimpleName(), e);
+            }
+        }
+    }
+
+    public void startReporting() {
+        for (ICollector collector : collectors) {
+            try {
+                collector.startReporting();
+            } catch (Exception e) {
+                Logger.getNeo4jLogger()
+                        .warn(
+                                "Fleet manager failed to start reporting of %s metrics collector",
+                                collector.getClass().getSimpleName(), e);
+            }
+        }
+    }
+
+    public void stopReporting() {
+        for (ICollector collector : collectors) {
+            try {
+                collector.stopReporting();
+            } catch (Exception e) {
+                Logger.getNeo4jLogger()
+                        .warn(
+                                "Fleet manager failed to stop reporting of %s metrics collector",
+                                collector.getClass().getSimpleName(), e);
+            }
+        }
+    }
+
     public Map<String, List<DataPoint>> collect() {
         Map<String, List<DataPoint>> metricsData = new HashMap<>();
         for (ICollector collector : collectors) {
-            collector.collect(metricsData);
+            try {
+                collector.collect(metricsData);
+            } catch (Exception e) {
+                Logger.getNeo4jLogger()
+                        .warn(
+                                "Fleet manager failed to collect %s metrics",
+                                collector.getClass().getSimpleName(), e);
+            }
         }
 
         return metricsData;

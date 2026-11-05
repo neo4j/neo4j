@@ -27,4 +27,10 @@ public interface ICollector {
     void collect(Map<String, List<DataPoint>> data);
 
     void start();
+
+    default void stop() {}
+
+    default void startReporting() {}
+
+    default void stopReporting() {}
 }
