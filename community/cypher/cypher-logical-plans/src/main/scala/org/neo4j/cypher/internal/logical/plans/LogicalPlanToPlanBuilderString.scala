@@ -29,6 +29,10 @@ import org.neo4j.cypher.internal.ast.prettifier.ExpressionStringifier.Extension
 import org.neo4j.cypher.internal.expressions.AllReduceAccumulator
 import org.neo4j.cypher.internal.expressions.CachedHasProperty
 import org.neo4j.cypher.internal.expressions.CachedProperty
+import org.neo4j.cypher.internal.expressions.CollectAll
+import org.neo4j.cypher.internal.expressions.CollectDistinct
+import org.neo4j.cypher.internal.expressions.CollectDistinctIds
+import org.neo4j.cypher.internal.expressions.CompileEntityFilter
 import org.neo4j.cypher.internal.expressions.DecimalDoubleLiteral
 import org.neo4j.cypher.internal.expressions.DynamicRelTypeExpression
 import org.neo4j.cypher.internal.expressions.ExplicitParameter
@@ -50,6 +54,7 @@ import org.neo4j.cypher.internal.expressions.SemanticDirection
 import org.neo4j.cypher.internal.expressions.SemanticDirection.BOTH
 import org.neo4j.cypher.internal.expressions.SemanticDirection.OUTGOING
 import org.neo4j.cypher.internal.expressions.SignedDecimalIntegerLiteral
+import org.neo4j.cypher.internal.expressions.StringLiteral
 import org.neo4j.cypher.internal.expressions.UnPositionedVariable.varFor
 import org.neo4j.cypher.internal.expressions.VariableGrouping
 import org.neo4j.cypher.internal.frontend.phases.ProcedureSignature
@@ -102,6 +107,7 @@ import org.neo4j.cypher.internal.logical.plans.NFA.State
 import org.neo4j.cypher.internal.logical.plans.NFA.Transition
 import org.neo4j.cypher.internal.logical.plans.StatefulShortestPath.Mapping
 import org.neo4j.cypher.internal.util.FunctionName
+import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.NonEmptyList
 import org.neo4j.cypher.internal.util.Repetition
 import org.neo4j.cypher.internal.util.symbols.CTAny
@@ -178,6 +184,12 @@ object LogicalPlanToPlanBuilderString {
         val v = rc.productElement(0).asInstanceOf[Expression]
         val inner = rc.productElement(1).asInstanceOf[Expression]
         s"RuntimeConstant(${expressionStringifier(v)}, ${expressionStringifier(inner)})"
+      case CollectDistinct(e, false) => s"collectDistinct(${expressionStringifier(e)})"
+      case CollectDistinct(e, true)  => s"collectDistinct(${expressionStringifier(e)}) ASC"
+      case CollectAll(e)             => s"collectAll(${expressionStringifier(e)})"
+      case CollectDistinctIds(e)     => s"collectDistinctIds(${expressionStringifier(e)})"
+      case CompileEntityFilter(e, indexName) =>
+        s"compileEntityFilter(${expressionStringifier(e)}, ${expressionStringifier(StringLiteral(indexName)(InputPosition.NONE))})"
       case e => e.asCanonicalStringVal
     }
   }

@@ -27,7 +27,9 @@ import org.neo4j.cypher.internal.ast.SubqueryCall.InTransactionsOnErrorBehaviour
 import org.neo4j.cypher.internal.ast.SubqueryCall.InTransactionsOnErrorBehaviour.OnErrorRetryThenBreak
 import org.neo4j.cypher.internal.ast.SubqueryCall.InTransactionsOnErrorBehaviour.OnErrorRetryThenContinue
 import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTestSupport
+import org.neo4j.cypher.internal.expressions.CollectAll
 import org.neo4j.cypher.internal.expressions.DynamicRelTypeExpression
+import org.neo4j.cypher.internal.expressions.FunctionInvocation
 import org.neo4j.cypher.internal.expressions.LabelName
 import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.RelTypeName
@@ -35,6 +37,7 @@ import org.neo4j.cypher.internal.expressions.SemanticDirection.BOTH
 import org.neo4j.cypher.internal.expressions.SemanticDirection.INCOMING
 import org.neo4j.cypher.internal.expressions.SemanticDirection.OUTGOING
 import org.neo4j.cypher.internal.expressions.Variable
+import org.neo4j.cypher.internal.expressions.functions.Percentiles
 import org.neo4j.cypher.internal.ir.EagernessReason
 import org.neo4j.cypher.internal.ir.HasHeaders
 import org.neo4j.cypher.internal.ir.NoHeaders
@@ -81,6 +84,7 @@ import org.neo4j.cypher.internal.logical.plans.LogicalPlanToPlanBuilderString
 import org.neo4j.cypher.internal.logical.plans.Prober
 import org.neo4j.cypher.internal.logical.plans.StatefulShortestPath
 import org.neo4j.cypher.internal.logical.plans.TraversalPathMode
+import org.neo4j.cypher.internal.util.FunctionName
 import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.Rewriter
 import org.neo4j.cypher.internal.util.UpperBound.Limited
@@ -777,6 +781,94 @@ class LogicalPlanToPlanBuilderStringTest
       .produceResults("x", "y")
       .orderedAggregation(Seq("x AS x"), Seq("collect(y) deSc AS y"), Seq("x"))
       .orderedAggregation(Seq("x AS x", "1 + n.foo AS y"), Seq("collect(y) asC AS y"), Seq("x", "1 + n.foo"))
+      .argument()
+      .build()
+  )
+
+  testPlan(
+    "aggregation with collectDistinct",
+    new TestPlanBuilder()
+      .produceResults("x", "y")
+      .aggregation(Map("x" -> varFor("x")), Map("y" -> collectDistinct(varFor("y"))))
+      .argument()
+      .build()
+  )
+
+  testPlan(
+    "aggregation with ordered collectDistinct",
+    new TestPlanBuilder()
+      .produceResults("x", "y")
+      .aggregation(Map("x" -> varFor("x")), Map("y" -> collectDistinct(varFor("y"), ordered = true)))
+      .argument()
+      .build()
+  )
+
+  testPlan(
+    "orderedAggregation with ordered collectDistinct",
+    new TestPlanBuilder()
+      .produceResults("x", "y")
+      .orderedAggregation(
+        Map("x" -> varFor("x")),
+        Map("y" -> collectDistinct(varFor("y"), ordered = true)),
+        Seq("x")
+      )
+      .argument()
+      .build()
+  )
+
+  testPlan(
+    "aggregation with collectDistinct of cached property",
+    new TestPlanBuilder()
+      .produceResults("x", "y")
+      .aggregation(Map("x" -> varFor("x")), Map("y" -> collectDistinct(cachedNodeProp("n", "prop"))))
+      .argument()
+      .build()
+  )
+
+  testPlan(
+    "aggregation with collectDistinctIds",
+    new TestPlanBuilder()
+      .produceResults("x", "y")
+      .aggregation(Map("x" -> varFor("x")), Map("y" -> collectDistinctIds(id(varFor("y")))))
+      .argument()
+      .build()
+  )
+
+  testPlan(
+    "aggregation with collectAll",
+    new TestPlanBuilder()
+      .produceResults("x", "y")
+      .aggregation(Map("x" -> varFor("x")), Map("y" -> CollectAll(varFor("y"))(pos)))
+      .argument()
+      .build()
+  )
+
+  testPlan(
+    "aggregation with compileEntityFilter",
+    new TestPlanBuilder()
+      .produceResults("x", "y")
+      .aggregation(Map("x" -> varFor("x")), Map("y" -> compileEntityFilter(id(varFor("y")), "myIndex")))
+      .argument()
+      .build()
+  )
+
+  testPlan(
+    "aggregation with percentiles",
+    new TestPlanBuilder()
+      .produceResults("x", "m")
+      .aggregation(
+        Map("x" -> varFor("x")),
+        Map("m" -> FunctionInvocation(
+          FunctionName(Percentiles.name)(pos),
+          false,
+          IndexedSeq(
+            varFor("y"),
+            listOfFloat(0.5, 0.6),
+            listOf(literalString("p1", pos.withInputLength(0)), literalString("p2", pos.withInputLength(0))),
+            listOfBoolean(true, false)
+          )
+        )(pos))
+      )
       .argument()
       .build()
   )

@@ -30,6 +30,10 @@ import org.neo4j.cypher.internal.expressions.Ands
 import org.neo4j.cypher.internal.expressions.AndsReorderable
 import org.neo4j.cypher.internal.expressions.CachedHasProperty
 import org.neo4j.cypher.internal.expressions.CachedProperty
+import org.neo4j.cypher.internal.expressions.CollectAll
+import org.neo4j.cypher.internal.expressions.CollectDistinct
+import org.neo4j.cypher.internal.expressions.CollectDistinctIds
+import org.neo4j.cypher.internal.expressions.CompileEntityFilter
 import org.neo4j.cypher.internal.expressions.ContainerIndex
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.FunctionInvocation
@@ -43,6 +47,7 @@ import org.neo4j.cypher.internal.expressions.PrefixedPatternPart
 import org.neo4j.cypher.internal.expressions.Property
 import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.RELATIONSHIP_TYPE
+import org.neo4j.cypher.internal.expressions.StringLiteral
 import org.neo4j.cypher.internal.expressions.UnPositionedVariable.varFor
 import org.neo4j.cypher.internal.expressions.Variable
 import org.neo4j.cypher.internal.frontend.phases.rewriting.cnf.flattenBooleanOperators
@@ -111,10 +116,30 @@ trait Parser {
             if ("ASC".equalsIgnoreCase(direction)) ArgumentAsc
             else if ("DESC".equalsIgnoreCase(direction)) ArgumentDesc
             else ArgumentUnordered
-          f.withOrder(order)
+          parseInternalAggregation(f.withOrder(order))
         case e: Expression => e
       }
     case x => throw new IllegalArgumentException(s"'$x' cannot be parsed as an aggregation expression")
+  }
+
+  private def parseInternalAggregation(f: FunctionInvocation): Expression = f match {
+    case FunctionInvocation(FunctionName(Namespace(List()), "collectDistinct"), false, Seq(e), _, _, _, _) =>
+      CollectDistinct(e, f.isOrdered)(AbstractLogicalPlanBuilder.pos)
+    case FunctionInvocation(FunctionName(Namespace(List()), "collectAll"), _, Seq(e), _, _, _, _) =>
+      CollectAll(e)(AbstractLogicalPlanBuilder.pos)
+    case FunctionInvocation(FunctionName(Namespace(List()), "collectDistinctIds"), _, Seq(e), _, _, _, _) =>
+      CollectDistinctIds(e)(AbstractLogicalPlanBuilder.pos)
+    case FunctionInvocation(
+        FunctionName(Namespace(List()), "compileEntityFilter"),
+        _,
+        Seq(e, StringLiteral(indexName)),
+        _,
+        _,
+        _,
+        _
+      ) =>
+      CompileEntityFilter(e, indexName)(AbstractLogicalPlanBuilder.pos)
+    case other => other
   }
 
   def parseSort(text: Seq[String]): Seq[ColumnOrder] = text.map(parseSort)
