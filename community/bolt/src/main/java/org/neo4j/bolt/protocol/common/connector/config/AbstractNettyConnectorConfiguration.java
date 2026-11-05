@@ -81,10 +81,10 @@ public abstract class AbstractNettyConnectorConfiguration extends AbstractConnec
         // create a new SslContext and update the policy - if this fails, we'll keep things as-is and
         // try again on the next invocation
         try {
-            sslContext = policy.nettyServerContext();
+            this.currentSslContext = policy.nettyServerContext();
             this.lastReceivedPolicy = policy;
 
-            return sslContext;
+            return currentSslContext;
         } catch (SSLException ex) {
             throw new IllegalStateException("Failed to load SSL policy for connector", ex);
         }
