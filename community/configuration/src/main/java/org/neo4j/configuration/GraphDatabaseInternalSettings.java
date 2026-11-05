@@ -1342,6 +1342,12 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .build();
 
     @Internal
+    @Description("Build a newly created dense node's tree as a sorted load.")
+    public static final Setting<Boolean> dense_relationships_store_sorted_load = newBuilder(
+                    "internal.db.block.dense_relationships_store_sorted_load", BOOL, true)
+            .build();
+
+    @Internal
     @Description("Log file rotation threshold for id generator logging")
     public static final Setting<Long> id_generator_log_rotation_threshold = newBuilder(
                     "internal.dbms.idgenerator.log.rotation_threshold", BYTES, mebiBytes(200))
