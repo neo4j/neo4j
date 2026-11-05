@@ -55,6 +55,7 @@ import org.neo4j.internal.schema.SettingsAccessor;
 import org.neo4j.internal.schema.SettingsAccessor.IndexSettingObjectMapAccessor;
 import org.neo4j.kernel.api.impl.schema.vector.Neo4jVectorSimilarityFunction;
 import org.neo4j.kernel.api.impl.schema.vector.VectorIndexVersion;
+import org.neo4j.kernel.api.impl.schema.vector.VectorListScoreAggregation;
 import org.neo4j.kernel.api.impl.schema.vector.VectorQuantizationType;
 import org.neo4j.kernel.api.vector.VectorSimilarityFunction;
 import org.neo4j.test.LatestVersions;
@@ -776,6 +777,14 @@ public class VectorTestUtils {
 
         public VectorIndexSettings withListDisabled() {
             return withListEnabled(false);
+        }
+
+        public VectorIndexSettings withDefaultListAggregation(VectorListScoreAggregation scoreAggregation) {
+            return withDefaultListAggregation(scoreAggregation.name());
+        }
+
+        public VectorIndexSettings withDefaultListAggregation(String scoreAggregationName) {
+            return set(InternalIndexSetting.vector_List_Default_Aggregation(), scoreAggregationName);
         }
 
         public IndexConfig toIndexConfig() {

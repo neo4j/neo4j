@@ -25,6 +25,8 @@ import static org.neo4j.internal.schema.SequencedIndexSettingProcessors.mergeToV
 import static org.neo4j.kernel.api.impl.schema.vector.Neo4jVectorSimilarityFunction.EUCLIDEAN;
 import static org.neo4j.kernel.api.impl.schema.vector.Neo4jVectorSimilarityFunction.L2_NORM_COSINE;
 import static org.neo4j.kernel.api.impl.schema.vector.Neo4jVectorSimilarityFunction.SIMPLE_COSINE;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DEFAULT_LIST_AGGREGATION_EXTRACTOR;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DEFAULT_LIST_AGGREGATION_UPPER_CASE_CONVERTER;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DEFAULT_SEARCH_EXPANSION_FACTOR_EXTRACTOR;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DIMENSIONS_EXTRACTOR;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.HNSW_EF_CONSTRUCTION_EXTRACTOR;
@@ -40,6 +42,9 @@ import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.QUA
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.REMOVE_QUANTIZATION_ENABLED;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.SIMILARITY_FUNCTION_EXTRACTOR;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.SIMILARITY_FUNCTION_UPPER_CASE_CONVERTER;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.defaultListAggregationDefault;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.defaultListAggregationLookup;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.defaultListAggregationNormalizer;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.defaultSearchExpansionFactor;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.defaultSearchExpansionFactorDefault;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.defaultSearchExpansionFactorValidator;
@@ -104,6 +109,7 @@ public enum VectorIndexVersion {
             0,
             Collections.emptySet(),
             Collections.emptySet(),
+            Collections.emptySet(),
             Collections.emptySet()) {
         @Override
         protected Map<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> configureValidators() {
@@ -130,6 +136,7 @@ public enum VectorIndexVersion {
             512,
             3200,
             Set.of(EUCLIDEAN, SIMPLE_COSINE),
+            Collections.emptySet(),
             Collections.emptySet(),
             Collections.emptySet()) {
         @Override
@@ -181,6 +188,7 @@ public enum VectorIndexVersion {
             3200,
             Set.of(EUCLIDEAN, L2_NORM_COSINE),
             Set.of(false, true),
+            Collections.emptySet(),
             Collections.emptySet()) {
         @Override
         protected Map<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> configureValidators() {
@@ -242,6 +250,7 @@ public enum VectorIndexVersion {
             3200,
             Set.of(EUCLIDEAN, L2_NORM_COSINE),
             Set.of(false, true),
+            Collections.emptySet(),
             Collections.emptySet()) {
         @Override
         protected Map<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> configureValidators() {
@@ -287,7 +296,8 @@ public enum VectorIndexVersion {
             3200,
             Set.of(EUCLIDEAN, L2_NORM_COSINE),
             Set.of(false, true),
-            Set.of(VectorQuantizationType.NONE, VectorQuantizationType.SCALAR, VectorQuantizationType.BINARY)) {
+            Set.of(VectorQuantizationType.NONE, VectorQuantizationType.SCALAR, VectorQuantizationType.BINARY),
+            Collections.emptySet()) {
         @Override
         protected Map<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> configureValidators() {
             return Map.ofEntries(entry(
@@ -343,7 +353,8 @@ public enum VectorIndexVersion {
             3200,
             Set.of(EUCLIDEAN, L2_NORM_COSINE),
             Set.of(false, true),
-            Set.of(VectorQuantizationType.NONE, VectorQuantizationType.SCALAR, VectorQuantizationType.BINARY)) {
+            Set.of(VectorQuantizationType.NONE, VectorQuantizationType.SCALAR, VectorQuantizationType.BINARY),
+            Collections.emptySet()) {
         @Override
         protected Map<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> configureValidators() {
             return Map.ofEntries(entry(
@@ -399,7 +410,8 @@ public enum VectorIndexVersion {
             3200,
             Set.of(EUCLIDEAN, L2_NORM_COSINE),
             Set.of(false, true),
-            Set.of(VectorQuantizationType.NONE, VectorQuantizationType.SCALAR, VectorQuantizationType.BINARY)) {
+            Set.of(VectorQuantizationType.NONE, VectorQuantizationType.SCALAR, VectorQuantizationType.BINARY),
+            Collections.emptySet()) {
         @Override
         protected Map<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> configureValidators() {
             return Map.ofEntries(entry(
@@ -455,7 +467,11 @@ public enum VectorIndexVersion {
             3200,
             Set.of(EUCLIDEAN, L2_NORM_COSINE),
             Set.of(false, true),
-            Set.of(VectorQuantizationType.NONE, VectorQuantizationType.SCALAR, VectorQuantizationType.BINARY)) {
+            Set.of(VectorQuantizationType.NONE, VectorQuantizationType.SCALAR, VectorQuantizationType.BINARY),
+            Set.of(
+                    VectorListScoreAggregation.SINGLE_BEST_MATCH,
+                    VectorListScoreAggregation.ARITHMETIC_MEAN,
+                    VectorListScoreAggregation.COMBINED_MATCHES)) {
         @Override
         protected Map<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> configureValidators() {
             return Map.ofEntries(entry(
@@ -470,7 +486,8 @@ public enum VectorIndexVersion {
                                     QUANTIZATION_TYPE_EXTRACTOR,
                                     HNSW_M_EXTRACTOR,
                                     HNSW_EF_CONSTRUCTION_EXTRACTOR,
-                                    LIST_ENABLED_EXTRACTOR),
+                                    LIST_ENABLED_EXTRACTOR,
+                                    DEFAULT_LIST_AGGREGATION_EXTRACTOR),
                             mergeToValidatingProcessor(
                                     OPTIONAL_DIMENSION_CONVERTER,
                                     optionalDimensionDefault(OptionalInt.empty()),
@@ -497,7 +514,11 @@ public enum VectorIndexVersion {
                                     hnswEfConstructionDefault(100),
                                     hnswEfConstructionValidator(1, maxHnswEfConstruction()),
                                     listEnabledDefault(false),
-                                    LIST_ENABLED_VALIDATOR))));
+                                    LIST_ENABLED_VALIDATOR,
+                                    DEFAULT_LIST_AGGREGATION_UPPER_CASE_CONVERTER,
+                                    defaultListAggregationDefault(VectorListScoreAggregation.SINGLE_BEST_MATCH),
+                                    defaultListAggregationLookup(supportedListAggregations()),
+                                    defaultListAggregationNormalizer(supportedListAggregations())))));
         }
 
         @Override
@@ -556,6 +577,7 @@ public enum VectorIndexVersion {
     private final Set<VectorQuantizationType> quantizationTypes;
     private final int maxHnswM;
     private final int maxHnswEfConstruction;
+    private final Set<VectorListScoreAggregation> listAggregations;
     private final SortedMap<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> validators;
     private final TypedIndexSettingsValidator<VectorIndexConfig> defaultLatestIndexSettingValidator;
 
@@ -567,7 +589,8 @@ public enum VectorIndexVersion {
             int maxHnswEfConstruction,
             Set<VectorSimilarityFunction> supportedSimilarityFunctions,
             Set<Boolean> supportedQuantizationEnableds,
-            Set<VectorQuantizationType> supportedQuantizationTypes) {
+            Set<VectorQuantizationType> supportedQuantizationTypes,
+            Set<VectorListScoreAggregation> supportedListAggregations) {
         this.minimumRequiredKernelVersion = minimumRequiredKernelVersion;
         this.descriptor = providerDescriptor;
         this.maxDimensions = maxDimensions;
@@ -588,6 +611,13 @@ public enum VectorIndexVersion {
 
         this.maxHnswM = maxHnswM;
         this.maxHnswEfConstruction = maxHnswEfConstruction;
+        {
+            SortedSet<VectorListScoreAggregation> listAggregations =
+                    new TreeSet<>(Comparator.comparing(Enum::name, CASE_INSENSITIVE_ORDER));
+            listAggregations.addAll(supportedListAggregations);
+            this.listAggregations = listAggregations;
+        }
+
         {
             SortedMap<KernelVersion, TypedIndexSettingsValidator<VectorIndexConfig>> validators =
                     new TreeMap<>(Comparator.reverseOrder());
@@ -659,6 +689,11 @@ public enum VectorIndexVersion {
     @VisibleForTesting
     public Set<VectorQuantizationType> supportedQuantizationTypes() {
         return quantizationTypes;
+    }
+
+    @VisibleForTesting
+    public Set<VectorListScoreAggregation> supportedListAggregations() {
+        return listAggregations;
     }
 
     public TypedIndexSettingsValidator<VectorIndexConfig> indexSettingValidator() {

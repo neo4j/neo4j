@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.iterable;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.neo4j.internal.schema.IndexSettingRecord.State.INVALID_VALUE;
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DEFAULT_LIST_AGGREGATION;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DEFAULT_SEARCH_EXPANSION_FACTOR;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DIMENSIONS;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.HNSW_EF_CONSTRUCTION;
@@ -56,6 +57,7 @@ import org.neo4j.internal.schema.IndexSettingRecord.RecordWithSetting;
 import org.neo4j.internal.schema.IndexSettingRecord.RecordWithValue;
 import org.neo4j.internal.schema.IndexSettingRecord.State;
 import org.neo4j.internal.schema.IndexSettingRecordsByState;
+import org.neo4j.internal.schema.InternalIndexSetting;
 import org.neo4j.internal.schema.SettingsAccessor;
 import org.neo4j.internal.schema.TypedIndexSettingsValidator;
 import org.neo4j.kernel.KernelVersion;
@@ -83,6 +85,7 @@ class VectorIndexGloriousFutureConfigValidationTest {
                 .withSimilarityFunction(VERSION.similarityFunction("COSINE"))
                 .withDefaultSearchExpansionFactor(16.0)
                 .withListEnabled(true)
+                .withDefaultListAggregation(VectorListScoreAggregation.ARITHMETIC_MEAN)
                 .toSettingsAccessor();
 
         validateAsValid(VALIDATOR, settings);
@@ -96,14 +99,16 @@ class VectorIndexGloriousFutureConfigValidationTest {
                         VectorIndexConfig::defaultSearchExpansionFactor,
                         VectorIndexConfig::quantization,
                         VectorIndexConfig::hnsw,
-                        VectorIndexConfig::listOfVectorsEnabled)
+                        VectorIndexConfig::listOfVectorsEnabled,
+                        VectorIndexConfig::defaultListAggregation)
                 .containsExactly(
                         OptionalInt.of(VERSION.maxDimensions()),
                         VERSION.similarityFunction("COSINE"),
                         16.0,
                         VectorQuantizationType.BINARY,
                         new HnswConfig(16, 100),
-                        true);
+                        true,
+                        VectorListScoreAggregation.ARITHMETIC_MEAN);
 
         assertThat(vectorIndexConfig.config().settingNames())
                 .containsExactlyInAnyOrder(
@@ -113,7 +118,8 @@ class VectorIndexGloriousFutureConfigValidationTest {
                         QUANTIZATION_TYPE.getSettingName(),
                         HNSW_M.getSettingName(),
                         HNSW_EF_CONSTRUCTION.getSettingName(),
-                        LIST_ENABLED.getSettingName());
+                        LIST_ENABLED.getSettingName(),
+                        DEFAULT_LIST_AGGREGATION.getSettingName());
     }
 
     @Test
@@ -131,14 +137,16 @@ class VectorIndexGloriousFutureConfigValidationTest {
                         VectorIndexConfig::defaultSearchExpansionFactor,
                         VectorIndexConfig::quantization,
                         VectorIndexConfig::hnsw,
-                        VectorIndexConfig::listOfVectorsEnabled)
+                        VectorIndexConfig::listOfVectorsEnabled,
+                        VectorIndexConfig::defaultListAggregation)
                 .containsExactly(
                         OptionalInt.empty(),
                         VERSION.similarityFunction("COSINE"),
                         3.0,
                         VectorQuantizationType.BINARY,
                         new HnswConfig(16, 100),
-                        false);
+                        false,
+                        VectorListScoreAggregation.SINGLE_BEST_MATCH);
 
         assertThat(vectorIndexConfig.config().settingNames())
                 .containsExactlyInAnyOrder(
@@ -147,7 +155,8 @@ class VectorIndexGloriousFutureConfigValidationTest {
                         QUANTIZATION_TYPE.getSettingName(),
                         HNSW_M.getSettingName(),
                         HNSW_EF_CONSTRUCTION.getSettingName(),
-                        LIST_ENABLED.getSettingName());
+                        LIST_ENABLED.getSettingName(),
+                        DEFAULT_LIST_AGGREGATION.getSettingName());
     }
 
     @Test
@@ -258,7 +267,7 @@ class VectorIndexGloriousFutureConfigValidationTest {
         SettingsAccessor settings = VectorIndexSettings.create()
                 .withSimilarityFunction(mixedCaseSimilarityFunction)
                 .toSettingsAccessor();
-        VectorSimilarityFunction corespondingSimilarityFunction = VERSION.similarityFunction("COSINE");
+        VectorSimilarityFunction correspondingSimilarityFunction = VERSION.similarityFunction("COSINE");
 
         IndexSettingRecordsByState validationRecords = validateAsValid(VALIDATOR, settings);
         VectorIndexConfig vectorIndexConfig = VALIDATOR.validateToTypedConfig(validationRecords);
@@ -266,8 +275,8 @@ class VectorIndexGloriousFutureConfigValidationTest {
                 vectorIndexConfig,
                 SIMILARITY_FUNCTION,
                 VectorIndexConfig::similarityFunction,
-                corespondingSimilarityFunction,
-                Values.utf8Value(corespondingSimilarityFunction.functionName()));
+                correspondingSimilarityFunction,
+                Values.utf8Value(correspondingSimilarityFunction.functionName()));
     }
 
     @Test
@@ -435,7 +444,7 @@ class VectorIndexGloriousFutureConfigValidationTest {
         SettingsAccessor settings = VectorIndexSettings.create()
                 .withQuantizationType(mixedCaseQuantizationType)
                 .toSettingsAccessor();
-        final VectorQuantizationType corespondingQuantizationType = VectorQuantizationType.SCALAR;
+        final VectorQuantizationType correspondingQuantizationType = VectorQuantizationType.SCALAR;
 
         IndexSettingRecordsByState validationRecords = validateAsValid(VALIDATOR, settings);
         VectorIndexConfig vectorIndexConfig = VALIDATOR.validateToTypedConfig(validationRecords);
@@ -443,8 +452,8 @@ class VectorIndexGloriousFutureConfigValidationTest {
                 vectorIndexConfig,
                 QUANTIZATION_TYPE,
                 VectorIndexConfig::quantization,
-                corespondingQuantizationType,
-                Values.utf8Value(corespondingQuantizationType.name()));
+                correspondingQuantizationType,
+                Values.utf8Value(correspondingQuantizationType.name()));
     }
 
     @Test
@@ -734,5 +743,65 @@ class VectorIndexGloriousFutureConfigValidationTest {
         assertThatThrownBy(() -> VALIDATOR.validateToTypedConfig(settings))
                 .isInstanceOf(InvalidArgumentException.class)
                 .hasMessage("Wrong type for vector.list.enabled. Expected BOOLEAN, got INTEGER");
+    }
+
+    @Test
+    void incorrectTypeForScoreAggregation() {
+        long incorrectScoreAggregation = 42L;
+        SettingsAccessor settings = VectorIndexSettings.create()
+                .set(DEFAULT_LIST_AGGREGATION, incorrectScoreAggregation)
+                .toSettingsAccessor();
+
+        IndexSettingRecordsByState validationRecords = validateAsInvalid(VALIDATOR, settings);
+        assertIncorrectType(
+                validationRecords,
+                DEFAULT_LIST_AGGREGATION,
+                Values.longValue(incorrectScoreAggregation),
+                NumberValue.class,
+                TextValue.class);
+
+        assertThatThrownBy(() -> VALIDATOR.validateToTypedConfig(settings))
+                .isInstanceOf(InvalidArgumentException.class)
+                .hasMessageContainingAll(
+                        "Wrong type for vector.list.default_aggregation. Expected STRING, got " + "INTEGER");
+    }
+
+    @Test
+    void invalidScoreAggregation() {
+        String invalidAggregation = "ClearlyThisIsNotAnAggregation";
+        SettingsAccessor settings = VectorIndexSettings.create()
+                .set(InternalIndexSetting.vector_List_Default_Aggregation(), invalidAggregation)
+                .toSettingsAccessor();
+        String normalizedInvalidAggregation = invalidAggregation.toUpperCase(Locale.ROOT);
+
+        IndexSettingRecordsByState validationRecords = validateAsInvalid(VALIDATOR, settings);
+        assertInvalidValue(validationRecords, DEFAULT_LIST_AGGREGATION, normalizedInvalidAggregation);
+
+        String supportedAggregations = Iterables.toString(VERSION.supportedListAggregations(), ", ", "[", "]");
+        assertThatThrownBy(() -> VALIDATOR.validateToTypedConfig(settings))
+                .isInstanceOf(InvalidArgumentException.class)
+                .hasMessageContainingAll(
+                        normalizedInvalidAggregation,
+                        "is an unsupported",
+                        DEFAULT_LIST_AGGREGATION.getSettingName(),
+                        supportedAggregations);
+    }
+
+    @Test
+    void nonUpperCaseScoreAggregation() {
+        String mixedCaseAggregation = "aRiThMeTiC_MeAn";
+        SettingsAccessor settings = VectorIndexSettings.create()
+                .withDefaultListAggregation(mixedCaseAggregation)
+                .toSettingsAccessor();
+        VectorListScoreAggregation correspondingAggregation = VectorListScoreAggregation.ARITHMETIC_MEAN;
+
+        IndexSettingRecordsByState validationRecords = validateAsValid(VALIDATOR, settings);
+        VectorIndexConfig vectorIndexConfig = VALIDATOR.validateToTypedConfig(validationRecords);
+        assertVectorIndexConfigSetting(
+                vectorIndexConfig,
+                DEFAULT_LIST_AGGREGATION,
+                VectorIndexConfig::defaultListAggregation,
+                correspondingAggregation,
+                Values.utf8Value(correspondingAggregation.name()));
     }
 }

@@ -25,6 +25,7 @@ import org.neo4j.graphdb.schema.IndexSetting;
 /// the more public {@link org.neo4j.graphdb.schema.IndexSettingImpl}
 public enum InternalIndexSetting implements IndexSetting {
     VECTOR_LIST_ENABLED("vector.list.enabled", Boolean.class),
+    VECTOR_LIST_DEFAULT_AGGREGATION("vector.list.default_aggregation", String.class),
     ;
 
     private final String settingName;
@@ -51,5 +52,13 @@ public enum InternalIndexSetting implements IndexSetting {
      */
     public static IndexSetting vector_List_Enabled() {
         return InternalIndexSetting.VECTOR_LIST_ENABLED;
+    }
+
+    /**
+     * Configure the index to use a different score mode for combining lists of vectors.
+     * This setting is given as an {@link String}.
+     */
+    public static IndexSetting vector_List_Default_Aggregation() {
+        return InternalIndexSetting.VECTOR_LIST_DEFAULT_AGGREGATION;
     }
 }

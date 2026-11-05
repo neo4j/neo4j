@@ -19,6 +19,7 @@
  */
 package org.neo4j.kernel.api.impl.schema.vector;
 
+import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DEFAULT_LIST_AGGREGATION;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DEFAULT_SEARCH_EXPANSION_FACTOR;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.DIMENSIONS;
 import static org.neo4j.kernel.api.impl.schema.vector.VectorIndexConfigUtils.HNSW_EF_CONSTRUCTION;
@@ -47,6 +48,7 @@ public class VectorIndexConfig extends TypedIndexConfig {
     private final VectorQuantizationType quantization;
     private final HnswConfig hnswConfig;
     private final boolean listEnabled;
+    private final VectorListScoreAggregation defaultListAggreagation;
 
     VectorIndexConfig(VectorIndexVersion version, Set<IndexSetting> acceptedSettings, Iterable<Valid> records) {
         super(version.descriptor(), acceptedSettings, records);
@@ -57,6 +59,9 @@ public class VectorIndexConfig extends TypedIndexConfig {
         this.quantization = get(QUANTIZATION_TYPE);
         this.hnswConfig = new HnswConfig(get(HNSW_M), get(HNSW_EF_CONSTRUCTION));
         this.listEnabled = acceptedSettings.contains(LIST_ENABLED) ? get(LIST_ENABLED) : false;
+        this.defaultListAggreagation = acceptedSettings.contains(DEFAULT_LIST_AGGREGATION)
+                ? get(DEFAULT_LIST_AGGREGATION)
+                : VectorListScoreAggregation.SINGLE_BEST_MATCH;
     }
 
     private VectorIndexConfig() {
@@ -68,6 +73,7 @@ public class VectorIndexConfig extends TypedIndexConfig {
         this.quantization = VectorQuantizationType.NONE;
         this.hnswConfig = HnswConfig.DUMMY;
         this.listEnabled = false;
+        this.defaultListAggreagation = VectorListScoreAggregation.SINGLE_BEST_MATCH;
     }
 
     public VectorIndexVersion version() {
@@ -104,6 +110,10 @@ public class VectorIndexConfig extends TypedIndexConfig {
 
     public boolean listOfVectorsEnabled() {
         return listEnabled;
+    }
+
+    public VectorListScoreAggregation defaultListAggregation() {
+        return defaultListAggreagation;
     }
 
     @Override

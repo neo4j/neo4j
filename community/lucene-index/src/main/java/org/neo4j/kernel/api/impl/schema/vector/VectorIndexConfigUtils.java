@@ -83,6 +83,7 @@ public class VectorIndexConfigUtils {
     static final IndexSetting HNSW_M = IndexSetting.vector_Hnsw_M();
     static final IndexSetting HNSW_EF_CONSTRUCTION = IndexSetting.vector_Hnsw_Ef_Construction();
     static final IndexSetting LIST_ENABLED = InternalIndexSetting.vector_List_Enabled();
+    static final IndexSetting DEFAULT_LIST_AGGREGATION = InternalIndexSetting.vector_List_Default_Aggregation();
 
     public static final SortedMap<IndexSetting, KernelVersion> INDEX_SETTING_INTRODUCED_VERSIONS;
 
@@ -99,6 +100,8 @@ public class VectorIndexConfigUtils {
         indexSettingIntroducedVersions.put(
                 HNSW_EF_CONSTRUCTION, KernelVersion.VERSION_VECTOR_QUANTIZATION_AND_HYPER_PARAMS);
         indexSettingIntroducedVersions.put(LIST_ENABLED, KernelVersion.VERSION_VECTOR_INDEX_LIST_OF_VECTORS);
+        indexSettingIntroducedVersions.put(
+                DEFAULT_LIST_AGGREGATION, KernelVersion.VERSION_VECTOR_INDEX_LIST_OF_VECTORS);
         INDEX_SETTING_INTRODUCED_VERSIONS = Collections.unmodifiableSortedMap(indexSettingIntroducedVersions);
     }
 
@@ -477,4 +480,27 @@ public class VectorIndexConfigUtils {
     }
 
     static final ValidatingIndexSettingsProcessor LIST_ENABLED_VALIDATOR = FinalizePending.of(LIST_ENABLED);
+
+    // ======================
+    //  default list aggregation
+    // ======================
+
+    static final IndexSettingExtractor DEFAULT_LIST_AGGREGATION_EXTRACTOR =
+            StringExtractor.of(DEFAULT_LIST_AGGREGATION);
+
+    static final IndexSettingsProcessor DEFAULT_LIST_AGGREGATION_UPPER_CASE_CONVERTER =
+            StringToUpperCaseConverter.of(DEFAULT_LIST_AGGREGATION);
+
+    static IndexSettingsProcessor defaultListAggregationDefault(VectorListScoreAggregation scoreAggregation) {
+        return MissingSettingMaterializer.forVerification(DEFAULT_LIST_AGGREGATION, scoreAggregation.name());
+    }
+
+    static ValidatingIndexSettingsProcessor defaultListAggregationLookup(Set<VectorListScoreAggregation> lookup) {
+        return NameToEnumLookup.of(DEFAULT_LIST_AGGREGATION, lookup);
+    }
+
+    static IndexSettingsProcessor defaultListAggregationNormalizer(Set<VectorListScoreAggregation> listAggregations) {
+        return EnumToNameStorableNormalizer.of(
+                DEFAULT_LIST_AGGREGATION, VectorListScoreAggregation.class, listAggregations);
+    }
 }
