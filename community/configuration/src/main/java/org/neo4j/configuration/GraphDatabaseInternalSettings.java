@@ -1769,7 +1769,7 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
     @Internal
     @Description("A feature toggle behind which plugin user tags are developed")
     public static final Setting<Boolean> plugin_user_tags = newBuilder(
-                    "internal.dbms.feature_flag.plugin_user_tags", BOOL, false)
+                    "internal.dbms.feature_flag.plugin_user_tags", BOOL, true)
             .build();
 
     @Internal
