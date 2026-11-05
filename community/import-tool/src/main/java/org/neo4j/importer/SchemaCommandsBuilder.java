@@ -60,7 +60,9 @@ import org.neo4j.internal.schema.SchemaCommand.IndexCommand.Create.RelationshipR
 import org.neo4j.internal.schema.SchemaCommand.IndexCommand.Create.RelationshipText;
 import org.neo4j.internal.schema.SchemaCommand.IndexCommand.Create.RelationshipVector;
 import org.neo4j.internal.schema.SchemaCommand.SchemaCommandReaderException;
+import org.neo4j.internal.schema.constraints.DefaultValue;
 import org.neo4j.internal.schema.constraints.PropertyTypeSet;
+import org.neo4j.internal.schema.constraints.TypeRepresentation;
 
 class SchemaCommandsBuilder {
 
@@ -154,6 +156,8 @@ class SchemaCommandsBuilder {
                 }
             }
         }
+
+        validateTypeConstraintDefaults(result);
 
         final var nodeLookups = allSchemas.removeAll(NODE_LOOKUP_KEY);
         if (nodeLookups != null && nodeLookups.size() > 1) {
@@ -259,6 +263,36 @@ class SchemaCommandsBuilder {
             }
 
             lastProperties = propertyTypes;
+        }
+    }
+
+    static void validateTypeConstraintDefaults(List<SchemaCommand> commands) {
+        for (var command : commands) {
+            switch (command) {
+                case ConstraintCommand.Create constraint -> validateTypeConstraintDefault(constraint);
+                case SchemaCommand.GraphType graphType ->
+                    graphType.addedConstraints().forEach(SchemaCommandsBuilder::validateTypeConstraintDefault);
+                default -> {}
+            }
+        }
+    }
+
+    private static void validateTypeConstraintDefault(ConstraintCommand.Create constraint) {
+        switch (constraint) {
+            case NodePropertyType type ->
+                validateDefaultValue(type.property(), type.propertyTypes(), type.defaultValue());
+            case RelationshipPropertyType type ->
+                validateDefaultValue(type.property(), type.propertyTypes(), type.defaultValue());
+            default -> {}
+        }
+    }
+
+    private static void validateDefaultValue(
+            String property, PropertyTypeSet propertyTypes, DefaultValue defaultValue) {
+        if (TypeRepresentation.disallowsDefaultValue(propertyTypes, defaultValue)) {
+            throw new SchemaCommandReaderException(
+                    "Default value for property '%s' does not match the accepted types '%s'"
+                            .formatted(property, propertyTypes.userDescription()));
         }
     }
 

@@ -202,6 +202,17 @@ public sealed interface TypeRepresentation permits ConstrainableType, SpecialTyp
         return !set.contains(type);
     }
 
+    /**
+     * Evaluate if a PropertyTypeSet disallows a certain {@link DefaultValue}.
+     *
+     * @param set {@link PropertyTypeSet}
+     * @param defaultValue {@link DefaultValue}, may be null
+     * @return true if the default value's inferred type does not belong to the set.
+     */
+    static boolean disallowsDefaultValue(PropertyTypeSet set, DefaultValue defaultValue) {
+        return defaultValue != null && disallows(set, defaultValue.value());
+    }
+
     static boolean isList(TypeRepresentation type) {
         return CONSTRAINABLE_LIST_TYPES.contains(type);
     }
