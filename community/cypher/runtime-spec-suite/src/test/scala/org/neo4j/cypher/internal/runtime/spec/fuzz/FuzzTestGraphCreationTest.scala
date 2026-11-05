@@ -47,7 +47,7 @@ class FuzzTestGraphCreationTest extends RuntimeSpecSuiteTestSuite {
     val create = Create(AllNodesScan(v"x", Set.empty), Seq(CreateNode(v"m", Set.empty, Set.empty, None)))
     val produce = ProduceResult(create, Seq(Column(v"m", Set.empty)))
 
-    emit(produce) should include(".build(readOnly = false)")
+    emit(produce) should include(".withMorselSize(4)\n    .build(readOnly = false)")
   }
 
   test("repro for a read-only plan keeps the default build()") {
@@ -55,7 +55,7 @@ class FuzzTestGraphCreationTest extends RuntimeSpecSuiteTestSuite {
     val produce = ProduceResult(AllNodesScan(v"x", Set.empty), Seq(Column(v"x", Set.empty)))
 
     val repro = emit(produce)
-    repro should include(".build()")
+    repro should include(".withMorselSize(4)\n    .build()")
     (repro should not).include(".build(readOnly = false)")
   }
 }

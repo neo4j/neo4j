@@ -98,17 +98,16 @@ object FuzzTestGraphCreation {
     // generator builds write queries with readOnly = false (PlanResult.toLogicalQuery);
     // the replayed repro must match or the write plan replays as a read-only query.
     val isWrite = plan.flatten(CancellationChecker.NeverCancelled).exists(_.isUpdatingPlan)
+    // The fuzz run takes its morsel size from the database configuration, which is random per
+    // JVM; pinning it on the query keeps the replay on the morsel size that failed.
     val planDsl = {
-      val dsl = plan.toString.trim
-      if (isWrite)
-        dsl.stripSuffix(".build()") + ".build(readOnly = false)"
-      else dsl
+      val build = if (isWrite) ".build(readOnly = false)" else ".build()"
+      plan.toString.trim.stripSuffix(".build()") + s".withMorselSize($morselSize)\n$build"
     }
     val indentedPlanDsl = planDsl.lines().toScala(Seq).mkString("  ", "\n    ", "")
 
     val header =
       s"""|// Copy this test case to FuzzTestFailuresTestBase
-          |// Morsel size: $morselSize
           |// Self-contained repro: the plan is inlined below and the graph is rebuilt from
           |// its graph-type seed in randomGraph, so no ScalaCheck seed is needed to replay.
           |// Plan seed (provenance only - does not reproduce on its own, as the plan and
