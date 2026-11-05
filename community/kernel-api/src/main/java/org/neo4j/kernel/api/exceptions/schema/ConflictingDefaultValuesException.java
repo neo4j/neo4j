@@ -69,15 +69,23 @@ public final class ConflictingDefaultValuesException extends KernelException {
         return new ConflictingDefaultValuesException(gql, constraint, conflictingConstraint, entityId, tokenNameLookup);
     }
 
+    public static String conflictingDefaultValuesMessage(
+            String entityDescription,
+            String propertyKeyName,
+            String constraintDescription,
+            String conflictingConstraintDescription) {
+        return format(
+                "%s has more than one default value for the property `%s`, defined by the constraints %s and %s.",
+                entityDescription, propertyKeyName, constraintDescription, conflictingConstraintDescription);
+    }
+
     private static String constructUserMessage(
             TypeConstraintDescriptor constraint,
             TypeConstraintDescriptor conflictingConstraint,
             long entityId,
             TokenNameLookup tokenNameLookup) {
-        return format(
-                "%s(%d) has more than one default value for the property `%s`, defined by the constraints %s and %s.",
-                constraint.schema().entityType() == EntityType.NODE ? "Node" : "Relationship",
-                entityId,
+        return conflictingDefaultValuesMessage(
+                (constraint.schema().entityType() == EntityType.NODE ? "Node" : "Relationship") + "(" + entityId + ")",
                 tokenNameLookup.propertyKeyGetName(constraint.schema().getPropertyId()),
                 constraint.userDescription(tokenNameLookup),
                 conflictingConstraint.userDescription(tokenNameLookup));
