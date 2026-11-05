@@ -71,6 +71,27 @@ class PageCursorUtilTest {
     }
 
     @Test
+    void shouldPutAndGetEveryByteWidth() {
+        PageCursor cursor = ByteArrayPageCursor.wrap(Long.BYTES);
+        for (int bytes = 0; bytes <= Long.BYTES; bytes++) {
+            long max = bytes == Long.BYTES ? -1L : (1L << (bytes * Byte.SIZE)) - 1;
+            for (long expected : new long[] {0, max >>> 1, max, random.nextLong() & max}) {
+                cursor.setOffset(0);
+                PageCursorUtil.putBytes(cursor, expected, bytes);
+                assertThat(cursor.getOffset()).isEqualTo(bytes);
+                cursor.setOffset(0);
+                assertThat(PageCursorUtil.getBytes(cursor, bytes)).isEqualTo(expected);
+                assertThat(cursor.getOffset()).isEqualTo(bytes);
+                assertThat(PageCursorUtil.byteCount(expected)).isLessThanOrEqualTo(bytes);
+            }
+            if (bytes > 0) {
+                assertThat(PageCursorUtil.byteCount(max)).isEqualTo(bytes);
+            }
+        }
+        assertThat(PageCursorUtil.byteCount(0)).isZero();
+    }
+
+    @Test
     void shouldPutAndGet6BLongMinusOneAware() {
         // given
         var cursor = ByteArrayPageCursor.wrap(20);

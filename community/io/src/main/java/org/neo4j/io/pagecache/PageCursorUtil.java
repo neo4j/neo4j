@@ -254,6 +254,75 @@ public class PageCursorUtil {
     }
 
     /**
+     * @param value the value to measure.
+     * @return the number of bytes needed to hold {@code value} without its leading zero bytes, 0 for value 0,
+     * 8 for a negative value.
+     */
+    public static int byteCount(long value) {
+        return (Long.SIZE - Long.numberOfLeadingZeros(value) + 7) >>> 3;
+    }
+
+    /**
+     * Puts the low {@code bytes} bytes of {@code value} into {@code cursor} at current offset, least significant
+     * bytes first, using the widest {@code put} calls that fit.
+     *
+     * @param cursor {@link PageCursor} to put into, at the current offset.
+     * @param value the value to put.
+     * @param bytes number of bytes to put, 0-8.
+     */
+    public static void putBytes(PageCursor cursor, long value, int bytes) {
+        switch (bytes) {
+            case 0 -> {}
+            case 1 -> cursor.putByte((byte) value);
+            case 2 -> cursor.putShort((short) value);
+            case 3 -> {
+                cursor.putShort((short) value);
+                cursor.putByte((byte) (value >>> Short.SIZE));
+            }
+            case 4 -> cursor.putInt((int) value);
+            case 5 -> {
+                cursor.putInt((int) value);
+                cursor.putByte((byte) (value >>> Integer.SIZE));
+            }
+            case 6 -> {
+                cursor.putInt((int) value);
+                cursor.putShort((short) (value >>> Integer.SIZE));
+            }
+            case 7 -> {
+                cursor.putInt((int) value);
+                cursor.putShort((short) (value >>> Integer.SIZE));
+                cursor.putByte((byte) (value >>> (Integer.SIZE + Short.SIZE)));
+            }
+            default -> cursor.putLong(value);
+        }
+    }
+
+    /**
+     * Gets {@code bytes} bytes from {@code cursor} at current offset, as written by
+     * {@link #putBytes(PageCursor, long, int)}, and returns them as an unsigned {@code long}.
+     *
+     * @param cursor {@link PageCursor} to get from, at the current offset.
+     * @param bytes number of bytes to get, 0-8.
+     * @return the bytes as a {@code long}.
+     */
+    public static long getBytes(PageCursor cursor, int bytes) {
+        return switch (bytes) {
+            case 0 -> 0;
+            case 1 -> cursor.getByte() & 0xFFL;
+            case 2 -> cursor.getShort() & 0xFFFFL;
+            case 3 -> (cursor.getShort() & 0xFFFFL) | ((cursor.getByte() & 0xFFL) << Short.SIZE);
+            case 4 -> cursor.getInt() & 0xFFFFFFFFL;
+            case 5 -> (cursor.getInt() & 0xFFFFFFFFL) | ((cursor.getByte() & 0xFFL) << Integer.SIZE);
+            case 6 -> (cursor.getInt() & 0xFFFFFFFFL) | ((cursor.getShort() & 0xFFFFL) << Integer.SIZE);
+            case 7 ->
+                (cursor.getInt() & 0xFFFFFFFFL)
+                        | ((cursor.getShort() & 0xFFFFL) << Integer.SIZE)
+                        | ((cursor.getByte() & 0xFFL) << (Integer.SIZE + Short.SIZE));
+            default -> cursor.getLong();
+        };
+    }
+
+    /**
      * Calls {@link PageCursor#next(long)} with the {@code pageId} and throws {@link IllegalStateException}
      * if that call returns {@code false}.
      * Purpose of this method is to unify exception handling when moving between pages.
