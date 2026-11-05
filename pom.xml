@@ -109,18 +109,18 @@
     <!-- JDBC drivers and some related tools (Connection Pooling and Proxying), being used in Graph-Engine
          Update with caution and observe nightly tests against Big Query, Databricks and Snowflake. -->
     <ge-HikariCP.version>7.1.0</ge-HikariCP.version>
-    <ge-bigquery-jdbc.version>1.6.0</ge-bigquery-jdbc.version>
-    <ge-clickhouse-jdbc.version>0.11.0-rc1</ge-clickhouse-jdbc.version>
+    <ge-bigquery-jdbc.version>1.7.0</ge-bigquery-jdbc.version>
+    <ge-clickhouse-jdbc.version>0.11.0</ge-clickhouse-jdbc.version>
     <ge-databricks-jdbc.version>3.4.5</ge-databricks-jdbc.version>
     <ge-datasource-proxy.version>1.11.0</ge-datasource-proxy.version>
     <ge-duckdb_jdbc.version>1.5.6.0</ge-duckdb_jdbc.version>
-    <ge-flyway-core.version>13.6.0</ge-flyway-core.version>
+    <ge-flyway-core.version>13.12.0</ge-flyway-core.version>
     <ge-flyway-database-clickhouse.version>10.26.0</ge-flyway-database-clickhouse.version>
     <ge-flyway-database-duckdb.version>10.26.0</ge-flyway-database-duckdb.version>
     <ge-ojdbc17.version>23.26.3.0.0</ge-ojdbc17.version>
-    <ge-postgresql-jdbc.version>42.7.13</ge-postgresql-jdbc.version>
-    <ge-snowflake-jdbc.version>4.3.4</ge-snowflake-jdbc.version>
-    <ge-sqlite-jdbc.version>3.53.4.0</ge-sqlite-jdbc.version>
+    <ge-postgresql-jdbc.version>42.7.14</ge-postgresql-jdbc.version>
+    <ge-snowflake-jdbc.version>4.4.1</ge-snowflake-jdbc.version>
+    <ge-sqlite-jdbc.version>3.54.1.0</ge-sqlite-jdbc.version>
 
     <generate-config-docs-phase>prepare-package</generate-config-docs-phase>
     <grpc.version>1.84.1</grpc.version>
