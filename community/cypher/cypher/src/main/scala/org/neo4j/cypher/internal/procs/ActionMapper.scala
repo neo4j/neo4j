@@ -31,6 +31,7 @@ import org.neo4j.cypher.internal.ast.AllDbmsAction
 import org.neo4j.cypher.internal.ast.AllExternalSecretManagementActions
 import org.neo4j.cypher.internal.ast.AllGraphAction
 import org.neo4j.cypher.internal.ast.AllIndexActions
+import org.neo4j.cypher.internal.ast.AllOntologyActions
 import org.neo4j.cypher.internal.ast.AllPrivilegeActions
 import org.neo4j.cypher.internal.ast.AllRoleActions
 import org.neo4j.cypher.internal.ast.AllSecretManagementActions
@@ -94,6 +95,7 @@ import org.neo4j.cypher.internal.ast.SetAuthAction
 import org.neo4j.cypher.internal.ast.SetDatabaseAccessAction
 import org.neo4j.cypher.internal.ast.SetDatabaseDefaultLanguageAction
 import org.neo4j.cypher.internal.ast.SetLabelAction
+import org.neo4j.cypher.internal.ast.SetOntologyAction
 import org.neo4j.cypher.internal.ast.SetPasswordsAction
 import org.neo4j.cypher.internal.ast.SetPropertyAction
 import org.neo4j.cypher.internal.ast.SetUserHomeDatabaseAction
@@ -104,6 +106,7 @@ import org.neo4j.cypher.internal.ast.ShowAuthRuleAction
 import org.neo4j.cypher.internal.ast.ShowConstraintAction
 import org.neo4j.cypher.internal.ast.ShowExternalSecretAction
 import org.neo4j.cypher.internal.ast.ShowIndexAction
+import org.neo4j.cypher.internal.ast.ShowOntologyAction
 import org.neo4j.cypher.internal.ast.ShowPrivilegeAction
 import org.neo4j.cypher.internal.ast.ShowRoleAction
 import org.neo4j.cypher.internal.ast.ShowSecretAction
@@ -135,6 +138,10 @@ object ActionMapper {
     case CreateConstraintAction => security.PrivilegeAction.CREATE_CONSTRAINT
     case DropConstraintAction   => security.PrivilegeAction.DROP_CONSTRAINT
     case ShowConstraintAction   => security.PrivilegeAction.SHOW_CONSTRAINT
+
+    case AllOntologyActions => security.PrivilegeAction.ONTOLOGY_MANAGEMENT
+    case SetOntologyAction  => security.PrivilegeAction.SET_ONTOLOGY
+    case ShowOntologyAction => security.PrivilegeAction.SHOW_ONTOLOGY
 
     case AllTokenActions              => security.PrivilegeAction.TOKEN
     case CreateNodeLabelAction        => security.PrivilegeAction.CREATE_LABEL

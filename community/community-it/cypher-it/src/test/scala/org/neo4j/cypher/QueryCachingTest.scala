@@ -1178,6 +1178,7 @@ abstract class QueryCachingTest(executionPlanCacheSize: Int =
     export delegate.allowsSetProperty
     export delegate.allowsShowConstraint
     export delegate.allowsShowIndex
+    export delegate.allowsShowOntology
     export delegate.allowsShowSetting
     export delegate.allowsTokenCreates
     export delegate.allowsTraverseAllNodesWithLabel

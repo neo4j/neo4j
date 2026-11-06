@@ -78,6 +78,11 @@ public class OverriddenAccessMode extends WrappedAccessMode {
     }
 
     @Override
+    public boolean allowsShowOntology() {
+        return wrapping.allowsShowOntology();
+    }
+
+    @Override
     public boolean allowsTraverseAllLabels() {
         return wrapping.allowsTraverseAllLabels();
     }

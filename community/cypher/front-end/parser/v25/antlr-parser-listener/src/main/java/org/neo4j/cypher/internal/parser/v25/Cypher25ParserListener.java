@@ -709,6 +709,8 @@ public interface Cypher25ParserListener extends ParseTreeListener {
 
     void exitConstraintToken(Cypher25Parser.ConstraintTokenContext ctx);
 
+    void exitOntologyToken(Cypher25Parser.OntologyTokenContext ctx);
+
     void exitTransactionToken(Cypher25Parser.TransactionTokenContext ctx);
 
     void exitSecretQualifier(Cypher25Parser.SecretQualifierContext ctx);

@@ -37,6 +37,7 @@ import org.neo4j.cypher.internal.ast.AllGraphAction
 import org.neo4j.cypher.internal.ast.AllGraphsScope
 import org.neo4j.cypher.internal.ast.AllIndexActions
 import org.neo4j.cypher.internal.ast.AllLabelResource
+import org.neo4j.cypher.internal.ast.AllOntologyActions
 import org.neo4j.cypher.internal.ast.AllPrivilegeActions
 import org.neo4j.cypher.internal.ast.AllPropertyResource
 import org.neo4j.cypher.internal.ast.AllQualifier
@@ -147,6 +148,7 @@ import org.neo4j.cypher.internal.ast.SetAuthAction
 import org.neo4j.cypher.internal.ast.SetDatabaseAccessAction
 import org.neo4j.cypher.internal.ast.SetDatabaseDefaultLanguageAction
 import org.neo4j.cypher.internal.ast.SetLabelAction
+import org.neo4j.cypher.internal.ast.SetOntologyAction
 import org.neo4j.cypher.internal.ast.SetPasswordsAction
 import org.neo4j.cypher.internal.ast.SetPropertyAction
 import org.neo4j.cypher.internal.ast.SetUserHomeDatabaseAction
@@ -158,6 +160,7 @@ import org.neo4j.cypher.internal.ast.ShowAuthRuleAction
 import org.neo4j.cypher.internal.ast.ShowConstraintAction
 import org.neo4j.cypher.internal.ast.ShowExternalSecretAction
 import org.neo4j.cypher.internal.ast.ShowIndexAction
+import org.neo4j.cypher.internal.ast.ShowOntologyAction
 import org.neo4j.cypher.internal.ast.ShowPrivilegeAction
 import org.neo4j.cypher.internal.ast.ShowRoleAction
 import org.neo4j.cypher.internal.ast.ShowSecretAction
@@ -369,6 +372,7 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
       child[ParseTree](ctx, 0) match {
         case _: Cypher25Parser.ConstraintTokenContext => withQualifier(AllConstraintActions)
         case _: Cypher25Parser.IndexTokenContext      => withQualifier(AllIndexActions)
+        case _: Cypher25Parser.OntologyTokenContext   => withQualifier(AllOntologyActions)
         case c: TerminalNode =>
           c.getSymbol.getType match {
             case Cypher25Parser.ACCESS => withQualifier(AccessDatabaseAction)
@@ -557,6 +561,7 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
       val (action, qualifier): (DatabaseAction, List[DatabasePrivilegeQualifier]) = ctxChild(ctx, 1) match {
         case _: Cypher25Parser.ConstraintTokenContext => withQualifier(ShowConstraintAction)
         case _: Cypher25Parser.IndexTokenContext      => withQualifier(ShowIndexAction)
+        case _: Cypher25Parser.OntologyTokenContext   => withQualifier(ShowOntologyAction)
         case _: Cypher25Parser.TransactionTokenContext =>
           (
             ShowTransactionAction,
@@ -638,6 +643,15 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
           )(pos(ctx.databaseScope())),
           None,
           withQualifier(SetDatabaseAccessAction(false))._2
+        )
+      } else if (ctx.ontologyToken() != null) {
+        (
+          DatabasePrivilege(
+            SetOntologyAction,
+            ctx.databaseScope().ast[DatabaseScope]
+          )(pos(ctx.databaseScope())),
+          None,
+          withQualifier(SetOntologyAction)._2
         )
       } else throw new IllegalStateException()
     } else {
@@ -903,6 +917,7 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
   override def exitElementToken(ctx: Cypher25Parser.ElementTokenContext): Unit = {}
   override def exitIndexToken(ctx: Cypher25Parser.IndexTokenContext): Unit = { ctx.ast = CreateIndexAction }
   override def exitNodeToken(ctx: Cypher25Parser.NodeTokenContext): Unit = {}
+  override def exitOntologyToken(ctx: Cypher25Parser.OntologyTokenContext): Unit = {}
   override def exitPasswordToken(ctx: Cypher25Parser.PasswordTokenContext): Unit = {}
   override def exitPrivilegeToken(ctx: Cypher25Parser.PrivilegeTokenContext): Unit = {}
   override def exitProcedureToken(ctx: Cypher25Parser.ProcedureTokenContext): Unit = {}

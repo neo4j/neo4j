@@ -31,6 +31,7 @@ import org.neo4j.internal.kernel.api.QueryContext;
 import org.neo4j.internal.kernel.api.SchemaRead;
 import org.neo4j.internal.kernel.api.TokenRead;
 import org.neo4j.internal.kernel.api.security.SecurityAuthorizationHandler;
+import org.neo4j.internal.kernel.api.security.SecurityContext;
 import org.neo4j.internal.schema.SchemaState;
 import org.neo4j.internal.schema.StorageEngineIndexingBehaviour;
 import org.neo4j.io.pagecache.context.CursorContext;
@@ -70,6 +71,8 @@ public interface KernelTransactionResourceFactory {
             MemoryTracker memoryTracker,
             boolean multiVersioned,
             AssertOpen assertOpen,
+            SecurityAuthorizationHandler securityAuthorizationHandler,
+            Supplier<SecurityContext> securityContextSupplier,
             AccessModeProvider accessModeProvider,
             boolean parallel,
             LogProvider logProvider);

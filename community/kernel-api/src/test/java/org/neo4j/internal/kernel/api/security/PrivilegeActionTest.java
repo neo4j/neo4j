@@ -72,6 +72,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.LOAD_CIDR;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.LOAD_URL;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.MATCH;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.MERGE;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ONTOLOGY_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.PRIVILEGE_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.READ;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.REMOVE_LABEL;
@@ -87,6 +88,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_AUTH;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_DATABASE_ACCESS;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_DEFAULT_LANGUAGE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_LABEL;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_ONTOLOGY;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_PASSWORDS;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_PROPERTY;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SET_USER_HOME_DATABASE;
@@ -98,6 +100,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_CONNEC
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_CONSTRAINT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_EXTERNAL_SECRET;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_INDEX;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_ONTOLOGY;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_PRIVILEGE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_ROLE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.SHOW_SECRET;
@@ -164,8 +167,9 @@ class PrivilegeActionTest {
         expected.put(MATCH, Set.of(TRAVERSE, READ));
         expected.put(INDEX, Set.of(CREATE_INDEX, DROP_INDEX, SHOW_INDEX));
         expected.put(CONSTRAINT, Set.of(CREATE_CONSTRAINT, DROP_CONSTRAINT, SHOW_CONSTRAINT));
+        expected.put(ONTOLOGY_MANAGEMENT, Set.of(SET_ONTOLOGY, SHOW_ONTOLOGY));
         expected.put(TOKEN, Set.of(CREATE_LABEL, CREATE_RELTYPE, CREATE_PROPERTYKEY));
-        expected.put(DATABASE_ACTIONS, Set.of(INDEX, CONSTRAINT, TOKEN, ACCESS));
+        expected.put(DATABASE_ACTIONS, Set.of(INDEX, CONSTRAINT, ONTOLOGY_MANAGEMENT, TOKEN, ACCESS));
         expected.put(
                 DBMS_ACTIONS,
                 Set.of(

@@ -21,6 +21,7 @@ import org.neo4j.cypher.internal.ast.AllConstraintActions
 import org.neo4j.cypher.internal.ast.AllDatabaseAction
 import org.neo4j.cypher.internal.ast.AllDatabasesScope
 import org.neo4j.cypher.internal.ast.AllIndexActions
+import org.neo4j.cypher.internal.ast.AllOntologyActions
 import org.neo4j.cypher.internal.ast.AllTokenActions
 import org.neo4j.cypher.internal.ast.AllTransactionActions
 import org.neo4j.cypher.internal.ast.AlterCompositeDatabaseAction
@@ -35,10 +36,13 @@ import org.neo4j.cypher.internal.ast.DropConstraintAction
 import org.neo4j.cypher.internal.ast.DropIndexAction
 import org.neo4j.cypher.internal.ast.HomeDatabaseScope
 import org.neo4j.cypher.internal.ast.NamedDatabasesScope
+import org.neo4j.cypher.internal.ast.OntologyManagementAction
 import org.neo4j.cypher.internal.ast.SetDatabaseAccessAction
 import org.neo4j.cypher.internal.ast.SetDatabaseDefaultLanguageAction
+import org.neo4j.cypher.internal.ast.SetOntologyAction
 import org.neo4j.cypher.internal.ast.ShowConstraintAction
 import org.neo4j.cypher.internal.ast.ShowIndexAction
+import org.neo4j.cypher.internal.ast.ShowOntologyAction
 import org.neo4j.cypher.internal.ast.ShowTransactionAction
 import org.neo4j.cypher.internal.ast.StartDatabaseAction
 import org.neo4j.cypher.internal.ast.Statements
@@ -121,14 +125,22 @@ class DatabasePrivilegeAdministrationCommandParserTest extends AdministrationAnd
             PrivilegeAction("ALL PRIVILEGES", AllDatabaseAction),
             PrivilegeAction("ALL DATABASE PRIVILEGES", AllDatabaseAction)
           )
-          val alterDatabasePrivilegesInCypher25 = Seq(
+          val privilegesFromCypher25 = Seq(
             PrivilegeAction("ALTER DATABASE", AlterDatabaseAction(false), Cypher25),
             PrivilegeAction("SET DATABASE ACCESS", SetDatabaseAccessAction(false), Cypher25),
             PrivilegeAction("SET DATABASE DEFAULT LANGUAGE", SetDatabaseDefaultLanguageAction(false), Cypher25),
-            PrivilegeAction("ALTER COMPOSITE DATABASE", AlterCompositeDatabaseAction(false), Cypher25)
+            PrivilegeAction("ALTER COMPOSITE DATABASE", AlterCompositeDatabaseAction(false), Cypher25),
+            PrivilegeAction("SET ONTOLOGY", SetOntologyAction, Cypher25),
+            PrivilegeAction("SET ONTOLOGIES", SetOntologyAction, Cypher25),
+            PrivilegeAction("SHOW ONTOLOGY", ShowOntologyAction, Cypher25),
+            PrivilegeAction("SHOW ONTOLOGIES", ShowOntologyAction, Cypher25),
+            PrivilegeAction("ONTOLOGY", AllOntologyActions, Cypher25),
+            PrivilegeAction("ONTOLOGIES", AllOntologyActions, Cypher25),
+            PrivilegeAction("ONTOLOGY MANAGEMENT", AllOntologyActions, Cypher25),
+            PrivilegeAction("ONTOLOGIES MANAGEMENT", AllOntologyActions, Cypher25)
           )
 
-          (privilegesInAllVersions ++ alterDatabasePrivilegesInCypher25).foreach {
+          (privilegesInAllVersions ++ privilegesFromCypher25).foreach {
             case PrivilegeAction(privilege: String, action: DatabaseAction, minVersion: ParserInTest) =>
               val supportedInCypher5: Boolean = minVersion == Cypher5
 
@@ -390,18 +402,26 @@ class DatabasePrivilegeAdministrationCommandParserTest extends AdministrationAnd
             }
           }
 
-          alterDatabasePrivilegesInCypher25.foreach { case PrivilegeAction(privilege, _, _) =>
+          privilegesFromCypher25.foreach { case PrivilegeAction(privilege, action, _) =>
+            // ontology privileges fail already at the ONTOLOGY token in Cypher 5, the rest parse and fail later
+            def cypher5ErrorMessage(specific: String): String = action match {
+              case _: OntologyManagementAction => "Invalid input "
+              case _                           => specific
+            }
+
             test(s"$verb$immutableString $privilege ON DEFAULT DATABASE $preposition role") {
               failsParsing[Statements].in {
-                case Cypher5 => _.withSyntaxErrorContaining("Invalid input 'DEFAULT': expected 'DBMS'")
-                case _       => _.withSyntaxErrorContaining("Invalid input 'DEFAULT': expected 'DATABASE',")
+                case Cypher5 =>
+                  _.withSyntaxErrorContaining(cypher5ErrorMessage("Invalid input 'DEFAULT': expected 'DBMS'"))
+                case _ => _.withSyntaxErrorContaining("Invalid input 'DEFAULT': expected 'DATABASE',")
               }
             }
 
             test(s"$verb$immutableString $privilege ON DATABASE `a`.`b`.`c` $preposition role") {
               // more than two components
               failsParsing[Statements].in {
-                case Cypher5 => _.withSyntaxErrorContaining("Invalid input 'DATABASE': expected 'DBMS'")
+                case Cypher5 =>
+                  _.withSyntaxErrorContaining(cypher5ErrorMessage("Invalid input 'DATABASE': expected 'DBMS'"))
                 case _ => _.withMessageStart(
                     "Incorrectly formatted graph reference '`a`.`b`.`c`'. Expected a single quoted or unquoted identifier. Separate name parts should not be quoted individually."
                   )
@@ -417,48 +437,54 @@ class DatabasePrivilegeAdministrationCommandParserTest extends AdministrationAnd
             test(s"$verb$immutableString $privilege ON HOME DATABASES $preposition role") {
               // 'databases' instead of 'database'
               failsParsing[Statements].in {
-                case Cypher5 => _.withSyntaxErrorContaining("Invalid input 'HOME': expected 'DBMS'")
-                case _       => _.withSyntaxErrorContaining("""Invalid input 'DATABASES': expected 'DATABASE'""")
+                case Cypher5 =>
+                  _.withSyntaxErrorContaining(cypher5ErrorMessage("Invalid input 'HOME': expected 'DBMS'"))
+                case _ => _.withSyntaxErrorContaining("""Invalid input 'DATABASES': expected 'DATABASE'""")
               }
             }
 
             test(s"$verb$immutableString $privilege ON HOME DATABASE foo $preposition role") {
               // both home and database name
               failsParsing[Statements].in {
-                case Cypher5 => _.withSyntaxErrorContaining("Invalid input 'HOME': expected 'DBMS'")
-                case _       => _.withSyntaxErrorContaining(s"""Invalid input 'foo': expected '$preposition'""")
+                case Cypher5 =>
+                  _.withSyntaxErrorContaining(cypher5ErrorMessage("Invalid input 'HOME': expected 'DBMS'"))
+                case _ => _.withSyntaxErrorContaining(s"""Invalid input 'foo': expected '$preposition'""")
               }
             }
 
             test(s"$verb$immutableString $privilege ON HOME DATABASE * $preposition role") {
               // both home and *
               failsParsing[Statements].in {
-                case Cypher5 => _.withSyntaxErrorContaining("Invalid input 'HOME': expected 'DBMS'")
-                case _       => _.withSyntaxErrorContaining(s"""Invalid input '*': expected '$preposition'""")
+                case Cypher5 =>
+                  _.withSyntaxErrorContaining(cypher5ErrorMessage("Invalid input 'HOME': expected 'DBMS'"))
+                case _ => _.withSyntaxErrorContaining(s"""Invalid input '*': expected '$preposition'""")
               }
             }
 
             test(s"$verb$immutableString $privilege ON DEFAULT DATABASES $preposition role") {
               // 'databases' instead of 'database'
               failsParsing[Statements].in {
-                case Cypher5 => _.withSyntaxErrorContaining("""Invalid input 'DEFAULT': expected 'DBMS'""")
-                case _       => _.withSyntaxErrorContaining("Invalid input 'DEFAULT': expected 'DATABASE',")
+                case Cypher5 =>
+                  _.withSyntaxErrorContaining(cypher5ErrorMessage("Invalid input 'DEFAULT': expected 'DBMS'"))
+                case _ => _.withSyntaxErrorContaining("Invalid input 'DEFAULT': expected 'DATABASE',")
               }
             }
 
             test(s"$verb$immutableString $privilege ON DEFAULT DATABASE foo $preposition role") {
               // both default and database name
               failsParsing[Statements].in {
-                case Cypher5 => _.withSyntaxErrorContaining("""Invalid input 'DEFAULT': expected 'DBMS'""")
-                case _       => _.withSyntaxErrorContaining("Invalid input 'DEFAULT': expected 'DATABASE',")
+                case Cypher5 =>
+                  _.withSyntaxErrorContaining(cypher5ErrorMessage("Invalid input 'DEFAULT': expected 'DBMS'"))
+                case _ => _.withSyntaxErrorContaining("Invalid input 'DEFAULT': expected 'DATABASE',")
               }
             }
 
             test(s"$verb$immutableString $privilege ON DEFAULT DATABASE * $preposition role") {
               // both default and *
               failsParsing[Statements].in {
-                case Cypher5 => _.withSyntaxErrorContaining("""Invalid input 'DEFAULT': expected 'DBMS'""")
-                case _       => _.withSyntaxErrorContaining("Invalid input 'DEFAULT': expected 'DATABASE',")
+                case Cypher5 =>
+                  _.withSyntaxErrorContaining(cypher5ErrorMessage("Invalid input 'DEFAULT': expected 'DBMS'"))
+                case _ => _.withSyntaxErrorContaining("Invalid input 'DEFAULT': expected 'DATABASE',")
               }
             }
           }

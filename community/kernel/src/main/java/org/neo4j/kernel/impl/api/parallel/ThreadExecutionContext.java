@@ -176,6 +176,8 @@ public class ThreadExecutionContext implements ExecutionContext, AutoCloseable {
                 this.memoryTracker(),
                 multiVersioned,
                 this.ktx,
+                securityAuthorizationHandler,
+                this::securityContext,
                 accessModeProvider,
                 true,
                 logProvider);

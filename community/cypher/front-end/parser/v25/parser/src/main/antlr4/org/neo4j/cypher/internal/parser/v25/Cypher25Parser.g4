@@ -1781,7 +1781,7 @@ loadPrivilege
 
 showPrivilege
    : SHOW (
-      (indexToken | constraintToken | transactionToken userQualifier?) ON databaseScope
+      (indexToken | constraintToken | ontologyToken | transactionToken userQualifier?) ON databaseScope
       | (ALIAS | AUTH RULE | PRIVILEGE | ROLE | SERVER | SERVERS | settingToken settingQualifier | USER (CREDENTIALS | METADATA)? | EXTERNAL SECRET | SECRET) ON DBMS
    )
    ;
@@ -1790,6 +1790,7 @@ setPrivilege
    : SET (
       (passwordToken | USER (STATUS | HOME DATABASE | METADATA) | DATABASE (ACCESS | DEFAULT LANGUAGE) | AUTH) ON DBMS
       | DATABASE (ACCESS | DEFAULT LANGUAGE) ON databaseScope
+      | ontologyToken ON databaseScope
       | LABEL labelsResource ON graphScope
       | PROPERTY propertiesResource ON graphScope graphQualifier
    )
@@ -1817,7 +1818,7 @@ databasePrivilege
       | ALTER COMPOSITE? DATABASE
       | START
       | STOP
-      | (indexToken | constraintToken | NAME) MANAGEMENT?
+      | (indexToken | constraintToken | ontologyToken | NAME) MANAGEMENT?
       | (TRANSACTION MANAGEMENT? | TERMINATE transactionToken) userQualifier?
    )
    ON databaseScope
@@ -1867,6 +1868,11 @@ indexToken
 constraintToken
    : CONSTRAINT
    | CONSTRAINTS
+   ;
+
+ontologyToken
+   : ONTOLOGY
+   | ONTOLOGIES
    ;
 
 transactionToken
@@ -2654,6 +2660,8 @@ unescapedSymbolicNameString_
    | OIDC
    | ON
    | ONLY
+   | ONTOLOGY
+   | ONTOLOGIES
    | OPTIONAL
    | OPTIONS
    | OPTION

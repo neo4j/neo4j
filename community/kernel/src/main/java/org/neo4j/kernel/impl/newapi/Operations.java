@@ -3230,7 +3230,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     @Override
     public void setOntology(String value) {
         ktx.assertOpen();
-        ktx.securityAuthorizationHandler().assertSchemaWrites(ktx.securityContext(), PrivilegeAction.CREATE_INDEX);
+        ktx.securityAuthorizationHandler().assertSchemaWrites(ktx.securityContext(), PrivilegeAction.SET_ONTOLOGY);
         assertSupportedInVersion(KernelVersion.VERSION_ONTOLOGY_STORE, "Setting the ontology");
         if (!transactionStateBehaviour.supportsOntology()) {
             throw new OntologyNotSupportedException();

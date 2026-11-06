@@ -412,7 +412,7 @@ class DbmsPrivilegeAdministrationCommandParserTest extends AdministrationAndSche
                 s"""Invalid input 'DATABASE': expected 'ALIAS', 'CONSTRAINT', 'CONSTRAINTS', 'INDEX', 'INDEXES', 'PRIVILEGE', 'ROLE', 'SERVER', 'SERVERS', 'SETTING', 'SETTINGS', 'TRANSACTION', 'TRANSACTIONS' or 'USER' (line 1, column ${offset + 6} (offset: ${offset + 5}))"""
               )
             case _ => _.withSyntaxErrorContaining(
-                s"""Invalid input 'DATABASE': expected 'ALIAS', 'CONSTRAINT', 'CONSTRAINTS', 'INDEX', 'INDEXES', 'PRIVILEGE', 'ROLE', 'AUTH RULE', 'SECRET', 'EXTERNAL SECRET', 'SERVER', 'SERVERS', 'SETTING', 'SETTINGS', 'TRANSACTION', 'TRANSACTIONS' or 'USER' (line 1, column ${offset + 6} (offset: ${offset + 5}))"""
+                s"""Invalid input 'DATABASE': expected 'ALIAS', 'CONSTRAINT', 'CONSTRAINTS', 'INDEX', 'INDEXES', 'ONTOLOGIES', 'ONTOLOGY', 'PRIVILEGE', 'ROLE', 'AUTH RULE', 'SECRET', 'EXTERNAL SECRET', 'SERVER', 'SERVERS', 'SETTING', 'SETTINGS', 'TRANSACTION', 'TRANSACTIONS' or 'USER' (line 1, column ${offset + 6} (offset: ${offset + 5}))"""
               )
           }
         }
@@ -454,15 +454,25 @@ class DbmsPrivilegeAdministrationCommandParserTest extends AdministrationAndSche
         }
 
         test(s"$command$immutableString SET AUTHS ON DBMS $preposition role") {
-          testName should notParse[Statements].withSyntaxErrorContaining(
-            s"""Invalid input 'AUTHS': expected 'AUTH', 'DATABASE', 'LABEL', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER' (line 1, column ${offset + 5} (offset: ${offset + 4}))"""
-          )
+          testName should notParse[Statements].in {
+            case Cypher5 => _.withSyntaxErrorContaining(
+                s"""Invalid input 'AUTHS': expected 'AUTH', 'DATABASE', 'LABEL', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER' (line 1, column ${offset + 5} (offset: ${offset + 4}))"""
+              )
+            case _ => _.withSyntaxErrorContaining(
+                s"""Invalid input 'AUTHS': expected 'AUTH', 'DATABASE', 'LABEL', 'ONTOLOGIES', 'ONTOLOGY', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER' (line 1, column ${offset + 5} (offset: ${offset + 4}))"""
+              )
+          }
         }
 
         test(s"$command$immutableString SET DEFAULT LANGUAGE ON DBMS $preposition role") {
-          testName should notParse[Statements].withSyntaxErrorContaining(
-            s"""Invalid input 'DEFAULT': expected 'AUTH', 'DATABASE', 'LABEL', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER' (line 1, column ${offset + 5} (offset: ${offset + 4}))"""
-          )
+          testName should notParse[Statements].in {
+            case Cypher5 => _.withSyntaxErrorContaining(
+                s"""Invalid input 'DEFAULT': expected 'AUTH', 'DATABASE', 'LABEL', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER' (line 1, column ${offset + 5} (offset: ${offset + 4}))"""
+              )
+            case _ => _.withSyntaxErrorContaining(
+                s"""Invalid input 'DEFAULT': expected 'AUTH', 'DATABASE', 'LABEL', 'ONTOLOGIES', 'ONTOLOGY', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER' (line 1, column ${offset + 5} (offset: ${offset + 4}))"""
+              )
+          }
         }
     }
   }

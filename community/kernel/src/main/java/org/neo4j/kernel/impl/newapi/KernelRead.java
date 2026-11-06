@@ -27,6 +27,7 @@ import static org.neo4j.util.Preconditions.checkArgument;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.function.Supplier;
 import org.neo4j.common.EntityType;
 import org.neo4j.exceptions.KernelException;
 import org.neo4j.internal.jfrevent.UniqueIndexConflictEvent;
@@ -55,6 +56,8 @@ import org.neo4j.internal.kernel.api.TokenReadSession;
 import org.neo4j.internal.kernel.api.exceptions.schema.IndexNotApplicableKernelException;
 import org.neo4j.internal.kernel.api.exceptions.schema.IndexNotFoundKernelException;
 import org.neo4j.internal.kernel.api.security.AccessMode;
+import org.neo4j.internal.kernel.api.security.SecurityAuthorizationHandler;
+import org.neo4j.internal.kernel.api.security.SecurityContext;
 import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.io.pagecache.context.CursorContext;
 import org.neo4j.kernel.api.AccessModeProvider;
@@ -113,6 +116,8 @@ public class KernelRead implements Read {
     private final TxStateHolder txStateHolder;
     private final SchemaRead schemaRead;
     private final AssertOpen assertOpen;
+    private final SecurityAuthorizationHandler securityAuthorizationHandler;
+    private final Supplier<SecurityContext> securityContextSupplier;
     protected final AccessModeProvider accessModeProvider;
     private final boolean parallel;
     protected final Log log;
@@ -130,6 +135,8 @@ public class KernelRead implements Read {
             MemoryTracker memoryTracker,
             boolean multiVersioned,
             AssertOpen assertOpen,
+            SecurityAuthorizationHandler securityAuthorizationHandler,
+            Supplier<SecurityContext> securityContextSupplier,
             AccessModeProvider accessModeProvider,
             boolean parallel,
             LogProvider logProvider) {
@@ -151,6 +158,8 @@ public class KernelRead implements Read {
         this.applyAccessModeToTxState = multiVersioned;
         this.multiVersioned = multiVersioned;
         this.assertOpen = assertOpen;
+        this.securityAuthorizationHandler = securityAuthorizationHandler;
+        this.securityContextSupplier = securityContextSupplier;
         this.accessModeProvider = accessModeProvider;
         this.parallel = parallel;
         this.log = logProvider.getLog(getClass());
@@ -1014,6 +1023,7 @@ public class KernelRead implements Read {
     @Override
     public String ontology() {
         performCheckBeforeOperation();
+        securityAuthorizationHandler.assertShowOntologyAllowed(securityContextSupplier.get());
         if (txStateHolder.hasTxStateWithChanges()) {
             TransactionState txState = txStateHolder.txState();
             if (txState.hasOntologyChange()) {

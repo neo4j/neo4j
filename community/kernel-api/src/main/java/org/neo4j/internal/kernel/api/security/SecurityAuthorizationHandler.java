@@ -180,6 +180,17 @@ public class SecurityAuthorizationHandler {
         }
     }
 
+    public void assertShowOntologyAllowed(SecurityContext securityContext) {
+        AccessMode accessMode = securityContext.mode();
+        if (!accessMode.allowsShowOntology()) {
+            throw logAndGetAuthorizationException(
+                    securityContext,
+                    format(
+                            "Show ontology on database '%s' is not allowed for %s.",
+                            securityContext.database(), securityContext.description()));
+        }
+    }
+
     public final void assertAllowsTokenCreates(SecurityContext securityContext, PrivilegeAction action) {
         AccessMode accessMode = securityContext.mode();
         PermissionState permissionState = accessMode.allowsTokenCreates(action);

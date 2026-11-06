@@ -60,6 +60,9 @@ public enum PrivilegeAction {
     DROP_CONSTRAINT,
     SHOW_CONSTRAINT,
 
+    SET_ONTOLOGY,
+    SHOW_ONTOLOGY,
+
     START_DATABASE,
     STOP_DATABASE,
 
@@ -187,6 +190,16 @@ public enum PrivilegeAction {
         public boolean satisfies(PrivilegeAction action) {
             return switch (action) {
                 case CREATE_INDEX, DROP_INDEX, SHOW_INDEX -> true;
+                default -> this == action;
+            };
+        }
+    },
+
+    ONTOLOGY_MANAGEMENT {
+        @Override
+        public boolean satisfies(PrivilegeAction action) {
+            return switch (action) {
+                case SET_ONTOLOGY, SHOW_ONTOLOGY -> true;
                 default -> this == action;
             };
         }
@@ -387,6 +400,7 @@ public enum PrivilegeAction {
             return action == PrivilegeAction.ACCESS
                     || INDEX.satisfies(action)
                     || CONSTRAINT.satisfies(action)
+                    || ONTOLOGY_MANAGEMENT.satisfies(action)
                     || TOKEN.satisfies(action)
                     || this == action;
         }

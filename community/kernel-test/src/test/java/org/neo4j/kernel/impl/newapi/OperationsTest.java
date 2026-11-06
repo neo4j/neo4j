@@ -217,6 +217,8 @@ abstract class OperationsTest {
                 INSTANCE,
                 false,
                 mock(AssertOpen.class),
+                transaction.securityAuthorizationHandler(),
+                transaction::securityContext,
                 () -> StaticAccessMode.FULL,
                 false,
                 NullLogProvider.getInstance());

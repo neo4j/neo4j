@@ -34,6 +34,8 @@ import org.neo4j.graphdb.Direction;
 import org.neo4j.internal.kernel.api.Locks;
 import org.neo4j.internal.kernel.api.QueryContext;
 import org.neo4j.internal.kernel.api.SchemaRead;
+import org.neo4j.internal.kernel.api.security.CommunitySecurityLog;
+import org.neo4j.internal.kernel.api.security.SecurityAuthorizationHandler;
 import org.neo4j.internal.kernel.api.security.SecurityContext;
 import org.neo4j.internal.kernel.api.security.StaticAccessMode;
 import org.neo4j.kernel.impl.api.KernelTransactionImplementation;
@@ -387,6 +389,8 @@ class DefaultRelationshipTraversalCursorTest {
                 EmptyMemoryTracker.INSTANCE,
                 false,
                 ktx,
+                new SecurityAuthorizationHandler(CommunitySecurityLog.NULL_LOG),
+                ktx::securityContext,
                 () -> ktx.securityContext().mode(),
                 false,
                 NullLogProvider.getInstance());

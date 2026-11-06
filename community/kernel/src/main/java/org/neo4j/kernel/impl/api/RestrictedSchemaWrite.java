@@ -157,7 +157,7 @@ public class RestrictedSchemaWrite implements SchemaWrite {
 
     @Override
     public void setOntology(String value) {
-        securityAuthorizationHandler.assertSchemaWrites(securityContext, PrivilegeAction.CREATE_INDEX);
+        securityAuthorizationHandler.assertSchemaWrites(securityContext, PrivilegeAction.SET_ONTOLOGY);
         inner.setOntology(value);
     }
 }

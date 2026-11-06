@@ -474,6 +474,8 @@ public class KernelTransactionImplementation
                 memoryTracker,
                 multiVersioned,
                 assertOpen,
+                securityAuthorizationHandler,
+                this::securityContext,
                 accessModeProvider,
                 false,
                 logProvider);
@@ -590,6 +592,8 @@ public class KernelTransactionImplementation
             MemoryTracker memoryTracker,
             boolean multiVersioned,
             AssertOpen assertOpen,
+            SecurityAuthorizationHandler securityAuthorizationHandler,
+            Supplier<SecurityContext> securityContextSupplier,
             AccessModeProvider accessModeProvider,
             boolean parallel,
             LogProvider logProvider) {
@@ -606,6 +610,8 @@ public class KernelTransactionImplementation
                 memoryTracker,
                 multiVersioned,
                 assertOpen,
+                securityAuthorizationHandler,
+                securityContextSupplier,
                 accessModeProvider,
                 parallel,
                 logProvider);

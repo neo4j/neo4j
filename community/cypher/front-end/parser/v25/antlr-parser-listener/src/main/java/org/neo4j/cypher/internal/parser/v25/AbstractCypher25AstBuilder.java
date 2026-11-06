@@ -554,6 +554,7 @@ public abstract class AbstractCypher25AstBuilder implements Cypher25ParserListen
             case Cypher25Parser.RULE_indexToken -> exitIndexToken((Cypher25Parser.IndexTokenContext) ctx);
             case Cypher25Parser.RULE_constraintToken ->
                 exitConstraintToken((Cypher25Parser.ConstraintTokenContext) ctx);
+            case Cypher25Parser.RULE_ontologyToken -> exitOntologyToken((Cypher25Parser.OntologyTokenContext) ctx);
             case Cypher25Parser.RULE_transactionToken ->
                 exitTransactionToken((Cypher25Parser.TransactionTokenContext) ctx);
             case Cypher25Parser.RULE_secretQualifier ->

@@ -32,6 +32,9 @@ import org.neo4j.internal.kernel.api.QueryContext;
 import org.neo4j.internal.kernel.api.Read;
 import org.neo4j.internal.kernel.api.SchemaRead;
 import org.neo4j.internal.kernel.api.TokenRead;
+import org.neo4j.internal.kernel.api.security.CommunitySecurityLog;
+import org.neo4j.internal.kernel.api.security.SecurityAuthorizationHandler;
+import org.neo4j.internal.kernel.api.security.SecurityContext;
 import org.neo4j.internal.kernel.api.security.StaticAccessMode;
 import org.neo4j.kernel.api.AssertOpen;
 import org.neo4j.kernel.api.index.TokenIndexProgressor;
@@ -82,6 +85,8 @@ class DefaultNodeBasedRelationshipTypeIndexCursorTest {
                 EmptyMemoryTracker.INSTANCE,
                 false,
                 mock(AssertOpen.class),
+                new SecurityAuthorizationHandler(CommunitySecurityLog.NULL_LOG),
+                () -> SecurityContext.AUTH_DISABLED,
                 () -> StaticAccessMode.FULL,
                 false,
                 NullLogProvider.getInstance());

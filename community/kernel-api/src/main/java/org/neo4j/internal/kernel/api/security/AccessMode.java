@@ -90,6 +90,13 @@ public interface AccessMode {
     boolean allowsShowConstraint();
 
     /**
+     * Check whether the executing user has permission to show ontologies
+     *
+     * @return true if the executing user has permission
+     */
+    boolean allowsShowOntology();
+
+    /**
      * true if all nodes can be traversed
      */
     boolean allowsTraverseAllLabels();

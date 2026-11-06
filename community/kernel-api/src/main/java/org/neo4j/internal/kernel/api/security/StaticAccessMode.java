@@ -108,6 +108,11 @@ public enum StaticAccessMode implements AccessMode {
     }
 
     @Override
+    public boolean allowsShowOntology() {
+        return read;
+    }
+
+    @Override
     public boolean allowsTraverseAllLabels() {
         return read;
     }

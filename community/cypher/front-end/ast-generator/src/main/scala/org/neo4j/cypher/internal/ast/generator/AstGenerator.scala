@@ -43,6 +43,7 @@ import org.neo4j.cypher.internal.ast.AllGraphsScope
 import org.neo4j.cypher.internal.ast.AllIndexActions
 import org.neo4j.cypher.internal.ast.AllIndexes
 import org.neo4j.cypher.internal.ast.AllLabelResource
+import org.neo4j.cypher.internal.ast.AllOntologyActions
 import org.neo4j.cypher.internal.ast.AllPrivilegeActions
 import org.neo4j.cypher.internal.ast.AllPropertyResource
 import org.neo4j.cypher.internal.ast.AllQualifier
@@ -368,6 +369,7 @@ import org.neo4j.cypher.internal.ast.SetIncludingPropertiesFromMapItem
 import org.neo4j.cypher.internal.ast.SetItem
 import org.neo4j.cypher.internal.ast.SetLabelAction
 import org.neo4j.cypher.internal.ast.SetLabelItem
+import org.neo4j.cypher.internal.ast.SetOntologyAction
 import org.neo4j.cypher.internal.ast.SetOwnPassword
 import org.neo4j.cypher.internal.ast.SetPasswordsAction
 import org.neo4j.cypher.internal.ast.SetPropertyAction
@@ -395,6 +397,7 @@ import org.neo4j.cypher.internal.ast.ShowFunctionsClause
 import org.neo4j.cypher.internal.ast.ShowIndexAction
 import org.neo4j.cypher.internal.ast.ShowIndexType
 import org.neo4j.cypher.internal.ast.ShowIndexesClause
+import org.neo4j.cypher.internal.ast.ShowOntologyAction
 import org.neo4j.cypher.internal.ast.ShowPrivilegeAction
 import org.neo4j.cypher.internal.ast.ShowPrivilegeCommands
 import org.neo4j.cypher.internal.ast.ShowPrivileges
@@ -3897,7 +3900,7 @@ class AstGenerator(
   ) // Actions not available in Cypher 5
     .filterNot(_ => usesCypher5))
 
-  def _databaseAction: Gen[DatabaseAction] = oneOf(
+  def _databaseAction: Gen[DatabaseAction] = oneOf(Seq(
     StartDatabaseAction,
     StopDatabaseAction,
     AllDatabaseAction,
@@ -3921,7 +3924,12 @@ class AstGenerator(
     AllTransactionActions,
     ShowTransactionAction,
     TerminateTransactionAction
-  )
+  ) ++ Seq(
+    AllOntologyActions,
+    SetOntologyAction,
+    ShowOntologyAction
+  ) // Actions not available in Cypher 5
+    .filterNot(_ => usesCypher5))
 
   def _graphAction: Gen[GraphAction] = oneOf(
     TraverseAction,

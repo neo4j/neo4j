@@ -4904,6 +4904,35 @@ class PrettifierIT extends AbstractPrettifierTest {
               s"$action $databaseAction on home database $preposition role" ->
                 s"$action $prettifiedDatabaseAction ON HOME DATABASE $preposition role"
             )
+        } ++ Seq(
+          ("set ontology", "SET ONTOLOGY"),
+          ("set ontologies", "SET ONTOLOGY"),
+          ("show ontology", "SHOW ONTOLOGY"),
+          ("show ontologies", "SHOW ONTOLOGY"),
+          ("ontology", "ONTOLOGY MANAGEMENT"),
+          ("ontologies", "ONTOLOGY MANAGEMENT"),
+          ("ontology management", "ONTOLOGY MANAGEMENT"),
+          ("ontologies management", "ONTOLOGY MANAGEMENT")
+        ).flatMap {
+          case (databaseAction, prettifiedDatabaseAction) =>
+            Seq[Test](
+              FailsInCypher5(
+                s"$action $databaseAction on database * $preposition role",
+                s"$action $prettifiedDatabaseAction ON DATABASE * $preposition role"
+              ),
+              FailsInCypher5(
+                s"$action $databaseAction on database foo, bar $preposition role",
+                s"$action $prettifiedDatabaseAction ON DATABASES foo, bar $preposition role"
+              ),
+              FailsInCypher5(
+                s"$action $databaseAction on database $$foo $preposition $$role",
+                s"$action $prettifiedDatabaseAction ON DATABASE $$foo $preposition $$role"
+              ),
+              FailsInCypher5(
+                s"$action $databaseAction on home database $preposition role",
+                s"$action $prettifiedDatabaseAction ON HOME DATABASE $preposition role"
+              )
+            )
         } ++ Seq[Test](
           s"$action show transaction (*) on database * $preposition role" ->
             s"$action SHOW TRANSACTION (*) ON DATABASE * $preposition role",
@@ -5420,6 +5449,22 @@ class PrettifierIT extends AbstractPrettifierTest {
     FailsInCypher5(
       "GRANT ACCESS SECRET $secret ON DBMS TO $``",
       "GRANT ACCESS SECRET $secret ON DBMS TO $``"
+    ),
+    FailsInCypher5(
+      "GRANT SHOW ONTOLOGIES ON DATABASE * TO $``",
+      "GRANT SHOW ONTOLOGY ON DATABASE * TO $``"
+    ),
+    FailsInCypher5(
+      "GRANT SET ONTOLOGY ON HOME DATABASE TO $``",
+      "GRANT SET ONTOLOGY ON HOME DATABASE TO $``"
+    ),
+    FailsInCypher5(
+      "DENY ONTOLOGIES MANAGEMENT ON DATABASES ``, $`` TO ``",
+      "DENY ONTOLOGY MANAGEMENT ON DATABASES ``, $`` TO ``"
+    ),
+    FailsInCypher5(
+      "REVOKE ONTOLOGY MANAGEMENT ON DATABASE `` FROM ``",
+      "REVOKE ONTOLOGY MANAGEMENT ON DATABASE `` FROM ``"
     ),
 
     // database

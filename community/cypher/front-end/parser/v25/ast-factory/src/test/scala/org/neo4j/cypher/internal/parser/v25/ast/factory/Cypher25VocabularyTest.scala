@@ -308,6 +308,8 @@ class Cypher25VocabularyTest extends CypherFunSuite {
     Cypher25Parser.OIDC -> "'OIDC'",
     Cypher25Parser.ON -> "'ON'",
     Cypher25Parser.ONLY -> "'ONLY'",
+    Cypher25Parser.ONTOLOGY -> "'ONTOLOGY'",
+    Cypher25Parser.ONTOLOGIES -> "'ONTOLOGIES'",
     Cypher25Parser.OPTIONAL -> "'OPTIONAL'",
     Cypher25Parser.OPTIONS -> "'OPTIONS'",
     Cypher25Parser.OPTION -> "'OPTION'",

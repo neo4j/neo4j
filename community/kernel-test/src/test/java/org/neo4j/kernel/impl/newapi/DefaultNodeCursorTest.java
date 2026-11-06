@@ -32,6 +32,8 @@ import org.neo4j.internal.kernel.api.Locks;
 import org.neo4j.internal.kernel.api.QueryContext;
 import org.neo4j.internal.kernel.api.SchemaRead;
 import org.neo4j.internal.kernel.api.TokenRead;
+import org.neo4j.internal.kernel.api.security.CommunitySecurityLog;
+import org.neo4j.internal.kernel.api.security.SecurityAuthorizationHandler;
 import org.neo4j.internal.kernel.api.security.SecurityContext;
 import org.neo4j.internal.kernel.api.security.StaticAccessMode;
 import org.neo4j.kernel.api.AssertOpen;
@@ -103,6 +105,8 @@ class DefaultNodeCursorTest {
                 EmptyMemoryTracker.INSTANCE,
                 false,
                 mock(AssertOpen.class),
+                new SecurityAuthorizationHandler(CommunitySecurityLog.NULL_LOG),
+                ktx::securityContext,
                 () -> StaticAccessMode.FULL,
                 false,
                 NullLogProvider.getInstance());

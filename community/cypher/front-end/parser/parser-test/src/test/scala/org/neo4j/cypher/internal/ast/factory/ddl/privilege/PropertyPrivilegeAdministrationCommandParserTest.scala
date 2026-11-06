@@ -218,15 +218,25 @@ class PropertyPrivilegeAdministrationCommandParserTest extends AdministrationAnd
           // PROPERTYS/PROPERTIES instead of PROPERTY
 
           test(s"$verb$immutableString SET PROPERTYS { prop } ON GRAPH * $preposition role") {
-            failsParsing[Statements].withSyntaxErrorContaining(
-              """Invalid input 'PROPERTYS': expected 'AUTH', 'DATABASE', 'LABEL', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER'"""
-            )
+            failsParsing[Statements].in {
+              case Cypher5 => _.withSyntaxErrorContaining(
+                  """Invalid input 'PROPERTYS': expected 'AUTH', 'DATABASE', 'LABEL', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER'"""
+                )
+              case _ => _.withSyntaxErrorContaining(
+                  """Invalid input 'PROPERTYS': expected 'AUTH', 'DATABASE', 'LABEL', 'ONTOLOGIES', 'ONTOLOGY', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER'"""
+                )
+            }
           }
 
           test(s"$verb$immutableString SET PROPERTIES { prop } ON GRAPH * $preposition role") {
-            failsParsing[Statements].withSyntaxErrorContaining(
-              """Invalid input 'PROPERTIES': expected 'AUTH', 'DATABASE', 'LABEL', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER'"""
-            )
+            failsParsing[Statements].in {
+              case Cypher5 => _.withSyntaxErrorContaining(
+                  """Invalid input 'PROPERTIES': expected 'AUTH', 'DATABASE', 'LABEL', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER'"""
+                )
+              case _ => _.withSyntaxErrorContaining(
+                  """Invalid input 'PROPERTIES': expected 'AUTH', 'DATABASE', 'LABEL', 'ONTOLOGIES', 'ONTOLOGY', 'PASSWORD', 'PASSWORDS', 'PROPERTY' or 'USER'"""
+                )
+            }
           }
 
           // Default graph should not be allowed

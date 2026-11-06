@@ -76,6 +76,11 @@ public class TestAccessMode implements AccessMode {
     }
 
     @Override
+    public boolean allowsShowOntology() {
+        return allowRead;
+    }
+
+    @Override
     public boolean allowsTraverseAllLabels() {
         return allowReadAll;
     }

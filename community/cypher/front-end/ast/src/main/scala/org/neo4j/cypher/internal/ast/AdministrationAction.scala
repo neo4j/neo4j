@@ -103,6 +103,14 @@ case object DropConstraintAction extends ConstraintManagementAction("DROP CONSTR
 
 case object ShowConstraintAction extends ConstraintManagementAction("SHOW CONSTRAINT")
 
+abstract class OntologyManagementAction(override val name: String) extends DatabaseAction(name)
+
+case object AllOntologyActions extends OntologyManagementAction("ONTOLOGY MANAGEMENT")
+
+case object SetOntologyAction extends OntologyManagementAction("SET ONTOLOGY")
+
+case object ShowOntologyAction extends OntologyManagementAction("SHOW ONTOLOGY")
+
 abstract class NameManagementAction(override val name: String) extends DatabaseAction(name)
 
 case object AllTokenActions extends NameManagementAction("NAME MANAGEMENT")
