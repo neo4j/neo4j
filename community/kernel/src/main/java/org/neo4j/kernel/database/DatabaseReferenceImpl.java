@@ -315,7 +315,7 @@ public abstract class DatabaseReferenceImpl implements DatabaseReference {
         }
 
         public DatabaseReferenceImpl.GraphEngine asGraphEngine() {
-            return new GraphEngine(alias, namedDatabaseId);
+            return new GraphEngine(alias, namespace, namedDatabaseId, primary);
         }
     }
 
@@ -390,13 +390,12 @@ public abstract class DatabaseReferenceImpl implements DatabaseReference {
 
     public static final class GraphEngine extends DatabaseReferenceImpl.Internal {
 
-        public GraphEngine(NormalizedDatabaseName alias, NamedDatabaseId namedDatabaseId) {
-            super(alias, namedDatabaseId, true);
-        }
-
-        @Override
-        public Optional<NormalizedDatabaseName> namespace() {
-            return Optional.empty();
+        public GraphEngine(
+                NormalizedDatabaseName alias,
+                NormalizedDatabaseName namespace,
+                NamedDatabaseId namedDatabaseId,
+                boolean primary) {
+            super(alias, namespace, namedDatabaseId, primary);
         }
 
         @Override
