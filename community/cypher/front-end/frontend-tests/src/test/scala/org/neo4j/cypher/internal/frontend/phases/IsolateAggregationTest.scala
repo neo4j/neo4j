@@ -657,6 +657,35 @@ class IsolateAggregationTest extends CypherFunSuite with RewriteTest with AstCon
     )
   }
 
+  test("extracts an aggregate whose operand is also a grouping item") {
+    assertRewrite(
+      "UNWIND [1,1,2,2] AS k WITH k, k > 1 AS big, collect(CASE WHEN k > 1 THEN k END)[0..1] + rand() AS c RETURN k, big",
+      "UNWIND [1,1,2,2] AS k WITH collect(CASE WHEN k > 1 THEN k END) AS `  UNNAMED0`, k AS k, k > 1 AS big " +
+        "WITH k AS k, big AS big, `  UNNAMED0`[0..1] + rand() AS c RETURN k AS k, big AS big",
+      additionalExpectedAstUpdates = markGeneratedWith
+    )
+  }
+
+  test("extracts an aggregate whose parameterised operand is also a grouping item") {
+    assertRewrite(
+      "UNWIND [1,1,2,2] AS k WITH k, k > $c AS big, collect(CASE WHEN k > $c THEN k END)[0..1] + rand() AS c " +
+        "RETURN k, big",
+      "UNWIND [1,1,2,2] AS k WITH collect(CASE WHEN k > $c THEN k END) AS `  UNNAMED0`, k AS k, k > $c AS big " +
+        "WITH k AS k, big AS big, `  UNNAMED0`[0..1] + rand() AS c RETURN k AS k, big AS big",
+      additionalExpectedAstUpdates = markGeneratedWith
+    )
+  }
+
+  test("extracts an aggregate whose operand is also a grouping item with a function outside the frontend catalogue") {
+    assertRewrite(
+      "UNWIND [1,1,2,2] AS k WITH k, k > 1 AS big, " +
+        "collect(CASE WHEN k > 1 THEN k END)[0..1] + [datetime('2020-01-01T00:00:00Z')] AS c RETURN k, big",
+      "UNWIND [1,1,2,2] AS k WITH collect(CASE WHEN k > 1 THEN k END) AS `  UNNAMED0`, k AS k, k > 1 AS big " +
+        "WITH k AS k, big AS big, `  UNNAMED0`[0..1] + [datetime('2020-01-01T00:00:00Z')] AS c RETURN k AS k, big AS big",
+      additionalExpectedAstUpdates = markGeneratedWith
+    )
+  }
+
   test("evaluates a non-deterministic operand once per group with count distinct") {
     assertRewrite(
       "UNWIND [1,1,2,2] AS k RETURN k, rand() + k + count(DISTINCT k) AS c",

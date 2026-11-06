@@ -165,21 +165,22 @@ case object isolateAggregation extends StatementRewriter with StepSequencer.Step
       _.containsAggregate,
       cancellationChecker
     )
+    val withReturnItems = extractedItems ++ groupingClauseItems
     buildClauses(
       clause,
-      extractedItems ++ groupingClauseItems,
-      groupingThenExtractedSubstitution(extractedItems, groupingClauseItems, items.constants, cancellationChecker)
+      withReturnItems,
+      substitutionFor(withReturnItems, items.constants, cancellationChecker)
     )
   }
 
   private def buildClauses(
     clauseToRewrite: ProjectionClause,
-    groupingClauseItems: Set[ReturnItem],
+    withReturnItems: Set[ReturnItem],
     replaceWithAliases: Expression => Expression
   ): Seq[Clause] = {
     val position = clauseToRewrite.position
     val groupingClause =
-      With(ReturnItems(FreeProjection, groupingClauseItems.toSeq)(position), AddedInRewriteGeneral())(position)
+      With(ReturnItems(FreeProjection, withReturnItems.toSeq)(position), AddedInRewriteGeneral())(position)
     val projectingClause = clauseToRewrite.withReturnItems(
       rewriteReturnItems(clauseToRewrite.returnItems.items, replaceWithAliases)
     )
@@ -222,21 +223,6 @@ case object isolateAggregation extends StatementRewriter with StepSequencer.Step
       case _: UnaliasedReturnItem =>
         throw new IllegalStateException("Unaliased return items should have been normalized")
     }
-
-  private def groupingThenExtractedSubstitution(
-    extractedItems: Set[ReturnItem],
-    groupingClauseItems: Set[ReturnItem],
-    scopeConstantNames: Set[String],
-    cancellationChecker: CancellationChecker
-  ): Expression => Expression = {
-    val groupingClauseSubstitution =
-      substitutionFor(groupingClauseItems, scopeConstantNames, cancellationChecker)
-    val extractedSubstitution =
-      substitutionFor(extractedItems, scopeConstantNames, cancellationChecker)
-
-    // Grouping substitution first: when a node matches both maps, the alias visible in the projecting clause wins.
-    expression => extractedSubstitution(groupingClauseSubstitution(expression))
-  }
 
   // A resolved function has no determinism flag, so it can only be assumed non-deterministic.
   private[phases] def isDeterministic(expression: Expression): Boolean =
