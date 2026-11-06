@@ -2240,6 +2240,18 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .build();
 
     @Internal
+    @Description("Limit the amount of memory the experimental batch importer may allocate, in bytes (or kibibytes "
+            + "with the 'k' suffix, mebibytes with 'm' and gibibytes with 'g'). Zero means 'unlimited'.\n"
+            + "An import running inside a running dbms shares the machine with transactions on other "
+            + "databases; this is what keeps it from taking the heap out from under them. Given a limit it "
+            + "plans within it and fails cleanly when it cannot, rather than failing the whole server with "
+            + "an OutOfMemoryError.")
+    public static final Setting<Long> sleipnir_import_max_memory = newBuilder(
+                    "internal.db.import.max_memory", BYTES, 0L)
+            .addConstraint(any(min(mebiBytes(10)), is(0L)))
+            .build();
+
+    @Internal
     @Description("")
     public static final Setting<Integer> spd_import_merge_step =
             newBuilder("internal.db.spd_import.merge_step", INT, 50).dynamic().build();
