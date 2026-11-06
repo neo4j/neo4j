@@ -320,6 +320,7 @@ public abstract class DefaultPooledCursorsTestBase<G extends KernelAPIReadTestSu
                 .isNotNull()
                 .hasMessageContaining("node: 1")
                 .hasMessageContaining("property: 1")
+                .hasMessageContaining("(leaked by <no executing query>)")
                 .hasMessageContaining("track_cursor_close");
     }
 

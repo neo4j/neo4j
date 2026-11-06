@@ -1216,8 +1216,8 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .build();
 
     @Internal
-    @Description("Log a KERNEL-marked warning when a pooled cursor is not returned to its pool. Disabled by default; "
-            + "enable to report leaks without failing the transaction.")
+    @Description("Log a warning when a pooled cursor is not returned to its pool, naming the queries that still hold "
+            + "a cursor of that kind. Disabled by default; enable to report leaks without failing the transaction.")
     public static final Setting<Boolean> log_leaked_cursors =
             newBuilder("internal.dbms.debug.log_leaked_cursors", BOOL, false).build();
 

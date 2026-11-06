@@ -991,10 +991,10 @@ public class PlainOperationsTest extends OperationsTest {
         when(ktx.securityContext()).thenReturn(SecurityContext.AUTH_DISABLED);
         CommandCreationContext commandCreationContext = mock(CommandCreationContext.class);
         DefaultPooledCursors cursors = mock(DefaultPooledCursors.class);
-        when(cursors.allocateFullAccessNodeCursor(NULL_CONTEXT, EmptyMemoryTracker.INSTANCE))
-                .thenReturn(mock(FullAccessNodeCursor.class));
-        when(cursors.allocateFullAccessPropertyCursor(NULL_CONTEXT, EmptyMemoryTracker.INSTANCE))
-                .thenReturn(mock(FullAccessPropertyCursor.class));
+        AmbientCursors ambientCursors = mock(AmbientCursors.class);
+        when(ambientCursors.localNodeCursor()).thenReturn(mock(FullAccessNodeCursor.class));
+        when(ambientCursors.localPropertyCursor()).thenReturn(mock(FullAccessPropertyCursor.class));
+        when(cursors.createAmbientCursors(any())).thenReturn(ambientCursors);
 
         Operations operations = new Operations(
                 mock(KernelRead.class),

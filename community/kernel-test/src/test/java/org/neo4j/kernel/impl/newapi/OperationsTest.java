@@ -133,6 +133,7 @@ abstract class OperationsTest {
     protected FullAccessNodeCursor nodeCursor;
     protected FullAccessPropertyCursor propertyCursor;
     protected DefaultRelationshipScanCursor relationshipCursor;
+    protected AmbientCursors ambientCursors;
     protected TransactionState txState;
     protected KernelRead kernelRead;
     protected KernelSchemaRead kernelSchemaRead;
@@ -175,8 +176,14 @@ abstract class OperationsTest {
         nodeCursor = mock(FullAccessNodeCursor.class);
         propertyCursor = mock(FullAccessPropertyCursor.class);
         relationshipCursor = mock(FullAccessRelationshipScanCursor.class);
+        ambientCursors = mock(AmbientCursors.class);
+        when(ambientCursors.localNodeCursor()).thenReturn(nodeCursor);
+        when(ambientCursors.localPropertyCursor()).thenReturn(propertyCursor);
+        when(ambientCursors.localRelationshipCursor()).thenReturn(relationshipCursor);
+        when(cursors.createAmbientCursors(any())).thenReturn(ambientCursors);
+        // constraint enforcement allocates short-lived full-access cursors straight from the pool
         when(cursors.allocateFullAccessNodeCursor(any(), any())).thenReturn(nodeCursor);
-        when(cursors.allocateFullAccessPropertyCursor(NULL_CONTEXT, INSTANCE)).thenReturn(propertyCursor);
+        when(cursors.allocateFullAccessPropertyCursor(any(), any())).thenReturn(propertyCursor);
         when(cursors.allocateFullAccessRelationshipScanCursor(any(), any())).thenReturn(relationshipCursor);
         StorageEngine engine = mock(StorageEngine.class);
         storageReader = mock(StorageReader.class);
@@ -295,16 +302,15 @@ abstract class OperationsTest {
     }
 
     @Test
-    void releaseClosesRemainingCursorsWhenOneCursorCloseFails() {
-        // Allocate the transaction cursors.
-        operations.propertyCursor();
-        doThrow(new RuntimeException("close failed")).when(nodeCursor).close();
+    void releasePropagatesAmbientCursorCloseFailure() {
+        doThrow(new RuntimeException("close failed"))
+                .doNothing()
+                .when(ambientCursors)
+                .close();
 
         assertThatThrownBy(operations::release).isInstanceOf(RuntimeException.class);
 
-        verify(nodeCursor).close();
-        verify(propertyCursor).close();
-        verify(relationshipCursor).close();
+        verify(ambientCursors).close();
     }
 
     @Test

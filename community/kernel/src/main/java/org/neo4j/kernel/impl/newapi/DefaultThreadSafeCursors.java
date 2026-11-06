@@ -21,6 +21,7 @@ package org.neo4j.kernel.impl.newapi;
 
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.neo4j.configuration.Config;
 import org.neo4j.internal.kernel.api.CursorFactory;
 import org.neo4j.internal.kernel.api.NodeLabelIndexCursor;
@@ -30,6 +31,7 @@ import org.neo4j.internal.kernel.api.RelationshipTypeIndexCursor;
 import org.neo4j.internal.kernel.api.RelationshipValueIndexCursor;
 import org.neo4j.internal.schema.StorageEngineIndexingBehaviour;
 import org.neo4j.io.pagecache.context.CursorContext;
+import org.neo4j.kernel.api.query.ExecutingQuery;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.StorageReader;
 import org.neo4j.storageengine.api.cursor.StoreCursors;
@@ -38,6 +40,7 @@ import org.neo4j.storageengine.api.cursor.StoreCursors;
  * Cursor factory which simply creates new instances on allocation. As thread-safe as the underlying {@link StorageReader}.
  */
 public class DefaultThreadSafeCursors extends DefaultCursors implements CursorFactory {
+    private static final Supplier<ExecutingQuery> NO_ATTRIBUTION = () -> null;
     private final StorageReader storageReader;
     private final Function<CursorContext, StoreCursors> storeCursorsFactory;
     private final StorageEngineIndexingBehaviour indexingBehaviour;
@@ -49,7 +52,7 @@ public class DefaultThreadSafeCursors extends DefaultCursors implements CursorFa
             Function<CursorContext, StoreCursors> storeCursorsFactory,
             StorageEngineIndexingBehaviour indexingBehaviour,
             boolean applyAccessModeToTxState) {
-        super(new ConcurrentLinkedQueue<>(), config);
+        super(new ConcurrentLinkedQueue<>(), config, NO_ATTRIBUTION);
         this.storageReader = storageReader;
         this.storeCursorsFactory = storeCursorsFactory;
         this.indexingBehaviour = indexingBehaviour;

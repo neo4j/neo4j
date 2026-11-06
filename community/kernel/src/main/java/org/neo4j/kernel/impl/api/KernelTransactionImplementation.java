@@ -553,7 +553,19 @@ public class KernelTransactionImplementation
                 config,
                 indexingBehaviour,
                 multiVersioned,
-                logProvider.getLog(DefaultPooledCursors.class));
+                logProvider.getLog(DefaultPooledCursors.class),
+                executingQuerySupplier());
+    }
+
+    /**
+     * Lazily resolves the query currently executing on this transaction's statement, for cursor-leak
+     * attribution.
+     *
+     * @return a {@link Supplier} that yields the query executing on this transaction's statement at call time, or
+     * {@code null} when no query is executing.
+     */
+    protected final Supplier<ExecutingQuery> executingQuerySupplier() {
+        return currentStatement::executingQueryPlain;
     }
 
     @Override

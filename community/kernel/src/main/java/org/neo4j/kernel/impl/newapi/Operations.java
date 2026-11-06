@@ -219,8 +219,8 @@ import org.neo4j.values.storable.Value;
 /**
  * Collects all Kernel API operations and guards them from being used outside of transaction.
  * <p>
- * Many methods assume cursors to be initialized before use in private methods, even if they're not passed in explicitly.
- * Keep that in mind: e.g. nodeCursor, propertyCursor and relationshipCursor
+ * Many methods assume the transaction's {@link AmbientCursors} to be initialized before use in private methods,
+ * even if they're not passed in explicitly.
  */
 public class Operations implements Write, SchemaWrite, Upgrade, TransactionStateCompleter {
     private final KernelTransactionImplementation ktx;
@@ -244,17 +244,9 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     private final boolean alwaysUseLatestIndexProvider;
     private final boolean noPropUpdateOnSameValue;
     private final TransactionStateBehaviour transactionStateBehaviour;
+    private final AmbientCursors ambientCursors;
     private final JobScheduler jobScheduler;
     private final int indexWorkers;
-    private DefaultNodeCursor localNodeCursor;
-    private NodeCursor restrictedNodeCursor;
-    private PropertyCursor localPropertyCursor;
-    private PropertyCursor restrictedPropertyCursor;
-    private DefaultRelationshipScanCursor localRelationshipCursor;
-    private RelationshipScanCursor restrictedRelationshipCursor;
-
-    private CursorContext cursorContext;
-    private boolean hasCursors; // have we initialize cursors for this transaction ?
 
     public Operations(
             KernelRead kernelRead,
@@ -289,6 +281,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         this.ktx = ktx;
         this.updater = updater;
         this.cursors = cursors;
+        this.ambientCursors = cursors.createAmbientCursors(memoryTracker);
         this.constraintIndexCreator = constraintIndexCreator;
         this.constraintSemantics = constraintSemantics;
         this.indexingService = indexingService;
@@ -303,21 +296,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     public void initialize(CursorContext cursorContext) {
-        this.cursorContext = cursorContext;
-        this.hasCursors = false;
-    }
-
-    private void ensureCursors() {
-        if (!this.hasCursors) {
-            this.localNodeCursor = cursors.allocateFullAccessNodeCursor(cursorContext, memoryTracker);
-            this.localPropertyCursor = cursors.allocateFullAccessPropertyCursor(cursorContext, memoryTracker);
-            this.localRelationshipCursor =
-                    cursors.allocateFullAccessRelationshipScanCursor(cursorContext, memoryTracker);
-            this.restrictedNodeCursor = cursors.allocateNodeCursor(cursorContext, memoryTracker);
-            this.restrictedPropertyCursor = cursors.allocatePropertyCursor(cursorContext, memoryTracker);
-            this.restrictedRelationshipCursor = cursors.allocateRelationshipScanCursor(cursorContext, memoryTracker);
-            this.hasCursors = true;
-        }
+        ambientCursors.initialize(cursorContext);
     }
 
     private <E extends Exception> long internalNodeCreate(
@@ -336,10 +315,10 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     @Override
     public long nodeCreate() {
-        ensureCursors();
         return internalNodeCreate(commandCreationContext, null);
     }
 
+    @SuppressWarnings("resource")
     private <E extends Exception> long internalNodeCreateWithLabels(
             NodeIdAllocator idAllocator, int[] labels, ThrowingLongConsumer<E> checkAfterLocked)
             throws E, ConstraintValidationException {
@@ -363,14 +342,15 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             checkAfterLocked.accept(nodeId);
         }
         txState.nodeDoCreate(nodeId);
-        localNodeCursor.single(nodeId, kernelRead, ktx, accessModeProvider);
-        localNodeCursor.next();
+        ambientCursors.localNodeCursor().single(nodeId, kernelRead, ktx, accessModeProvider);
+        ambientCursors.localNodeCursor().next();
         int prevLabel = NO_SUCH_LABEL;
         for (long lockingId : lockingIds) {
             int label = (int) lockingId;
             if (label != prevLabel) // Filter out duplicates.
             {
-                checkConstraintsAndAddLabelToNode(nodeId, label, localNodeCursor, localPropertyCursor);
+                checkConstraintsAndAddLabelToNode(
+                        nodeId, label, ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor());
                 prevLabel = label;
             }
         }
@@ -379,7 +359,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     @Override
     public long nodeCreateWithLabels(int[] labels) throws ConstraintValidationException {
-        ensureCursors();
         return internalNodeCreateWithLabels(commandCreationContext, labels, null);
     }
 
@@ -421,7 +400,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             MutationCallback onMutation)
             throws KernelException {
         ktx.assertOpen();
-        ensureCursors();
 
         long node = lockingNodeUniqueIndexSeek(index, cursor, predicates);
         if (node == NO_SUCH_NODE) { // the node is not there, let's create one
@@ -443,7 +421,12 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     // and have just created the node, so we can't violate any uniqueness constraints at this point.
                     int[] existingProperties = i == 0 ? EMPTY_INT_ARRAY : Arrays.copyOfRange(allPropertyKeys, 0, i);
                     updater.onPropertyAdd(
-                            localNodeCursor, localPropertyCursor, labels, propertyKey, existingProperties, value);
+                            ambientCursors.localNodeCursor(),
+                            ambientCursors.localPropertyCursor(),
+                            labels,
+                            propertyKey,
+                            existingProperties,
+                            value);
                 }
                 ktx.txState().nodeDoAddProperty(node, propertyKey, value);
             }
@@ -472,12 +455,13 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
      * Counts how many of {@code labels} the node does not already have, i.e. how many labels a subsequent
      * {@link #nodeApplyChanges} would actually add. Must be called before those changes are applied.
      */
+    @SuppressWarnings("resource")
     private int countLabelsNotOnNode(long node, IntSet labels) throws EntityNotFoundException {
         if (labels.isEmpty()) {
             return 0;
         }
         singleNode(node);
-        int[] existingLabels = localNodeCursor.labels().all();
+        int[] existingLabels = ambientCursors.localNodeCursor().labels().all();
         int count = 0;
         IntIterator iterator = labels.intIterator();
         while (iterator.hasNext()) {
@@ -501,7 +485,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     @Override
     public boolean nodeDelete(long node) {
-        ensureCursors();
         ktx.assertOpen();
         return nodeDelete(node, true);
     }
@@ -509,7 +492,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     @Override
     public int nodeDetachDelete(long nodeId) {
         ktx.assertOpen();
-        ensureCursors();
         storageLocks.acquireNodeDeletionLock(ktx.txState(), ktx.lockTracer(), nodeId);
         NodeCursor nodeCursor = ktx.ambientNodeCursor();
         ktx.dataRead().singleNode(nodeId, nodeCursor);
@@ -586,14 +568,13 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     @Override
     public long relationshipCreate(long sourceNode, int relationshipType, long targetNode)
             throws EntityNotFoundException {
-        ensureCursors();
         return internalRelationshipCreate(commandCreationContext, sourceNode, relationshipType, targetNode, null);
     }
 
     @Override
+    @SuppressWarnings("resource")
     public boolean relationshipDelete(long relationship) {
         ktx.assertOpen();
-        ensureCursors();
         TransactionState txState = ktx.txState();
         boolean relationshipIsAddedInThisBatch = txState.relationshipIsAddedInThisBatch(relationship);
         if (relationshipIsAddedInThisBatch) {
@@ -605,20 +586,22 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                         "Relationship " + relationship
                                 + " was created in this transaction, but was not found when deleting it");
             }
-            updater.onDelete(localRelationshipCursor, localPropertyCursor);
+            updater.onDelete(ambientCursors.localRelationshipCursor(), ambientCursors.localPropertyCursor());
             txState.relationshipDoDeleteAddedInThisBatch(relationship);
             return true;
         }
 
-        kernelRead.singleRelationship(relationship, localRelationshipCursor); // tx-state aware
+        kernelRead.singleRelationship(relationship, ambientCursors.localRelationshipCursor()); // tx-state aware
 
-        if (!localRelationshipCursor.next()) {
+        if (!ambientCursors.localRelationshipCursor().next()) {
             return false;
         }
-        sharedSchemaLock(ResourceType.RELATIONSHIP_TYPE, localRelationshipCursor.type());
+        sharedSchemaLock(
+                ResourceType.RELATIONSHIP_TYPE,
+                ambientCursors.localRelationshipCursor().type());
         sharedTokenSchemaLock(ResourceType.RELATIONSHIP_TYPE);
-        long sourceNode = localRelationshipCursor.sourceNodeReference();
-        long targetNode = localRelationshipCursor.targetNodeReference();
+        long sourceNode = ambientCursors.localRelationshipCursor().sourceNodeReference();
+        long targetNode = ambientCursors.localRelationshipCursor().targetNodeReference();
         boolean sourceNodeAddedInBatch = txState.nodeIsAddedInThisBatch(sourceNode);
         boolean targetNodeAddedInBatch = txState.nodeIsAddedInThisBatch(targetNode);
         storageLocks.acquireRelationshipDeletionLock(
@@ -636,9 +619,12 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
         ktx.securityAuthorizationHandler()
                 .assertAllowsDeleteRelationship(
-                        ktx.securityContext(), token::relationshipTypeGetName, localRelationshipCursor.type());
-        updater.onDelete(localRelationshipCursor, localPropertyCursor);
-        txState.relationshipDoDelete(relationship, localRelationshipCursor.type(), sourceNode, targetNode);
+                        ktx.securityContext(),
+                        token::relationshipTypeGetName,
+                        ambientCursors.localRelationshipCursor().type());
+        updater.onDelete(ambientCursors.localRelationshipCursor(), ambientCursors.localPropertyCursor());
+        txState.relationshipDoDelete(
+                relationship, ambientCursors.localRelationshipCursor().type(), sourceNode, targetNode);
         return true;
     }
 
@@ -658,7 +644,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         Preconditions.checkArgument(
                 ktx.storageEngineCharacteristics().supportsFastExpandInto(),
                 "Should only ever be called when running on block format");
-        ensureCursors();
         long sourceNode = leftNode;
         long targetNode = rightNode;
         RelationshipSelection selection = selection(type, direction);
@@ -848,10 +833,10 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     @Override
+    @SuppressWarnings("resource")
     public boolean nodeAddLabel(long node, int nodeLabel)
             throws EntityNotFoundException, ConstraintValidationException {
         ktx.assertOpen();
-        ensureCursors();
         sharedSchemaLock(ResourceType.LABEL, nodeLabel);
         sharedTokenSchemaLock(ResourceType.LABEL);
         acquireExclusiveNodeLock(node);
@@ -859,7 +844,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
         singleNode(node);
 
-        if (localNodeCursor.hasLabel(nodeLabel)) {
+        if (ambientCursors.localNodeCursor().hasLabel(nodeLabel)) {
             // label already there, nothing to do
             return false;
         }
@@ -869,7 +854,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     .assertAllowsSetLabel(ktx.securityContext(), token::labelGetName, nodeLabel);
         }
 
-        checkConstraintsAndAddLabelToNode(node, nodeLabel, localNodeCursor, localPropertyCursor);
+        checkConstraintsAndAddLabelToNode(
+                node, nodeLabel, ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor());
         return true;
     }
 
@@ -982,6 +968,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         return new LoadResult(propertyKeyIds, value);
     }
 
+    @SuppressWarnings("resource")
     private boolean nodeDelete(long node, boolean lock) {
         ktx.assertOpen();
 
@@ -996,7 +983,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                             "Node " + node
                                     + " was created in this transaction, but was not found when it was about to be deleted");
                 }
-                updater.onDelete(localNodeCursor, localPropertyCursor);
+                updater.onDelete(ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor());
                 state.nodeDoDelete(node);
                 return true;
             }
@@ -1010,14 +997,15 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             storageLocks.acquireNodeDeletionLock(ktx.txState(), ktx.lockTracer(), node);
         }
 
-        kernelRead.singleNode(node, localNodeCursor);
-        if (localNodeCursor.next()) {
+        kernelRead.singleNode(node, ambientCursors.localNodeCursor());
+        if (ambientCursors.localNodeCursor().next()) {
             acquireSharedNodeLabelLocks();
             sharedTokenSchemaLock(ResourceType.LABEL);
 
             ktx.securityAuthorizationHandler()
-                    .assertAllowsDeleteNode(ktx.securityContext(), token::labelGetName, localNodeCursor::labels);
-            updater.onDelete(localNodeCursor, localPropertyCursor);
+                    .assertAllowsDeleteNode(
+                            ktx.securityContext(), token::labelGetName, ambientCursors.localNodeCursor()::labels);
+            updater.onDelete(ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor());
             ktx.txState().nodeDoDelete(node);
             return true;
         }
@@ -1029,8 +1017,9 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     /**
      * Assuming that the nodeCursor has been initialized to the node that labels are retrieved from
      */
+    @SuppressWarnings("resource")
     private int[] acquireSharedNodeLabelLocks() {
-        int[] labels = localNodeCursor.labels().all();
+        int[] labels = ambientCursors.localNodeCursor().labels().all();
         acquireSharedLabelLocks(labels);
         return labels;
     }
@@ -1039,7 +1028,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
      * Assuming that the relationshipCursor has been initialized to the relationship that the type is retrieved from
      */
     private int acquireSharedRelationshipTypeLock() {
-        return acquireSharedRelationshipTypeLock(localRelationshipCursor);
+        return acquireSharedRelationshipTypeLock(ambientCursors.localRelationshipCursor());
     }
 
     private int acquireSharedRelationshipTypeLock(RelationshipCursor relationshipCursor) {
@@ -1049,7 +1038,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     private void singleNode(long node) throws EntityNotFoundException {
-        singleNode(node, localNodeCursor);
+        singleNode(node, ambientCursors.localNodeCursor());
     }
 
     private void singleNode(long node, NodeCursor nodeCursor) throws EntityNotFoundException {
@@ -1062,9 +1051,10 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         }
     }
 
+    @SuppressWarnings("resource")
     private void singleRelationship(long relationship) throws EntityNotFoundException {
-        kernelRead.singleRelationship(relationship, localRelationshipCursor);
-        if (!localRelationshipCursor.next()) {
+        kernelRead.singleRelationship(relationship, ambientCursors.localRelationshipCursor());
+        if (!ambientCursors.localRelationshipCursor().next()) {
             throw EntityNotFoundException.internalError(
                     this.getClass().getSimpleName(),
                     RELATIONSHIP,
@@ -1076,6 +1066,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
      * Fetch the property values for all properties in schema for a given entity. Return these as an exact predicate
      * array. This is run with no security check.
      */
+    @SuppressWarnings("resource")
     private PropertyIndexQuery.ExactPredicate[] getAllPropertyValues(
             EntityCursor cursor, SchemaDescriptor schema, int changedPropertyKeyId, Value changedValue) {
         int[] schemaPropertyIds = schema.getPropertyIds();
@@ -1094,13 +1085,15 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
         // Only read properties if we're missing some.
         if (nMatched < values.length) {
-            cursor.properties(localPropertyCursor, PropertySelection.selection(schemaPropertyIds));
-            while (localPropertyCursor.next()) {
-                int entityPropertyId = localPropertyCursor.propertyKey();
+            cursor.properties(ambientCursors.localPropertyCursor(), PropertySelection.selection(schemaPropertyIds));
+            while (ambientCursors.localPropertyCursor().next()) {
+                int entityPropertyId = ambientCursors.localPropertyCursor().propertyKey();
                 int k = indexOf(schemaPropertyIds, entityPropertyId);
                 if (k >= 0 && values[k] == null) {
                     if (entityPropertyId != NO_SUCH_PROPERTY_KEY) {
-                        values[k] = PropertyIndexQuery.exact(entityPropertyId, localPropertyCursor.propertyValue());
+                        values[k] = PropertyIndexQuery.exact(
+                                entityPropertyId,
+                                ambientCursors.localPropertyCursor().propertyValue());
                     }
                     nMatched++;
                 }
@@ -1117,19 +1110,22 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
      * Fetch the property values for all properties in schema for a given entity. Return these as an exact predicate
      * array. This is run with no security check.
      */
+    @SuppressWarnings("resource")
     private PropertyIndexQuery.ExactPredicate[] getAllPropertyValues(
             EntityCursor cursor, SchemaDescriptor schema, IntObjectMap<Value> changedProperties) {
         int[] schemaPropertyIds = schema.getPropertyIds();
         PropertyIndexQuery.ExactPredicate[] values = new PropertyIndexQuery.ExactPredicate[schemaPropertyIds.length];
 
         int nMatched = 0;
-        cursor.properties(localPropertyCursor, PropertySelection.selection(schemaPropertyIds));
-        while (localPropertyCursor.next()) {
-            int entityPropertyId = localPropertyCursor.propertyKey();
+        cursor.properties(ambientCursors.localPropertyCursor(), PropertySelection.selection(schemaPropertyIds));
+        while (ambientCursors.localPropertyCursor().next()) {
+            int entityPropertyId = ambientCursors.localPropertyCursor().propertyKey();
             int k = indexOf(schemaPropertyIds, entityPropertyId);
             if (k >= 0) {
                 if (entityPropertyId != NO_SUCH_PROPERTY_KEY) {
-                    values[k] = PropertyIndexQuery.exact(entityPropertyId, localPropertyCursor.propertyValue());
+                    values[k] = PropertyIndexQuery.exact(
+                            entityPropertyId,
+                            ambientCursors.localPropertyCursor().propertyValue());
                 }
                 nMatched++;
             }
@@ -1339,14 +1335,14 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     @Override
+    @SuppressWarnings("resource")
     public boolean nodeRemoveLabel(long node, int labelId) throws EntityNotFoundException {
         acquireExclusiveNodeLock(node);
         storageLocks.acquireNodeLabelChangeLock(ktx.lockTracer(), node, labelId);
         ktx.assertOpen();
-        ensureCursors();
         singleNode(node);
 
-        if (!localNodeCursor.hasLabel(labelId)) {
+        if (!ambientCursors.localNodeCursor().hasLabel(labelId)) {
             // the label wasn't there, nothing to do
             return false;
         }
@@ -1360,10 +1356,11 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         sharedTokenSchemaLock(ResourceType.LABEL);
         ktx.txState().nodeDoRemoveLabel(labelId, node);
         if (storageReader.hasRelatedSchema(labelId, NODE)) {
-            int[] existingPropertyKeyIds = loadSortedNodePropertyKeyList(localNodeCursor, localPropertyCursor);
+            int[] existingPropertyKeyIds = loadSortedNodePropertyKeyList(
+                    ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor());
             updater.onLabelChange(
-                    localNodeCursor,
-                    localPropertyCursor,
+                    ambientCursors.localNodeCursor(),
+                    ambientCursors.localPropertyCursor(),
                     REMOVED_LABEL,
                     labelId,
                     storageReader.valueIndexesGetRelated(new int[] {labelId}, existingPropertyKeyIds, NODE));
@@ -1372,14 +1369,14 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     @Override
+    @SuppressWarnings("resource")
     public void nodeSetProperty(long node, int propertyKey, Value value)
             throws EntityNotFoundException, ConstraintValidationException {
         assert value != NO_VALUE;
         acquireExclusiveNodeLock(node);
         ktx.assertOpen();
-        ensureCursors();
         singleNode(node);
-        int[] labels = localNodeCursor.labels().all();
+        int[] labels = ambientCursors.localNodeCursor().labels().all();
         acquireSharedLabelLocks(labels);
 
         ktx.securityAuthorizationHandler()
@@ -1388,7 +1385,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
         LoadResult loadResult = null;
         if (noPropUpdateOnSameValue) {
-            loadResult = loadSortedNodePropertyKeyListAndSingleValue(localNodeCursor, localPropertyCursor, propertyKey);
+            loadResult = loadSortedNodePropertyKeyListAndSingleValue(
+                    ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor(), propertyKey);
             if (!propertyHasChanged(value, loadResult.propertyValue())) {
                 return;
             }
@@ -1396,8 +1394,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
         if (storageReader.hasRelatedSchema(labels, propertyKey, NODE)) {
             if (loadResult == null) {
-                loadResult =
-                        loadSortedNodePropertyKeyListAndSingleValue(localNodeCursor, localPropertyCursor, propertyKey);
+                loadResult = loadSortedNodePropertyKeyListAndSingleValue(
+                        ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor(), propertyKey);
             }
             int[] existingPropertyKeyIds = loadResult.propertyKeyIds();
             Value existingValue = loadResult.propertyValue();
@@ -1408,11 +1406,16 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
             if (existingValue == NO_VALUE) {
                 updater.onPropertyAdd(
-                        localNodeCursor, localPropertyCursor, labels, propertyKey, existingPropertyKeyIds, value);
+                        ambientCursors.localNodeCursor(),
+                        ambientCursors.localPropertyCursor(),
+                        labels,
+                        propertyKey,
+                        existingPropertyKeyIds,
+                        value);
             } else {
                 updater.onPropertyChange(
-                        localNodeCursor,
-                        localPropertyCursor,
+                        ambientCursors.localNodeCursor(),
+                        ambientCursors.localPropertyCursor(),
                         labels,
                         propertyKey,
                         existingPropertyKeyIds,
@@ -1424,6 +1427,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     @Override
+    @SuppressWarnings("resource")
     public void nodeApplyChanges(long node, IntSet addedLabels, IntSet removedLabels, IntObjectMap<Value> properties)
             throws EntityNotFoundException, ConstraintValidationException {
         // TODO there are some aspects that could be improved, e.g. index tx state updates are done per label/property
@@ -1432,7 +1436,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
         assert intersect(addedLabels.toSortedArray(), removedLabels.toSortedArray()).length == 0;
         ktx.assertOpen();
-        ensureCursors();
 
         // lock
         if (!addedLabels.isEmpty() || !removedLabels.isEmpty()) {
@@ -1453,24 +1456,27 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         MutableIntObjectMap<Value> existingValuesForChangedProperties = null;
         if (!properties.isEmpty()) {
             // read all affected property values in one go, to speed up changes below
-            existingLabels = localNodeCursor
+            existingLabels = ambientCursors
+                    .localNodeCursor()
                     .labelsAndProperties(
-                            localPropertyCursor,
+                            ambientCursors.localPropertyCursor(),
                             PropertySelection.selection(properties.keySet().toArray()))
                     .all();
             existingValuesForChangedProperties = IntObjectMaps.mutable.empty();
-            while (localPropertyCursor.next()) {
+            while (ambientCursors.localPropertyCursor().next()) {
                 existingValuesForChangedProperties.put(
-                        localPropertyCursor.propertyKey(), localPropertyCursor.propertyValue());
+                        ambientCursors.localPropertyCursor().propertyKey(),
+                        ambientCursors.localPropertyCursor().propertyValue());
             }
         } else {
-            existingLabels = localNodeCursor.labels().all();
+            existingLabels = ambientCursors.localNodeCursor().labels().all();
         }
         acquireSharedLabelLocks(existingLabels);
 
         // create a view of labels/properties as it will look after the changes would have been applied
         int[] labelsAfter = combineTokenIds(existingLabels, addedLabels, removedLabels);
-        int[] existingPropertyKeyIds = loadSortedNodePropertyKeyList(localNodeCursor, localPropertyCursor);
+        int[] existingPropertyKeyIds =
+                loadSortedNodePropertyKeyList(ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor());
         MutableIntSet afterPropertyKeyIdsSet = IntSets.mutable.of(existingPropertyKeyIds);
         RichIterable<IntObjectPair<Value>> propertiesKeyValueView = properties.keyValuesView();
         MutableIntSet removedPropertyKeyIdsSet = null;
@@ -1529,7 +1535,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 constraint -> validateNoExistingNodeWithExactValues(
                         constraint,
                         storageReader.indexGetForName(constraint.getName()),
-                        getAllPropertyValues(localNodeCursor, constraint.schema(), properties),
+                        getAllPropertyValues(ambientCursors.localNodeCursor(), constraint.schema(), properties),
                         node));
 
         // remove labels
@@ -1546,8 +1552,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     ktx.txState().nodeDoRemoveLabel(removedLabelId, node);
                     if (storageReader.hasRelatedSchema(removedLabelId, NODE)) {
                         updater.onLabelChange(
-                                localNodeCursor,
-                                localPropertyCursor,
+                                ambientCursors.localNodeCursor(),
+                                ambientCursors.localPropertyCursor(),
                                 REMOVED_LABEL,
                                 removedLabelId,
                                 storageReader.valueIndexesGetRelated(
@@ -1574,8 +1580,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     existingPropertyKeyIds = remove(existingPropertyKeyIds, existingPropertyKeyIdIndex);
                     if (storageReader.hasRelatedSchema(existingLabelsMinusRemovedArray, key, NODE)) {
                         updater.onPropertyRemove(
-                                localNodeCursor,
-                                localPropertyCursor,
+                                ambientCursors.localNodeCursor(),
+                                ambientCursors.localPropertyCursor(),
                                 existingLabelsMinusRemovedArray,
                                 key,
                                 existingPropertyKeyIds,
@@ -1599,8 +1605,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     ktx.txState().nodeDoAddLabel(addedLabelId, node);
                     if (storageReader.hasRelatedSchema(addedLabelId, NODE)) {
                         updater.onLabelChange(
-                                localNodeCursor,
-                                localPropertyCursor,
+                                ambientCursors.localNodeCursor(),
+                                ambientCursors.localPropertyCursor(),
                                 ADDED_LABEL,
                                 addedLabelId,
                                 storageReader.valueIndexesGetRelated(
@@ -1626,16 +1632,16 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     Value existingValue = existingValuesForChangedProperties.getIfAbsent(key, () -> NO_VALUE);
                     if (existingValue == NO_VALUE) {
                         updater.onPropertyAdd(
-                                localNodeCursor,
-                                localPropertyCursor,
+                                ambientCursors.localNodeCursor(),
+                                ambientCursors.localPropertyCursor(),
                                 labelsAfter,
                                 key,
                                 existingPropertyKeyIdsBeforeChange.toSortedArray(),
                                 value);
                     } else {
                         updater.onPropertyChange(
-                                localNodeCursor,
-                                localPropertyCursor,
+                                ambientCursors.localNodeCursor(),
+                                ambientCursors.localPropertyCursor(),
                                 labelsAfter,
                                 key,
                                 existingPropertyKeyIdsBeforeChange.toSortedArray(),
@@ -1656,14 +1662,14 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         //      benefit from being done more bulky on the whole change instead.
 
         ktx.assertOpen();
-        ensureCursors();
         // lock
         acquireExclusiveRelationshipLock(relationship);
         if (properties.isEmpty()) {
             return;
         }
         singleRelationship(relationship);
-        internalRelationshipApply(localRelationshipCursor, localPropertyCursor, properties);
+        internalRelationshipApply(
+                ambientCursors.localRelationshipCursor(), ambientCursors.localPropertyCursor(), properties);
     }
 
     private void internalRelationshipApply(
@@ -1791,7 +1797,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     if (existingValue == NO_VALUE) {
                         updater.onPropertyAdd(
                                 relationshipCursor,
-                                this.localPropertyCursor,
+                                this.ambientCursors.localPropertyCursor(),
                                 type,
                                 key,
                                 existingPropertyKeyIdsBeforeChange.toSortedArray(),
@@ -1799,7 +1805,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     } else {
                         updater.onPropertyChange(
                                 relationshipCursor,
-                                this.localPropertyCursor,
+                                this.ambientCursors.localPropertyCursor(),
                                 type,
                                 key,
                                 existingPropertyKeyIdsBeforeChange.toSortedArray(),
@@ -1867,7 +1873,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 constraint -> validateNoExistingNodeWithExactValues(
                         constraint,
                         storageReader.indexGetForName(constraint.getName()),
-                        getAllPropertyValues(localNodeCursor, constraint.schema(), propertyKey, value),
+                        getAllPropertyValues(ambientCursors.localNodeCursor(), constraint.schema(), propertyKey, value),
                         node));
     }
 
@@ -1884,7 +1890,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 constraint -> validateNoExistingRelWithExactValues(
                         constraint,
                         storageReader.indexGetForName(constraint.getName()),
-                        getAllPropertyValues(localRelationshipCursor, constraint.schema(), propertyKey, value),
+                        getAllPropertyValues(
+                                ambientCursors.localRelationshipCursor(), constraint.schema(), propertyKey, value),
                         rel));
     }
 
@@ -1892,10 +1899,9 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     public Value nodeRemoveProperty(long node, int propertyKey) throws EntityNotFoundException {
         acquireExclusiveNodeLock(node);
         ktx.assertOpen();
-        ensureCursors();
         singleNode(node);
-        LoadResult loadResult =
-                loadSortedNodePropertyKeyListAndSingleValue(localNodeCursor, localPropertyCursor, propertyKey);
+        LoadResult loadResult = loadSortedNodePropertyKeyListAndSingleValue(
+                ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor(), propertyKey);
         Value existingValue = loadResult.propertyValue();
 
         if (existingValue != NO_VALUE) {
@@ -1906,8 +1912,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             ktx.txState().nodeDoRemoveProperty(node, propertyKey, k -> readNodeProperty(k) != NO_VALUE);
             if (storageReader.hasRelatedSchema(labels, propertyKey, NODE)) {
                 updater.onPropertyRemove(
-                        localNodeCursor,
-                        localPropertyCursor,
+                        ambientCursors.localNodeCursor(),
+                        ambientCursors.localPropertyCursor(),
                         labels,
                         propertyKey,
                         loadResult.propertyKeyIds(),
@@ -1919,11 +1925,11 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     @Override
+    @SuppressWarnings("resource")
     public void relationshipSetProperty(long relationship, int propertyKey, Value value)
             throws EntityNotFoundException, ConstraintValidationException {
         acquireExclusiveRelationshipLock(relationship);
         ktx.assertOpen();
-        ensureCursors();
         singleRelationship(relationship);
         int type = acquireSharedRelationshipTypeLock();
 
@@ -1933,7 +1939,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         LoadResult loadResult = null;
         if (noPropUpdateOnSameValue) {
             loadResult = loadSortedRelationshipPropertyKeyListAndSingleValue(
-                    localRelationshipCursor, localPropertyCursor, propertyKey);
+                    ambientCursors.localRelationshipCursor(), ambientCursors.localPropertyCursor(), propertyKey);
             if (!propertyHasChanged(value, loadResult.propertyValue())) {
                 return;
             }
@@ -1942,7 +1948,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         if (storageReader.hasRelatedSchema(new int[] {type}, propertyKey, RELATIONSHIP)) {
             if (loadResult == null) {
                 loadResult = loadSortedRelationshipPropertyKeyListAndSingleValue(
-                        localRelationshipCursor, localPropertyCursor, propertyKey);
+                        ambientCursors.localRelationshipCursor(), ambientCursors.localPropertyCursor(), propertyKey);
             }
             int[] existingPropertyKeyIds = loadResult.propertyKeyIds();
             Value existingValue = loadResult.propertyValue();
@@ -1952,11 +1958,16 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             }
             if (existingValue == NO_VALUE) {
                 updater.onPropertyAdd(
-                        localRelationshipCursor, localPropertyCursor, type, propertyKey, existingPropertyKeyIds, value);
+                        ambientCursors.localRelationshipCursor(),
+                        ambientCursors.localPropertyCursor(),
+                        type,
+                        propertyKey,
+                        existingPropertyKeyIds,
+                        value);
             } else {
                 updater.onPropertyChange(
-                        localRelationshipCursor,
-                        localPropertyCursor,
+                        ambientCursors.localRelationshipCursor(),
+                        ambientCursors.localPropertyCursor(),
                         type,
                         propertyKey,
                         existingPropertyKeyIds,
@@ -1967,21 +1978,21 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         ktx.txState()
                 .relationshipDoAddProperty(
                         relationship,
-                        localRelationshipCursor.type(),
-                        localRelationshipCursor.sourceNodeReference(),
-                        localRelationshipCursor.targetNodeReference(),
+                        ambientCursors.localRelationshipCursor().type(),
+                        ambientCursors.localRelationshipCursor().sourceNodeReference(),
+                        ambientCursors.localRelationshipCursor().targetNodeReference(),
                         propertyKey,
                         value);
     }
 
     @Override
+    @SuppressWarnings("resource")
     public Value relationshipRemoveProperty(long relationship, int propertyKey) throws EntityNotFoundException {
         acquireExclusiveRelationshipLock(relationship);
         ktx.assertOpen();
-        ensureCursors();
         singleRelationship(relationship);
         LoadResult loadResult = loadSortedRelationshipPropertyKeyListAndSingleValue(
-                localRelationshipCursor, localPropertyCursor, propertyKey);
+                ambientCursors.localRelationshipCursor(), ambientCursors.localPropertyCursor(), propertyKey);
         Value existingValue = loadResult.propertyValue();
 
         if (existingValue != NO_VALUE) {
@@ -1991,15 +2002,19 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             ktx.txState()
                     .relationshipDoRemoveProperty(
                             relationship,
-                            localRelationshipCursor.type(),
-                            localRelationshipCursor.sourceNodeReference(),
-                            localRelationshipCursor.targetNodeReference(),
+                            ambientCursors.localRelationshipCursor().type(),
+                            ambientCursors.localRelationshipCursor().sourceNodeReference(),
+                            ambientCursors.localRelationshipCursor().targetNodeReference(),
                             propertyKey,
-                            k -> readRelationshipProperty(k, localRelationshipCursor, localPropertyCursor) != NO_VALUE);
+                            k -> readRelationshipProperty(
+                                            k,
+                                            ambientCursors.localRelationshipCursor(),
+                                            ambientCursors.localPropertyCursor())
+                                    != NO_VALUE);
             if (storageReader.hasRelatedSchema(new int[] {type}, propertyKey, RELATIONSHIP)) {
                 updater.onPropertyRemove(
-                        localRelationshipCursor,
-                        localPropertyCursor,
+                        ambientCursors.localRelationshipCursor(),
+                        ambientCursors.localPropertyCursor(),
                         type,
                         propertyKey,
                         loadResult.propertyKeyIds(),
@@ -2010,11 +2025,16 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
         return existingValue;
     }
 
+    @SuppressWarnings("resource")
     private Value readNodeProperty(int propertyKey) {
-        localNodeCursor.properties(localPropertyCursor, PropertySelection.selection(propertyKey));
+        ambientCursors
+                .localNodeCursor()
+                .properties(ambientCursors.localPropertyCursor(), PropertySelection.selection(propertyKey));
 
         // Find out if the property had a value
-        return localPropertyCursor.next() ? localPropertyCursor.propertyValue() : NO_VALUE;
+        return ambientCursors.localPropertyCursor().next()
+                ? ambientCursors.localPropertyCursor().propertyValue()
+                : NO_VALUE;
     }
 
     private static Value readRelationshipProperty(
@@ -2030,22 +2050,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     public void release() {
-        try (DefaultNodeCursor localNode = localNodeCursor;
-                NodeCursor restrictedNode = restrictedNodeCursor;
-                PropertyCursor localProperty = localPropertyCursor;
-                PropertyCursor restrictedProperty = restrictedPropertyCursor;
-                DefaultRelationshipScanCursor localRelationship = localRelationshipCursor;
-                RelationshipScanCursor restrictedRelationship = restrictedRelationshipCursor) {
-            // The try-with-resources statement closes the cursors. A failure in one close does not skip the others.
-        } finally {
-            localNodeCursor = null;
-            restrictedNodeCursor = null;
-            localPropertyCursor = null;
-            restrictedPropertyCursor = null;
-            localRelationshipCursor = null;
-            restrictedRelationshipCursor = null;
-            hasCursors = false;
-        }
+        ambientCursors.close();
+        // Only checked-out query cursors are accounted by the pool; ambient cursors live in AmbientCursors.
         cursors.assertClosed();
         cursors.release();
     }
@@ -2055,18 +2061,15 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     }
 
     public NodeCursor nodeCursor() {
-        ensureCursors();
-        return restrictedNodeCursor;
+        return ambientCursors.restrictedNodeCursor();
     }
 
     public RelationshipScanCursor relationshipCursor() {
-        ensureCursors();
-        return restrictedRelationshipCursor;
+        return ambientCursors.restrictedRelationshipCursor();
     }
 
     public PropertyCursor propertyCursor() {
-        ensureCursors();
-        return restrictedPropertyCursor;
+        return ambientCursors.restrictedPropertyCursor();
     }
 
     @Override
@@ -2089,7 +2092,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     @Override
     public IndexDescriptor indexCreate(IndexPrototype prototype) throws KernelException {
-        ensureCursors();
         // can use index provider
         prototype = decideIndexProvider(prototype);
 
@@ -2175,7 +2177,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     // Note: this will be sneakily executed by an internal transaction, so no additional locking is required.
     public IndexDescriptor indexUniqueCreate(IndexPrototype prototype) {
-        ensureCursors();
         return indexDoCreate(prototype);
     }
 
@@ -2217,7 +2218,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     @Override
     public void indexDrop(IndexDescriptor index) throws SchemaKernelException {
-        ensureCursors();
         if (index == IndexDescriptor.NO_INDEX) {
             throw DropIndexFailureException.noIndexSpecified(this.getClass().getSimpleName());
         }
@@ -2257,7 +2257,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     @Override
     public void indexDrop(String indexName) throws SchemaKernelException {
-        ensureCursors();
         String lockName = SchemaNameUtil.sanitiseName(indexName);
         exclusiveSchemaNameLock(lockName);
         IndexDescriptor index = schemaRead.indexGetForName(indexName);
@@ -2277,7 +2276,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     @Override
     public ConstraintDescriptor uniquePropertyConstraintCreate(IndexPrototype prototype) throws KernelException {
-        ensureCursors();
         SchemaDescriptor schema = prototype.schema();
 
         if (schema.entityType() == RELATIONSHIP) {
@@ -2562,7 +2560,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
         exclusiveSchemaLock(schema);
         ktx.assertOpen();
-        ensureCursors();
         prototype = decideIndexProvider(prototype);
         KeyConstraintDescriptor constraint = ConstraintDescriptorFactory.keyForSchema(schema, prototype.getIndexType());
 
@@ -2626,8 +2623,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                         session, cursor, unconstrained(), new TokenPredicate(schema.getLabelId()), ktx.cursorContext());
                 constraintSemantics.validateNodeKeyConstraint(
                         cursor,
-                        localNodeCursor,
-                        localPropertyCursor,
+                        ambientCursors.localNodeCursor(),
+                        ambientCursors.localPropertyCursor(),
                         schema.asLabelSchemaDescriptor(),
                         token,
                         memoryTracker);
@@ -2637,7 +2634,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 kernelRead.allNodesScan(cursor);
                 constraintSemantics.validateNodeKeyConstraint(
                         new FilteringNodeCursorWrapper(cursor, CursorPredicates.hasLabel(schema.getLabelId())),
-                        localPropertyCursor,
+                        ambientCursors.localPropertyCursor(),
                         schema.asLabelSchemaDescriptor(),
                         token,
                         memoryTracker);
@@ -2675,8 +2672,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                         ktx.cursorContext());
                 constraintSemantics.validateRelKeyConstraint(
                         cursor,
-                        localRelationshipCursor,
-                        localPropertyCursor,
+                        ambientCursors.localRelationshipCursor(),
+                        ambientCursors.localPropertyCursor(),
                         schema.asRelationshipTypeSchemaDescriptor(),
                         token,
                         memoryTracker);
@@ -2688,7 +2685,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 constraintSemantics.validateRelKeyConstraint(
                         new FilteringRelationshipScanCursorWrapper(
                                 cursor, CursorPredicates.hasType(schema.getRelTypeId())),
-                        localPropertyCursor,
+                        ambientCursors.localPropertyCursor(),
                         schema.asRelationshipTypeSchemaDescriptor(),
                         token,
                         memoryTracker);
@@ -2699,7 +2696,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     @Override
     public ConstraintDescriptor nodePropertyExistenceConstraintCreate(
             LabelSchemaDescriptor schema, String name, boolean isDependent) throws KernelException {
-        ensureCursors();
         ConstraintDescriptor constraint = lockAndValidatePropertyExistenceConstraint(schema, name, isDependent);
 
         // enforce constraints
@@ -2763,7 +2759,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 kernelRead.allNodesScan(cursor);
                 nodeValidatorWithoutIndex.validate(
                         new FilteringNodeCursorWrapper(cursor, CursorPredicates.hasLabel(schema.getLabelId())),
-                        localPropertyCursor,
+                        ambientCursors.localPropertyCursor(),
                         token);
             }
         }
@@ -2801,7 +2797,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     @Override
     public ConstraintDescriptor relationshipPropertyExistenceConstraintCreate(
             RelationTypeSchemaDescriptor schema, String name, boolean isDependent) throws KernelException {
-        ensureCursors();
         ConstraintDescriptor constraint = lockAndValidatePropertyExistenceConstraint(schema, name, isDependent);
 
         // enforce constraints
@@ -2867,7 +2862,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 relValidatorWithoutIndex.validate(
                         new FilteringRelationshipScanCursorWrapper(
                                 fullAccessCursor, CursorPredicates.hasType(schema.getRelTypeId())),
-                        localPropertyCursor,
+                        ambientCursors.localPropertyCursor(),
                         token);
             }
         }
@@ -2910,7 +2905,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             DefaultValue defaultValue,
             boolean isDependent)
             throws KernelException {
-        ensureCursors();
         if (schema.getPropertyIds().length != 1) {
             throw InvalidArgumentException.unsupportedOperation("A composite property type constraint", "Neo4j");
         }
@@ -2953,7 +2947,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             int endpointLabelId,
             EndpointType endpointType)
             throws KernelException {
-        ensureCursors();
         assertSupportedInVersion(
                 KernelVersion.VERSION_RELATIONSHIP_ENDPOINT_LABEL_AND_LABEL_EXISTENCE_CONSTRAINTS_INTRODUCED,
                 "Creating a relationship endpoint constraint");
@@ -3041,7 +3034,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
     @Override
     public ConstraintDescriptor nodeLabelExistenceConstraintCreate(
             NodeLabelExistenceSchemaDescriptor schema, String name, int requiredLabelId) throws KernelException {
-        ensureCursors();
         assertSupportedInVersion(
                 KernelVersion.VERSION_RELATIONSHIP_ENDPOINT_LABEL_AND_LABEL_EXISTENCE_CONSTRAINTS_INTRODUCED,
                 "Creating a label existence constraint");
@@ -3097,7 +3089,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 TokenReadSession session = kernelRead.tokenReadSession(index);
                 kernelRead.nodeLabelScan(
                         session, cursor, unconstrained(), new TokenPredicate(schema.getLabelId()), ktx.cursorContext());
-                constraintSemantics.validateNodeLabelExistenceConstraint(cursor, localNodeCursor, descriptor, token);
+                constraintSemantics.validateNodeLabelExistenceConstraint(
+                        cursor, ambientCursors.localNodeCursor(), descriptor, token);
             }
         } else {
             try (DefaultNodeCursor cursor =
@@ -3178,7 +3171,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     @Override
     public void constraintDrop(String name, boolean canDropDependent) throws SchemaKernelException {
-        ensureCursors();
         String lockName = SchemaNameUtil.sanitiseName(name);
         exclusiveSchemaNameLock(lockName);
         ConstraintDescriptor constraint = schemaRead.constraintGetForName(name);
@@ -3191,7 +3183,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
 
     @Override
     public void constraintDrop(ConstraintDescriptor constraint, boolean canDropDependent) throws SchemaKernelException {
-        ensureCursors();
         // Lock
         SchemaDescriptor schema = constraint.schema();
         exclusiveLock(schema.keyType(), schema.lockingKeys());
@@ -3360,7 +3351,6 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
             ConstraintIndexCreator.PropertyExistenceEnforcer propertyExistenceEnforcer)
             throws KernelException {
         try {
-            ensureCursors();
             if (schemaRead.constraintExists(constraint)) {
                 throw AlreadyConstrainedException.cannotCreateConstraint(constraint, token);
             }
@@ -3462,26 +3452,28 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
      * @param txState {@link TransactionState} to mutate with the generated default properties
      * @throws KernelException on constraint violation or conflicting default values
      */
+    @SuppressWarnings("resource")
     private void generateDefaultValuesAndCheckConstraints(NodeState nodeState, TransactionState txState)
             throws KernelException {
         IntSet addedLabels = nodeState.labelDiffSets().getAdded();
         Supplier<int[]> keysSupplier = Suppliers.lazyInstance(() -> {
-            kernelRead.singleNode(nodeState.getId(), localNodeCursor);
-            if (!localNodeCursor.next()) {
+            kernelRead.singleNode(nodeState.getId(), ambientCursors.localNodeCursor());
+            if (!ambientCursors.localNodeCursor().next()) {
                 throw new IllegalStateException("Node " + nodeState.getId() + " should exist");
             }
-            return loadSortedNodePropertyKeyList(localNodeCursor, localPropertyCursor);
+            return loadSortedNodePropertyKeyList(
+                    ambientCursors.localNodeCursor(), ambientCursors.localPropertyCursor());
         });
         IntObjectMap<Value> defaultProperties = generateDefaultProperties(addedLabels, NODE, nodeState, keysSupplier);
         if (defaultProperties != null) {
-            int[] afterLabels = localNodeCursor.labels().all();
+            int[] afterLabels = ambientCursors.localNodeCursor().labels().all();
             int[] existingPropertyKeys = keysSupplier.get();
             int[] afterPropertyKeys =
                     combineTokenIds(existingPropertyKeys, defaultProperties.keySet(), IntSets.immutable.empty());
             Collection<IndexBackedConstraintDescriptor> uniquenessConstraints =
                     storageReader.uniquenessConstraintsGetRelated(
                             addedLabels.toSortedArray(), afterLabels, afterPropertyKeys, false, NODE);
-            long entityId = localNodeCursor.reference();
+            long entityId = ambientCursors.localNodeCursor().reference();
             SchemaMatcher.onMatchingSchema(
                     uniquenessConstraints.iterator(),
                     TokenConstants.ANY_PROPERTY_KEY,
@@ -3490,7 +3482,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     constraint -> validateNoExistingNodeWithExactValues(
                             constraint,
                             storageReader.indexGetForName(constraint.getName()),
-                            getAllPropertyValues(localNodeCursor, constraint.schema(), defaultProperties),
+                            getAllPropertyValues(
+                                    ambientCursors.localNodeCursor(), constraint.schema(), defaultProperties),
                             entityId));
             TokenSet labelsSet = Labels.from(afterLabels);
             MutableIntSet existingPropertyKeysSet = IntSets.mutable.of(existingPropertyKeys);
@@ -3499,8 +3492,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                         .assertAllowsSetProperty(
                                 ktx.securityContext(), this::resolvePropertyKey, labelsSet, property.getOne());
                 updater.onPropertyAdd(
-                        localNodeCursor,
-                        localPropertyCursor,
+                        ambientCursors.localNodeCursor(),
+                        ambientCursors.localPropertyCursor(),
                         afterLabels,
                         property.getOne(),
                         existingPropertyKeysSet.toSortedArray(),
@@ -3518,6 +3511,7 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
      * @param txState {@link TransactionState} to mutate with the generated default properties
      * @throws KernelException on constraint violation or conflicting default values
      */
+    @SuppressWarnings("resource")
     private void generateDefaultValuesAndCheckConstraints(RelationshipState relationshipState, TransactionState txState)
             throws KernelException {
         long relationshipId = relationshipState.getId();
@@ -3528,12 +3522,12 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                 relationshipState,
                 relationshipState::changedOrRemovedPropertyKeysSorted);
         if (defaultProperties != null) {
-            localRelationshipCursor.single(relationshipId, kernelRead, ktx, accessModeProvider);
-            if (!localRelationshipCursor.next()) {
+            kernelRead.singleRelationship(relationshipId, ambientCursors.localRelationshipCursor());
+            if (!ambientCursors.localRelationshipCursor().next()) {
                 throw new IllegalStateException("Relationship " + relationshipId + " should exist");
             }
-            int[] existingPropertyKeys =
-                    loadSortedRelationshipPropertyKeyList(localRelationshipCursor, localPropertyCursor);
+            int[] existingPropertyKeys = loadSortedRelationshipPropertyKeyList(
+                    ambientCursors.localRelationshipCursor(), ambientCursors.localPropertyCursor());
             int[] afterPropertyKeys =
                     combineTokenIds(existingPropertyKeys, defaultProperties.keySet(), IntSets.immutable.empty());
             Collection<IndexBackedConstraintDescriptor> uniquenessConstraints =
@@ -3547,7 +3541,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                     constraint -> validateNoExistingRelWithExactValues(
                             constraint,
                             storageReader.indexGetForName(constraint.getName()),
-                            getAllPropertyValues(localRelationshipCursor, constraint.schema(), defaultProperties),
+                            getAllPropertyValues(
+                                    ambientCursors.localRelationshipCursor(), constraint.schema(), defaultProperties),
                             relationshipId));
             MutableIntSet existingPropertyKeysSet = IntSets.mutable.of(existingPropertyKeys);
             for (IntObjectPair<Value> property : defaultProperties.keyValuesView()) {
@@ -3555,8 +3550,8 @@ public class Operations implements Write, SchemaWrite, Upgrade, TransactionState
                         .assertAllowsSetProperty(
                                 ktx.securityContext(), this::resolvePropertyKey, relationshipType, property.getOne());
                 updater.onPropertyAdd(
-                        localRelationshipCursor,
-                        localPropertyCursor,
+                        ambientCursors.localRelationshipCursor(),
+                        ambientCursors.localPropertyCursor(),
                         relationshipType,
                         property.getOne(),
                         existingPropertyKeysSet.toSortedArray(),

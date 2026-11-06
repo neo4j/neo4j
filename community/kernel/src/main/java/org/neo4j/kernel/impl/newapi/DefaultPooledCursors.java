@@ -19,10 +19,16 @@
  */
 package org.neo4j.kernel.impl.newapi;
 
+import static java.util.Comparator.comparingLong;
 import static org.neo4j.util.FeatureToggles.flag;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Supplier;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.internal.kernel.api.CursorFactory;
@@ -34,11 +40,10 @@ import org.neo4j.internal.kernel.api.RelationshipTypeIndexCursor;
 import org.neo4j.internal.kernel.api.RelationshipValueIndexCursor;
 import org.neo4j.internal.schema.StorageEngineIndexingBehaviour;
 import org.neo4j.io.pagecache.context.CursorContext;
+import org.neo4j.kernel.api.query.ExecutingQuery;
 import org.neo4j.lang.AutoCloseablePlus;
 import org.neo4j.logging.InternalLog;
-import org.neo4j.logging.Neo4jInternalErrorLogMessage;
 import org.neo4j.logging.NullLog;
-import org.neo4j.logging.log4j.Neo4jLogMarkers;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.storageengine.api.StorageReader;
 import org.neo4j.storageengine.api.StorageRelationshipScanCursor;
@@ -81,6 +86,8 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
         }
     }
 
+    private static final String AT_TRANSACTION_END = "at transaction end";
+
     private final StorageReader storageReader;
     private final StoreCursors storeCursors;
     private final StorageEngineIndexingBehaviour indexingBehaviour;
@@ -89,8 +96,11 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
     private final boolean failOnLeakedCursors;
     private final boolean logLeakedCursors;
     private final boolean trackLeakedCursors;
+    private final int[] numNonReturnedCursors;
+    private final EnumMap<CursorKind, IdentityHashMap<Object, ExecutingQuery>> cursorOwners;
+    private final Supplier<ExecutingQuery> executingQuerySupplier;
+
     private final InternalLog log;
-    private final int[] numNonReturnedCursors = new int[CursorKind.VALUES.length];
     private DefaultNodeCursor nodeCursor;
     private DefaultNodeCursor fullAccessNodeCursor;
     private DefaultRelationshipScanCursor relationshipScanCursor;
@@ -119,7 +129,8 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
                 indexingBehaviour,
                 applyAccessModeToTxState,
                 DefaultCursorFactory.DEFAULT,
-                NullLog.getInstance());
+                NullLog.getInstance(),
+                () -> null);
     }
 
     public DefaultPooledCursors(
@@ -129,6 +140,17 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
             StorageEngineIndexingBehaviour indexingBehaviour,
             boolean applyAccessModeToTxState,
             InternalLog log) {
+        this(storageReader, storeCursors, config, indexingBehaviour, applyAccessModeToTxState, log, () -> null);
+    }
+
+    public DefaultPooledCursors(
+            StorageReader storageReader,
+            StoreCursors storeCursors,
+            Config config,
+            StorageEngineIndexingBehaviour indexingBehaviour,
+            boolean applyAccessModeToTxState,
+            InternalLog log,
+            Supplier<ExecutingQuery> executingQuerySupplier) {
         this(
                 storageReader,
                 storeCursors,
@@ -136,7 +158,8 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
                 indexingBehaviour,
                 applyAccessModeToTxState,
                 DefaultCursorFactory.DEFAULT,
-                log);
+                log,
+                executingQuerySupplier);
     }
 
     protected DefaultPooledCursors(
@@ -146,8 +169,9 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
             StorageEngineIndexingBehaviour indexingBehaviour,
             boolean applyAccessModeToTxState,
             DefaultCursorFactory cursorFactory,
-            InternalLog log) {
-        super(new ArrayList<>(), config);
+            InternalLog log,
+            Supplier<ExecutingQuery> executingQuerySupplier) {
+        super(new ArrayList<>(), config, executingQuerySupplier);
         this.storageReader = storageReader;
         this.storeCursors = storeCursors;
         this.indexingBehaviour = indexingBehaviour;
@@ -158,14 +182,15 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
                         && !config.isExplicitlySet(GraphDatabaseInternalSettings.fail_on_leaked_cursors));
         this.logLeakedCursors = config.get(GraphDatabaseInternalSettings.log_leaked_cursors);
         this.trackLeakedCursors = failOnLeakedCursors || logLeakedCursors;
+        this.numNonReturnedCursors = trackLeakedCursors ? new int[CursorKind.VALUES.length] : null;
+        this.cursorOwners = trackLeakedCursors ? new EnumMap<>(CursorKind.class) : null;
         this.log = log;
+        this.executingQuerySupplier = executingQuerySupplier;
     }
 
     private <T extends AutoCloseablePlus> T trace(T cursor, CursorKind kind) {
         T tracedCursor = trace(cursor);
-        if (trackLeakedCursors) {
-            numNonReturnedCursors[kind.ordinal()]++;
-        }
+        trackCursorIfEnabled(tracedCursor, kind);
         return tracedCursor;
     }
 
@@ -195,6 +220,10 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
         }
         cursor.removeTracer();
         if (trackLeakedCursors) {
+            IdentityHashMap<Object, ExecutingQuery> owners = cursorOwners.get(kind);
+            if (owners != null) {
+                owners.remove(cursor);
+            }
             if (numNonReturnedCursors[kind.ordinal()] == 0) {
                 reportOverReturnedCursor(kind);
             } else {
@@ -207,7 +236,7 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
     private void reportOverReturnedCursor(CursorKind kind) {
         String message = "Returned too many cursors to the pool, kind:" + kind.displayName();
         if (logLeakedCursors) {
-            log.warn(new Neo4jInternalErrorLogMessage(Neo4jLogMarkers.KERNEL, message, null));
+            log.warn(message);
         }
         if (failOnLeakedCursors) {
             throw new IllegalStateException(message);
@@ -281,10 +310,18 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
 
     private <C extends TraceableCursor> C acquire(C cursor, CursorKind kind) {
         cursor.acquire();
+        trackCursorIfEnabled(cursor, kind);
+        return cursor;
+    }
+
+    private void trackCursorIfEnabled(Object cursor, CursorKind kind) {
         if (trackLeakedCursors) {
+            ExecutingQuery query = executingQuerySupplier.get();
+            if (query != null) {
+                cursorOwners.computeIfAbsent(kind, k -> new IdentityHashMap<>()).put(cursor, query);
+            }
             numNonReturnedCursors[kind.ordinal()]++;
         }
-        return cursor;
     }
 
     private void acceptFullAccess(DefaultRelationshipScanCursor cursor) {
@@ -615,43 +652,100 @@ public class DefaultPooledCursors extends DefaultCursors implements CursorFactor
 
         if (trackLeakedCursors) {
             try {
-                StringBuilder leaked = null;
-                for (CursorKind kind : CursorKind.VALUES) {
-                    int numNonReturned = numNonReturnedCursors[kind.ordinal()];
-                    if (numNonReturned != 0) {
-                        if (leaked == null) {
-                            leaked = new StringBuilder();
-                        } else {
-                            leaked.append("; ");
-                        }
-                        leaked.append(kind.displayName()).append(": ").append(numNonReturned);
-                    }
-                }
-                if (leaked != null) {
-                    reportLeakedCursors(failOnLeakedCursors, logLeakedCursors, log, leaked.toString());
+                String leaked = leakedCursors();
+                if (!leaked.isEmpty()) {
+                    reportLeakedCursors(failOnLeakedCursors, logLeakedCursors, log, leaked, AT_TRANSACTION_END);
                 }
             } finally {
                 // We need to reset all the tracking so that leaks does not poison the potential reuse of the cursor
                 // pool
                 Arrays.fill(numNonReturnedCursors, 0);
+                // Don't retain queries, nor their query text, beyond the transaction they were run in.
+                cursorOwners.clear();
             }
         }
     }
 
+    private String leakedCursors() {
+        StringBuilder leaked = null;
+        for (CursorKind kind : CursorKind.VALUES) {
+            int numNonReturned = numNonReturnedCursors[kind.ordinal()];
+            if (numNonReturned != 0) {
+                if (leaked == null) {
+                    leaked = new StringBuilder();
+                } else {
+                    leaked.append("; ");
+                }
+                leaked.append(kind.displayName()).append(": ").append(numNonReturned);
+                leaked.append(" (leaked by ")
+                        .append(cursorOwnerDescription(kind, numNonReturned))
+                        .append(')');
+            }
+        }
+        return leaked == null ? "" : leaked.toString();
+    }
+
+    /**
+     * @return a description for the leak report of the queries that still hold an un-returned cursor of the given
+     * kind at transaction end: one entry per such query, with the number of cursors of this kind it holds, plus the
+     * count of leaked cursors that were checked out with no executing query. Queries that returned all their cursors
+     * of this kind are not listed.
+     */
+    private String cursorOwnerDescription(CursorKind kind, int numLeaked) {
+        IdentityHashMap<Object, ExecutingQuery> owners = cursorOwners.get(kind);
+        // owners maps each still-outstanding cursor to the query that checked it out, so each leak can be tied to
+        // that query. Group by query, ordered by query id so the report is deterministic.
+        Map<ExecutingQuery, Integer> countByQuery = new TreeMap<>(comparingLong(ExecutingQuery::internalQueryId));
+        if (owners != null) {
+            for (ExecutingQuery owner : owners.values()) {
+                if (owner != null) {
+                    countByQuery.merge(owner, 1, Integer::sum);
+                }
+            }
+        }
+        if (countByQuery.isEmpty()) {
+            return queryDescription(null);
+        }
+        int withoutQuery = numLeaked - owners.size();
+        if (countByQuery.size() == 1 && withoutQuery == 0) {
+            // The single holding query accounts for every leaked cursor of this kind, so the count it accounts for
+            // is the total already shown for the kind.
+            return queryDescription(countByQuery.keySet().iterator().next());
+        }
+        StringBuilder description = new StringBuilder();
+        for (Map.Entry<ExecutingQuery, Integer> entry : countByQuery.entrySet()) {
+            if (!description.isEmpty()) {
+                description.append("; ");
+            }
+            description
+                    .append(queryDescription(entry.getKey()))
+                    .append(" outstanding cursors: ")
+                    .append(entry.getValue());
+        }
+        if (withoutQuery > 0) {
+            description.append("; and ").append(withoutQuery).append(" with no executing query");
+        }
+        return description.toString();
+    }
+
     static void reportLeakedCursors(
-            boolean failOnLeakedCursors, boolean logLeakedCursors, InternalLog log, String leaked) {
+            boolean failOnLeakedCursors, boolean logLeakedCursors, InternalLog log, String leaked, String phase) {
         if (logLeakedCursors) {
-            log.warn(new Neo4jInternalErrorLogMessage(Neo4jLogMarkers.KERNEL, leakMessage(leaked), null));
+            log.warn(leakMessage(leaked, phase));
         }
         if (failOnLeakedCursors) {
-            throw new IllegalStateException(leakMessage(leaked));
+            throw new IllegalStateException(leakMessage(leaked, phase));
         }
     }
 
-    private static String leakMessage(String leaked) {
-        return "Not all allocated cursors were returned: " + leaked
+    private static String leakMessage(String leaked, String phase) {
+        return "Not all allocated cursors were returned " + phase + ": " + leaked
                 + ". Enable internal.dbms.debug.track_cursor_close and internal.dbms.debug.trace_cursors"
                 + " to capture the allocating stack trace of the leaked cursor.";
+    }
+
+    AmbientCursors createAmbientCursors(MemoryTracker memoryTracker) {
+        return new AmbientCursors(storageReader, storeCursors, cursorFactory, memoryTracker, applyAccessModeToTxState);
     }
 
     private InternalCursorFactory newInternalCursors(CursorContext cursorContext, MemoryTracker memoryTracker) {
