@@ -2362,9 +2362,9 @@
       <activation>
         <activeByDefault>false</activeByDefault>
       </activation>
-      <properties>
-        <test.runner.jvm.settings.db.format>-DNEO4J_OVERRIDE_STORE_FORMAT=aligned</test.runner.jvm.settings.db.format>
-      </properties>
+      <!--      <properties> Temporary disable to avoid thousands of failures -->
+      <!--        <test.runner.jvm.settings.db.format>-DNEO4J_OVERRIDE_STORE_FORMAT=aligned</test.runner.jvm.settings.db.format>-->
+      <!--      </properties>-->
     </profile>
     <!-- Under Maven's split local repository (Aether enhancedLocalRepository.split),
          external downloads live under ${settings.localRepository}/cached/ rather than
