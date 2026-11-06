@@ -476,6 +476,67 @@ public class DynamicSizeUtil {
         assert index == keyCount : "expected " + keyCount + " alive blocks, found only " + index;
     }
 
+    /**
+     * Walks the entries of a leaf with the new one at pos, in place of the old one for an update, and returns the split
+     * closest to targetLeftSpace where both leaves fit. entrySpace gives the space of the existing entry at a pos,
+     * slot included, so each leaf measures entries in its own format.
+     */
+    static int splitPosInLeaf(
+            IntToIntFunction entrySpace,
+            int totalSpace,
+            int pos,
+            int activeSpace,
+            int newKeyValueSpace,
+            int oldKeyValueSpace,
+            int keyCount,
+            int targetLeftSpace) {
+        int splitPos = 0;
+        int currentPos = 0;
+        int accumulatedLeftSpace = 0;
+        int currentDelta = targetLeftSpace;
+        int prevDelta;
+        boolean includedNew = false;
+        boolean prevPosPossible;
+        boolean thisPosPossible = false;
+
+        int totalSpaceIncludingNewValue = activeSpace - oldKeyValueSpace + newKeyValueSpace;
+        if (totalSpaceIncludingNewValue > totalSpace * 2) {
+            throw new IllegalStateException(format(
+                    "There's not enough space to insert new key, even when splitting the leaf. Space needed:%d, max space allowed:%d",
+                    totalSpaceIncludingNewValue, totalSpace * 2));
+        }
+
+        do {
+            prevPosPossible = thisPosPossible;
+
+            // We may come closer to split by keeping one more in left
+            int currentSpace;
+            if (currentPos == pos && !includedNew) {
+                currentSpace = newKeyValueSpace;
+                includedNew = true;
+                // For INSERT (oldKeyValueSpace == 0) the old entry at pos shifts right, so we re-read it.
+                // For UPDATE the old entry is replaced, not shifted, so advance normally.
+                if (oldKeyValueSpace == 0) {
+                    currentPos--;
+                }
+            } else {
+                currentSpace = entrySpace.valueOf(currentPos);
+            }
+            accumulatedLeftSpace += currentSpace;
+            prevDelta = currentDelta;
+            currentDelta = Math.abs(accumulatedLeftSpace - targetLeftSpace);
+            currentPos++;
+            splitPos++;
+            thisPosPossible = totalSpaceIncludingNewValue - accumulatedLeftSpace <= totalSpace;
+        } while ((currentDelta < prevDelta && splitPos < keyCount && accumulatedLeftSpace <= totalSpace)
+                || !thisPosPossible);
+        // If previous position is possible then step back one pos since it divides the space most equally
+        if (prevPosPossible) {
+            splitPos--;
+        }
+        return splitPos;
+    }
+
     public static int keyValueSizeCapFromPageSize(int pageSize) {
         return Math.min(FIXED_MAX_KEY_VALUE_SIZE_CAP, OffloadStoreImpl.keyValueSizeCapFromPageSize(pageSize));
     }

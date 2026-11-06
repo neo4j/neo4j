@@ -20,6 +20,7 @@
 package org.neo4j.index.internal.gbptree;
 
 import static java.lang.String.format;
+import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.HEADER_LENGTH_DYNAMIC;
 import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.MIN_SIZE_KEY_VALUE_SIZE;
 import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.SUPPORTED_PAGE_SIZE_LIMIT;
 import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.compactToRight;
@@ -37,8 +38,10 @@ import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.putOffloadMarker;
 import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.putTombstone;
 import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.readKeyValueSize;
 import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.readOffloadId;
+import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.recordAliveBlocks;
 import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.setAllocOffset;
 import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.setDeadSpace;
+import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.splitPosInLeaf;
 import static org.neo4j.index.internal.gbptree.DynamicSizeUtil.validateInlineCap;
 import static org.neo4j.index.internal.gbptree.TreeNodeUtil.isUnreliableKeyValueSize;
 import static org.neo4j.index.internal.gbptree.TreeNodeUtil.readDynamicKey;
@@ -88,35 +91,25 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
 
     private final int totalSpace;
     private final int halfSpace;
-    protected final int headerSize;
-    protected final OffloadStore<KEY, VALUE> offloadStore;
+    private final OffloadStore<KEY, VALUE> offloadStore;
     private final int maxKeyCount;
 
-    protected final Layout<KEY, VALUE> layout;
-    protected final int payloadSize;
+    private final Layout<KEY, VALUE> layout;
+    private final int payloadSize;
 
     LeafNodeDynamicSize(int payloadSize, Layout<KEY, VALUE> layout, OffloadStore<KEY, VALUE> offloadStore) {
-        this(payloadSize, layout, offloadStore, 0);
-    }
-
-    LeafNodeDynamicSize(
-            int payloadSize,
-            Layout<KEY, VALUE> layout,
-            OffloadStore<KEY, VALUE> offloadStore,
-            int additionalHeaderSize) {
         this.payloadSize = payloadSize;
         this.layout = layout;
 
         assert payloadSize < SUPPORTED_PAGE_SIZE_LIMIT
                 : "Only payload size less then " + SUPPORTED_PAGE_SIZE_LIMIT + " bytes supported";
 
-        this.headerSize = DynamicSizeUtil.HEADER_LENGTH_DYNAMIC + additionalHeaderSize;
-        this.totalSpace = payloadSize - headerSize;
+        this.totalSpace = payloadSize - HEADER_LENGTH_DYNAMIC;
         this.maxKeyCount = totalSpace / (DynamicSizeUtil.OFFSET_SIZE + MIN_SIZE_KEY_VALUE_SIZE);
         this.offloadStore = offloadStore;
         this.halfSpace = totalSpace >> 1;
 
-        this.inlineKeyValueSizeCap = DynamicSizeUtil.inlineKeyValueSizeCapLeafNode(payloadSize, headerSize);
+        this.inlineKeyValueSizeCap = DynamicSizeUtil.inlineKeyValueSizeCapLeafNode(payloadSize, HEADER_LENGTH_DYNAMIC);
         this.keyValueSizeCap = keyValueSizeCapFromPageSize(payloadSize);
 
         validateInlineCap(inlineKeyValueSizeCap, payloadSize);
@@ -539,19 +532,14 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
         doDefragment(cursor, keyCount, keyCount);
     }
 
-    void doDefragment(PageCursor cursor, int keyCount, int offsetCount) {
+    private void doDefragment(PageCursor cursor, int keyCount, int offsetCount) {
         var offsets = new int[keyCount];
         var sizes = new int[keyCount];
         // collect alive offsets and sizes
-        recordAliveBlocks(cursor, keyCount, offsets, sizes, payloadSize, true);
+        recordAliveBlocks(cursor, keyCount, offsets, sizes, payloadSize);
         compactToRight(cursor, keyCount, offsetCount, offsets, sizes, payloadSize, this::keyPosOffsetLeaf);
         // Update dead space
         setDeadSpace(cursor, 0);
-    }
-
-    protected void recordAliveBlocks(
-            PageCursor cursor, int keyCount, int[] offsets, int[] sizes, int payloadSize, boolean assertKeyCount) {
-        DynamicSizeUtil.recordAliveBlocks(cursor, keyCount, offsets, sizes, payloadSize);
     }
 
     @Override
@@ -719,7 +707,14 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
         int oldKeyValueSpace = totalSpaceOfKeyValue(key, oldValue);
         int activeSpace = totalActiveSpace(cursor, keyCount);
         int splitPos = splitPosInLeaf(
-                cursor, updatePos, activeSpace, newKeyValueSpace, oldKeyValueSpace, keyCount, targetLeftSpace);
+                pos -> totalSpaceOfKeyValue(cursor, pos),
+                totalSpace,
+                updatePos,
+                activeSpace,
+                newKeyValueSpace,
+                oldKeyValueSpace,
+                keyCount,
+                targetLeftSpace);
 
         KEY leftInSplit = keyAt(cursor, layout.newKey(), splitPos - 1, cursorContext);
         KEY rightInSplit = keyAt(cursor, layout.newKey(), splitPos, cursorContext);
@@ -856,7 +851,7 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
     }
 
     // NOTE: Does update keyCount
-    protected void moveKeysAndValues(
+    private void moveKeysAndValues(
             PageCursor fromCursor,
             int fromPos,
             PageCursor targetCursor,
@@ -887,7 +882,7 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
      * Mark transferred key as dead.
      * @return new alloc offset in 'to'
      */
-    protected int copyRawKeyValue(
+    private int copyRawKeyValue(
             PageCursor fromCursor, int fromPos, PageCursor toCursor, int toAllocOffset, boolean markDead) {
         // What to copy?
         placeCursorAtActualKey(fromCursor, fromPos);
@@ -944,68 +939,14 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
     private int splitPosForInsert(
             PageCursor cursor, int insertPos, int keyCount, int newKeyValueSpace, int targetLeftSpace) {
         return splitPosInLeaf(
-                cursor,
+                pos -> totalSpaceOfKeyValue(cursor, pos),
+                totalSpace,
                 insertPos,
                 totalActiveSpace(cursor, keyCount),
                 newKeyValueSpace,
                 0,
                 keyCount + 1,
                 targetLeftSpace);
-    }
-
-    private int splitPosInLeaf(
-            PageCursor cursor,
-            int pos,
-            int activeSpace,
-            int newKeyValueSpace,
-            int oldKeyValueSpace,
-            int keyCount,
-            int targetLeftSpace) {
-        int splitPos = 0;
-        int currentPos = 0;
-        int accumulatedLeftSpace = 0;
-        int currentDelta = targetLeftSpace;
-        int prevDelta;
-        boolean includedNew = false;
-        boolean prevPosPossible;
-        boolean thisPosPossible = false;
-
-        int totalSpaceIncludingNewValue = activeSpace - oldKeyValueSpace + newKeyValueSpace;
-        if (totalSpaceIncludingNewValue > totalSpace * 2) {
-            throw new IllegalStateException(format(
-                    "There's not enough space to insert new key, even when splitting the leaf. Space needed:%d, max space allowed:%d",
-                    totalSpaceIncludingNewValue, totalSpace * 2));
-        }
-
-        do {
-            prevPosPossible = thisPosPossible;
-
-            // We may come closer to split by keeping one more in left
-            int currentSpace;
-            if (currentPos == pos && !includedNew) {
-                currentSpace = newKeyValueSpace;
-                includedNew = true;
-                // For INSERT (oldKeyValueSpace == 0) the old entry at pos shifts right, so we re-read it.
-                // For UPDATE the old entry is replaced, not shifted, so advance normally.
-                if (oldKeyValueSpace == 0) {
-                    currentPos--;
-                }
-            } else {
-                currentSpace = totalSpaceOfKeyValue(cursor, currentPos);
-            }
-            accumulatedLeftSpace += currentSpace;
-            prevDelta = currentDelta;
-            currentDelta = Math.abs(accumulatedLeftSpace - targetLeftSpace);
-            currentPos++;
-            splitPos++;
-            thisPosPossible = totalSpaceIncludingNewValue - accumulatedLeftSpace <= totalSpace;
-        } while ((currentDelta < prevDelta && splitPos < keyCount && accumulatedLeftSpace <= totalSpace)
-                || !thisPosPossible);
-        // If previous position is possible then step back one pos since it divides the space most equally
-        if (prevPosPossible) {
-            splitPos--;
-        }
-        return splitPos;
     }
 
     private int totalActiveSpace(PageCursor cursor, int keyCount) {
@@ -1028,7 +969,7 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
         }
     }
 
-    protected int totalSpaceOfKeyValue(PageCursor cursor, int pos) {
+    private int totalSpaceOfKeyValue(PageCursor cursor, int pos) {
         placeCursorAtActualKey(cursor, pos);
         long keyValueSize = readKeyValueSize(cursor);
         int keySize = extractKeySize(keyValueSize);
@@ -1037,18 +978,18 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
         return DynamicSizeUtil.OFFSET_SIZE + getOverhead(keySize, valueSize, offload) + keySize + valueSize;
     }
 
-    void placeCursorAtActualKey(PageCursor cursor, int pos) {
+    private void placeCursorAtActualKey(PageCursor cursor, int pos) {
         // Set cursor to correct place in offset array
         int keyPosOffset = keyPosOffsetLeaf(pos);
-        DynamicSizeUtil.redirectCursor(cursor, keyPosOffset, headerSize, payloadSize);
+        DynamicSizeUtil.redirectCursor(cursor, keyPosOffset, HEADER_LENGTH_DYNAMIC, payloadSize);
     }
 
-    boolean keyValueSizeTooLarge(int keySize, int valueSize) {
+    private boolean keyValueSizeTooLarge(int keySize, int valueSize) {
         return keySize + valueSize > keyValueSizeCap;
     }
 
-    protected int keyPosOffsetLeaf(int pos) {
-        return headerSize + pos * DynamicSizeUtil.OFFSET_SIZE;
+    private int keyPosOffsetLeaf(int pos) {
+        return HEADER_LENGTH_DYNAMIC + pos * DynamicSizeUtil.OFFSET_SIZE;
     }
 
     @Override
@@ -1206,7 +1147,7 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
     public <ROOT_KEY> void deepVisitValue(PageCursor cursor, int pos, GBPTreeVisitor<ROOT_KEY, KEY, VALUE> visitor)
             throws IOException {}
 
-    protected int lowestActiveKeyOffset(PageCursor cursor, int keyCount, int payloadSize) {
+    private int lowestActiveKeyOffset(PageCursor cursor, int keyCount, int payloadSize) {
         int lowestOffsetSoFar = payloadSize;
         for (int pos = 0; pos < keyCount; pos++) {
             // Set cursor to correct place in offset array
@@ -1223,9 +1164,8 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
     // Calculated by reading data instead of extrapolate from allocSpace and deadSpace
     private int totalActiveSpaceRaw(PageCursor cursor, int keyCount) {
         // Offset array
-        int offsetArrayStart = headerSize;
         int offsetArrayEnd = keyPosOffsetLeaf(keyCount);
-        int offsetArraySize = offsetArrayEnd - offsetArrayStart;
+        int offsetArraySize = offsetArrayEnd - HEADER_LENGTH_DYNAMIC;
 
         // Alive keys
         int aliveKeySize = 0;
