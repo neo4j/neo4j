@@ -85,6 +85,10 @@ public enum PrivilegeAction {
     DROP_COMPOSITE_DATABASE,
     ALTER_COMPOSITE_DATABASE,
 
+    CREATE_VIRTUAL_GRAPH_DATABASE,
+    DROP_VIRTUAL_GRAPH_DATABASE,
+    ALTER_VIRTUAL_GRAPH_DATABASE,
+
     CREATE_ALIAS,
     DROP_ALIAS,
     ALTER_ALIAS,
@@ -223,7 +227,18 @@ public enum PrivilegeAction {
                 default ->
                     ALTER_DATABASE.satisfies(action)
                             || COMPOSITE_DATABASE_MANAGEMENT.satisfies(action)
+                            || VIRTUAL_GRAPH_DATABASE_MANAGEMENT.satisfies(action)
                             || this == action;
+            };
+        }
+    },
+
+    VIRTUAL_GRAPH_DATABASE_MANAGEMENT {
+        @Override
+        public boolean satisfies(PrivilegeAction action) {
+            return switch (action) {
+                case CREATE_VIRTUAL_GRAPH_DATABASE, DROP_VIRTUAL_GRAPH_DATABASE, ALTER_VIRTUAL_GRAPH_DATABASE -> true;
+                default -> this == action;
             };
         }
     },
@@ -415,6 +430,7 @@ public enum PrivilegeAction {
                     || SECRET_MANAGEMENT.satisfies(action)
                     || AUTH_RULE_MANAGEMENT.satisfies(action)
                     || DATABASE_MANAGEMENT.satisfies(action)
+                    || VIRTUAL_GRAPH_DATABASE_MANAGEMENT.satisfies(action)
                     || ALIAS_MANAGEMENT.satisfies(action)
                     || PRIVILEGE_MANAGEMENT.satisfies(action)
                     || EXECUTE_ADMIN == action

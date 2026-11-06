@@ -31,6 +31,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ALTER_DATAB
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ALTER_DATABASE_OPTIONS;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ALTER_DATABASE_TOPOLOGY;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ALTER_USER;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ALTER_VIRTUAL_GRAPH_DATABASE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ASSIGN_PRIVILEGE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.ASSIGN_ROLE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.AUTH_RULE_MANAGEMENT;
@@ -49,6 +50,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_RELT
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_ROLE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_SECRET;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_USER;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.CREATE_VIRTUAL_GRAPH_DATABASE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DATABASE_ACTIONS;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DATABASE_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DBMS_ACTIONS;
@@ -62,6 +64,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_INDEX;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_ROLE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_SECRET;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_USER;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.DROP_VIRTUAL_GRAPH_DATABASE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.EXECUTE_ADMIN;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.EXTERNAL_SECRET_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.GRAPH_ACTIONS;
@@ -118,6 +121,7 @@ import static org.neo4j.internal.kernel.api.security.PrivilegeAction.TRANSACTION
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.TRAVERSE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.USER_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.USER_METADATA_MANAGEMENT;
+import static org.neo4j.internal.kernel.api.security.PrivilegeAction.VIRTUAL_GRAPH_DATABASE_MANAGEMENT;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.WRITE;
 import static org.neo4j.internal.kernel.api.security.PrivilegeAction.WRITE_EXTERNAL_SECRET;
 
@@ -152,10 +156,18 @@ class PrivilegeActionTest {
                 Set.of(CREATE_SECRET, DROP_SECRET, SHOW_SECRET, ACCESS_SECRET, EXTERNAL_SECRET_MANAGEMENT));
         expected.put(
                 DATABASE_MANAGEMENT,
-                Set.of(CREATE_DATABASE, DROP_DATABASE, ALTER_DATABASE, COMPOSITE_DATABASE_MANAGEMENT));
+                Set.of(
+                        CREATE_DATABASE,
+                        DROP_DATABASE,
+                        ALTER_DATABASE,
+                        COMPOSITE_DATABASE_MANAGEMENT,
+                        VIRTUAL_GRAPH_DATABASE_MANAGEMENT));
         expected.put(
                 COMPOSITE_DATABASE_MANAGEMENT,
                 Set.of(CREATE_COMPOSITE_DATABASE, DROP_COMPOSITE_DATABASE, ALTER_COMPOSITE_DATABASE));
+        expected.put(
+                VIRTUAL_GRAPH_DATABASE_MANAGEMENT,
+                Set.of(CREATE_VIRTUAL_GRAPH_DATABASE, DROP_VIRTUAL_GRAPH_DATABASE, ALTER_VIRTUAL_GRAPH_DATABASE));
         expected.put(
                 ALTER_DATABASE,
                 Set.of(SET_DATABASE_ACCESS, SET_DEFAULT_LANGUAGE, ALTER_DATABASE_OPTIONS, ALTER_DATABASE_TOPOLOGY));
@@ -179,6 +191,7 @@ class PrivilegeActionTest {
                         SECRET_MANAGEMENT,
                         AUTH_RULE_MANAGEMENT,
                         DATABASE_MANAGEMENT,
+                        VIRTUAL_GRAPH_DATABASE_MANAGEMENT,
                         ALIAS_MANAGEMENT,
                         PRIVILEGE_MANAGEMENT,
                         EXECUTE_ADMIN,

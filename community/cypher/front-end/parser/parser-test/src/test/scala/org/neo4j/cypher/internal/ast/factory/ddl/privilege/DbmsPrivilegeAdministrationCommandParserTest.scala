@@ -31,6 +31,7 @@ import org.neo4j.cypher.internal.ast.AlterAuthRuleAction
 import org.neo4j.cypher.internal.ast.AlterCompositeDatabaseAction
 import org.neo4j.cypher.internal.ast.AlterDatabaseAction
 import org.neo4j.cypher.internal.ast.AlterUserAction
+import org.neo4j.cypher.internal.ast.AlterVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.AssignPrivilegeAction
 import org.neo4j.cypher.internal.ast.AssignRoleAction
 import org.neo4j.cypher.internal.ast.AuthRuleManagementAction
@@ -41,12 +42,14 @@ import org.neo4j.cypher.internal.ast.CreateCompositeDatabaseAction
 import org.neo4j.cypher.internal.ast.CreateDatabaseAction
 import org.neo4j.cypher.internal.ast.CreateRoleAction
 import org.neo4j.cypher.internal.ast.CreateUserAction
+import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.DropAliasAction
 import org.neo4j.cypher.internal.ast.DropAuthRuleAction
 import org.neo4j.cypher.internal.ast.DropCompositeDatabaseAction
 import org.neo4j.cypher.internal.ast.DropDatabaseAction
 import org.neo4j.cypher.internal.ast.DropRoleAction
 import org.neo4j.cypher.internal.ast.DropUserAction
+import org.neo4j.cypher.internal.ast.DropVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.RemovePrivilegeAction
 import org.neo4j.cypher.internal.ast.RemoveRoleAction
 import org.neo4j.cypher.internal.ast.RenameAuthRuleAction
@@ -71,6 +74,8 @@ import org.neo4j.cypher.internal.ast.ShowUserAction
 import org.neo4j.cypher.internal.ast.ShowUserMetadataAction
 import org.neo4j.cypher.internal.ast.Statements
 import org.neo4j.cypher.internal.ast.UserMetadataManagementAction
+import org.neo4j.cypher.internal.ast.VirtualGraphDatabaseManagementAction
+import org.neo4j.cypher.internal.ast.VirtualGraphDatabaseManagementActions
 import org.neo4j.cypher.internal.ast.WriteExternalSecretAction
 import org.neo4j.cypher.internal.ast.factory.ddl.AdministrationAndSchemaCommandParserTestBase
 import org.neo4j.cypher.internal.ast.prettifier.Prettifier.maybeImmutable
@@ -126,6 +131,10 @@ class DbmsPrivilegeAdministrationCommandParserTest extends AdministrationAndSche
       ("COMPOSITE DATABASE MANAGEMENT", CompositeDatabaseManagementActions),
       ("CREATE COMPOSITE DATABASE", CreateCompositeDatabaseAction),
       ("DROP COMPOSITE DATABASE", DropCompositeDatabaseAction),
+      ("CREATE VIRTUAL GRAPH DATABASE", CreateVirtualGraphDatabaseAction),
+      ("DROP VIRTUAL GRAPH DATABASE", DropVirtualGraphDatabaseAction),
+      ("ALTER VIRTUAL GRAPH DATABASE", AlterVirtualGraphDatabaseAction),
+      ("VIRTUAL GRAPH DATABASE MANAGEMENT", VirtualGraphDatabaseManagementActions),
       ("ALIAS MANAGEMENT", AllAliasManagementActions),
       ("CREATE ALIAS", CreateAliasAction),
       ("DROP ALIAS", DropAliasAction),
@@ -145,10 +154,11 @@ class DbmsPrivilegeAdministrationCommandParserTest extends AdministrationAndSche
 
   private def supportedInCypher5(action: AdministrationAction): Boolean =
     action match {
-      case _: AuthRuleManagementAction     => false
-      case _: UserMetadataManagementAction => false
-      case _: SecretManagementAction       => false
-      case _                               => true
+      case _: AuthRuleManagementAction             => false
+      case _: UserMetadataManagementAction         => false
+      case _: SecretManagementAction               => false
+      case _: VirtualGraphDatabaseManagementAction => false
+      case _                                       => true
     }
 
   def privilegeTests(command: String, preposition: String, privilegeFunc: adminPrivilegeFunc): Unit = {

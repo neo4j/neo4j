@@ -66,6 +66,7 @@ import org.neo4j.cypher.internal.ast.AlterServer
 import org.neo4j.cypher.internal.ast.AlterUser
 import org.neo4j.cypher.internal.ast.AlterUserAction
 import org.neo4j.cypher.internal.ast.AlterUsers
+import org.neo4j.cypher.internal.ast.AlterVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.AscSortItem
 import org.neo4j.cypher.internal.ast.AssignPrivilegeAction
 import org.neo4j.cypher.internal.ast.AssignRoleAction
@@ -114,6 +115,7 @@ import org.neo4j.cypher.internal.ast.CreateSecretAction
 import org.neo4j.cypher.internal.ast.CreateUser
 import org.neo4j.cypher.internal.ast.CreateUserAction
 import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabase
+import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.CurrentUser
 import org.neo4j.cypher.internal.ast.DatabaseAction
 import org.neo4j.cypher.internal.ast.DatabaseAndDbmsAction
@@ -148,6 +150,7 @@ import org.neo4j.cypher.internal.ast.DropSecretAction
 import org.neo4j.cypher.internal.ast.DropServer
 import org.neo4j.cypher.internal.ast.DropUser
 import org.neo4j.cypher.internal.ast.DropUserAction
+import org.neo4j.cypher.internal.ast.DropVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.DumpData
 import org.neo4j.cypher.internal.ast.EdgeType
 import org.neo4j.cypher.internal.ast.EdgeTypeReferenceByIdentifyingLabel
@@ -477,6 +480,7 @@ import org.neo4j.cypher.internal.ast.UsingScanHint
 import org.neo4j.cypher.internal.ast.VectorIndexes
 import org.neo4j.cypher.internal.ast.VectorValueConstructor
 import org.neo4j.cypher.internal.ast.VirtualGraph
+import org.neo4j.cypher.internal.ast.VirtualGraphDatabaseManagementActions
 import org.neo4j.cypher.internal.ast.WaitUntilComplete
 import org.neo4j.cypher.internal.ast.WeightedSource
 import org.neo4j.cypher.internal.ast.Where
@@ -3896,7 +3900,11 @@ class AstGenerator(
     CreateSecretAction,
     DropSecretAction,
     ShowSecretAction,
-    AccessSecretAction
+    AccessSecretAction,
+    VirtualGraphDatabaseManagementActions,
+    CreateVirtualGraphDatabaseAction,
+    AlterVirtualGraphDatabaseAction,
+    DropVirtualGraphDatabaseAction
   ) // Actions not available in Cypher 5
     .filterNot(_ => usesCypher5))
 

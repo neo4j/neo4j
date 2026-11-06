@@ -52,6 +52,7 @@ import org.neo4j.cypher.internal.ast.AlterAuthRuleAction
 import org.neo4j.cypher.internal.ast.AlterCompositeDatabaseAction
 import org.neo4j.cypher.internal.ast.AlterDatabaseAction
 import org.neo4j.cypher.internal.ast.AlterUserAction
+import org.neo4j.cypher.internal.ast.AlterVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.AssignPrivilegeAction
 import org.neo4j.cypher.internal.ast.AssignRoleAction
 import org.neo4j.cypher.internal.ast.CompositeDatabaseManagementActions
@@ -68,6 +69,7 @@ import org.neo4j.cypher.internal.ast.CreateRelationshipTypeAction
 import org.neo4j.cypher.internal.ast.CreateRoleAction
 import org.neo4j.cypher.internal.ast.CreateSecretAction
 import org.neo4j.cypher.internal.ast.CreateUserAction
+import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.DatabaseAction
 import org.neo4j.cypher.internal.ast.DatabaseAndDbmsAction
 import org.neo4j.cypher.internal.ast.DatabasePrivilege
@@ -86,6 +88,7 @@ import org.neo4j.cypher.internal.ast.DropIndexAction
 import org.neo4j.cypher.internal.ast.DropRoleAction
 import org.neo4j.cypher.internal.ast.DropSecretAction
 import org.neo4j.cypher.internal.ast.DropUserAction
+import org.neo4j.cypher.internal.ast.DropVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.ElementQualifier
 import org.neo4j.cypher.internal.ast.ElementsAllQualifier
 import org.neo4j.cypher.internal.ast.ExecuteAdminProcedureAction
@@ -176,6 +179,7 @@ import org.neo4j.cypher.internal.ast.TerminateTransactionAction
 import org.neo4j.cypher.internal.ast.TraverseAction
 import org.neo4j.cypher.internal.ast.UserAllQualifier
 import org.neo4j.cypher.internal.ast.UserQualifier
+import org.neo4j.cypher.internal.ast.VirtualGraphDatabaseManagementActions
 import org.neo4j.cypher.internal.ast.WriteAction
 import org.neo4j.cypher.internal.ast.WriteExternalSecretAction
 import org.neo4j.cypher.internal.expressions.Expression
@@ -359,9 +363,10 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
       case Cypher25Parser.AUTH      => if (isCreate) CreateAuthRuleAction else DropAuthRuleAction
       case Cypher25Parser.COMPOSITE => if (isCreate) CreateCompositeDatabaseAction else DropCompositeDatabaseAction
       case Cypher25Parser.DATABASE  => if (isCreate) CreateDatabaseAction else DropDatabaseAction
-      case Cypher25Parser.ROLE      => if (isCreate) CreateRoleAction else DropRoleAction
-      case Cypher25Parser.USER      => if (isCreate) CreateUserAction else DropUserAction
-      case _                        => throw new IllegalStateException("Unexpected DBMS token")
+      case Cypher25Parser.VIRTUAL => if (isCreate) CreateVirtualGraphDatabaseAction else DropVirtualGraphDatabaseAction
+      case Cypher25Parser.ROLE    => if (isCreate) CreateRoleAction else DropRoleAction
+      case Cypher25Parser.USER    => if (isCreate) CreateUserAction else DropUserAction
+      case _                      => throw new IllegalStateException("Unexpected DBMS token")
     }
   }
 
@@ -425,6 +430,7 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
                 case Cypher25Parser.ALIAS     => withQualifier(AlterAliasAction)
                 case Cypher25Parser.COMPOSITE => withQualifier(AlterCompositeDatabaseAction(false))
                 case Cypher25Parser.DATABASE  => withQualifier(AlterDatabaseAction(false))
+                case Cypher25Parser.VIRTUAL   => withQualifier(AlterVirtualGraphDatabaseAction)
                 case Cypher25Parser.USER      => withQualifier(AlterUserAction)
                 case Cypher25Parser.AUTH      => withQualifier(AlterAuthRuleAction)
                 case _                        => throw new IllegalStateException()
@@ -436,6 +442,7 @@ trait DdlPrivilegeBuilder extends Cypher25ParserListener {
               }
             case Cypher25Parser.COMPOSITE => withQualifier(CompositeDatabaseManagementActions)
             case Cypher25Parser.DATABASE  => withQualifier(AllDatabaseManagementActions)
+            case Cypher25Parser.VIRTUAL   => withQualifier(VirtualGraphDatabaseManagementActions)
             case Cypher25Parser.IMPERSONATE =>
               (
                 ImpersonateUserAction,

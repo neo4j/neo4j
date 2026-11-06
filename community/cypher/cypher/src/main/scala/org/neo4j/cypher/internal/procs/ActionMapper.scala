@@ -46,6 +46,7 @@ import org.neo4j.cypher.internal.ast.AlterDatabaseAction
 import org.neo4j.cypher.internal.ast.AlterDatabaseOptionsAction
 import org.neo4j.cypher.internal.ast.AlterDatabaseTopologyAction
 import org.neo4j.cypher.internal.ast.AlterUserAction
+import org.neo4j.cypher.internal.ast.AlterVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.AssignPrivilegeAction
 import org.neo4j.cypher.internal.ast.AssignRoleAction
 import org.neo4j.cypher.internal.ast.CompositeDatabaseManagementActions
@@ -62,6 +63,7 @@ import org.neo4j.cypher.internal.ast.CreateRelationshipTypeAction
 import org.neo4j.cypher.internal.ast.CreateRoleAction
 import org.neo4j.cypher.internal.ast.CreateSecretAction
 import org.neo4j.cypher.internal.ast.CreateUserAction
+import org.neo4j.cypher.internal.ast.CreateVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.DeleteElementAction
 import org.neo4j.cypher.internal.ast.DropAliasAction
 import org.neo4j.cypher.internal.ast.DropAuthRuleAction
@@ -72,6 +74,7 @@ import org.neo4j.cypher.internal.ast.DropIndexAction
 import org.neo4j.cypher.internal.ast.DropRoleAction
 import org.neo4j.cypher.internal.ast.DropSecretAction
 import org.neo4j.cypher.internal.ast.DropUserAction
+import org.neo4j.cypher.internal.ast.DropVirtualGraphDatabaseAction
 import org.neo4j.cypher.internal.ast.ExecuteAdminProcedureAction
 import org.neo4j.cypher.internal.ast.ExecuteBoostedFunctionAction
 import org.neo4j.cypher.internal.ast.ExecuteBoostedProcedureAction
@@ -120,6 +123,7 @@ import org.neo4j.cypher.internal.ast.StartDatabaseAction
 import org.neo4j.cypher.internal.ast.StopDatabaseAction
 import org.neo4j.cypher.internal.ast.TerminateTransactionAction
 import org.neo4j.cypher.internal.ast.TraverseAction
+import org.neo4j.cypher.internal.ast.VirtualGraphDatabaseManagementActions
 import org.neo4j.cypher.internal.ast.WriteAction
 import org.neo4j.cypher.internal.ast.WriteExternalSecretAction
 import org.neo4j.exceptions.InternalException
@@ -223,6 +227,11 @@ object ActionMapper {
     case DropCompositeDatabaseAction         => security.PrivilegeAction.DROP_COMPOSITE_DATABASE
     case _: AlterCompositeDatabaseAction     => security.PrivilegeAction.ALTER_COMPOSITE_DATABASE
     case CompositeDatabaseManagementActions  => security.PrivilegeAction.COMPOSITE_DATABASE_MANAGEMENT
+
+    case VirtualGraphDatabaseManagementActions => security.PrivilegeAction.VIRTUAL_GRAPH_DATABASE_MANAGEMENT
+    case CreateVirtualGraphDatabaseAction      => security.PrivilegeAction.CREATE_VIRTUAL_GRAPH_DATABASE
+    case DropVirtualGraphDatabaseAction        => security.PrivilegeAction.DROP_VIRTUAL_GRAPH_DATABASE
+    case AlterVirtualGraphDatabaseAction       => security.PrivilegeAction.ALTER_VIRTUAL_GRAPH_DATABASE
 
     case AllAliasManagementActions => security.PrivilegeAction.ALIAS_MANAGEMENT
     case CreateAliasAction         => security.PrivilegeAction.CREATE_ALIAS

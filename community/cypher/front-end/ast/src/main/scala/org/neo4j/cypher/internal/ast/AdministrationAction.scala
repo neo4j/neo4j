@@ -247,6 +247,20 @@ case object CreateCompositeDatabaseAction extends DatabaseManagementAction("CREA
 
 case object DropCompositeDatabaseAction extends DatabaseManagementAction("DROP COMPOSITE DATABASE")
 
+sealed abstract class VirtualGraphDatabaseManagementAction(override val name: String) extends DbmsAction(name)
+
+case object VirtualGraphDatabaseManagementActions
+    extends VirtualGraphDatabaseManagementAction("VIRTUAL GRAPH DATABASE MANAGEMENT")
+
+case object CreateVirtualGraphDatabaseAction
+    extends VirtualGraphDatabaseManagementAction("CREATE VIRTUAL GRAPH DATABASE")
+
+case object AlterVirtualGraphDatabaseAction
+    extends VirtualGraphDatabaseManagementAction("ALTER VIRTUAL GRAPH DATABASE")
+
+case object DropVirtualGraphDatabaseAction
+    extends VirtualGraphDatabaseManagementAction("DROP VIRTUAL GRAPH DATABASE")
+
 abstract class AliasManagementAction(override val name: String) extends DbmsAction(name)
 
 case object AllAliasManagementActions extends AliasManagementAction("ALIAS MANAGEMENT")
