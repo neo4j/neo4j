@@ -32,7 +32,7 @@ import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.fs.FileSystemUtils;
 import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.io.layout.Neo4jLayout;
-import org.neo4j.io.layout.block.BlockDatabaseExistMarker;
+import org.neo4j.io.layout.block.MultiversionBlockDatabaseExistMarker;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
@@ -47,18 +47,19 @@ class StorageEngineFactorySelectionTest {
     FileSystemAbstraction fs;
 
     @Test
-    void shouldDetectBlockStorageInMessageWhenNotAvailable() throws IOException {
+    void shouldDetectMultiversionBlockStorageInMessageWhenNotAvailable() throws IOException {
         assumeThat(StorageEngineFactory.allAvailableStorageEngines()).isEmpty();
         DatabaseLayout layout = Neo4jLayout.of(dir.homePath()).databaseLayout(DEFAULT_DATABASE_NAME);
         Path dbDir = layout.databaseDirectory();
 
-        Path blockExistMarker = dbDir.resolve(BlockDatabaseExistMarker.NAME);
-        fs.mkdirs(blockExistMarker.getParent());
-        FileSystemUtils.writeString(fs, blockExistMarker, "", EmptyMemoryTracker.INSTANCE);
+        Path mvccExistMarker = dbDir.resolve(MultiversionBlockDatabaseExistMarker.NAME);
+        fs.mkdirs(mvccExistMarker.getParent());
+        FileSystemUtils.writeString(fs, mvccExistMarker, "", EmptyMemoryTracker.INSTANCE);
 
         assertThat(StorageEngineFactory.selectStorageEngine(fs, layout)).isEmpty();
         assertThatThrownBy(() -> StorageEngineFactory.selectStorageEngine(fs, layout, Config.defaults()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Block format detected for database neo4j but unavailable in this edition.");
+                .hasMessageContaining(
+                        "Multiversion block format detected for database neo4j but unavailable in this edition.");
     }
 }

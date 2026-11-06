@@ -109,7 +109,7 @@ public class TransactionEventListeners {
 
         Set<TransactionData.DataSelection> dataSelection = collectDataSelection(eventListeners);
 
-        TransactionData txData =
+        TxStateTransactionDataSnapshot txData =
                 new TxStateTransactionDataSnapshot(state, storageReader, transaction, isCommitCall, dataSelection);
         TransactionListenersState listenersStates = new TransactionListenersState(txData);
 

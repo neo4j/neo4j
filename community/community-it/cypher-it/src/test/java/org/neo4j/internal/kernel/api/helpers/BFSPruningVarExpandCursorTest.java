@@ -58,8 +58,9 @@ import org.neo4j.internal.kernel.api.RelationshipTraversalCursor;
 import org.neo4j.internal.kernel.api.RelationshipTraversalEntities;
 import org.neo4j.internal.kernel.api.TokenWrite;
 import org.neo4j.internal.kernel.api.Write;
-import org.neo4j.kernel.api.Kernel;
 import org.neo4j.kernel.api.KernelTransaction;
+import org.neo4j.kernel.impl.coreapi.InternalTransaction;
+import org.neo4j.kernel.internal.GraphDatabaseAPI;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.memory.MemoryTracker;
 import org.neo4j.test.extension.ImpermanentDbmsExtension;
@@ -71,7 +72,7 @@ class BFSPruningVarExpandCursorTest {
     private static final EmptyMemoryTracker NO_TRACKING = EmptyMemoryTracker.INSTANCE;
 
     @Inject
-    private Kernel kernel;
+    private GraphDatabaseAPI db;
 
     enum TraversalPathMode {
         // WALK, // TODO: enable once we fix WALK implementation
@@ -2983,7 +2984,8 @@ class BFSPruningVarExpandCursorTest {
         long start = -1;
         ArrayList<Long> nodes = new ArrayList<>();
         ArrayList<Long> relationships = new ArrayList<>();
-        try (KernelTransaction tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+        try (InternalTransaction itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+            KernelTransaction tx = itx.kernelTransaction();
             var write = tx.dataWrite();
             var tokenWrite = tx.tokenWrite();
             var type = tokenWrite.relationshipTypeGetOrCreateForName("R");
@@ -3018,7 +3020,8 @@ class BFSPruningVarExpandCursorTest {
         long start = -1;
         ArrayList<Long> nodes = new ArrayList<>();
         ArrayList<Long> relationships = new ArrayList<>();
-        try (KernelTransaction tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+        try (InternalTransaction itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+            KernelTransaction tx = itx.kernelTransaction();
             var write = tx.dataWrite();
             var tokenWrite = tx.tokenWrite();
             var type = tokenWrite.relationshipTypeGetOrCreateForName("R");
@@ -3190,12 +3193,14 @@ class BFSPruningVarExpandCursorTest {
     private static final BFSGraph EMPTY = new BFSGraph(Collections.emptyList(), IntLists.immutable.empty());
 
     private class Fixture implements AutoCloseable {
+        private final InternalTransaction itx;
         private final KernelTransaction tx;
         private final NodeCursor nodeCursor;
         private final RelationshipTraversalCursor relCursor;
 
         public Fixture() throws KernelException {
-            this.tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED);
+            this.itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
+            this.tx = itx.kernelTransaction();
             this.nodeCursor = tx.cursors().allocateNodeCursor(NULL_CONTEXT);
             this.relCursor = tx.cursors().allocateRelationshipTraversalCursor(NULL_CONTEXT);
         }
@@ -3204,7 +3209,7 @@ class BFSPruningVarExpandCursorTest {
         public void close() throws KernelException {
             if (this.relCursor != null) this.relCursor.close();
             if (this.nodeCursor != null) this.nodeCursor.close();
-            if (this.tx != null) this.tx.close();
+            if (this.itx != null) this.itx.close();
         }
 
         public CursorBuilder cursor(Direction dir, long startNode) {

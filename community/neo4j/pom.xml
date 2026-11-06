@@ -141,6 +141,12 @@
     </dependency>
     <dependency>
       <groupId>org.neo4j</groupId>
+      <artifactId>neo4j-block-storage-engine</artifactId>
+      <version>${project.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.neo4j</groupId>
       <artifactId>neo4j-consistency-check</artifactId>
       <version>${project.version}</version>
       <scope>runtime</scope>
@@ -250,6 +256,8 @@
                 <ignoredUnusedDeclaredDependency>org.neo4j:neo4j-slf4j-provider</ignoredUnusedDeclaredDependency>
                 <!-- ServiceLoader ExtensionFactory — registered via @ServiceProvider, not imported directly -->
                 <ignoredUnusedDeclaredDependency>org.neo4j:neo4j-udc</ignoredUnusedDeclaredDependency>
+                <!-- neo4j-block-storage-engine registers BlockStorageEngine for block store format via @ServiceProvider -->
+                <ignoredUnusedDeclaredDependency>org.neo4j:neo4j-block-storage-engine</ignoredUnusedDeclaredDependency>
               </ignoredUnusedDeclaredDependencies>
             </configuration>
           </execution>

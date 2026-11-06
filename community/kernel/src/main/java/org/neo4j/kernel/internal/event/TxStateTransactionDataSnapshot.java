@@ -124,9 +124,17 @@ public class TxStateTransactionDataSnapshot implements TransactionData, AutoClos
         return map2Nodes(state.addedAndRemovedNodes().getAdded());
     }
 
+    public long numCreatedNodes() {
+        return state.addedAndRemovedNodes().getAdded().size();
+    }
+
     @Override
     public Iterable<Node> deletedNodes() {
         return map2Nodes(state.addedAndRemovedNodes().getRemoved());
+    }
+
+    public long numDeletedNodes() {
+        return state.addedAndRemovedNodes().getRemoved().size();
     }
 
     @Override
@@ -134,9 +142,17 @@ public class TxStateTransactionDataSnapshot implements TransactionData, AutoClos
         return map2Rels(state.addedAndRemovedRelationships().getAdded());
     }
 
+    public long numCreatedRelationships() {
+        return state.addedAndRemovedRelationships().getAdded().size();
+    }
+
     @Override
     public Iterable<Relationship> deletedRelationships() {
         return map2Rels(state.addedAndRemovedRelationships().getRemoved());
+    }
+
+    public long numDeletedRelationships() {
+        return state.addedAndRemovedRelationships().getRemoved().size();
     }
 
     @Override

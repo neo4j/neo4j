@@ -64,7 +64,7 @@ import org.neo4j.internal.schema.SchemaState;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.layout.DatabaseLayout;
 import org.neo4j.io.layout.Neo4jLayout;
-import org.neo4j.io.layout.block.BlockDatabaseExistMarker;
+import org.neo4j.io.layout.block.MultiversionBlockDatabaseExistMarker;
 import org.neo4j.io.pagecache.PageCache;
 import org.neo4j.io.pagecache.context.CursorContext;
 import org.neo4j.io.pagecache.context.CursorContextFactory;
@@ -615,8 +615,10 @@ public interface StorageEngineFactory {
     private static void validateNotKnownFormat(FileSystemAbstraction fs, DatabaseLayout databaseLayout) {
         if (fs.isDirectory(databaseLayout.databaseDirectory())) {
             assert selectStorageEngine(fs, databaseLayout).isEmpty();
-            if (databaseLayout.file(BlockDatabaseExistMarker.INSTANCE).exists(fs)) {
-                throw new IllegalArgumentException("Block format detected for database "
+            if (databaseLayout
+                    .file(MultiversionBlockDatabaseExistMarker.INSTANCE)
+                    .exists(fs)) {
+                throw new IllegalArgumentException("Multiversion block format detected for database "
                         + databaseLayout.getDatabaseName() + " but unavailable in this edition.");
             }
         }

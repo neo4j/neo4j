@@ -37,22 +37,23 @@ import org.neo4j.internal.kernel.api.TokenReadSession;
 import org.neo4j.internal.kernel.api.TokenWrite;
 import org.neo4j.internal.kernel.api.Write;
 import org.neo4j.internal.schema.IndexDescriptor;
-import org.neo4j.kernel.api.Kernel;
 import org.neo4j.kernel.api.KernelTransaction;
+import org.neo4j.kernel.internal.GraphDatabaseAPI;
 import org.neo4j.test.extension.ImpermanentDbmsExtension;
 import org.neo4j.test.extension.Inject;
 
 @ImpermanentDbmsExtension
 class UnionRelationshipTypeIndexCursorTest {
     @Inject
-    private Kernel kernel;
+    private GraphDatabaseAPI db;
 
     @Test
     void shouldHandleEmptyResultAscending() throws KernelException {
         // given
         int[] typesToLookFor = new int[3];
         int relCount = 100;
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+            var tx = itx.kernelTransaction();
             Write write = tx.dataWrite();
             TokenWrite tokenWrite = tx.tokenWrite();
             int otherType = tokenWrite.relationshipTypeGetOrCreateForName("OTHER");
@@ -65,7 +66,8 @@ class UnionRelationshipTypeIndexCursorTest {
         }
 
         // when
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED);
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
+                var tx = itx.kernelTransaction();
                 var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
@@ -82,7 +84,8 @@ class UnionRelationshipTypeIndexCursorTest {
         // given
         int[] typesToLookFor = new int[3];
         int relCount = 100;
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+            var tx = itx.kernelTransaction();
             Write write = tx.dataWrite();
             TokenWrite tokenWrite = tx.tokenWrite();
             int otherType = tokenWrite.relationshipTypeGetOrCreateForName("OTHER");
@@ -95,7 +98,8 @@ class UnionRelationshipTypeIndexCursorTest {
         }
 
         // when
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED);
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
+                var tx = itx.kernelTransaction();
                 var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
@@ -113,7 +117,8 @@ class UnionRelationshipTypeIndexCursorTest {
         int[] typesToLookFor = new int[3];
         int relCount = 100;
         List<Long> relsToFind = new ArrayList<>(relCount);
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+            var tx = itx.kernelTransaction();
             Write write = tx.dataWrite();
             TokenWrite tokenWrite = tx.tokenWrite();
             tokenWrite.relationshipTypeGetOrCreateForNames(new String[] {"A", "B", "C"}, typesToLookFor);
@@ -125,7 +130,8 @@ class UnionRelationshipTypeIndexCursorTest {
         }
 
         // when
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED);
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
+                var tx = itx.kernelTransaction();
                 var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
@@ -143,7 +149,8 @@ class UnionRelationshipTypeIndexCursorTest {
         int[] typesToLookFor = new int[3];
         int relCount = 100;
         List<Long> relsToFind = new ArrayList<>(relCount);
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+            var tx = itx.kernelTransaction();
             Write write = tx.dataWrite();
             TokenWrite tokenWrite = tx.tokenWrite();
             tokenWrite.relationshipTypeGetOrCreateForNames(new String[] {"A", "B", "C"}, typesToLookFor);
@@ -155,7 +162,8 @@ class UnionRelationshipTypeIndexCursorTest {
         }
 
         // when
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED);
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
+                var tx = itx.kernelTransaction();
                 var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
@@ -174,7 +182,8 @@ class UnionRelationshipTypeIndexCursorTest {
         int[] typesToLookFor = new int[3];
         int relCount = 100;
         List<Long> relsToFind = new ArrayList<>(relCount);
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+            var tx = itx.kernelTransaction();
             Write write = tx.dataWrite();
             TokenWrite tokenWrite = tx.tokenWrite();
             tokenWrite.relationshipTypeGetOrCreateForNames(new String[] {"A", "B", "C"}, typesToLookFor);
@@ -190,7 +199,8 @@ class UnionRelationshipTypeIndexCursorTest {
         }
 
         // when
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED);
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
+                var tx = itx.kernelTransaction();
                 var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
@@ -208,7 +218,8 @@ class UnionRelationshipTypeIndexCursorTest {
         int[] typesToLookFor = new int[3];
         int relCount = 100;
         List<Long> relsToFind = new ArrayList<>(relCount);
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED)) {
+            var tx = itx.kernelTransaction();
             Write write = tx.dataWrite();
             TokenWrite tokenWrite = tx.tokenWrite();
             tokenWrite.relationshipTypeGetOrCreateForNames(new String[] {"A", "B", "C"}, typesToLookFor);
@@ -224,7 +235,8 @@ class UnionRelationshipTypeIndexCursorTest {
         }
 
         // when
-        try (var tx = kernel.beginTransaction(EXPLICIT, AUTH_DISABLED);
+        try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
+                var tx = itx.kernelTransaction();
                 var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
                 var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {

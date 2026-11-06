@@ -96,7 +96,7 @@ class TransactionTracingIT {
 
             var commitCursorChecker = new CommitCursorChecker(db -> assertThatTracing(db)
                     .record(pins(1001).faults(2))
-                    .block(pins(2001).faults(16))
+                    .block(pins(2003).faults(16))
                     .spd(pins(2002).faults(9))
                     .matches(cursorContext.getCursorTracer()));
             managementService.registerTransactionEventListener(database.databaseName(), commitCursorChecker);

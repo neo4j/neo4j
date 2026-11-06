@@ -36,7 +36,8 @@ public interface InternalTransactionEventListener<T> extends TransactionEventLis
      * Note that only one will be invoked
      * @see TransactionEventListener#beforeCommit(TransactionData, Transaction, GraphDatabaseService)
      */
-    default T beforeCommit(TransactionData data, KernelTransaction transaction, GraphDatabaseService databaseService)
+    default T beforeCommit(
+            TxStateTransactionDataSnapshot data, KernelTransaction transaction, GraphDatabaseService databaseService)
             throws Exception {
         return beforeCommit(data, transaction.internalTransaction(), databaseService);
     }

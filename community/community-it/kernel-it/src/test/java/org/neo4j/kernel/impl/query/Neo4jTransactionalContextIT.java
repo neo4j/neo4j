@@ -143,8 +143,14 @@ class Neo4jTransactionalContextIT {
     }
 
     private long createNodeAndRecordNumberOfPageHits() {
+        // An extra node first to count page hits on a non-empty db, as the first tx may differ from the rest.
         var tx = graph.beginTransaction(IMPLICIT, LoginContext.AUTH_DISABLED);
         var ctx = createTransactionContext(tx);
+        ctx.transaction().createNode();
+        ctx.commit();
+
+        tx = graph.beginTransaction(IMPLICIT, LoginContext.AUTH_DISABLED);
+        ctx = createTransactionContext(tx);
         var executingQuery = ctx.executingQuery();
         ctx.transaction().createNode();
         ctx.commit();

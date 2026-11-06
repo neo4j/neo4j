@@ -46,6 +46,7 @@ import org.neo4j.kernel.impl.api.MaximumTransactionLimitExceededException;
 import org.neo4j.kernel.impl.locking.LockAcquisitionTimeoutException;
 import org.neo4j.kernel.internal.event.DatabaseTransactionEventListeners;
 import org.neo4j.kernel.internal.event.InternalTransactionEventListener;
+import org.neo4j.kernel.internal.event.TxStateTransactionDataSnapshot;
 import org.neo4j.lock.Lock;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.logging.InternalLogProvider;
@@ -137,7 +138,8 @@ public class DatabaseUpgradeTransactionHandler {
         }
 
         @Override
-        public Lock beforeCommit(TransactionData data, KernelTransaction tx, GraphDatabaseService databaseService)
+        public Lock beforeCommit(
+                TxStateTransactionDataSnapshot data, KernelTransaction tx, GraphDatabaseService databaseService)
                 throws Exception {
             KernelVersion checkKernelVersion = kernelVersionProvider.kernelVersion();
             if (dbmsRuntimeVersionProvider.getVersion().kernelVersion().isGreaterThan(checkKernelVersion)) {

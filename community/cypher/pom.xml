@@ -109,37 +109,4 @@
     </plugins>
   </build>
 
-  <profiles>
-    <profile>
-      <id>test-block</id>
-      <activation>
-        <activeByDefault>false</activeByDefault>
-        <property>
-          <name>NEO4J_OVERRIDE_STORE_FORMAT</name>
-          <value>block</value>
-        </property>
-      </activation>
-      <dependencies>
-        <dependency>
-          <groupId>com.neo4j</groupId>
-          <artifactId>neo4j-block-storage-engine</artifactId>
-          <version>${project.version}</version>
-          <scope>runtime</scope>
-        </dependency>
-      </dependencies>
-      <build>
-        <pluginManagement>
-          <plugins>
-            <plugin>
-              <groupId>org.neo4j.build.plugins</groupId>
-              <artifactId>licensing-maven-plugin</artifactId>
-              <configuration>
-                <skip>true</skip>
-              </configuration>
-            </plugin>
-          </plugins>
-        </pluginManagement>
-      </build>
-    </profile>
-  </profiles>
 </project>

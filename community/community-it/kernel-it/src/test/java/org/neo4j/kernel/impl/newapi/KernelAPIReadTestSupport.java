@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.function.Consumer;
 import org.neo4j.graphdb.GraphDatabaseService;
 import org.neo4j.kernel.api.Kernel;
+import org.neo4j.kernel.internal.GraphDatabaseAPI;
 
 /**
  * This interface defines the functionality that's needed to run Kernel API Read tests (tests that extends
@@ -46,6 +47,8 @@ public interface KernelAPIReadTestSupport {
      * @return The Kernel.
      */
     Kernel kernelToTest();
+
+    GraphDatabaseAPI dbToTest();
 
     /**
      * Teardown the Kernel and any other resources once all tests have completed.

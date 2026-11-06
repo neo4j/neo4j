@@ -27,9 +27,9 @@ import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.neo4j.common.DependencyResolver;
 import org.neo4j.dbms.api.DatabaseManagementService;
+import org.neo4j.internal.blockformat.BlockStorageEngineFactory;
 import org.neo4j.io.pagecache.PageCache;
 import org.neo4j.io.pagecache.context.CursorContext;
-import org.neo4j.kernel.impl.store.format.aligned.PageAligned;
 import org.neo4j.kernel.impl.store.format.standard.Standard;
 import org.neo4j.kernel.internal.GraphDatabaseAPI;
 import org.neo4j.storageengine.api.StorageEngineFactory;
@@ -50,7 +50,7 @@ public class DbFormatIT {
     void defaultCommunityFormat() throws IOException {
         // The default format for community is aligned, but our test format migrator can be in play and override it.
         String property = System.getProperty(FormatOverrideMigrator.OVERRIDE_STORE_FORMAT_KEY);
-        String expectedFormat = property != null ? property : PageAligned.LATEST_NAME;
+        String expectedFormat = property != null ? property : BlockStorageEngineFactory.NAME;
         try (DatabaseManagementService dbms = new TestDatabaseManagementServiceBuilder(directory.homePath()).build()) {
             GraphDatabaseAPI db = (GraphDatabaseAPI) dbms.database(DEFAULT_DATABASE_NAME);
             verifyStoreFormat(db, expectedFormat);

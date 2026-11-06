@@ -31,8 +31,8 @@ import org.neo4j.internal.kernel.api.SchemaRead;
 import org.neo4j.internal.kernel.api.Token;
 import org.neo4j.internal.kernel.api.exceptions.TransactionFailureException;
 import org.neo4j.internal.kernel.api.security.LoginContext;
-import org.neo4j.kernel.api.Kernel;
 import org.neo4j.kernel.api.KernelTransaction;
+import org.neo4j.kernel.internal.GraphDatabaseAPI;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
@@ -106,8 +106,8 @@ public abstract class KernelAPIReadTestBase<ReadSupport extends KernelAPIReadTes
     }
 
     protected void changeUser(LoginContext loginContext) throws KernelException {
-        Kernel kernel = testSupport.kernelToTest();
-        tx = beginTransaction(kernel, loginContext);
+        GraphDatabaseAPI db = testSupport.dbToTest();
+        tx = beginTransaction(db, loginContext);
         token = tx.token();
         read = tx.dataRead();
         schemaRead = tx.schemaRead();
@@ -115,17 +115,18 @@ public abstract class KernelAPIReadTestBase<ReadSupport extends KernelAPIReadTes
     }
 
     protected KernelTransaction beginTransaction() throws TransactionFailureException {
-        Kernel kernel = testSupport.kernelToTest();
-        return beginTransaction(kernel, LoginContext.AUTH_DISABLED);
+        GraphDatabaseAPI db = testSupport.dbToTest();
+        return beginTransaction(db, LoginContext.AUTH_DISABLED);
     }
 
     protected KernelTransaction beginTransaction(LoginContext loginContext) throws TransactionFailureException {
-        Kernel kernel = testSupport.kernelToTest();
-        return beginTransaction(kernel, loginContext);
+        GraphDatabaseAPI db = testSupport.dbToTest();
+        return beginTransaction(db, loginContext);
     }
 
-    private static KernelTransaction beginTransaction(Kernel kernel, LoginContext loginContext)
+    private static KernelTransaction beginTransaction(GraphDatabaseAPI db, LoginContext loginContext)
             throws TransactionFailureException {
-        return kernel.beginTransaction(KernelTransaction.Type.IMPLICIT, loginContext);
+        return db.beginTransaction(KernelTransaction.Type.IMPLICIT, loginContext)
+                .kernelTransaction();
     }
 }

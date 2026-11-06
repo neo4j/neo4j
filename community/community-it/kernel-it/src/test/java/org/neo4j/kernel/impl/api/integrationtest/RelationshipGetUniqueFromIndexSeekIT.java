@@ -240,8 +240,8 @@ class RelationshipGetUniqueFromIndexSeekIT extends KernelIntegrationTest {
         AtomicInteger writeCounter = new AtomicInteger();
         int contestants = Runtime.getRuntime().availableProcessors();
         race.addContestants(contestants, Race.throwing(() -> {
-            try (KernelTransaction tx =
-                    kernel.beginTransaction(KernelTransaction.Type.IMPLICIT, LoginContext.AUTH_DISABLED)) {
+            try (KernelTransaction tx = db.beginTransaction(KernelTransaction.Type.IMPLICIT, LoginContext.AUTH_DISABLED)
+                    .kernelTransaction()) {
                 try (RelationshipValueIndexCursor cursor =
                         tx.cursors().allocateRelationshipValueIndexCursor(tx.cursorContext(), tx.memoryTracker())) {
                     long relId = tx.dataRead()

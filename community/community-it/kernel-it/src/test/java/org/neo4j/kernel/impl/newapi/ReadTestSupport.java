@@ -37,7 +37,7 @@ import org.neo4j.test.TestDatabaseManagementServiceBuilder;
 
 public class ReadTestSupport implements KernelAPIReadTestSupport {
     private final Map<Setting<?>, Object> settings = new HashMap<>();
-    private GraphDatabaseService db;
+    private GraphDatabaseAPI db;
     private DatabaseManagementService managementService;
     private Monitors monitors = new Monitors();
 
@@ -55,7 +55,7 @@ public class ReadTestSupport implements KernelAPIReadTestSupport {
         databaseManagementServiceBuilder.setConfig(settings);
         databaseManagementServiceBuilder.setMonitors(monitors);
         managementService = databaseManagementServiceBuilder.build();
-        db = managementService.database(DEFAULT_DATABASE_NAME);
+        db = (GraphDatabaseAPI) managementService.database(DEFAULT_DATABASE_NAME);
         GraphDatabaseService sysDb = managementService.database(SYSTEM_DATABASE_NAME);
         create.accept(db);
         sysCreate.accept(sysDb);
@@ -67,8 +67,13 @@ public class ReadTestSupport implements KernelAPIReadTestSupport {
 
     @Override
     public Kernel kernelToTest() {
-        DependencyResolver resolver = ((GraphDatabaseAPI) this.db).getDependencyResolver();
+        DependencyResolver resolver = this.db.getDependencyResolver();
         return resolver.resolveDependency(Kernel.class);
+    }
+
+    @Override
+    public GraphDatabaseAPI dbToTest() {
+        return db;
     }
 
     @Override

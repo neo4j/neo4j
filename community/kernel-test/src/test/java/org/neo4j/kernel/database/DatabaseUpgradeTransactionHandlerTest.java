@@ -55,6 +55,7 @@ import org.neo4j.kernel.impl.api.KernelTransactions;
 import org.neo4j.kernel.impl.locking.LockManager;
 import org.neo4j.kernel.internal.event.DatabaseTransactionEventListeners;
 import org.neo4j.kernel.internal.event.InternalTransactionEventListener;
+import org.neo4j.kernel.internal.event.TxStateTransactionDataSnapshot;
 import org.neo4j.lock.Lock;
 import org.neo4j.logging.AssertableLogProvider;
 import org.neo4j.logging.LogAssertions;
@@ -293,8 +294,8 @@ class DatabaseUpgradeTransactionHandlerTest {
             try {
                 KernelTransaction mock = mock(KernelTransaction.class);
                 when(mock.getTransactionSequenceNumber()).thenReturn(txNbr);
-                Object state =
-                        listener.beforeCommit(mock(TransactionData.class), mock, mock(GraphDatabaseService.class));
+                Object state = listener.beforeCommit(
+                        mock(TxStateTransactionDataSnapshot.class), mock, mock(GraphDatabaseService.class));
                 KernelVersion currentKernelVersion = this.currentKernelVersion;
                 if (doSomeSleeping) {
                     // This sleep is an enabler for upgrade vs transactions race, makes this way more likely to trigger

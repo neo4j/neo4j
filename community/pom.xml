@@ -25,6 +25,8 @@
     <module>lock</module>
     <module>monitoring</module>
     <module>wal</module>
+    <module>block-storage-estimation</module>
+    <module>block-storage-engine</module>
     <module>record-storage-engine</module>
     <module>common</module>
     <module>configuration</module>

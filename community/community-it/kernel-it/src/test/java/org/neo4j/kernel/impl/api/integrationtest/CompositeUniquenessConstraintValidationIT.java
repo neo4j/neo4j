@@ -125,8 +125,8 @@ public class CompositeUniquenessConstraintValidationIT {
         transaction.schemaWrite().constraintDrop(constraintDescriptor, false);
         commit();
 
-        try (KernelTransaction tx =
-                kernel.beginTransaction(KernelTransaction.Type.IMPLICIT, LoginContext.AUTH_DISABLED)) {
+        try (KernelTransaction tx = db.beginTransaction(KernelTransaction.Type.IMPLICIT, LoginContext.AUTH_DISABLED)
+                .kernelTransaction()) {
             try (RelationshipScanCursor rels = tx.cursors().allocateRelationshipScanCursor(tx.cursorContext())) {
                 tx.dataRead().allRelationshipsScan(rels);
                 while (rels.next()) {
@@ -425,7 +425,8 @@ public class CompositeUniquenessConstraintValidationIT {
 
     private void newTransaction() throws KernelException {
         assertThat(transaction).as("tx already opened").isNull();
-        transaction = kernel.beginTransaction(KernelTransaction.Type.IMPLICIT, LoginContext.AUTH_DISABLED);
+        transaction = db.beginTransaction(KernelTransaction.Type.IMPLICIT, LoginContext.AUTH_DISABLED)
+                .kernelTransaction();
     }
 
     protected void commit() throws TransactionFailureException {
