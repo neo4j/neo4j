@@ -127,6 +127,9 @@ class LogFormatSelectionIT {
 
     @ParameterizedTest
     @MethodSource("formatSwitchAllowedAndDbName")
+    @SkipOnSpd(
+            reason = "SPD upgrades through raft, not on write. Covered by SpdUpgradeTransactionIT",
+            notes = {SkipOnSpd.Note.irrelevant})
     void upgradeToFuture(String dbName, boolean allowFormatSwitchOnUpgrade) throws IOException {
         LogFormat expectedFormat = allowFormatSwitchOnUpgrade
                 ? LogFormat.V10

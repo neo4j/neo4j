@@ -57,12 +57,16 @@ import org.neo4j.test.TestDatabaseManagementServiceBuilder;
 import org.neo4j.test.UpgradeTestUtil;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
+import org.neo4j.test.extension.SkipOnSpd;
 import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.files.TransactionLogFilesHelper;
 
 @Neo4jLayoutExtension
+@SkipOnSpd(
+        reason = "SPD upgrades through raft, not on write. Covered by SpdUpgradeTransactionIT",
+        notes = {SkipOnSpd.Note.irrelevant})
 public class LogFormatSwitchRecoveryIT {
     @Inject
     private DefaultFileSystemAbstraction fileSystem;

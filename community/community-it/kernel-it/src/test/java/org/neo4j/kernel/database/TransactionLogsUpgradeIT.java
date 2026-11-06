@@ -67,10 +67,14 @@ import org.neo4j.test.Race;
 import org.neo4j.test.TestDatabaseManagementServiceBuilder;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.Neo4jLayoutExtension;
+import org.neo4j.test.extension.SkipOnSpd;
 import org.neo4j.wal.LogPosition;
 import org.neo4j.wal.WALService;
 
 @Neo4jLayoutExtension
+@SkipOnSpd(
+        reason = "SPD upgrades through raft, not on write. Covered by SpdUpgradeTransactionIT",
+        notes = {SkipOnSpd.Note.irrelevant})
 class TransactionLogsUpgradeIT {
     @Inject
     protected DefaultFileSystemAbstraction fileSystem;
