@@ -69,6 +69,7 @@ public class AuthenticationTimeoutConnectionListener implements ConnectionListen
 
     @Override
     public void onRequestReceived(RequestMessage message) {
+        var timeoutHandler = this.timeoutHandler;
         if (timeoutHandler != null) {
             log.debug("[%s] Received request during authentication phase", this.connection.id());
             timeoutHandler.setRequestReceived(true);
