@@ -116,9 +116,6 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
     // println(result.table()) // (Left on purpose, enable to inspect result)
   }
 
-  // TODO
-  // write a test for the case where we have two single row inner buffers and one of them fails when the two are out of sync
-
   // Interactive test case
   test("debug me - one failed batch in the middle") {
     val params = TestCaseParameters(
@@ -372,6 +369,7 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
   // Constants
   val defaultNumberOfBatches: Int = 20 // sizeHint / 10
   val shortRetryTimeoutSeconds = 0.2
+  val longRetryTimeoutSeconds = 10.0
   val inputVarName = "i"
   val disjointByVarName = "j"
   val statusVarName = "s"
@@ -428,6 +426,23 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
       override def limitOnTop: Boolean = false
       override def nestedApply: Boolean = false
     }
+
+    case object UnionReducerOnTop extends QueryTemplate {
+      override def union: Boolean = true
+      override def reducerOnTop: Boolean = true
+    }
+
+    case object UnionWithErrorInSecondBranch extends QueryTemplate
+
+    case object UnionWithErrorInFilteredBranch extends QueryTemplate
+
+    case object UnionOfThree extends QueryTemplate
+
+    case object OrderedUnion extends QueryTemplate
+
+    case object ValueHashJoinWithErrorOnLhs extends QueryTemplate
+
+    case object ValueHashJoinWithErrorOnRhs extends QueryTemplate
   }
 
   sealed trait ApplyOrForeach
@@ -603,8 +618,12 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
       }
       val rows = resultTable.rows
       nResultRows.foreach { nExpectedRows =>
-        withClue("Expected number of rows: ") {
-          rows.size shouldBe nExpectedRows
+        val actual = rows.map(row => ValueUtils.asLongValue(row.head).longValue().toInt)
+        val expected = 0 until nExpectedRows
+        val missing = expected.diff(actual)
+        val extra = actual.diff(expected)
+        if (missing.nonEmpty || extra.nonEmpty) {
+          fail(s"Expected every input row exactly once, missing=$missing extra=$extra")
         }
       }
       rows.foreach { row =>
@@ -935,7 +954,7 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
     batchSize <- random.shuffle(batchSizesToTest).take(nBatchSizesToTest)
     morselSize <- if (isPipelined) random.shuffle(morselSizesToTest).take(nMorselSizesToTest) else Seq(1)
     disjointBy <- if (concurrency != Serial) disjointByValuesToTest else Seq(None)
-    query <- Seq(QueryTemplate.Simple, QueryTemplate.Complex, QueryTemplate.CartesianProduct) ++ (
+    query <- Seq(QueryTemplate.Simple, QueryTemplate.Complex, QueryTemplate.Union, QueryTemplate.CartesianProduct) ++ (
       if (useIndexedTransactionInput && applyOrForeach == ApplyOrForeach.Apply)
         Seq(QueryTemplate.ReducerOnRhs, QueryTemplate.ReducerOnTop)
       else
@@ -1110,22 +1129,117 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
     }
   }
 
+  // Several leaf pipelines in the transaction scope. In pipelined each leaf has its own single-row buffer
+  for {
+    query <- Seq(
+      QueryTemplate.Union,
+      QueryTemplate.UnionReducerOnTop,
+      QueryTemplate.UnionWithErrorInSecondBranch,
+      QueryTemplate.UnionWithErrorInFilteredBranch,
+      QueryTemplate.UnionOfThree,
+      QueryTemplate.OrderedUnion,
+      QueryTemplate.ValueHashJoinWithErrorOnLhs,
+      QueryTemplate.ValueHashJoinWithErrorOnRhs
+    )
+    applyOrForeach <- Seq(ApplyOrForeach.Apply, ApplyOrForeach.Foreach)
+    (batchSize, morselSize) <-
+      if (isPipelined) Seq((1, 1), (2, 1), (2, 3), (10, 3))
+      else Seq((1, 1), (2, 1), (10, 1))
+    params = TestCaseParameters(
+      concurrency = Serial,
+      onErrorBehaviour = OnErrorRetryThenFail,
+      applyOrForeach = applyOrForeach,
+      reportStatus = false,
+      batchSize = batchSize,
+      morselSize = morselSize,
+      query = query
+    )
+  } yield {
+    val nBatches = 5
+
+    test(
+      s"Transaction retry of several leaf pipelines should succeed when two errors in one batch in the middle: $params"
+    ) {
+      val config = TestCaseConfig.withErrors(
+        params,
+        nBatches,
+        longRetryTimeoutSeconds,
+        errorsForBatch = (b: Int) => if (b == nBatches / 2) 2 else 0
+      )
+      TestCaseExpectation.expectNoFailedBatchesAtLeastOneRetry(config).verify(runTest(config))
+    }
+
+    test(s"Transaction retry of several leaf pipelines should succeed when a single error in every batch: $params") {
+      val config = TestCaseConfig.withErrors(
+        params,
+        nBatches,
+        longRetryTimeoutSeconds,
+        errorsForBatch = (_: Int) => 1
+      )
+      TestCaseExpectation.expectNoFailedBatchesAtLeastOneRetry(config).verify(runTest(config))
+    }
+  }
+
+  // A retried batch that starts inside an input morsel from which a filter has removed rows
+  for {
+    query <- Seq(QueryTemplate.Simple, QueryTemplate.Union)
+    applyOrForeach <- Seq(ApplyOrForeach.Apply, ApplyOrForeach.Foreach)
+    (batchSize, errorRow) <- Seq((2, 5), (1, 1), (1, 3))
+    params = TestCaseParameters(
+      concurrency = Serial,
+      onErrorBehaviour = OnErrorRetryThenFail,
+      applyOrForeach = applyOrForeach,
+      reportStatus = false,
+      batchSize = batchSize,
+      morselSize = 4,
+      query = query
+    )
+  } yield {
+    test(
+      s"Transaction retry should replay every filtered input row when a batch starting inside a morsel is retried: $params, errorRow=$errorRow"
+    ) {
+      val nInputRows = 24
+      val filteredRows = (0 until nInputRows).filter(_ % 4 != 2)
+      val probe = new ErrorInjectionProbe(
+        nInputRows,
+        (row: Int) => if (row == errorRow) 1 else 0,
+        (_: Int) => 0L,
+        getRowNumberByVariable(inputVarName),
+        TestTransientErrorFactory
+      )
+      val logicalQuery =
+        planTransaction(new LogicalQueryBuilder(this).produceResults(inputVarName), params, longRetryTimeoutSeconds)
+          .planIf(params.query.union)(_
+            .|.union()
+            .|.|.limit(0)
+            .|.|.unwind(s"u0 as $inputVarName")
+            .|.|.aggregation(Seq.empty, Seq(s"COLLECT($inputVarName) AS u0"))
+            .|.|.argument(inputVarName))
+          .|.prober(probe)
+          .|.planAny(innerInputLeaf)
+          .filter(s"$inputVarName % 4 <> 2")
+          .nonFuseable()
+          .input(variables = Seq(inputVarName))
+          .build(readOnly = false)
+      setMorselSize(params.morselSize)
+
+      execute(logicalQuery, runtime, createInput(nInputRows)) should beColumns(inputVarName)
+        .withRows(singleColumn(filteredRows))
+        .withPartialStatistics(
+          // The matcher also counts the outer transaction
+          transactionsCommitted = (filteredRows.size + batchSize - 1) / batchSize + 1,
+          transactionsRolledBack = 1
+        )
+    }
+  }
+
   def runTest(config: TestCaseConfig): RecordingRuntimeResult = {
     val input = createInput(config.nRows, config.params.disjointByEnabled)
     val query = createTestQueryWithInput(config)
     val parametersClue =
       s"Test parameters:\nval params = ${config.params.codeString}\nval nBatches = ${config.nBatches}\nval retryTimeoutSeconds = ${config.retryTimeoutSeconds}\n\n"
     println(parametersClue)
-    getConfig.setDynamicByUser[Integer](
-      GraphDatabaseInternalSettings.cypher_pipelined_batch_size_big,
-      config.params.morselSize,
-      getClass.getSimpleName
-    )
-    getConfig.setDynamicByUser[Integer](
-      GraphDatabaseInternalSettings.cypher_pipelined_batch_size_small,
-      config.params.morselSize,
-      getClass.getSimpleName
-    )
+    setMorselSize(config.params.morselSize)
     val result = executeQuery(
       query,
       runtime,
@@ -1133,6 +1247,19 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
       queryConfig = queryRuntimeConfigFor(config.params)
     )
     result
+  }
+
+  private def setMorselSize(morselSize: Int): Unit = {
+    getConfig.setDynamicByUser[Integer](
+      GraphDatabaseInternalSettings.cypher_pipelined_batch_size_big,
+      morselSize,
+      getClass.getSimpleName
+    )
+    getConfig.setDynamicByUser[Integer](
+      GraphDatabaseInternalSettings.cypher_pipelined_batch_size_small,
+      morselSize,
+      getClass.getSimpleName
+    )
   }
 
   private def queryRuntimeConfigFor(params: TestCaseParameters): QueryRuntimeConfig =
@@ -1194,37 +1321,84 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
 
   def createTestQueryWithInput(config: TestCaseConfig): LogicalQuery = {
     val params = config.params
-    val retryParams = if (hasRetry(params.onErrorBehaviour)) {
-      Some(InTransactionsRetryParameters(timeout = Some(literalFloat(config.retryTimeoutSeconds)))(pos))
-    } else {
-      None
-    }
     val reportAs = if (params.reportStatus) Some(statusVarName) else None
     val resultColumns = Seq(inputVarName) ++ reportAs
     val inputVars = if (params.disjointByEnabled) Seq(inputVarName, disjointByVarName) else Seq(inputVarName)
-    val disjointByExprs = if (params.disjointByEnabled) Seq(disjointByVarName) else Seq.empty
-    val qt = config.params.query
-    config.params.applyOrForeach match {
-      case ApplyOrForeach.Apply =>
-        new LogicalQueryBuilder(this)
-          .produceResults(resultColumns: _*)
-          .planIf(qt.reducerOnTop && reportAs.isEmpty)(_
-            .unwind(s"l2 as $inputVarName")
-            .aggregation(Seq.empty, Seq(s"COLLECT($inputVarName) AS l2")))
-          .planIf(qt.reducerOnTop && reportAs.isDefined)(_
-            .projection(s"row.input AS $inputVarName", s"row.status AS $statusVarName")
-            .unwind(s"rows as row")
-            .aggregation(Seq.empty, Seq(s"COLLECT({input: $inputVarName, status: $statusVarName}) AS rows")))
-          .planIf(qt.limitOnTop)(_.limit(Int.MaxValue))
-          .prober(config.outputProbe)
-          .transactionApply(
-            batchSize = params.batchSize,
-            concurrency = params.concurrency,
-            onErrorBehaviour = params.onErrorBehaviour,
-            maybeReportAs = reportAs,
-            maybeRetryParameters = retryParams,
-            effectiveDisjointBy = disjointByExprs
-          )
+    val qt = params.query
+    val beforeTransaction = new LogicalQueryBuilder(this)
+      .produceResults(resultColumns: _*)
+      .planIf(qt.reducerOnTop && reportAs.isEmpty)(_
+        .unwind(s"l2 as $inputVarName")
+        .aggregation(Seq.empty, Seq(s"COLLECT($inputVarName) AS l2")))
+      .planIf(qt.reducerOnTop && reportAs.isDefined)(_
+        .projection(s"row.input AS $inputVarName", s"row.status AS $statusVarName")
+        .unwind(s"rows as row")
+        .aggregation(Seq.empty, Seq(s"COLLECT({input: $inputVarName, status: $statusVarName}) AS rows")))
+      .planIf(qt.limitOnTop)(_.limit(Int.MaxValue))
+      .prober(config.outputProbe)
+    val transaction = planTransaction(beforeTransaction, params, config.retryTimeoutSeconds)
+    val innerProbe = config.innerProbe
+    val withRhs = qt match {
+      case QueryTemplate.CartesianProduct =>
+        transaction
+          .planIf(params.applyOrForeach == ApplyOrForeach.Apply)(_
+            .|.unwind(s"l1 as $inputVarName")
+            .|.aggregation(Seq.empty, Seq(s"COLLECT(DISTINCT $inputVarName) AS l1")))
+          .|.prober(innerProbe)
+          .|.cartesianProduct()
+          .|.|.prober(config.cartesianProductRhsProbe)
+          .|.|.planAny(innerInputLeaf)
+          .|.unwind("range(1, 3) AS k")
+          .|.argument()
+      case QueryTemplate.UnionWithErrorInSecondBranch =>
+        transaction
+          .|.union()
+          .|.|.prober(innerProbe)
+          .|.|.argument(inputVarName)
+          .|.limit(0)
+          .|.unwind(s"u0 AS $inputVarName")
+          .|.aggregation(Seq.empty, Seq(s"COLLECT($inputVarName) AS u0"))
+          .|.argument(inputVarName)
+      case QueryTemplate.UnionWithErrorInFilteredBranch =>
+        transaction
+          .|.union()
+          .|.|.filter("false")
+          .|.|.prober(innerProbe)
+          .|.|.argument(inputVarName)
+          .|.argument(inputVarName)
+      case QueryTemplate.UnionOfThree =>
+        transaction
+          .|.union()
+          .|.|.limit(0)
+          .|.|.argument(inputVarName)
+          .|.union()
+          .|.|.filter("false")
+          .|.|.argument(inputVarName)
+          .|.prober(innerProbe)
+          .|.argument(inputVarName)
+      case QueryTemplate.OrderedUnion =>
+        transaction
+          .|.orderedUnion(s"$inputVarName ASC")
+          .|.|.filter("false")
+          .|.|.argument(inputVarName)
+          .|.prober(innerProbe)
+          .|.argument(inputVarName)
+      case QueryTemplate.ValueHashJoinWithErrorOnLhs =>
+        transaction
+          .|.valueHashJoin(s"$inputVarName = k")
+          .|.|.projection(s"$inputVarName + 0 AS k")
+          .|.|.argument(inputVarName)
+          .|.prober(innerProbe)
+          .|.argument(inputVarName)
+      case QueryTemplate.ValueHashJoinWithErrorOnRhs =>
+        transaction
+          .|.valueHashJoin(s"$inputVarName = k")
+          .|.|.projection(s"$inputVarName + 0 AS k")
+          .|.|.prober(innerProbe)
+          .|.|.argument(inputVarName)
+          .|.argument(inputVarName)
+      case _ =>
+        transaction
           .planIf(qt.reducerOnRhs)(_
             .|.unwind(s"l1 as $inputVarName")
             .|.aggregation(Seq.empty, Seq(s"COLLECT($inputVarName) AS l1")))
@@ -1244,47 +1418,46 @@ abstract class TransactionRetryTestBase[CONTEXT <: RuntimeContext](
             .|.|.unwind(s"u0 as $inputVarName")
             .|.|.aggregation(Seq.empty, Seq(s"COLLECT($inputVarName) AS u0"))
             .|.|.argument(inputVarName))
-          .planIf(qt.cartesianProduct)(_
-            .|.unwind(s"l1 as $inputVarName")
-            .|.aggregation(Seq.empty, Seq(s"COLLECT(DISTINCT $inputVarName) AS l1"))
-            .|.prober(config.innerProbe)
-            .|.cartesianProduct()
-            .|.|.prober(config.cartesianProductRhsProbe)
-            .|.|.planAny(innerInputLeaf)
-            .|.unwind("range(1, 3) AS k")
-            .|.argument())
-          .planIf(!qt.cartesianProduct)(_
-            .|.prober(config.innerProbe)
-            .|.planAny(innerInputLeaf))
-          .prober(config.inputProbe)
-          .input(variables = inputVars)
-          .build(readOnly = false)
+          .|.prober(innerProbe)
+          .|.planAny(innerInputLeaf)
+    }
+    withRhs
+      .prober(config.inputProbe)
+      .input(variables = inputVars)
+      .build(readOnly = false)
+  }
 
+  private def planTransaction(
+    builder: LogicalQueryBuilder,
+    params: TestCaseParameters,
+    retryTimeoutSeconds: Double
+  ): LogicalQueryBuilder = {
+    val retryParams = if (hasRetry(params.onErrorBehaviour)) {
+      Some(InTransactionsRetryParameters(timeout = Some(literalFloat(retryTimeoutSeconds)))(pos))
+    } else {
+      None
+    }
+    val reportAs = if (params.reportStatus) Some(statusVarName) else None
+    val disjointByExprs = if (params.disjointByEnabled) Seq(disjointByVarName) else Seq.empty
+    params.applyOrForeach match {
+      case ApplyOrForeach.Apply =>
+        builder.transactionApply(
+          batchSize = params.batchSize,
+          concurrency = params.concurrency,
+          onErrorBehaviour = params.onErrorBehaviour,
+          maybeReportAs = reportAs,
+          maybeRetryParameters = retryParams,
+          effectiveDisjointBy = disjointByExprs
+        )
       case ApplyOrForeach.Foreach =>
-        new LogicalQueryBuilder(this)
-          .produceResults(resultColumns: _*)
-          .prober(config.outputProbe)
-          .transactionForeach(
-            batchSize = params.batchSize,
-            concurrency = params.concurrency,
-            onErrorBehaviour = params.onErrorBehaviour,
-            maybeReportAs = reportAs,
-            maybeRetryParameters = retryParams,
-            effectiveDisjointBy = disjointByExprs
-          )
-          .planIf(qt.cartesianProduct)(_
-            .|.prober(config.innerProbe)
-            .|.cartesianProduct()
-            .|.|.prober(config.cartesianProductRhsProbe)
-            .|.|.planAny(innerInputLeaf)
-            .|.unwind("range(1, 3) AS k")
-            .|.argument())
-          .planIf(!qt.cartesianProduct)(_
-            .|.prober(config.innerProbe)
-            .|.planAny(innerInputLeaf))
-          .prober(config.inputProbe)
-          .input(variables = inputVars)
-          .build(readOnly = false)
+        builder.transactionForeach(
+          batchSize = params.batchSize,
+          concurrency = params.concurrency,
+          onErrorBehaviour = params.onErrorBehaviour,
+          maybeReportAs = reportAs,
+          maybeRetryParameters = retryParams,
+          effectiveDisjointBy = disjointByExprs
+        )
     }
   }
 
