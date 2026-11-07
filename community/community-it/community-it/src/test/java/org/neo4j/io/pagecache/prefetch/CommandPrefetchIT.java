@@ -20,6 +20,7 @@
 package org.neo4j.io.pagecache.prefetch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.neo4j.configuration.GraphDatabaseSettings.page_cahe_prefetch;
 import static org.neo4j.test.extension.SkipOnSpd.Note.incompatible;
 
 import java.nio.file.Path;
@@ -28,7 +29,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.neo4j.collection.Dependencies;
-import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.graphdb.GraphDatabaseService;
 import org.neo4j.graphdb.Node;
 import org.neo4j.graphdb.RelationshipType;
@@ -60,7 +60,7 @@ class CommandPrefetchIT {
     void configure(TestDatabaseManagementServiceBuilder builder) {
         prefetcher = new TestPrefetcher();
         builder.setExternalDependencies(Dependencies.dependenciesOf(prefetcher));
-        builder.setConfig(GraphDatabaseInternalSettings.prefetch_on_commit, true);
+        builder.setConfig(page_cahe_prefetch, true);
     }
 
     @Test

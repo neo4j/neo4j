@@ -24,6 +24,7 @@ import static org.neo4j.configuration.GraphDatabaseInternalSettings.duplication_
 import static org.neo4j.configuration.GraphDatabaseSettings.filewatcher_enabled;
 import static org.neo4j.configuration.GraphDatabaseSettings.memory_tracking;
 import static org.neo4j.configuration.GraphDatabaseSettings.memory_transaction_global_max_size;
+import static org.neo4j.configuration.GraphDatabaseSettings.page_cahe_prefetch;
 import static org.neo4j.io.pagecache.context.FixedVersionContextSupplier.EMPTY_CONTEXT_SUPPLIER;
 import static org.neo4j.kernel.lifecycle.LifecycleAdapter.onInit;
 import static org.neo4j.logging.log4j.LogConfig.createLoggerFromXmlConfig;
@@ -301,7 +302,7 @@ public class GlobalModule {
     }
 
     private PagePrefetcher createPrefetcher() {
-        if (globalConfig.get(GraphDatabaseInternalSettings.prefetch_on_commit)) {
+        if (globalConfig.get(page_cahe_prefetch)) {
             return PagePrefetcherFactory.getInstance()
                     .create(
                             pageCache,

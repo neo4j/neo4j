@@ -1130,6 +1130,11 @@ public class GraphDatabaseSettings implements SettingsDeclaration {
                     "dbms.routing.driver.connection.connect_timeout", DURATION, ofSeconds(5))
             .build();
 
+    @Description(
+            "Enable background prefetching of pages affected by transaction commands before executing them. This may introduce a small overhead for stores that are fully resident in the page cache.")
+    public static final Setting<Boolean> page_cahe_prefetch =
+            newBuilder("dbms.memory.pagecache.prefetch_enabled", BOOL, true).build();
+
     @Description("Anonymous Usage Data reporting.")
     public static final Setting<Boolean> udc_enabled =
             newBuilder("dbms.usage_report.enabled", BOOL, true).build();

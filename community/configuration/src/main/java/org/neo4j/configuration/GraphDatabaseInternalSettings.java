@@ -2123,11 +2123,6 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .build();
 
     @Internal
-    @Description("Enable background prefetch of the pages affected by transaction commands before applying them")
-    public static final Setting<Boolean> prefetch_on_commit =
-            newBuilder("internal.dbms.prefetch_on_commit", BOOL, false).build();
-
-    @Internal
     @Description("Indicates that the application is running within an Aura environment.")
     public static final Setting<Boolean> enable_aura_profile =
             newBuilder("internal.dbms.enable_aura_profile", BOOL, false).build();

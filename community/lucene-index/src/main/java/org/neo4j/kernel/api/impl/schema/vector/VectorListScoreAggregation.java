@@ -25,8 +25,8 @@ public enum VectorListScoreAggregation {
     SINGLE_BEST_MATCH,
     /// The arithmetic mean of all matching vectors is used for the entity scoring, giving more weight to the overall
     /// quality of any matches.
-    /// An entity with consistent mid-quality matches can outscore another entity with an high-quality match, but also
-    /// a lot of low-quality matches as well.
+    /// An entity with consistent mid-quality matches can outscore another entity with an high-quality match, but
+    /// also a lot of low-quality matches as well.
     ARITHMETIC_MEAN,
     /// The combined scores of all matching vectors are used for the entity scoring, giving more weight to the number
     /// of matches.

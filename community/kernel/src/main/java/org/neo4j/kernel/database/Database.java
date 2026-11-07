@@ -23,6 +23,7 @@ import static java.lang.String.format;
 import static java.util.Objects.requireNonNull;
 import static org.apache.commons.lang3.ArrayUtils.EMPTY_LONG_ARRAY;
 import static org.neo4j.configuration.GraphDatabaseSettings.memory_transaction_database_max_size;
+import static org.neo4j.configuration.GraphDatabaseSettings.page_cahe_prefetch;
 import static org.neo4j.function.Predicates.alwaysTrue;
 import static org.neo4j.function.ThrowingAction.executeAll;
 import static org.neo4j.internal.helpers.collection.Iterators.asList;
@@ -1232,7 +1233,7 @@ public class Database extends AbstractDatabase {
                 readOnlyDatabaseChecker,
                 databaseConfig.get(GraphDatabaseInternalSettings.out_of_disk_space_protection),
                 commandCommitListeners,
-                !isSystem() && databaseConfig.get(GraphDatabaseInternalSettings.prefetch_on_commit),
+                !isSystem() && databaseConfig.get(page_cahe_prefetch),
                 internalLogProvider);
         var rollbackProcess =
                 commitProcessFactory.createRollbackProcess(storageEngine, logsModule.getLogicalTransactionStore());
