@@ -156,6 +156,7 @@ import org.neo4j.cypher.internal.logical.plans.PartitionedUndirectedRelationship
 import org.neo4j.cypher.internal.logical.plans.PartitionedUndirectedUnionRelationshipTypesScan
 import org.neo4j.cypher.internal.logical.plans.PartitionedUnionNodeByLabelsScan
 import org.neo4j.cypher.internal.logical.plans.PartitionedUnwindCollection
+import org.neo4j.cypher.internal.logical.plans.PipelineBreaker
 import org.neo4j.cypher.internal.logical.plans.Prober
 import org.neo4j.cypher.internal.logical.plans.ProcedureCall
 import org.neo4j.cypher.internal.logical.plans.ProduceResult
@@ -1600,6 +1601,9 @@ case class InterpretedPipeMapper(
         EmptyResultPipe(source)(id = id)
 
       case NonFuseable(_) =>
+        TestPipe(source)(id = id)
+
+      case PipelineBreaker(_, None) =>
         TestPipe(source)(id = id)
 
       case InjectCompilationError(_) =>

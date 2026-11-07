@@ -133,6 +133,7 @@ import org.neo4j.cypher.internal.logical.plans.PartitionedUndirectedRelationship
 import org.neo4j.cypher.internal.logical.plans.PartitionedUndirectedUnionRelationshipTypesScan
 import org.neo4j.cypher.internal.logical.plans.PartitionedUnionNodeByLabelsScan
 import org.neo4j.cypher.internal.logical.plans.PartitionedUnwindCollection
+import org.neo4j.cypher.internal.logical.plans.PipelineBreaker
 import org.neo4j.cypher.internal.logical.plans.Prober
 import org.neo4j.cypher.internal.logical.plans.ProduceResult
 import org.neo4j.cypher.internal.logical.plans.Projection
@@ -2061,6 +2062,7 @@ class SlottedPipeMapper(
         _: ErrorPlan |
         _: Skip |
         _: NonFuseable |
+        _: PipelineBreaker |
         _: InjectCompilationError |
         _: Prober =>
         fallback.onOneChildPlan(plan, source)

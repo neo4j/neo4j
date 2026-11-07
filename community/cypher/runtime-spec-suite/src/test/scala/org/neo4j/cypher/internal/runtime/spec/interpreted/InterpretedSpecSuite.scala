@@ -368,7 +368,9 @@ class InterpretedNodeIndexEndsWithScanTest
 
 class InterpretedNodeIndexSeekTest
     extends NodeIndexSeekTestBase(COMMUNITY.EDITION, CommunityInterpretedRuntime, SIZE_HINT)
-    with NodeLockingUniqueIndexSeekTestBase[CommunityRuntimeContext]
+
+class InterpretedNodeLockingUniqueIndexSeekTest
+    extends NodeLockingUniqueIndexSeekTestBase(COMMUNITY.EDITION, CommunityInterpretedRuntime, SIZE_HINT)
 
 class InterpretedRemoteNodeIndexSeekCompatibilityTest
     extends NodeIndexSeekTestBase(COMMUNITY.EDITION, CommunityInterpretedRuntime, SIZE_HINT)

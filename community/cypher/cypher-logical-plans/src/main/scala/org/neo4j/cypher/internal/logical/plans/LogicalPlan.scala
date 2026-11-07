@@ -61,7 +61,6 @@ import org.neo4j.cypher.internal.logical.plans.FindShortestPaths.SameNodeMode
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan.VERBOSE_TO_STRING
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan.safeGet
 import org.neo4j.cypher.internal.logical.plans.Prober.FlowProbe
-import org.neo4j.cypher.internal.logical.plans.Prober.NoopFlowProbe
 import org.neo4j.cypher.internal.logical.plans.Prober.Probe
 import org.neo4j.cypher.internal.logical.plans.StatefulShortestPath.LengthBounds
 import org.neo4j.cypher.internal.logical.plans.StatefulShortestPath.Mapping
@@ -4906,8 +4905,7 @@ case class PreserveOrder(override val source: LogicalPlan)(implicit idGen: IdGen
  *
  * NOTE: This plan is only for testing
  */
-case class PipelineBreaker(override val source: LogicalPlan, flowProbe: FlowProbe = NoopFlowProbe)(implicit
-  idGen: IdGen)
+case class PipelineBreaker(override val source: LogicalPlan, flowProbe: Option[FlowProbe] = None)(implicit idGen: IdGen)
     extends LogicalUnaryPlan(idGen) with TestOnlyPlan {
 
   override def withLhs(newLHS: LogicalPlan)(idGen: IdGen): LogicalUnaryPlan = copy(source = newLHS)(idGen)

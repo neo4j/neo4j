@@ -47,10 +47,14 @@ import org.neo4j.cypher.internal.runtime.spec.RowsMatcher
 import org.neo4j.cypher.internal.runtime.spec.RuntimeSpecSuiteTestSuite
 import org.neo4j.cypher.internal.runtime.spec.RuntimeTestSupport
 import org.neo4j.cypher.result.QueryProfile
+import org.neo4j.internal.kernel.api.PropertyIndexQuery
+import org.neo4j.kernel.impl.locking.ResourceIds
 import org.neo4j.kernel.impl.util.ValueUtils
 import org.neo4j.lock.LockType
 import org.neo4j.lock.ResourceType
+import org.neo4j.token.api.TokenConstants
 import org.neo4j.values.AnyValue
+import org.neo4j.values.storable.Values
 import org.neo4j.values.virtual.ListValue
 import org.scalactic.Equality
 import org.scalactic.TolerantNumerics
@@ -362,6 +366,74 @@ trait RuntimeResultMatchers[CONTEXT <: RuntimeContext] {
         rawFailureMessage = s"expected ${expectedResourceType.name} locked=$expectedLocked but was $actualLocked",
         rawNegatedFailureMessage = ""
       )
+    }
+  }
+
+  /**
+   * Matches when the lock manager holds exactly these INDEX_ENTRY locks.
+   * Ignores other resource types.
+   * Keys list property values in index order.
+   */
+  def haveIndexEntryLocks(label: String, locks: (Seq[(String, Any)], LockType)*): IndexEntryLockMatcher =
+    new IndexEntryLockMatcher(locks.map { case (key, lockType) =>
+      ExpectedIndexEntryLock(indexEntryResourceId(label, key), lockType, describeIndexEntry(label, key))
+    })
+
+  /**
+   * The INDEX_ENTRY resource id of an exact key.
+   * Properties are listed in index order.
+   */
+  def indexEntryResourceId(label: String, key: Seq[(String, Any)]): Long = {
+    val tokenRead = runtimeTestSupport.tx.kernelTransaction().tokenRead()
+    val labelId = tokenRead.nodeLabel(label)
+    if (labelId == TokenConstants.NO_TOKEN) {
+      throw new IllegalArgumentException(
+        s"No token for label $label in INDEX_ENTRY key ${describeIndexEntry(label, key)}"
+      )
+    }
+    val predicates = key.map { case (property, value) =>
+      val propertyKeyId = tokenRead.propertyKey(property)
+      if (propertyKeyId == TokenConstants.NO_TOKEN) {
+        throw new IllegalArgumentException(
+          s"No token for property $property in INDEX_ENTRY key ${describeIndexEntry(label, key)}"
+        )
+      }
+      PropertyIndexQuery.exact(propertyKeyId, value)
+    }
+    ResourceIds.indexEntryResourceId(labelId, predicates: _*)
+  }
+
+  def heldIndexEntryLocks(): Set[(Long, LockType)] = {
+    val actualLockList = ArrayBuffer.empty[(Long, LockType)]
+    runtimeTestSupport.locks.accept(
+      (lockType: LockType, resourceType: ResourceType, _: Long, resourceId: Long, _: String, _: Long, _: Long) =>
+        if (resourceType == ResourceType.INDEX_ENTRY) actualLockList.append((resourceId, lockType))
+    )
+    actualLockList.toSet
+  }
+
+  private def describeIndexEntry(label: String, key: Seq[(String, Any)]): String =
+    key.map { case (p, v) => s"$p = ${Values.of(v).prettyPrint()}" }.mkString(s"$label(", ", ", ")")
+
+  case class ExpectedIndexEntryLock(resourceId: Long, lockType: LockType, keyDescription: String)
+
+  class IndexEntryLockMatcher(expectedLocks: Seq[ExpectedIndexEntryLock]) extends Matcher[Unit] {
+
+    override def apply(left: Unit): MatchResult = {
+      val actualLocked = heldIndexEntryLocks()
+      val expectedLocked = expectedLocks.map(lock => (lock.resourceId, lock.lockType)).toSet
+      MatchResult(
+        matches = actualLocked == expectedLocked,
+        rawFailureMessage = s"expected INDEX_ENTRY locks ${render(expectedLocked)} but was ${render(actualLocked)}",
+        rawNegatedFailureMessage = ""
+      )
+    }
+
+    private def render(locks: Set[(Long, LockType)]): String = {
+      val keys = expectedLocks.map(lock => lock.resourceId -> lock.keyDescription).toMap
+      locks.toSeq.sortBy(_._1).map { case (resourceId, lockType) =>
+        s"${keys.getOrElse(resourceId, "<unexpected key>")} $lockType (resource $resourceId)"
+      }.mkString("[", ", ", "]")
     }
   }
 
