@@ -580,7 +580,7 @@ class BlockPrefetchingTransactionApplierTest {
             relationships.denseEdge = true;
             relationships.denseRelationships = HeapTrackingArrayList.newArrayList(relationships.memoryTracker);
             relationships.denseRelationships.add(new RelationshipsCommand.DenseRelationship(
-                    0, 1, 2, true, Mode.CREATE, EMPTY_BYTE_ARRAY, false, null));
+                    0, 1, 2, true, Mode.CREATE, EMPTY_BYTE_ARRAY, false, null, false, null));
             applier.handle(relationships);
         }
 
@@ -607,7 +607,7 @@ class BlockPrefetchingTransactionApplierTest {
             var relationships = relsCommand(Mode.UPDATE, nodeId);
             relationships.denseRelationships = HeapTrackingArrayList.newArrayList(relationships.memoryTracker);
             relationships.denseRelationships.add(new RelationshipsCommand.DenseRelationship(
-                    1, 2, 3, true, denseRelationshipMode, EMPTY_BYTE_ARRAY, false, null));
+                    1, 2, 3, true, denseRelationshipMode, EMPTY_BYTE_ARRAY, false, null, false, null));
             applier.handle(relationships);
         }
 

@@ -77,7 +77,7 @@ public enum KernelVersion {
     V2026_08(32), // 2026_08. UUID types
     V2026_10(33), // 2026_10. Consensus index of the last closed batch in checkpoint entries
     V2026_11(34), // 2026_11. Checksum and consensus index in checkpoint entries belong to the last closed batch, also
-    // MVCC x1 ghost writes
+    // MVCC x1 ghost writes, and before state for dense relationships
 
     // An unreleased future version.
     // This version is meant to be used when developing a new feature

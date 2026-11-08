@@ -677,11 +677,27 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
             return switch (denseRelationship.mode) {
                 // Either a new relationship or a relationship moved from sparse to dense.
                 case CREATE -> {
-                    createOrUpdateDenseRelationship(nodeId, version, denseRelationship, true, command, denseUpdater);
+                    createOrUpdateDenseRelationship(
+                            nodeId,
+                            version,
+                            denseRelationship,
+                            denseRelationship.data,
+                            denseRelationship.propertiesOffloaded,
+                            true,
+                            command,
+                            denseUpdater);
                     yield 1;
                 }
                 case UPDATE -> {
-                    createOrUpdateDenseRelationship(nodeId, version, denseRelationship, false, command, denseUpdater);
+                    createOrUpdateDenseRelationship(
+                            nodeId,
+                            version,
+                            denseRelationship,
+                            denseRelationship.data,
+                            denseRelationship.propertiesOffloaded,
+                            false,
+                            command,
+                            denseUpdater);
                     yield 0;
                 }
                 case DELETE -> {
@@ -794,12 +810,26 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
             }
             case UPDATE -> {
                 createOrUpdateDenseRelationship(
-                        command.nodeId, version, denseRelationship, false, command, denseUpdater);
+                        command.nodeId,
+                        version,
+                        denseRelationship,
+                        denseRelationship.beforeData,
+                        denseRelationship.beforePropertiesOffloaded,
+                        false,
+                        command,
+                        denseUpdater);
                 yield 0;
             }
             case DELETE -> {
                 createOrUpdateDenseRelationship(
-                        command.nodeId, version, denseRelationship, true, command, denseUpdater);
+                        command.nodeId,
+                        version,
+                        denseRelationship,
+                        denseRelationship.data,
+                        denseRelationship.propertiesOffloaded,
+                        true,
+                        command,
+                        denseUpdater);
                 yield -1;
             }
         });
@@ -919,14 +949,14 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
             long nodeId,
             BlockFormatVersion version,
             RelationshipsCommand.DenseRelationship denseRelationship,
+            byte[] properties,
+            boolean propertiesOffloaded,
             boolean create,
             RelationshipsCommand command,
             DenseRelationshipUpdater denseUpdater)
             throws IOException {
         // Creare or update the relationship
-        var data = denseRelationship.data != null
-                ? BlockByteBuffer.wrap(denseRelationship.data)
-                : BlockByteBuffer.allocate(0);
+        var data = properties != null ? BlockByteBuffer.wrap(properties) : BlockByteBuffer.EMPTY;
         denseUpdater.insertRelationship(
                 denseRelationship.compactRelationshipId,
                 nodeId,
@@ -935,7 +965,7 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
                 denseRelationship.outgoing,
                 version,
                 data,
-                denseRelationship.propertiesOffloaded);
+                propertiesOffloaded);
         // Retrieve "external" relationship id
         var relationshipId = denseRelationship.relationshipId(nodeId);
         // Maintain mapped relationship ids

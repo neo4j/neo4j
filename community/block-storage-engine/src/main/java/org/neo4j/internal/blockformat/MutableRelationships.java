@@ -737,9 +737,20 @@ public class MutableRelationships {
                 Mode mode,
                 byte[] data,
                 boolean propertiesOffloaded,
+                byte[] beforeData,
+                boolean beforePropertiesOffloaded,
                 DenseRelationship.IndexData indexData) {
             DenseRelationship denseRelationship = new DenseRelationship(
-                    type, otherNodeId, compactRelationshipId, outgoing, mode, data, propertiesOffloaded, indexData);
+                    type,
+                    otherNodeId,
+                    compactRelationshipId,
+                    outgoing,
+                    mode,
+                    data,
+                    propertiesOffloaded,
+                    beforeData,
+                    beforePropertiesOffloaded,
+                    indexData);
             long heapMemorySize = denseRelationship.heapMemorySize(false);
             memoryTracker.allocateHeap(heapMemorySize);
             denseRelationshipsHeapMemorySize += heapMemorySize;
@@ -763,38 +774,64 @@ public class MutableRelationships {
                     Mode.CREATE,
                     data,
                     propertiesOffloaded,
+                    null,
+                    false,
                     indexData);
         }
 
-        void updateDense(
-                int type,
-                long otherNodeId,
-                long relationshipId,
-                boolean outgoing,
-                byte[] data,
-                boolean propertiesOffloaded,
-                DenseRelationship.IndexData indexData) {
-            long compactRelationshipId = RelationshipId.toCompact(relationshipId);
+        private void updateDense(Relationship updated, byte[] beforeData, boolean beforePropertiesOffloaded) {
             trackDenseRelationship(
-                    type,
-                    otherNodeId,
-                    compactRelationshipId,
-                    outgoing,
+                    updated.type,
+                    updated.otherNodeId,
+                    RelationshipId.toCompact(updated.relationshipId),
+                    updated.outgoing,
                     Mode.UPDATE,
-                    data,
-                    propertiesOffloaded,
-                    indexData);
+                    updated.getMergedProperties(),
+                    updated.propertiesOffloaded,
+                    beforeData,
+                    beforePropertiesOffloaded,
+                    denseIndexDataIfNeeded(updated));
         }
 
-        void deleteDense(
-                int type,
-                long otherNodeId,
-                long relationshipId,
-                boolean outgoing,
-                DenseRelationship.IndexData indexData) {
-            long compactRelationshipId = RelationshipId.toCompact(relationshipId);
+        private void deleteDense(Relationship deleted, byte[] beforeData, boolean beforePropertiesOffloaded) {
             trackDenseRelationship(
-                    type, otherNodeId, compactRelationshipId, outgoing, Mode.DELETE, null, false, indexData);
+                    deleted.type,
+                    deleted.otherNodeId,
+                    RelationshipId.toCompact(deleted.relationshipId),
+                    deleted.outgoing,
+                    Mode.DELETE,
+                    beforeData,
+                    beforePropertiesOffloaded,
+                    null,
+                    false,
+                    denseIndexDataIfNeeded(deleted));
+        }
+
+        private void changeExistingDense(Relationship relationship) {
+            boolean deleted = relationship.state == MutationState.DELETED;
+            boolean multiversion = serializationContext.multiversion();
+            byte[] beforeData = null;
+            boolean beforeOffloaded = false;
+            if (multiversion || !relationship.isMerged()) {
+                var properties = getDenseProperties(relationship);
+                boolean offloaded = denseCursor.propertiesOffloaded();
+                if (multiversion) {
+                    beforeData = copyToArray(properties, memoryTracker);
+                    beforeOffloaded = offloaded;
+                }
+                if (!relationship.isMerged()) {
+                    if (deleted) {
+                        removeProperties(relationship, properties, offloaded);
+                    } else {
+                        mergeProperties(relationship, properties, offloaded);
+                    }
+                }
+            }
+            if (deleted) {
+                deleteDense(relationship, beforeData, beforeOffloaded);
+            } else if (relationship.propertiesChanged) {
+                updateDense(relationship, beforeData, beforeOffloaded);
+            }
         }
 
         EagerDegrees getDegreeDeltas() {
@@ -976,40 +1013,22 @@ public class MutableRelationships {
                     ensureSparseIndexData()
                             .updated(writtenSparseIndex, updated.propertiesForIndexing, updated.unchangedPropertyKeys);
                 }
-            } else {
-                boolean movedToDense = movedToDense(updated.type);
-                // Merge properties and track the old buffer if not already done
+            } else if (movedToDense(updated.type)) {
                 if (!updated.isMerged()) {
                     mergeProperties(
-                            updated,
-                            movedToDense ? sparseReader.currentPropertiesBuffer() : getDenseProperties(updated),
-                            movedToDense
-                                    ? sparseReader.currentPropertiesOffloaded()
-                                    : denseCursor.propertiesOffloaded());
+                            updated, sparseReader.currentPropertiesBuffer(), sparseReader.currentPropertiesOffloaded());
                 }
-
-                if (movedToDense) {
-                    ensureDegreeDeltas().add(updated.type, updated.direction(), 1);
-                    createDense(
-                            updated.type,
-                            updated.otherNodeId,
-                            updated.relationshipId,
-                            updated.outgoing,
-                            updated.getMergedProperties(),
-                            updated.propertiesOffloaded,
-                            denseIndexDataIfNeeded(updated));
-                } else {
-                    if (updated.propertiesChanged) {
-                        updateDense(
-                                updated.type,
-                                updated.otherNodeId,
-                                updated.relationshipId,
-                                updated.outgoing,
-                                updated.getMergedProperties(),
-                                updated.propertiesOffloaded,
-                                denseIndexDataIfNeeded(updated));
-                    }
-                }
+                ensureDegreeDeltas().add(updated.type, updated.direction(), 1);
+                createDense(
+                        updated.type,
+                        updated.otherNodeId,
+                        updated.relationshipId,
+                        updated.outgoing,
+                        updated.getMergedProperties(),
+                        updated.propertiesOffloaded,
+                        denseIndexDataIfNeeded(updated));
+            } else {
+                changeExistingDense(updated);
             }
             anyActualChange |= updated.propertiesChanged;
         }
@@ -1051,15 +1070,7 @@ public class MutableRelationships {
             } else {
                 // This relationship existed as dense, delete it from there
                 deleted.writeTombstone = false;
-                if (!deleted.isMerged()) {
-                    removeProperties(deleted, getDenseProperties(deleted), denseCursor.propertiesOffloaded());
-                }
-                deleteDense(
-                        deleted.type,
-                        deleted.otherNodeId,
-                        deleted.relationshipId,
-                        deleted.outgoing,
-                        denseIndexDataIfNeeded(deleted));
+                changeExistingDense(deleted);
                 ensureDegreeDeltas().add(deleted.type, deleted.direction(), -1);
             }
             anyActualChange = true;

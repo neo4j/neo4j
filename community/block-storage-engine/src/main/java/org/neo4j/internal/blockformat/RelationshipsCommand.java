@@ -450,6 +450,8 @@ public class RelationshipsCommand extends X1XdCommand {
         public final Mode mode;
         public final byte[] data;
         public final boolean propertiesOffloaded;
+        public final byte[] beforeData;
+        public final boolean beforePropertiesOffloaded;
         private final IndexData indexData;
 
         record IndexData(byte[] beforeValues, int[] unchangedKeys) {
@@ -501,6 +503,8 @@ public class RelationshipsCommand extends X1XdCommand {
                 Mode mode,
                 byte[] data,
                 boolean propertiesOffloaded,
+                byte[] beforeData,
+                boolean beforePropertiesOffloaded,
                 IndexData indexData) {
             this.type = type;
             this.otherNodeId = otherNodeId;
@@ -509,6 +513,8 @@ public class RelationshipsCommand extends X1XdCommand {
             this.mode = mode;
             this.data = data;
             this.propertiesOffloaded = propertiesOffloaded;
+            this.beforeData = beforeData;
+            this.beforePropertiesOffloaded = beforePropertiesOffloaded;
             this.indexData = indexData;
         }
 
@@ -532,13 +538,22 @@ public class RelationshipsCommand extends X1XdCommand {
                     && mode == that.mode
                     && ((ArrayUtils.isEmpty(data) && ArrayUtils.isEmpty(that.data)) || Arrays.equals(data, that.data))
                     && propertiesOffloaded == that.propertiesOffloaded
+                    && Arrays.equals(beforeData, that.beforeData)
+                    && beforePropertiesOffloaded == that.beforePropertiesOffloaded
                     && Objects.equals(indexData, that.indexData);
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(
-                    type, otherNodeId, compactRelationshipId, outgoing, mode, Arrays.hashCode(data), indexData);
+                    type,
+                    otherNodeId,
+                    compactRelationshipId,
+                    outgoing,
+                    mode,
+                    Arrays.hashCode(data),
+                    Arrays.hashCode(beforeData),
+                    indexData);
         }
 
         @Override
@@ -553,11 +568,14 @@ public class RelationshipsCommand extends X1XdCommand {
 
         public String toString(Mask mask) {
             return format(
-                    "%s %s %d%s%s",
+                    "%s %s %d%s%s%s",
                     mode,
                     relationshipDataToString(type, outgoing, otherNodeId),
                     compactRelationshipId,
                     propertiesOffloaded ? " offloaded " : " ",
+                    beforeData != null
+                            ? "before:" + beforeData.length + (beforePropertiesOffloaded ? " offloaded " : " ")
+                            : "",
                     indexData != null ? indexData.toString() : "");
         }
 
@@ -580,6 +598,14 @@ public class RelationshipsCommand extends X1XdCommand {
          */
         long heapMemorySize(boolean includeDeepState) {
             long size = SHALLOW_SIZE;
+            if (includeDeepState) {
+                if (data != null && data.length > 0) {
+                    size += sizeOf(data);
+                }
+                if (beforeData != null && beforeData.length > 0) {
+                    size += sizeOf(beforeData);
+                }
+            }
             if (indexData != null) {
                 size += INDEX_DATA_SHALLOW_SIZE;
                 if (includeDeepState) {

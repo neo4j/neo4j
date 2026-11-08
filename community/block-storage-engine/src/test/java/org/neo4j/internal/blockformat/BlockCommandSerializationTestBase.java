@@ -963,11 +963,16 @@ public abstract class BlockCommandSerializationTestBase {
                 var mode = command.mode == Mode.DELETE
                         ? Mode.DELETE
                         : (command.mode == Mode.CREATE ? Mode.CREATE : random.among(Mode.values()));
-                // Optional to have data but not allowed (or make sense) when deleting relationship
                 var propertiesOffloaded = random.nextBoolean();
-                var data = !propertiesOffloaded && mode != Mode.DELETE && random.nextBoolean()
-                        ? randomRelationshipData()
-                        : null;
+                var data = !propertiesOffloaded && random.nextBoolean() ? randomDenseRelationshipData() : null;
+                byte[] beforeData = null;
+                boolean beforePropertiesOffloaded = false;
+                if (mode == Mode.UPDATE && random.nextBoolean()) {
+                    beforePropertiesOffloaded = random.nextBoolean();
+                    beforeData = !beforePropertiesOffloaded && random.nextBoolean()
+                            ? randomDenseRelationshipData()
+                            : new byte[0];
+                }
                 command.denseRelationships.add(new RelationshipsCommand.DenseRelationship(
                         type,
                         randomLargeId(),
@@ -976,6 +981,8 @@ public abstract class BlockCommandSerializationTestBase {
                         mode,
                         data,
                         propertiesOffloaded,
+                        beforeData,
+                        beforePropertiesOffloaded,
                         indexData));
             }
         }
@@ -1165,6 +1172,11 @@ public abstract class BlockCommandSerializationTestBase {
 
     private byte[] randomRelationshipData() {
         return random.nextBytes(new byte[random.nextInt(1, 50)]);
+    }
+
+    private byte[] randomDenseRelationshipData() {
+        return random.nextBytes(
+                new byte[random.nextInt(1, BlockLimitations.MAX_COLOCATED_RELATIONSHIP_PROPERTIES_DATA_BYTE_SIZE + 1)]);
     }
 
     private static byte[] encodeLabelsPayload(int[] labels) {

@@ -581,7 +581,7 @@ public class BlockCommandSerializationV5_14 extends BlockCommandSerialization {
         return values;
     }
 
-    protected static RelationshipsCommand.DenseRelationship deserializeDenseRelationship(
+    protected RelationshipsCommand.DenseRelationship deserializeDenseRelationship(
             ReadableChannel channel, int previousType) throws IOException {
         // [mmTT,NNII]
         // I - size code of internal id
@@ -648,7 +648,7 @@ public class BlockCommandSerializationV5_14 extends BlockCommandSerialization {
             indexData = new RelationshipsCommand.DenseRelationship.IndexData(indexValues, unchangedKeys);
         }
         return new RelationshipsCommand.DenseRelationship(
-                type, otherNodeId, relationshipId, outgoing, mode, data, propertiesOffloaded, indexData);
+                type, otherNodeId, relationshipId, outgoing, mode, data, propertiesOffloaded, null, false, indexData);
     }
 
     protected static boolean hasHugePropertiesData(RelationshipsCommand command) {
@@ -760,7 +760,7 @@ public class BlockCommandSerializationV5_14 extends BlockCommandSerialization {
         }
     }
 
-    protected static void serializeDenseRelationship(
+    protected void serializeDenseRelationship(
             WritableChannel channel, RelationshipsCommand.DenseRelationship relationship, int previousType)
             throws IOException {
         assert relationship.type >= previousType : "Grouped by type, sorted ascending";
@@ -1265,7 +1265,7 @@ public class BlockCommandSerializationV5_14 extends BlockCommandSerialization {
         }
     }
 
-    protected static void deserializeDenseRelationships(
+    protected void deserializeDenseRelationships(
             ReadableChannel channel, RelationshipsCommand command, MemoryTracker memoryTracker) throws IOException {
         //    [e---,--RR]
         //    .. dense relationship changes ..
@@ -1446,7 +1446,7 @@ public class BlockCommandSerializationV5_14 extends BlockCommandSerialization {
         }
     }
 
-    protected static void serializeDense(WritableChannel channel, RelationshipsCommand command) throws IOException {
+    protected void serializeDense(WritableChannel channel, RelationshipsCommand command) throws IOException {
         var num = nullSafeSize(command.denseRelationships);
         var sizeCodeNum = intSizeCode(num);
         var header = (byte) ((command.denseEdge ? 0b1000_0000 : 0) | sizeCodeNum);
