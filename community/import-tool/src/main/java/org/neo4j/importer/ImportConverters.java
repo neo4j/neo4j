@@ -60,8 +60,9 @@ public final class ImportConverters {
             this.files = files;
         }
 
-        public Path[] toPathArray(FileSystemAbstraction fs, PatternStyle patternStyle) {
-            return parseFilesList(fs, files, patternStyle);
+        public Path[] toPathArray(
+                FileSystemAbstraction fs, PatternStyle patternStyle, Validators.DirectoryListing listing) {
+            return parseFilesList(fs, files, patternStyle, listing);
         }
     }
 
@@ -155,13 +156,9 @@ public final class ImportConverters {
         return new RelationshipFilesGroup(p.getOne(), p.getTwo());
     }
 
-    public static Path[] parseFilesList(FileSystemAbstraction fs, String str, PatternStyle patternStyle) {
-        return parseFilesList(fs, str, patternStyle, Validators.DirectoryListing.NO_CACHE);
-    }
-
     public static Path[] parseFilesList(
-            FileSystemAbstraction fs, String str, PatternStyle patternStyle, Validators.DirectoryListing cache) {
-        return Converters.toFiles(MULTI_FILE_DELIMITER, Converters.patternMatchFiles(fs, true, patternStyle, cache))
+            FileSystemAbstraction fs, String str, PatternStyle patternStyle, Validators.DirectoryListing listing) {
+        return Converters.toFiles(MULTI_FILE_DELIMITER, Converters.patternMatchFiles(fs, true, patternStyle, listing))
                 .apply(str);
     }
 

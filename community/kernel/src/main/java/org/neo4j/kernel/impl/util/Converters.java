@@ -45,17 +45,12 @@ public class Converters {
                     o1.toAbsolutePath().toString(), o2.toAbsolutePath().toString());
 
     public static Function<String, Path[]> patternMatchFiles(
-            FileSystemAbstraction fs, boolean cleverNumberRegexSort, PatternStyle patternStyle) {
-        return patternMatchFiles(fs, cleverNumberRegexSort, patternStyle, Validators.DirectoryListing.NO_CACHE);
-    }
-
-    public static Function<String, Path[]> patternMatchFiles(
             FileSystemAbstraction fs,
             boolean cleverNumberRegexSort,
             PatternStyle patternStyle,
-            Validators.DirectoryListing cache) {
+            Validators.DirectoryListing listing) {
         return name -> {
-            List<Path> files = Validators.matchingFiles(fs, patternStyle, name.trim(), cache);
+            List<Path> files = Validators.matchingFiles(fs, patternStyle, name.trim(), listing);
             if (patternStyle != PatternStyle.NONE) {
                 files.sort(cleverNumberRegexSort ? BY_FILE_NAME_WITH_CLEVER_NUMBERS : BY_FILE_NAME);
             }

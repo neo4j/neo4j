@@ -54,12 +54,12 @@ public final class Validators {
     }
 
     static List<Path> matchingFiles(
-            FileSystemAbstraction fs, PatternStyle patternStyle, String pathPattern, DirectoryListing cache) {
+            FileSystemAbstraction fs, PatternStyle patternStyle, String pathPattern, DirectoryListing listing) {
         try {
             List<Path> paths =
                     switch (patternStyle) {
-                        case GLOB -> recursivePaths(fs, pathPattern, cache);
-                        case REGEX -> regexPaths(fs, PatternStyle.REGEX, pathPattern, cache);
+                        case GLOB -> recursivePaths(fs, pathPattern, listing);
+                        case REGEX -> regexPaths(fs, PatternStyle.REGEX, pathPattern, listing);
                         case NONE -> directPath(fs, pathPattern);
                     };
 
@@ -96,12 +96,12 @@ public final class Validators {
         return value -> {};
     }
 
-    private static List<Path> recursivePaths(FileSystemAbstraction fs, String pathPattern, DirectoryListing cache)
+    private static List<Path> recursivePaths(FileSystemAbstraction fs, String pathPattern, DirectoryListing listing)
             throws IOException {
         int ix = pathPattern.indexOf(GLOB_PATTERN);
         if (ix == -1) {
             // no globs provided so fallback to parent path pattern matching
-            return regexPaths(fs, PatternStyle.GLOB, pathPattern, cache);
+            return regexPaths(fs, PatternStyle.GLOB, pathPattern, listing);
         }
         Path parent = resolvePath(fs, pathPattern.substring(0, ix));
         if (!fs.fileExists(parent)) {
@@ -112,7 +112,7 @@ public final class Validators {
     }
 
     private static List<Path> regexPaths(
-            FileSystemAbstraction fs, PatternStyle patternStyle, String pathPattern, DirectoryListing cache)
+            FileSystemAbstraction fs, PatternStyle patternStyle, String pathPattern, DirectoryListing listing)
             throws IOException {
         RegexPath regexPath;
         if (pathSeparator(pathPattern).equals(WINDOWS_SEPARATOR)) {
@@ -126,7 +126,7 @@ public final class Validators {
             throw new NoSuchFileException(
                     parent.toString(), pathPattern, "Directory %s of %s doesn't exist".formatted(parent, pathPattern));
         }
-        return matchFiles(fs, parent, patternStyle, regexPath.regexPart.replace("\\\\", "\\"), cache);
+        return matchFiles(fs, parent, patternStyle, regexPath.regexPart.replace("\\\\", "\\"), listing);
     }
 
     /**
@@ -134,7 +134,7 @@ public final class Validators {
      * filtered instead of being listed again for every pattern; local directories are listed directly.
      */
     private static List<Path> matchFiles(
-            FileSystemAbstraction fs, Path parent, PatternStyle patternStyle, String pattern, DirectoryListing cache)
+            FileSystemAbstraction fs, Path parent, PatternStyle patternStyle, String pattern, DirectoryListing listing)
             throws IOException {
         if (!(parent instanceof StoragePath) || (patternStyle == PatternStyle.GLOB && pattern.contains(GLOB_PATTERN))) {
             // local directories are cheap to list, and a recursive glob needs a walk, not a single listing
@@ -143,7 +143,7 @@ public final class Validators {
 
         var matcher = parent.getFileSystem().getPathMatcher(patternStyle.name() + ":" + pattern);
         var matches = new ArrayList<Path>();
-        for (var candidate : cache.listDirectory(fs, parent)) {
+        for (var candidate : listing.listDirectory(fs, parent)) {
             if (matcher.matches(candidate.getFileName())) {
                 matches.add(candidate);
             }

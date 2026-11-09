@@ -107,6 +107,7 @@ import org.neo4j.kernel.api.exceptions.ConsoleFriendlyException;
 import org.neo4j.kernel.api.index.IndexProvidersAccess;
 import org.neo4j.kernel.database.NormalizedDatabaseName;
 import org.neo4j.kernel.impl.index.schema.IndexImporterFactoryImpl;
+import org.neo4j.kernel.impl.util.Validators.DirectoryListing;
 import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.logging.internal.LogService;
 import org.neo4j.logging.internal.NullLogService;
@@ -1171,29 +1172,32 @@ public class ImportCommand {
         }
 
         private FileImporter.Builder addInputData(FileSystemAbstraction fs, FileImporter.Builder importerBuilder) {
-            var actualInputType = fileInputType;
-            for (NodeFilesGroup n : nodes) {
-                Path[] paths = n.toPathArray(fs, patternStyle);
-                FileGroup fileGroup = importerBuilder.toFileGroup(paths);
-                FileInputType inputType = resolveFileInputType(fileInputType, fileGroup);
-                if (actualInputType == null) {
-                    actualInputType = inputType;
-                } else if (inputType != actualInputType) {
-                    throw unexpectedInputType(actualInputType, inputType, fileInputType != null, true, fileGroup);
+            boolean doCaching = patternStyle != PatternStyle.NONE;
+            try (var listing = doCaching ? DirectoryListing.caching() : DirectoryListing.NO_CACHE) {
+                var actualInputType = fileInputType;
+                for (NodeFilesGroup n : nodes) {
+                    Path[] paths = n.toPathArray(fs, patternStyle, listing);
+                    FileGroup fileGroup = importerBuilder.toFileGroup(paths);
+                    FileInputType inputType = resolveFileInputType(fileInputType, fileGroup);
+                    if (actualInputType == null) {
+                        actualInputType = inputType;
+                    } else if (inputType != actualInputType) {
+                        throw unexpectedInputType(actualInputType, inputType, fileInputType != null, true, fileGroup);
+                    }
+                    importerBuilder.addNodeFiles(n.key, fileGroup);
                 }
-                importerBuilder.addNodeFiles(n.key, fileGroup);
-            }
-            for (RelationshipFilesGroup r : relationships) {
-                Path[] paths = r.toPathArray(fs, patternStyle);
-                FileGroup fileGroup = importerBuilder.toFileGroup(paths);
-                FileInputType inputType = resolveFileInputType(fileInputType, fileGroup);
-                if (inputType != actualInputType) {
-                    throw unexpectedInputType(actualInputType, inputType, fileInputType != null, false, fileGroup);
+                for (RelationshipFilesGroup r : relationships) {
+                    Path[] paths = r.toPathArray(fs, patternStyle, listing);
+                    FileGroup fileGroup = importerBuilder.toFileGroup(paths);
+                    FileInputType inputType = resolveFileInputType(fileInputType, fileGroup);
+                    if (inputType != actualInputType) {
+                        throw unexpectedInputType(actualInputType, inputType, fileInputType != null, false, fileGroup);
+                    }
+                    importerBuilder.addRelationshipFiles(r.key, fileGroup);
                 }
-                importerBuilder.addRelationshipFiles(r.key, fileGroup);
-            }
 
-            return importerBuilder.withFileInputType(actualInputType);
+                return importerBuilder.withFileInputType(actualInputType);
+            }
         }
 
         private ConsoleFriendlyException unexpectedInputType(
@@ -1324,7 +1328,8 @@ public class ImportCommand {
                         }
                     }
                     case V2 -> {
-                        final var paths = Arrays.stream(parseFilesList(fs, multilineFields, patternStyle))
+                        final var paths = Arrays.stream(
+                                        parseFilesList(fs, multilineFields, patternStyle, DirectoryListing.NO_CACHE))
                                 .map(StorageUtils::toString)
                                 .collect(toSet());
                         builder.withMultilineDocuments(paths::contains);

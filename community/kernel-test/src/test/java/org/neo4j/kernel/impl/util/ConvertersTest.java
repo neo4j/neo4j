@@ -37,6 +37,7 @@ import static org.neo4j.io.fs.FileSystemAbstraction.PatternStyle.NONE;
 import static org.neo4j.io.fs.FileSystemAbstraction.PatternStyle.REGEX;
 import static org.neo4j.kernel.impl.util.Converters.patternMatchFiles;
 import static org.neo4j.kernel.impl.util.Converters.toFiles;
+import static org.neo4j.kernel.impl.util.Validators.DirectoryListing.NO_CACHE;
 
 import java.io.File;
 import java.io.IOException;
@@ -72,7 +73,7 @@ class ConvertersTest {
         Path file32 = existenceOfFile("file32");
 
         // WHEN
-        Path[] files = patternMatchFiles(directory.getFileSystem(), true, REGEX)
+        Path[] files = patternMatchFiles(directory.getFileSystem(), true, REGEX, NO_CACHE)
                 .apply(directory.file("file").toAbsolutePath() + ".*");
 
         // THEN
@@ -85,7 +86,8 @@ class ConvertersTest {
         Path file = existenceOfFile("file");
 
         // when
-        Path[] files = patternMatchFiles(directory.getFileSystem(), true, REGEX).apply(file.toString());
+        Path[] files = patternMatchFiles(directory.getFileSystem(), true, REGEX, NO_CACHE)
+                .apply(file.toString());
 
         // then
         assertThat(files).containsExactly(file);
@@ -100,9 +102,9 @@ class ConvertersTest {
         Path file12 = existenceOfFile("file_12");
 
         // when
-        Path[] files = patternMatchFiles(directory.getFileSystem(), true, REGEX)
+        Path[] files = patternMatchFiles(directory.getFileSystem(), true, REGEX, NO_CACHE)
                 .apply(file1.getParent() + File.separator + "file_\\d+");
-        Path[] files2 = patternMatchFiles(directory.getFileSystem(), true, REGEX)
+        Path[] files2 = patternMatchFiles(directory.getFileSystem(), true, REGEX, NO_CACHE)
                 .apply(file1.getParent() + File.separator + "file_\\d{1,5}");
 
         // then
@@ -118,9 +120,9 @@ class ConvertersTest {
         Path file12 = existenceOfFile("file_12");
 
         // when
-        Path[] files = patternMatchFiles(directory.getFileSystem(), true, REGEX)
+        Path[] files = patternMatchFiles(directory.getFileSystem(), true, REGEX, NO_CACHE)
                 .apply(file1.getParent() + File.separator + "file_\\\\d+");
-        Path[] files2 = patternMatchFiles(directory.getFileSystem(), true, REGEX)
+        Path[] files2 = patternMatchFiles(directory.getFileSystem(), true, REGEX, NO_CACHE)
                 .apply(file1.getParent() + File.separator + "file_\\\\d{1,5}");
 
         // then
@@ -137,7 +139,7 @@ class ConvertersTest {
         Path file12 = existenceOfFile("file_12.csv");
 
         // when
-        Function<String, Path[]> matcher = patternMatchFiles(directory.getFileSystem(), true, REGEX);
+        Function<String, Path[]> matcher = patternMatchFiles(directory.getFileSystem(), true, REGEX, NO_CACHE);
         Function<String, Path[]> converter = toFiles(",", matcher);
         Path[] files = converter.apply(header + ",'" + header.getParent() + File.separator + "file_\\\\d{1,5}.csv'");
 
@@ -167,7 +169,7 @@ class ConvertersTest {
         var file2 = existenceOfFile("file_2.csv");
 
         // when
-        var converter = toFiles(",", patternMatchFiles(directory.getFileSystem(), true, REGEX));
+        var converter = toFiles(",", patternMatchFiles(directory.getFileSystem(), true, REGEX, NO_CACHE));
 
         // then
         assertThat(converter.apply(header + "," + file1 + "," + file2)).containsExactly(header, file1, file2);
@@ -181,7 +183,7 @@ class ConvertersTest {
         var fs = spy(directory.getFileSystem());
 
         // when
-        toFiles(",", patternMatchFiles(fs, true, REGEX)).apply(file1 + "," + file2);
+        toFiles(",", patternMatchFiles(fs, true, REGEX, NO_CACHE)).apply(file1 + "," + file2);
 
         // then
         verify(fs, times(2)).listFiles(any(Path.class), any());
@@ -250,7 +252,7 @@ class ConvertersTest {
         var inSub = existenceOfFile(new String[] {"sub"}, "b.csv");
 
         // when/then each file still resolves
-        var converter = toFiles(",", patternMatchFiles(directory.getFileSystem(), true, REGEX));
+        var converter = toFiles(",", patternMatchFiles(directory.getFileSystem(), true, REGEX, NO_CACHE));
         assertThat(converter.apply(inHome + "," + inSub)).containsExactly(inHome, inSub);
     }
 
@@ -265,7 +267,7 @@ class ConvertersTest {
         var qwer10 = existenceOfFile(new String[] {"sub1"}, "qwer.10");
 
         // when
-        Function<String, Path[]> matcher = patternMatchFiles(directory.getFileSystem(), true, GLOB);
+        Function<String, Path[]> matcher = patternMatchFiles(directory.getFileSystem(), true, GLOB, NO_CACHE);
         Function<String, Path[]> converter = toFiles(",", matcher);
         Path[] cFiles = converter.apply(directory.homePath() + File.separator + "*c*");
         Path[] qwerFiles = converter.apply(directory.homePath() + File.separator + "**/qwer.*");
@@ -305,8 +307,8 @@ class ConvertersTest {
                     .append(file12);
         }
 
-        Function<String, Path[]> matcherSorted = patternMatchFiles(directory.getFileSystem(), true, NONE);
-        Function<String, Path[]> matcherUnsorted = patternMatchFiles(directory.getFileSystem(), false, NONE);
+        Function<String, Path[]> matcherSorted = patternMatchFiles(directory.getFileSystem(), true, NONE, NO_CACHE);
+        Function<String, Path[]> matcherUnsorted = patternMatchFiles(directory.getFileSystem(), false, NONE, NO_CACHE);
 
         assertThat(toFiles(",", matcherSorted).apply(pathsToSplit.toString()))
                 .as("sorting is ignored for exact path matching")

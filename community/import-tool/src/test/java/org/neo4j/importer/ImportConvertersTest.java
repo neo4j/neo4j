@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.neo4j.io.fs.FileSystemAbstraction.PatternStyle.REGEX;
+import static org.neo4j.kernel.impl.util.Validators.DirectoryListing.NO_CACHE;
 
 import java.io.File;
 import java.io.IOException;
@@ -67,7 +68,7 @@ class ImportConvertersTest {
         @Test
         void validateFileExistence() {
             assertThatThrownBy(() -> ImportConverters.parseNodeFilesGroup("nonexisting.file")
-                            .toPathArray(testDir.getFileSystem(), REGEX))
+                            .toPathArray(testDir.getFileSystem(), REGEX, NO_CACHE))
                     .isInstanceOf(UncheckedIOException.class)
                     .hasCauseInstanceOf(NoSuchFileException.class);
         }
@@ -142,7 +143,7 @@ class ImportConvertersTest {
         @Test
         void validateFileExistence() {
             assertThatThrownBy(() -> ImportConverters.parseRelationshipFilesGroup("nonexisting.file")
-                            .toPathArray(testDir.getFileSystem(), REGEX))
+                            .toPathArray(testDir.getFileSystem(), REGEX, NO_CACHE))
                     .isInstanceOf(UncheckedIOException.class)
                     .hasCauseInstanceOf(NoSuchFileException.class);
         }
@@ -266,7 +267,7 @@ class ImportConvertersTest {
     private static void assertPathsFound(TestDirectory dir, InputFilesGroup<?> group, Path... expectedPaths) {
         // the groups will have either local paths or file URIs so will be handled by the simple scheme system below
         try (var fs = new SchemeFileSystemAbstraction(dir.getFileSystem())) {
-            assertThat(group.toPathArray(fs, REGEX)).containsOnly(expectedPaths);
+            assertThat(group.toPathArray(fs, REGEX, NO_CACHE)).containsOnly(expectedPaths);
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
