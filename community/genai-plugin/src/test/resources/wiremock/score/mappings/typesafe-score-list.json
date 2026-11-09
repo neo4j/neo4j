@@ -33,7 +33,7 @@
         "score": {
           "type": "score",
           "score": 0.47,
-          "confidence": 0.3,
+          "confidence": 0.55,
           "legend": {
             "0": "Low",
             "1": "Medium",

@@ -40,7 +40,8 @@ import org.neo4j.values.virtual.MapValue;
 public class TextPredicate {
     private static final String QUESTION_NAME = "predicate";
 
-    private static final String PROVIDER_DESC = "The identifier of the provider: 'OpenAI', 'Typesafe'.";
+    private static final String PROVIDER_DESC =
+            "The identifier of the provider: 'Azure-OpenAI', 'Bedrock', 'OpenAI', 'Typesafe', 'VertexAI'.";
     private static final String CONF_DESC =
             "Provider specific configuration, use `CALL ai.text.decide.providers()` to find the configuration needed for each provider. You can describe what true and false mean by adding `criteria` with a map of optional `true` and `false` STRING descriptions.";
 

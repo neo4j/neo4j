@@ -44,7 +44,8 @@ import org.neo4j.values.virtual.MapValue;
 public class TextDecide {
     private static final String CONF_DESC =
             "Provider specific configuration, use `CALL ai.text.decide.providers()` to find the configuration needed for each provider.";
-    private static final String PROVIDER_DESC = "The identifier of the provider: 'OpenAI', 'Typesafe'.";
+    private static final String PROVIDER_DESC =
+            "The identifier of the provider: 'Azure-OpenAI', 'Bedrock', 'OpenAI', 'Typesafe', 'VertexAI'.";
     private static final String QUESTIONS_DESC =
             "A map `{<label>: <question>}`. Each question has a `type` ('predicate', 'choice' or 'score') and `instructions`. A 'choice' question also has `choices`, a map `{<choice>: <description>}`. A 'score' question also has `levels`, a list of level labels ordered lowest first.";
 

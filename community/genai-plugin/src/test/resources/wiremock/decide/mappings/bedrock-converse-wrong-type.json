@@ -1,0 +1,52 @@
+{
+  "request": {
+    "urlPath": "/model/some-model/converse",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.messages[0].content[0].text",
+          "contains": "WRONG TYPE"
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.messages[0].content[0].text",
+          "contains": "Is it?"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "output": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "toolUse": {
+                "toolUseId": "tool-1",
+                "name": "reply_with_defined_schema",
+                "input": {
+                  "q0": {
+                    "probabilities": [
+                      {
+                        "choice": "a",
+                        "probability": 0.9
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "stopReason": "tool_use"
+    }
+  }
+}

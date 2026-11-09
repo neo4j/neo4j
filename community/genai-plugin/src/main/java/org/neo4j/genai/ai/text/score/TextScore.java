@@ -46,7 +46,8 @@ public class TextScore {
 
     private static final String LEVELS_DESC =
             "The levels to score the input on, ordered lowest first. Either a list of levels, or a list of single entry maps of level to a description of it.";
-    private static final String PROVIDER_DESC = "The identifier of the provider: 'OpenAI', 'Typesafe'.";
+    private static final String PROVIDER_DESC =
+            "The identifier of the provider: 'Azure-OpenAI', 'Bedrock', 'OpenAI', 'Typesafe', 'VertexAI'.";
     private static final String CONF_DESC =
             "Provider specific configuration, use `CALL ai.text.decide.providers()` to find the configuration needed for each provider.";
 

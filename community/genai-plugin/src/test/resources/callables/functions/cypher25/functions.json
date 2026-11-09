@@ -215,7 +215,7 @@
       },
       {
         "name": "provider",
-        "description": "The identifier of the provider: 'OpenAI', 'Typesafe'.",
+        "description": "The identifier of the provider: 'Azure-OpenAI', 'Bedrock', 'OpenAI', 'Typesafe', 'VertexAI'.",
         "isDeprecated": false,
         "type": "STRING"
       },
@@ -285,7 +285,7 @@
       },
       {
         "name": "provider",
-        "description": "The identifier of the provider: 'OpenAI', 'Typesafe'.",
+        "description": "The identifier of the provider: 'Azure-OpenAI', 'Bedrock', 'OpenAI', 'Typesafe', 'VertexAI'.",
         "isDeprecated": false,
         "type": "STRING"
       },
@@ -355,7 +355,7 @@
       },
       {
         "name": "provider",
-        "description": "The identifier of the provider: 'OpenAI', 'Typesafe'.",
+        "description": "The identifier of the provider: 'Azure-OpenAI', 'Bedrock', 'OpenAI', 'Typesafe', 'VertexAI'.",
         "isDeprecated": false,
         "type": "STRING"
       },
@@ -393,7 +393,7 @@
       },
       {
         "name": "provider",
-        "description": "The identifier of the provider: 'OpenAI', 'Typesafe'.",
+        "description": "The identifier of the provider: 'Azure-OpenAI', 'Bedrock', 'OpenAI', 'Typesafe', 'VertexAI'.",
         "isDeprecated": false,
         "type": "STRING"
       },

@@ -70,6 +70,83 @@ class TextClassifyIT {
             return "{ token: $token, model: 'jev-latest' }";
         }
     }
+
+    @Nested
+    @EnabledIfEnvironmentVariable(named = Tokens.AzureOpenAi.TOKEN_ENV, matches = ".*")
+    @EnabledIfEnvironmentVariable(named = Tokens.AzureOpenAi.RESOURCE_ENV, matches = ".*")
+    class AzureOpenAi extends TextClassifyITBase {
+        @Override
+        String provider() {
+            return "azure-openai";
+        }
+
+        @Override
+        Map<String, Object> params() {
+            return Map.of(
+                    "token",
+                    System.getenv(Tokens.AzureOpenAi.TOKEN_ENV),
+                    "resource",
+                    System.getenv(Tokens.AzureOpenAi.RESOURCE_ENV));
+        }
+
+        @Override
+        String conf() {
+            return "{ token: $token, resource: $resource, model: 'gpt-6-luna' }";
+        }
+    }
+
+    @Nested
+    @EnabledIfEnvironmentVariable(named = Tokens.Bedrock.ACCESS_KEY_ENV, matches = ".*")
+    @EnabledIfEnvironmentVariable(named = Tokens.Bedrock.SECRET_ACCESS_KEY_ENV, matches = ".*")
+    class Bedrock extends TextClassifyITBase {
+        @Override
+        String provider() {
+            return "bedrock";
+        }
+
+        @Override
+        Map<String, Object> params() {
+            return Map.of(
+                    "key",
+                    System.getenv(Tokens.Bedrock.ACCESS_KEY_ENV),
+                    "secret",
+                    System.getenv(Tokens.Bedrock.SECRET_ACCESS_KEY_ENV));
+        }
+
+        @Override
+        String conf() {
+            return "{ accessKeyId: $key, secretAccessKey: $secret, region: 'us-east-1', model: 'amazon.nova-micro-v1:0' }";
+        }
+    }
+
+    @Nested
+    @EnabledIfEnvironmentVariable(named = Tokens.Vertex.TOKEN_ENV, matches = ".*")
+    @EnabledIfEnvironmentVariable(named = Tokens.Vertex.PROJECT_ENV, matches = ".*")
+    class VertexAi extends TextClassifyITBase {
+        @Override
+        String provider() {
+            return "vertexai";
+        }
+
+        @Override
+        Map<String, Object> params() {
+            return Map.of(
+                    "token",
+                    System.getenv(Tokens.Vertex.TOKEN_ENV),
+                    "project",
+                    System.getenv(Tokens.Vertex.PROJECT_ENV),
+                    "region",
+                    System.getenv(Tokens.Vertex.REGION_ENV));
+        }
+
+        @Override
+        String conf() {
+            var isApiKeyEnv = System.getenv(Tokens.Vertex.IS_API_KEY);
+            var tokenOrKey = isApiKeyEnv != null && isApiKeyEnv.equalsIgnoreCase("true") ? "apiKey" : "token";
+            return "{ %s: $token, model: 'gemini-2.5-flash-lite', region: $region, project: $project }"
+                    .formatted(tokenOrKey);
+        }
+    }
 }
 
 @ImpermanentDbmsExtension(configurationCallback = "configure")

@@ -1,0 +1,93 @@
+{
+  "request": {
+    "urlPath": "/v1/projects/astrid/locations/smaland/publishers/google/models/gemini-3:generateContent",
+    "method": "POST",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer dummy-vertex-token"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "generation_config": {
+            "responseSchema": {
+              "type": "object",
+              "properties": {
+                "q0": {
+                  "type": "object",
+                  "properties": {
+                    "probabilities": {
+                      "type": "array",
+                      "description": "The probability of each option. There is exactly one entry per option.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "choice": {
+                            "type": "string",
+                            "enum": [
+                              "positive",
+                              "negative"
+                            ]
+                          },
+                          "probability": {
+                            "type": "number",
+                            "description": "The probability, between 0 and 1."
+                          }
+                        },
+                        "required": [
+                          "choice",
+                          "probability"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "probabilities"
+                  ]
+                }
+              },
+              "required": [
+                "q0"
+              ]
+            }
+          }
+        },
+        "ignoreExtraElements": true,
+        "ignoreArrayOrder": true
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.contents[0].parts[0].text",
+          "contains": "I love it!"
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.contents[0].parts[0].text",
+          "contains": "Classify the input into one of the given options"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "{\"q0\": {\"probabilities\": [{\"choice\": \"positive\", \"probability\": 1.0}, {\"choice\": \"negative\", \"probability\": 0.0}]}}"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

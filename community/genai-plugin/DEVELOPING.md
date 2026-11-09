@@ -130,15 +130,34 @@ supports them with no extra provider code).
 `classify` and `score` have a default instruction ("Classify the input into one of the given options" /
 "Score the input to one of the given levels") which can be overridden with an `instructions` `STRING` in
 `configuration`. `predicate` has no default instruction since `condition` is the instruction; what true and
-false mean can be described with `criteria: {true, false}` in `configuration` (rejected by OpenAI). The decide
-providers take no `vendorOptions`.
+false mean can be described with `criteria: {true, false}` in `configuration` (rejected by OpenAI and Azure
+OpenAI). Only the Bedrock and VertexAI decide providers take `vendorOptions`.
 
 There is no `.providers()` procedure of their own for `classify`/`score`/`predicate`; use
 `ai.text.decide.providers()`.
 
-Providers: **OpenAI**, **Typesafe**.
+Providers: **Azure-OpenAI**, **Bedrock**, **OpenAI**, **Typesafe**, **VertexAI**.
 
+OpenAI, Azure OpenAI and Typesafe have an endpoint that decides, and return probabilities. Bedrock and
+VertexAI do not, so they answer through their structured output (`decide/provider/structured/StructuredDecide.java`,
+delegating to the structured completion providers, with the same configuration except that a `chatHistory`
+is ignored, as the questions are the whole conversation).
+The probabilities from those two are **reported by the model** in its answer, so they are less calibrated than
+the others. Options the model leaves out are given a probability of 0. Everything else is derived from them:
+probabilities are normalised to sum to 1 per question,
+`choice` is the most likely option, `confidence` is its probability, and a score is the expected 0-based index
+of the level. The questions are asked in one request and answered by position (`q0`, `q1`, ...) as a question
+name can be any string. The input is sent to the model as a JSON string, so that it cannot be mistaken for the
+questions that follow it.
+
+The tests of the decide functions are shared by every provider (`DecideProviders` in the test sources lists them).
+Each provider has its own WireMock mappings that answer the same, so a test asserts the same result whichever
+provider it runs with. To add a provider, add it to `DecideProviders` and add its mappings next to the others
+in `src/test/resources/wiremock/{decide,classify,score,predicate}/mappings`. The mappings of the structured
+output providers answer by position (`q0`, `q1`, ...), which for a map of questions in Cypher is not the order
+it was written in. A mock cannot give a `confidence` of its own, so the fixtures use the highest probability.
 ### Text embeddings
+
 - `ai.text.embed(resource, provider, configuration = {})` :: `VECTOR`
 - `ai.text.embed.providers()`
 - `ai.text.embedBatch(resources, provider, configuration = {})` :: `(index, resource, vector)` — batches a
@@ -170,12 +189,12 @@ call), **VertexAI**.
 
 | | Chat | Completion | Structured completion | Decide | Text embed | Image embed | Token count |
 |---|---|---|---|---|---|---|---|
-| Azure OpenAI | ✓ | ✓ | ✓ | | ✓ | | |
+| Azure OpenAI | ✓ | ✓ | ✓ | ✓ | ✓ | | |
 | OpenAI | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ (local) |
-| Bedrock (Converse) | | ✓ | ✓ | | | | ✓ |
+| Bedrock (Converse) | | ✓ | ✓ | ✓ | | | ✓ |
 | Bedrock-Nova | | ✓ | | | | | |
 | Bedrock-Titan | | ✓ (deprecated) | | | ✓ | ✓ | |
-| Vertex AI | | ✓ | ✓ | | ✓ | ✓ | ✓ |
+| Vertex AI | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Typesafe | | | | ✓ | | | |
 
 "Decide" covers `ai.text.decide`, `ai.text.classify`, `ai.text.score` and `ai.text.predicate`.
@@ -184,9 +203,12 @@ call), **VertexAI**.
 `genai.azureopenai.baseurl` neo4j.conf key), auth is a plain bearer token (not the `api-key` header the
 deprecated provider used). Config: `token`, `resource`, `model`, `vendorOptions`.
 
+**Azure OpenAI** decide uses the same `/decisions` protocol as OpenAI (`OpenAiDecisions`), at
+`/openai/v1/decisions` of the resource. Config: `token`, `resource`, `model`.
+
 **OpenAI** — endpoint `https://api.openai.com/v1` (overridable via `genai.openai.baseurl`), bearer auth.
 Uses the OpenAI *Responses* API shape (`output[].content[]`). The decide functions use the `/decisions`
-endpoint (`TextDecide.Provider`, `ai/text/decide/provider/openai/OpenAi.java`), with questions sent as a list
+endpoint (`TextDecide.Provider`, `ai/text/decide/provider/openai/OpenAiDecisions.java`), with questions sent as a list
 and answers read from `answers[]`.
 
 **Typesafe** — decide functions only (`ai/text/decide/provider/typesafe/Typesafe.java`). POST to

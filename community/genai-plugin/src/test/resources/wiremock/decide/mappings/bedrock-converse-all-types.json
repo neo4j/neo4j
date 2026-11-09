@@ -1,0 +1,190 @@
+{
+  "request": {
+    "urlPath": "/model/some-model/converse",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "toolConfig": {
+            "tools": [
+              {
+                "toolSpec": {
+                  "inputSchema": {
+                    "json": {
+                      "type": "object",
+                      "properties": {
+                        "q0": {
+                          "type": "object",
+                          "properties": {
+                            "probability": {
+                              "type": "number",
+                              "description": "The probability, between 0 and 1, that the answer is yes."
+                            }
+                          },
+                          "required": [
+                            "probability"
+                          ]
+                        },
+                        "q1": {
+                          "type": "object",
+                          "properties": {
+                            "probabilities": {
+                              "type": "array",
+                              "description": "The probability of each option. There is exactly one entry per option.",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "level": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Low",
+                                      "Medium",
+                                      "High"
+                                    ]
+                                  },
+                                  "probability": {
+                                    "type": "number",
+                                    "description": "The probability, between 0 and 1."
+                                  }
+                                },
+                                "required": [
+                                  "level",
+                                  "probability"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "probabilities"
+                          ]
+                        },
+                        "q2": {
+                          "type": "object",
+                          "properties": {
+                            "probabilities": {
+                              "type": "array",
+                              "description": "The probability of each option. There is exactly one entry per option.",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "choice": {
+                                    "type": "string",
+                                    "enum": [
+                                      "billing",
+                                      "technical"
+                                    ]
+                                  },
+                                  "probability": {
+                                    "type": "number",
+                                    "description": "The probability, between 0 and 1."
+                                  }
+                                },
+                                "required": [
+                                  "choice",
+                                  "probability"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "probabilities"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "q0",
+                        "q1",
+                        "q2"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "ignoreExtraElements": true,
+        "ignoreArrayOrder": true
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.messages[0].content[0].text",
+          "contains": "I was charged twice for my order."
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.messages[0].content[0].text",
+          "contains": "Is the user expressing urgency?"
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.messages[0].content[0].text",
+          "contains": "How severe is the issue?"
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.messages[0].content[0].text",
+          "contains": "Which department should handle this?"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "output": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "toolUse": {
+                "toolUseId": "tool-1",
+                "name": "reply_with_defined_schema",
+                "input": {
+                  "q0": {
+                    "probability": 0.09
+                  },
+                  "q1": {
+                    "probabilities": [
+                      {
+                        "level": "Low",
+                        "probability": 0.01
+                      },
+                      {
+                        "level": "Medium",
+                        "probability": 0.97
+                      },
+                      {
+                        "level": "High",
+                        "probability": 0.02
+                      }
+                    ]
+                  },
+                  "q2": {
+                    "probabilities": [
+                      {
+                        "choice": "billing",
+                        "probability": 1.0
+                      },
+                      {
+                        "choice": "technical",
+                        "probability": 0.0
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "stopReason": "tool_use"
+    }
+  }
+}

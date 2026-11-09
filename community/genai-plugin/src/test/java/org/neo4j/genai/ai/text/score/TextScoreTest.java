@@ -28,16 +28,15 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ArgumentsSource;
 import org.neo4j.configuration.GraphDatabaseSettings;
-import org.neo4j.genai.GenAiPluginExtension;
 import org.neo4j.genai.ai.ProviderArgs;
 import org.neo4j.genai.ai.ProviderArguments;
-import org.neo4j.genai.ai.text.decide.provider.openai.OpenAi;
-import org.neo4j.genai.ai.text.decide.provider.typesafe.Typesafe;
+import org.neo4j.genai.ai.text.decide.DecideProviders;
 import org.neo4j.genai.util.GenAITestExtension;
 import org.neo4j.graphdb.QueryExecutionException;
 import org.neo4j.kernel.internal.GraphDatabaseAPI;
@@ -52,7 +51,6 @@ import org.neo4j.test.utils.TestDirectory;
 public class TextScoreTest implements GenAITestExtension {
 
     private static final String CONF = "{ token: 'dummy-openai-token', model: 'gpt-6-luna' }";
-    private static final String TYPESAFE_CONF = "{ token: 'dummy-typesafe-token', model: 'jev-latest' }";
 
     @Inject
     private GraphDatabaseAPI db;
@@ -70,9 +68,13 @@ public class TextScoreTest implements GenAITestExtension {
                 .usingFilesUnderClasspath("wiremock/score")
                 .http2PlainDisabled(true));
         this.wireMock.start();
-        builder.addExtension(new GenAiPluginExtension(
-                new OpenAi(this.wireMock.baseUrl() + "/v1"), new Typesafe(this.wireMock.baseUrl() + "/v1")));
+        builder.addExtension(DecideProviders.extension(this.wireMock.baseUrl()));
         builder.setConfig(GraphDatabaseSettings.default_language, GraphDatabaseSettings.CypherVersion.Cypher25);
+    }
+
+    @BeforeEach
+    void setup() {
+        DecideProviders.useWireMockForAzure(this.wireMock.baseUrl());
     }
 
     @AfterAll
@@ -83,7 +85,7 @@ public class TextScoreTest implements GenAITestExtension {
     static class Providers implements ProviderArguments {
         @Override
         public Stream<ProviderArgs> providers() {
-            return Stream.of(new ProviderArgs("openai", CONF), new ProviderArgs("typesafe", TYPESAFE_CONF));
+            return DecideProviders.all();
         }
     }
 
@@ -99,7 +101,7 @@ public class TextScoreTest implements GenAITestExtension {
                         "score",
                         0.47,
                         "confidence",
-                        0.3,
+                        0.55,
                         "probabilities",
                         Map.of("Low", 0.55, "Medium", 0.43, "High", 0.02)));
     }

@@ -1,0 +1,117 @@
+{
+  "request": {
+    "urlPath": "/model/some-model/converse",
+    "method": "POST",
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "toolConfig": {
+            "tools": [
+              {
+                "toolSpec": {
+                  "inputSchema": {
+                    "json": {
+                      "type": "object",
+                      "properties": {
+                        "q0": {
+                          "type": "object",
+                          "properties": {
+                            "probabilities": {
+                              "type": "array",
+                              "description": "The probability of each option. There is exactly one entry per option.",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "level": {
+                                    "type": "string",
+                                    "enum": [
+                                      "Low",
+                                      "Medium",
+                                      "High"
+                                    ]
+                                  },
+                                  "probability": {
+                                    "type": "number",
+                                    "description": "The probability, between 0 and 1."
+                                  }
+                                },
+                                "required": [
+                                  "level",
+                                  "probability"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "probabilities"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "q0"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "ignoreExtraElements": true,
+        "ignoreArrayOrder": true
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.messages[0].content[0].text",
+          "contains": "Server is down!"
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.messages[0].content[0].text",
+          "contains": "Score the input to one of the given levels"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "output": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "toolUse": {
+                "toolUseId": "tool-1",
+                "name": "reply_with_defined_schema",
+                "input": {
+                  "q0": {
+                    "probabilities": [
+                      {
+                        "level": "Low",
+                        "probability": 0.55
+                      },
+                      {
+                        "level": "Medium",
+                        "probability": 0.43
+                      },
+                      {
+                        "level": "High",
+                        "probability": 0.02
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "stopReason": "tool_use"
+    }
+  }
+}

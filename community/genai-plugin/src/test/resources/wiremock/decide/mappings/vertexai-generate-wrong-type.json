@@ -1,0 +1,45 @@
+{
+  "request": {
+    "urlPath": "/v1/projects/astrid/locations/smaland/publishers/google/models/gemini-3:generateContent",
+    "method": "POST",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer dummy-vertex-token"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.contents[0].parts[0].text",
+          "contains": "WRONG TYPE"
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.contents[0].parts[0].text",
+          "contains": "Is it?"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "{\"q0\": {\"probabilities\": [{\"choice\": \"a\", \"probability\": 0.9}]}}"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

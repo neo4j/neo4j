@@ -28,16 +28,15 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ArgumentsSource;
 import org.neo4j.configuration.GraphDatabaseSettings;
-import org.neo4j.genai.GenAiPluginExtension;
 import org.neo4j.genai.ai.ProviderArgs;
 import org.neo4j.genai.ai.ProviderArguments;
-import org.neo4j.genai.ai.text.decide.provider.openai.OpenAi;
-import org.neo4j.genai.ai.text.decide.provider.typesafe.Typesafe;
+import org.neo4j.genai.ai.text.decide.DecideProviders;
 import org.neo4j.genai.util.GenAITestExtension;
 import org.neo4j.graphdb.QueryExecutionException;
 import org.neo4j.kernel.internal.GraphDatabaseAPI;
@@ -52,7 +51,6 @@ import org.neo4j.test.utils.TestDirectory;
 public class TextPredicateTest implements GenAITestExtension {
 
     private static final String CONF = "{ token: 'dummy-openai-token', model: 'gpt-6-luna' }";
-    private static final String TYPESAFE_CONF = "{ token: 'dummy-typesafe-token', model: 'jev-latest' }";
 
     @Inject
     private GraphDatabaseAPI db;
@@ -70,9 +68,13 @@ public class TextPredicateTest implements GenAITestExtension {
                 .usingFilesUnderClasspath("wiremock/predicate")
                 .http2PlainDisabled(true));
         this.wireMock.start();
-        builder.addExtension(new GenAiPluginExtension(
-                new OpenAi(this.wireMock.baseUrl() + "/v1"), new Typesafe(this.wireMock.baseUrl() + "/v1")));
+        builder.addExtension(DecideProviders.extension(this.wireMock.baseUrl()));
         builder.setConfig(GraphDatabaseSettings.default_language, GraphDatabaseSettings.CypherVersion.Cypher25);
+    }
+
+    @BeforeEach
+    void setup() {
+        DecideProviders.useWireMockForAzure(this.wireMock.baseUrl());
     }
 
     @AfterAll
@@ -83,7 +85,21 @@ public class TextPredicateTest implements GenAITestExtension {
     static class Providers implements ProviderArguments {
         @Override
         public Stream<ProviderArgs> providers() {
-            return Stream.of(new ProviderArgs("openai", CONF), new ProviderArgs("typesafe", TYPESAFE_CONF));
+            return DecideProviders.all();
+        }
+    }
+
+    static class CriteriaProviders implements ProviderArguments {
+        @Override
+        public Stream<ProviderArgs> providers() {
+            return DecideProviders.supportingCriteria();
+        }
+    }
+
+    static class NoCriteriaProviders implements ProviderArguments {
+        @Override
+        public Stream<ProviderArgs> providers() {
+            return DecideProviders.notSupportingCriteria();
         }
     }
 
@@ -100,31 +116,36 @@ public class TextPredicateTest implements GenAITestExtension {
                 .isEqualTo(0.97);
     }
 
-    @Test
-    void predicateWithCriteria() {
-        final var conf = TYPESAFE_CONF.replaceAll(
-                "}$", ", criteria: { true: 'The user needs help right away.', false: 'The user is not in a hurry.' }}");
+    @ParameterizedTest(name = "{0}")
+    @ArgumentsSource(CriteriaProviders.class)
+    void predicateWithCriteria(ProviderArgs args) {
+        final var conf = args.conf()
+                .replaceAll(
+                        "}$",
+                        ", criteria: { true: 'The user needs help right away.', false: 'The user is not in a hurry.' }}");
         final var query = """
                 RETURN ai.text.predicate(
-                  'Help, the server is down!', 'Is the user expressing urgency?', 'typesafe', %s) AS result
-                """.formatted(conf);
+                  'Help, the server is down!', 'Is the user expressing urgency?', '%s', %s) AS result
+                """.formatted(args.provider(), conf);
         assertThat(db.executeTransactionally(query, Map.of(), consume()))
                 .singleElement(resultMap())
                 .extracting("result")
                 .isEqualTo(0.97);
     }
 
-    @Test
-    void criteriaAreRejectedByOpenAi() {
-        final var conf = CONF.replaceAll("}$", ", criteria: { true: 'The user needs help right away.' }}");
+    @ParameterizedTest(name = "{0}")
+    @ArgumentsSource(NoCriteriaProviders.class)
+    void criteriaAreRejected(ProviderArgs args) {
+        final var conf = args.conf().replaceAll("}$", ", criteria: { true: 'The user needs help right away.' }}");
         final var query = """
                 RETURN ai.text.predicate(
-                  'Help, the server is down!', 'Is the user expressing urgency?', 'openai', %s) AS result
-                """.formatted(conf);
+                  'Help, the server is down!', 'Is the user expressing urgency?', '%s', %s) AS result
+                """.formatted(args.provider(), conf);
         assertThatThrownBy(() -> db.executeTransactionally(query, Map.of(), consume()))
                 .isExactlyInstanceOf(QueryExecutionException.class)
                 .hasMessageContaining("Failed to invoke function `ai.text.predicate`")
-                .hasMessageContaining("OpenAI does not support 'criteria'");
+                .message()
+                .containsIgnoringCase(args.provider() + " does not support 'criteria'");
     }
 
     @Test

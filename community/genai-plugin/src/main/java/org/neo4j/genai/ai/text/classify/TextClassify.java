@@ -46,7 +46,8 @@ public class TextClassify {
 
     private static final String CHOICES_DESC =
             "The options to classify the input into. Either a list of options, or a map of the form `{<choice>: <description>}`.";
-    private static final String PROVIDER_DESC = "The identifier of the provider: 'OpenAI', 'Typesafe'.";
+    private static final String PROVIDER_DESC =
+            "The identifier of the provider: 'Azure-OpenAI', 'Bedrock', 'OpenAI', 'Typesafe', 'VertexAI'.";
     private static final String CONF_DESC =
             "Provider specific configuration, use `CALL ai.text.decide.providers()` to find the configuration needed for each provider.";
 
