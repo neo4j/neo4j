@@ -192,6 +192,58 @@ abstract class ExpressionSelectivityCalculatorTest extends CypherPlannerTestSuit
     inequalityResult.factor should equal(DEFAULT_RANGE_SELECTIVITY.factor / 2 + DEFAULT_EQUALITY_SELECTIVITY.factor)
   }
 
+  test("IS BEFORE should be estimated like the equivalent inequality") {
+    val before = nPredicate(isBefore(nProp, literalInt(3)))
+    val lessThanPredicate = nPredicate(nAnded(NonEmptyList(lessThan(nProp, literalInt(3)))))
+
+    val calculator = setUpCalculator()
+
+    calculator(before.expr).factor should equal(calculator(lessThanPredicate.expr).factor)
+  }
+
+  test("IS NOT BEFORE should be estimated like the negated inequality") {
+    val notBefore = nPredicate(not(isBefore(nProp, literalInt(3))))
+    val lessThanPredicate = nPredicate(not(nAnded(NonEmptyList(lessThan(nProp, literalInt(3))))))
+
+    val calculator = setUpCalculator()
+
+    calculator(notBefore.expr).factor should equal(calculator(lessThanPredicate.expr).factor)
+  }
+
+  test("IS NOT BEFORE with a label should include the property existence factor") {
+    val notBefore = nPredicate(not(isBefore(nProp, literalInt(3))))
+    val lessThanPredicate = nPredicate(not(nAnded(NonEmptyList(lessThan(nProp, literalInt(3))))))
+
+    val calculator = setUpCalculator(labelInfo = nIsPersonLabelInfo)
+
+    calculator(notBefore.expr).factor should equal(calculator(lessThanPredicate.expr).factor)
+    calculator(notBefore.expr).factor should equal(
+      (1 - personPropIsNotNullSel * (1 - indexPersonUniqueSel) * DEFAULT_RANGE_SEEK_FACTOR)
+        * personPropIsNotNullSel +- 0.00000001
+    )
+  }
+
+  test("IS SAME INSTANT should be estimated like the equivalent closed range") {
+    val sameInstant = nPredicate(isSameInstant(nProp, literalInt(3)))
+    val rangePredicate = nPredicate(nAnded(NonEmptyList(
+      greaterThanOrEqual(nProp, literalInt(3)),
+      lessThanOrEqual(nProp, literalInt(4))
+    )))
+
+    val calculator = setUpCalculator()
+
+    calculator(sameInstant.expr).factor should equal(calculator(rangePredicate.expr).factor)
+  }
+
+  test("IS SAME REPRESENTATION should be estimated like equality") {
+    val sameRepresentation = nPredicate(isSameRepresentation(nProp, literalInt(3)))
+    val equality = nPredicate(equals(nProp, literalInt(3)))
+
+    val calculator = setUpCalculator()
+
+    calculator(sameRepresentation.expr).factor should equal(calculator(equality.expr).factor)
+  }
+
   test("three inequalities should be equal to two inequalities, no labels") {
     val inequality = nPredicate(nAnded(NonEmptyList(
       greaterThan(nProp, literalInt(3)),

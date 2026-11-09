@@ -135,6 +135,7 @@ import org.neo4j.cypher.internal.expressions.StartsWith
 import org.neo4j.cypher.internal.expressions.StringInterpolation
 import org.neo4j.cypher.internal.expressions.StringLiteral
 import org.neo4j.cypher.internal.expressions.Subtract
+import org.neo4j.cypher.internal.expressions.TemporalInstantBound
 import org.neo4j.cypher.internal.expressions.UnaryAdd
 import org.neo4j.cypher.internal.expressions.UnarySubtract
 import org.neo4j.cypher.internal.expressions.Unique
@@ -558,6 +559,13 @@ private class DefaultExpressionStringifier(
 
       case IsNotNormalized(_, normalForm) =>
         noEagerConsumption(s"IS NOT ${normalForm.description} NORMALIZED")
+
+      case TemporalInstantBound(expression, edge) =>
+        val name = edge match {
+          case TemporalInstantBound.Lower => "lowerBound"
+          case TemporalInstantBound.Upper => "upperBound"
+        }
+        noEagerConsumption(s"$name(${delimitedInner(ast)(expression)})")
 
       case PropertyExists(element, propertyKeyName) =>
         noEagerConsumption(

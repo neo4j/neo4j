@@ -19,6 +19,7 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.cardinality
 
+import org.neo4j.cypher.internal.ast.IsSameRepresentation
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
 import org.neo4j.cypher.internal.compiler.planner.logical.Metrics.CardinalityModel
 import org.neo4j.cypher.internal.compiler.planner.logical.Metrics.LabelInfo
@@ -30,6 +31,7 @@ import org.neo4j.cypher.internal.compiler.planner.logical.cardinality.CompositeE
 import org.neo4j.cypher.internal.compiler.planner.logical.cardinality.CompositeExpressionSelectivityCalculator.selectivityForCompositeIndexPredicates
 import org.neo4j.cypher.internal.compiler.planner.logical.ordering.InterestingOrderConfig
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsBoundingBoxSeekable
+import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsChronologicalRangeSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsDistanceSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsPropertyScannable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsPropertySeekable
@@ -50,6 +52,7 @@ import org.neo4j.cypher.internal.expressions.HasLabels
 import org.neo4j.cypher.internal.expressions.HasTypes
 import org.neo4j.cypher.internal.expressions.LabelName
 import org.neo4j.cypher.internal.expressions.LogicalVariable
+import org.neo4j.cypher.internal.expressions.Not
 import org.neo4j.cypher.internal.expressions.PartialPredicate
 import org.neo4j.cypher.internal.expressions.Property
 import org.neo4j.cypher.internal.expressions.RelTypeName
@@ -489,6 +492,17 @@ object CompositeExpressionSelectivityCalculator {
           seekable.head, // seekable.tail would be non-empty when the RHS is a property access. It is ignored for cardinality estimation here.
           assumedUniqueSelectivityPerPredicate
         )
+
+      // WHERE x.prop IS BEFORE/AFTER or IS SAME INSTANT, when positive
+      case expr @ AsChronologicalRangeSeekable(seekables) if !expr.isInstanceOf[Not] =>
+        ExpressionSelectivityCalculator.getPropertyPredicateRangeSelectivity(
+          seekables.head.seekable,
+          assumedUniqueSelectivityPerPredicate
+        )
+
+      // WHERE x.prop IS SAME REPRESENTATION, an exact key seek that behaves like =
+      case IsSameRepresentation(_, _) =>
+        assumedUniqueSelectivityPerPredicate
 
       // WHERE x.prop IS NOT NULL
       case AsPropertyScannable(_) =>

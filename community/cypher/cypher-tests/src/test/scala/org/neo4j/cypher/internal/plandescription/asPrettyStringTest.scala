@@ -21,6 +21,7 @@ package org.neo4j.cypher.internal.plandescription
 
 import org.neo4j.cypher.CommunityCypherTestSuite
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
+import org.neo4j.cypher.internal.expressions.TemporalInstantBound
 import org.neo4j.cypher.internal.logical.plans.CoerceToPredicate
 import org.neo4j.cypher.internal.logical.plans.NestedPlanCollectExpression
 import org.neo4j.cypher.internal.plandescription.asPrettyString.PrettyStringInterpolator
@@ -50,6 +51,15 @@ class asPrettyStringTest extends CommunityCypherTestSuite with AstConstructionTe
 
   test("should remove multiple layers of namespacer renamings") {
     pretty"var" shouldBe asPrettyString("    var@10@20")
+  }
+
+  test("should render temporal instant bounds readably") {
+    pretty"lowerBound(datetime(\"2020-01-01T00:00Z\"))" shouldBe asPrettyString(
+      TemporalInstantBound(
+        function("datetime", literalString("2020-01-01T00:00Z")),
+        TemporalInstantBound.Lower
+      )(pos)
+    )
   }
 
   test("should handle CoerceToPredicate") {

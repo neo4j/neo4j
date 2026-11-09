@@ -1765,6 +1765,22 @@ class SemanticAnalysisTest extends SemanticAnalysisTestSuite with AstConstructio
       .hasNoErrors
   }
 
+  test("should allow index hint with a chronological comparison predicate") {
+    run(
+      "MATCH (a:A) USING INDEX a:A(prop) WHERE a.prop IS BEFORE datetime('2020-01-01T00:00Z') RETURN 1",
+      semanticFeatures = Seq(SemanticFeature.ChronologicalComparisons),
+      disabledVersions = Set(Cypher5)
+    ).hasNoErrors
+  }
+
+  test("should allow index hint with a chronological comparison predicate on the right hand side") {
+    run(
+      "MATCH (a:A) USING INDEX a:A(prop) WHERE datetime('2020-01-01T00:00Z') IS AFTER a.prop RETURN 1",
+      semanticFeatures = Seq(SemanticFeature.ChronologicalComparisons),
+      disabledVersions = Set(Cypher5)
+    ).hasNoErrors
+  }
+
   test("Should check for undefined variables in type predicate expression") {
     run("MATCH (n) WHERE x IS :: BOOL RETURN 1")
       .hasError(

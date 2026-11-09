@@ -19,14 +19,17 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.steps.index
 
+import org.neo4j.cypher.internal.ast.IsSameRepresentation
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
 import org.neo4j.cypher.internal.compiler.helpers.PropertyAccessHelper.PropertyAccess
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsBoundingBoxSeekable
+import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsChronologicalRangeSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsDistanceSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsPropertyScannable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsPropertySeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsStringRangeSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsValueRangeSeekable
+import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsValueRangeSeekable.AsVariableProperty
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.PropertySeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.IndexCompatiblePredicatesProvider.allPossibleRangeIndexRequirements
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.IndexCompatiblePredicatesProvider.findExplicitCompatiblePredicates
@@ -34,19 +37,29 @@ import org.neo4j.cypher.internal.expressions.Contains
 import org.neo4j.cypher.internal.expressions.EndsWith
 import org.neo4j.cypher.internal.expressions.Equals
 import org.neo4j.cypher.internal.expressions.Expression
+import org.neo4j.cypher.internal.expressions.LogicalProperty
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.PartialPredicate.PartialDistanceSeekWrapper
 import org.neo4j.cypher.internal.expressions.Property
 import org.neo4j.cypher.internal.expressions.Variable
+import org.neo4j.cypher.internal.frontend.phases.ResolvedFunctionInvocation
 import org.neo4j.cypher.internal.logical.plans.ExistenceQueryExpression
 import org.neo4j.cypher.internal.logical.plans.SingleQueryExpression
 import org.neo4j.cypher.internal.logical.plans.SingleSeekableArg
 import org.neo4j.cypher.internal.planner.spi.IndexDescriptor.IndexType
 import org.neo4j.cypher.internal.planner.spi.PlanContext
+import org.neo4j.cypher.internal.util.symbols.CTAny
+import org.neo4j.cypher.internal.util.symbols.CTDate
+import org.neo4j.cypher.internal.util.symbols.CTDateTime
+import org.neo4j.cypher.internal.util.symbols.CTLocalDateTime
+import org.neo4j.cypher.internal.util.symbols.CTLocalTime
 import org.neo4j.cypher.internal.util.symbols.CTPoint
 import org.neo4j.cypher.internal.util.symbols.CTString
+import org.neo4j.cypher.internal.util.symbols.CTTime
+import org.neo4j.cypher.internal.util.symbols.CypherType
 import org.neo4j.cypher.internal.util.symbols.PointType
 import org.neo4j.cypher.internal.util.symbols.StringType
+import org.neo4j.cypher.internal.util.symbols.TypeSpec
 import org.neo4j.index.nativeimpl.NativeIndexCapability
 import org.neo4j.internal.schema.IndexCapability
 import org.neo4j.internal.schema.IndexQuery.IndexQueryType
@@ -128,6 +141,9 @@ trait IndexCompatiblePredicatesProvider {
 
 object IndexCompatiblePredicatesProvider {
 
+  def cypherTypeForBound(bound: Expression)(implicit semanticTable: SemanticTable): CypherType =
+    TypeSpec.cypherTypeForTypeSpec(semanticTable.typeFor(bound).typeInfo.getOrElse(TypeSpec.exact(CTAny)))
+
   def findExplicitCompatiblePredicates(
     arguments: Set[LogicalVariable],
     predicates: Set[Expression],
@@ -175,6 +191,16 @@ object IndexCompatiblePredicatesProvider {
           cypherType = seekable.propertyValueType(semanticTable)
         ))
 
+      // n.prop IS SAME REPRESENTATION value
+      case predicate @ IsSameRepresentation(AsVariableProperty(variable, prop), bound)
+        if valid(variable, bound.dependencies) && isProvablyTemporal(semanticTable.typeFor(bound)) =>
+        sameRepresentationPredicate(predicate, prop, variable, bound, semanticTable)
+
+      // ... value IS SAME REPRESENTATION n.prop
+      case predicate @ IsSameRepresentation(bound, AsVariableProperty(variable, prop))
+        if valid(variable, bound.dependencies) && isProvablyTemporal(semanticTable.typeFor(bound)) =>
+        sameRepresentationPredicate(predicate, prop, variable, bound, semanticTable)
+
       // n.prop STARTS WITH "prefix%..."
       case predicate @ AsStringRangeSeekable(seekable) if valid(seekable.ident, seekable.dependencies) =>
         val queryExpression = seekable.asQueryExpression
@@ -215,6 +241,37 @@ object IndexCompatiblePredicatesProvider {
               Option.when(cypherType.isSubtypeOf(CTString))(rangePredicate.convertToTextScannable) ++
               Option.when(cypherType.isSubtypeOf(CTPoint))(rangePredicate.convertToPointScannable)
         }
+
+      case predicate @ AsChronologicalRangeSeekable(chronologicalSeekables)
+        if chronologicalSeekables.exists(chronological =>
+          valid(chronological.seekable.ident, chronological.seekable.dependencies)
+        ) =>
+        chronologicalSeekables
+          .filter(chronological => valid(chronological.seekable.ident, chronological.seekable.dependencies))
+          .flatMap { chronological =>
+            val bound = chronological.bound
+            val boundType = semanticTable.typeFor(bound)
+            val temporal = isProvablyTemporal(boundType)
+            val deterministic = isDeterministic(bound)
+            // A temporal bound is solved; any other keeps a filtered superset. The filter is
+            // only safe when the bound is deterministic, since it is evaluated again.
+            // IS SAME INSTANT evaluates the bound twice, so it must also be deterministic.
+            // A non-temporal bound is never true; its seek only keeps USING INDEX fulfilable.
+            val solved = temporal && (deterministic || !chronological.sameInstant)
+            if (deterministic || (temporal && !chronological.sameInstant))
+              Some(IndexCompatiblePredicate(
+                chronological.seekable.ident,
+                chronological.seekable.property,
+                predicate,
+                chronological.seekable.asQueryExpression,
+                predicateExactness = NotExactPredicate,
+                solvedPredicate = Option.when(solved)(predicate),
+                dependencies = chronological.seekable.dependencies,
+                indexRequirements = Set(IndexRequirement.SupportsIndexQuery(IndexQueryType.RANGE)),
+                cypherType = cypherTypeForBound(bound)(semanticTable)
+              ))
+            else None
+          }
 
       case predicate @ AsBoundingBoxSeekable(seekable) if valid(seekable.ident, seekable.dependencies) =>
         val queryExpression = seekable.asQueryExpression
@@ -311,6 +368,51 @@ object IndexCompatiblePredicatesProvider {
       case _ => Set.empty[IndexCompatiblePredicate]
     }
   }
+
+  /** The TemporalValue-backed types. Duration is deliberately excluded. */
+  private val temporalTypes: TypeSpec =
+    CTDate.covariant | CTLocalTime.covariant | CTTime.covariant | CTLocalDateTime.covariant | CTDateTime.covariant
+
+  /** True when every possible non-null value is temporal. A broader or missing type (e.g. CTAny) is not enough. */
+  private def isProvablyTemporal(typeGetter: SemanticTable.TypeGetter): Boolean =
+    typeGetter.typeInfo.exists(spec => temporalTypes.containsAll(spec))
+
+  /**
+   * `Expression.isDeterministic` deliberately ignores `ResolvedFunctionInvocation`; a UDF has no
+   * determinism flag, so the planner convention is to assume it can be non-deterministic.
+   */
+  private def isDeterministic(bound: Expression): Boolean =
+    bound.isDeterministic && !bound.folder.treeExists {
+      case function: ResolvedFunctionInvocation => function.isUserDefined
+      case _                                    => false
+    }
+
+  /**
+   * An exact seek mirrors `=`: a value that is representation-equal but an hour away in epoch seconds
+   * (DST overlap) is intentionally not returned. The property type is deliberately not checked: a
+   * non-temporal property value falls outside the bound's value group, which drops the same rows the
+   * predicate rejects.
+   */
+  private def sameRepresentationPredicate(
+    predicate: Expression,
+    property: LogicalProperty,
+    variable: LogicalVariable,
+    bound: Expression,
+    semanticTable: SemanticTable
+  ): Set[IndexCompatiblePredicate] =
+    Set(IndexCompatiblePredicate(
+      variable,
+      property,
+      predicate,
+      SingleQueryExpression(bound),
+      predicateExactness = SingleExactPredicate,
+      solvedPredicate = Some(predicate),
+      dependencies = bound.dependencies,
+      indexRequirements = Set(IndexRequirement.SupportsIndexQuery(IndexQueryType.EXACT)),
+      cypherType = TypeSpec.cypherTypeForTypeSpec(
+        semanticTable.typeFor(bound).typeInfo.getOrElse(TypeSpec.exact(CTAny))
+      )
+    ))
 
   private val allPossibleRangeIndexRequirements: Set[IndexRequirement] = {
     val rangeIndexCapability: IndexCapability = NativeIndexCapability.RANGE

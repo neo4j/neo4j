@@ -19,7 +19,11 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.plans
 
+import org.neo4j.cypher.internal.ast.ChronologicalComparison
+import org.neo4j.cypher.internal.ast.IsAfter
+import org.neo4j.cypher.internal.ast.IsBefore
 import org.neo4j.cypher.internal.ast.IsNormalized
+import org.neo4j.cypher.internal.ast.IsSameInstant
 import org.neo4j.cypher.internal.ast.IsTyped
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsValueRangeSeekable.AsVariableProperty
@@ -49,6 +53,9 @@ import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.RegexMatch
 import org.neo4j.cypher.internal.expressions.StartsWith
 import org.neo4j.cypher.internal.expressions.StringLiteral
+import org.neo4j.cypher.internal.expressions.TemporalInstantBound
+import org.neo4j.cypher.internal.expressions.TemporalInstantBound.Lower
+import org.neo4j.cypher.internal.expressions.TemporalInstantBound.Upper
 import org.neo4j.cypher.internal.expressions.Variable
 import org.neo4j.cypher.internal.expressions.functions
 import org.neo4j.cypher.internal.logical.plans.ExclusiveBound
@@ -192,6 +199,9 @@ object AsPropertyScannable {
     case isNormalized: IsNormalized =>
       partialPropertyPredicate(isNormalized, isNormalized.lhs, cypherType = CTString).map(NonEmptyList(_))
 
+    case comparison: ChronologicalComparison =>
+      partialPropertySymmetricalBinaryPredicate(comparison, comparison)
+
     case not @ Not(AsPropertyScannable(scannables)) =>
       scannables.iterator.flatMap {
         case ips: ImplicitlyPropertyScannable[Expression] if !ips.safelyScannableWhenNegated =>
@@ -315,6 +325,123 @@ object AsValueRangeSeekable {
       case _ => None
     }
   }
+}
+
+case class ChronologicalRangeSeekable(
+  seekable: InequalityRangeSeekable,
+  bound: Expression,
+  sameInstant: Boolean
+)
+
+object AsChronologicalRangeSeekable {
+
+  def unapply(v: Any): Option[NonEmptyList[ChronologicalRangeSeekable]] = v match {
+    case IsBefore(lhs, rhs) =>
+      Vector(
+        seekableOverProperty(lhs, rhs, Lower, (property, bound) => LessThan(property, bound)(property.position)),
+        seekableOverProperty(
+          rhs,
+          lhs,
+          Upper,
+          (property, bound) => GreaterThan(property, bound)(property.position)
+        )
+      ).flatten.toNonEmptyListOption
+    case IsAfter(lhs, rhs) =>
+      Vector(
+        seekableOverProperty(
+          lhs,
+          rhs,
+          Upper,
+          (property, bound) => GreaterThan(property, bound)(property.position)
+        ),
+        seekableOverProperty(rhs, lhs, Lower, (property, bound) => LessThan(property, bound)(property.position))
+      ).flatten.toNonEmptyListOption
+    case Not(IsBefore(lhs, rhs)) =>
+      Vector(
+        seekableOverProperty(
+          lhs,
+          rhs,
+          Lower,
+          (property, bound) => GreaterThanOrEqual(property, bound)(property.position)
+        ),
+        seekableOverProperty(
+          rhs,
+          lhs,
+          Upper,
+          (property, bound) => LessThanOrEqual(property, bound)(property.position)
+        )
+      ).flatten.toNonEmptyListOption
+    case Not(IsAfter(lhs, rhs)) =>
+      Vector(
+        seekableOverProperty(
+          lhs,
+          rhs,
+          Upper,
+          (property, bound) => LessThanOrEqual(property, bound)(property.position)
+        ),
+        seekableOverProperty(
+          rhs,
+          lhs,
+          Lower,
+          (property, bound) => GreaterThanOrEqual(property, bound)(property.position)
+        )
+      ).flatten.toNonEmptyListOption
+    case IsSameInstant(lhs, rhs) =>
+      Vector(sameInstantSeekable(lhs, rhs), sameInstantSeekable(rhs, lhs)).flatten.toNonEmptyListOption
+    case _ => None
+  }
+
+  private def seekableOverProperty(
+    candidate: Expression,
+    bound: Expression,
+    edge: TemporalInstantBound.Edge,
+    inequality: (LogicalProperty, Expression) => InequalityExpression
+  ): Option[ChronologicalRangeSeekable] =
+    seekableProperty(candidate, bound).map { case (variable, property) =>
+      val instantBound = TemporalInstantBound(bound, edge)(bound.position)
+      val rangeBound = inequality(property, instantBound)
+      ChronologicalRangeSeekable(
+        InequalityRangeSeekable(
+          variable,
+          property,
+          AndedPropertyInequalities(variable, property, Last(rangeBound))
+        ),
+        bound,
+        sameInstant = false
+      )
+    }
+
+  private def sameInstantSeekable(
+    candidate: Expression,
+    bound: Expression
+  ): Option[ChronologicalRangeSeekable] =
+    seekableProperty(candidate, bound).map { case (variable, property) =>
+      val lower = GreaterThanOrEqual(property, TemporalInstantBound(bound, Lower)(bound.position))(property.position)
+      val upper = LessThanOrEqual(property, TemporalInstantBound(bound, Upper)(bound.position))(property.position)
+      ChronologicalRangeSeekable(
+        InequalityRangeSeekable(
+          variable,
+          property,
+          AndedPropertyInequalities(variable, property, NonEmptyList(lower, upper))
+        ),
+        bound,
+        sameInstant = true
+      )
+    }
+
+  private def seekableProperty(
+    candidate: Expression,
+    bound: Expression
+  ): Option[(LogicalVariable, LogicalProperty)] =
+    candidate match {
+      case AsVariableProperty(variable, property) if boundIsIndependent(variable, bound) => Some(variable -> property)
+      case _                                                                             => None
+    }
+
+  // Determinism is checked by the provider: it only matters when the predicate is kept as a filter.
+  private def boundIsIndependent(variable: LogicalVariable, bound: Expression): Boolean =
+    !bound.dependencies(variable)
+
 }
 
 // WHERE point.distance(p.prop, otherPoint) < number

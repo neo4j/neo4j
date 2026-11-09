@@ -20,7 +20,9 @@
 package org.neo4j.cypher.internal.compiler.planner.logical
 
 import org.neo4j.configuration.GraphDatabaseSettings
+import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
+import org.neo4j.cypher.internal.ast.semantics.SemanticFeature
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.planner.BeLikeMatcher.beLike
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
@@ -287,6 +289,187 @@ class LeafPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalPla
     } getLogicalPlanFor "MATCH (a:Person) WHERE a.age < 12 RETURN a")._1 should equal(
       nodeIndexSeek("a:Person(age < 12)")
     )
+  }
+
+  test("should keep the filter for IS BEFORE with a non-temporal bound") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100000)
+      .setLabelCardinality("Person", 100000)
+      .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
+      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
+      .build()
+
+    val plan = planner
+      .plan(
+        CypherVersion.Cypher25,
+        "MATCH (a:Person) WHERE a.created IS BEFORE '2020-01-01T00:00Z' RETURN a"
+      )
+      .stripProduceResults
+
+    plan shouldEqual planner
+      .subPlanBuilder(CypherVersion.Cypher25)
+      .filter("cacheN[a.created] IS BEFORE '2020-01-01T00:00Z'")
+      .nodeIndexOperator("a:Person(created)", getValue = _ => GetValue)
+      .build()
+  }
+
+  test("should keep the filter for IS NOT BEFORE with an unknown bound type") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100000)
+      .setLabelCardinality("Person", 100000)
+      .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
+      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
+      .build()
+
+    val plan = planner
+      .plan(CypherVersion.Cypher25, "MATCH (a:Person) WHERE a.created IS NOT BEFORE $bound RETURN a")
+      .stripProduceResults
+
+    plan shouldEqual planner
+      .subPlanBuilder(CypherVersion.Cypher25)
+      .filter("NOT cacheN[a.created] IS BEFORE $bound")
+      .nodeIndexOperator("a:Person(created)", getValue = _ => GetValue)
+      .build()
+  }
+
+  test("should keep the filter for IS SAME INSTANT with an unknown bound type") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100000)
+      .setLabelCardinality("Person", 100000)
+      .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
+      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
+      .build()
+
+    val plan = planner
+      .plan(CypherVersion.Cypher25, "MATCH (a:Person) WHERE a.created IS SAME INSTANT $bound RETURN a")
+      .stripProduceResults
+
+    plan shouldEqual planner
+      .subPlanBuilder(CypherVersion.Cypher25)
+      .filter("cacheN[a.created] IS SAME INSTANT $bound")
+      .nodeIndexOperator("a:Person(created)", getValue = _ => GetValue)
+      .build()
+  }
+
+  test("should plan an index seek without a filter for IS SAME INSTANT with a temporal bound") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100000)
+      .setLabelCardinality("Person", 100000)
+      .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
+      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
+      .registerTemporalFunctions()
+      .build()
+
+    val plan = planner
+      .plan(
+        CypherVersion.Cypher25,
+        "MATCH (a:Person) WHERE a.created IS SAME INSTANT datetime('2020-01-01T00:00Z') RETURN a"
+      )
+      .stripProduceResults
+
+    plan match {
+      case seek: NodeIndexSeek =>
+        plan shouldEqual planner
+          .subPlanBuilder(CypherVersion.Cypher25)
+          .nodeIndexOperator(
+            "a:Person(created)",
+            getValue = _ => GetValue,
+            customQueryExpression = Some(seek.valueExpr)
+          )
+          .build()
+      case other => fail(s"Expected a NodeIndexSeek, got $other")
+    }
+  }
+
+  test("should not plan an index seek for IS SAME INSTANT with a non-deterministic temporal bound") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100000)
+      .setLabelCardinality("Person", 100000)
+      .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
+      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
+      .registerTemporalFunctions()
+      .build()
+
+    val plan = planner
+      .plan(
+        CypherVersion.Cypher25,
+        "MATCH (a:Person) WHERE a.created IS SAME INSTANT datetime({epochSeconds: toInteger(rand() * 1000)}) RETURN a"
+      )
+      .stripProduceResults
+
+    plan shouldEqual planner
+      .subPlanBuilder(CypherVersion.Cypher25)
+      .filter("a.created IS SAME INSTANT datetime({epochSeconds: toInteger(rand() * 1000)})")
+      .nodeByLabelScan("a", "Person", IndexOrderNone)
+      .build()
+  }
+
+  test("should plan an index seek without a filter for IS NOT AFTER with a temporal bound") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100000)
+      .setLabelCardinality("Person", 100000)
+      .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
+      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
+      .registerTemporalFunctions()
+      .build()
+
+    val plan = planner
+      .plan(
+        CypherVersion.Cypher25,
+        "MATCH (a:Person) WHERE a.created IS NOT AFTER datetime('2020-01-01T00:00Z') RETURN a"
+      )
+      .stripProduceResults
+
+    plan match {
+      case seek: NodeIndexSeek =>
+        plan shouldEqual planner
+          .subPlanBuilder(CypherVersion.Cypher25)
+          .nodeIndexOperator(
+            "a:Person(created)",
+            getValue = _ => GetValue,
+            customQueryExpression = Some(seek.valueExpr)
+          )
+          .build()
+      case other => fail(s"Expected a NodeIndexSeek, got $other")
+    }
+  }
+
+  test("should plan an index scan with a filter for IS NOT SAME INSTANT") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100000)
+      .setLabelCardinality("Person", 100000)
+      .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
+      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
+      .build()
+
+    val plan = planner
+      .plan(CypherVersion.Cypher25, "MATCH (a:Person) WHERE a.created IS NOT SAME INSTANT $bound RETURN a")
+      .stripProduceResults
+
+    plan shouldEqual planner
+      .subPlanBuilder(CypherVersion.Cypher25)
+      .filter("NOT cacheN[a.created] IS SAME INSTANT $bound")
+      .nodeIndexOperator("a:Person(created)", getValue = _ => GetValue)
+      .build()
+  }
+
+  test("should plan an index scan with a filter for IS NOT SAME REPRESENTATION") {
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100000)
+      .setLabelCardinality("Person", 100000)
+      .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
+      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
+      .build()
+
+    val plan = planner
+      .plan(CypherVersion.Cypher25, "MATCH (a:Person) WHERE a.created IS NOT SAME REPRESENTATION $bound RETURN a")
+      .stripProduceResults
+
+    plan shouldEqual planner
+      .subPlanBuilder(CypherVersion.Cypher25)
+      .filter("NOT cacheN[a.created] IS SAME REPRESENTATION $bound")
+      .nodeIndexOperator("a:Person(created)", getValue = _ => GetValue)
+      .build()
   }
 
   test("should plan index seek by numeric range for numeric chained operator") {

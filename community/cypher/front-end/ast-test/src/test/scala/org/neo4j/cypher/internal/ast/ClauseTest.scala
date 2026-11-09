@@ -16,6 +16,7 @@
  */
 package org.neo4j.cypher.internal.ast
 
+import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.MatchMode
 import org.neo4j.cypher.internal.expressions.RelationshipChain
 import org.neo4j.cypher.internal.expressions.RelationshipPattern
@@ -207,5 +208,41 @@ class ClauseTest extends CypherFunSuite with AstConstructionTestSupport {
     `match`.containsPropertyPredicates("n", Seq(propName("flop"))) should be(false)
     `match`.containsPropertyPredicates("r", Seq(propName("prop"))) should be(true)
     `match`.containsPropertyPredicates("r", Seq(propName("flop"))) should be(false)
+  }
+
+  test("containsPropertyPredicates with chronological comparison predicates") {
+    def matchWith(predicate: Expression) = Match(
+      optional = false,
+      MatchMode.default(pos),
+      patternForMatch(nodePat(Some("n"))),
+      hints = Seq.empty,
+      Some(Where(predicate)(pos)),
+      search = None
+    )(pos)
+
+    val predicates = Seq(
+      isBefore(prop("n", "prop"), literalInt(1)),
+      isBefore(literalInt(1), prop("n", "prop")),
+      isNotBefore(prop("n", "prop"), literalInt(1)),
+      isNotBefore(literalInt(1), prop("n", "prop")),
+      isAfter(prop("n", "prop"), literalInt(1)),
+      isAfter(literalInt(1), prop("n", "prop")),
+      isNotAfter(prop("n", "prop"), literalInt(1)),
+      isNotAfter(literalInt(1), prop("n", "prop")),
+      isSameInstant(prop("n", "prop"), literalInt(1)),
+      isSameInstant(literalInt(1), prop("n", "prop")),
+      isNotSameInstant(prop("n", "prop"), literalInt(1)),
+      isNotSameInstant(literalInt(1), prop("n", "prop")),
+      isSameRepresentation(prop("n", "prop"), literalInt(1)),
+      isSameRepresentation(literalInt(1), prop("n", "prop")),
+      isNotSameRepresentation(prop("n", "prop"), literalInt(1)),
+      isNotSameRepresentation(literalInt(1), prop("n", "prop"))
+    )
+
+    predicates.foreach { predicate =>
+      matchWith(predicate).containsPropertyPredicates("n", Seq(propName("prop"))) should be(true)
+      matchWith(predicate).containsPropertyPredicates("n", Seq(propName("other"))) should be(false)
+      matchWith(predicate).containsPropertyPredicates("m", Seq(propName("prop"))) should be(false)
+    }
   }
 }

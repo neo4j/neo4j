@@ -31,6 +31,7 @@ import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.FunctionInvocation
 import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.expressions.PartialPredicate.PartialPredicateWrapper
+import org.neo4j.cypher.internal.expressions.TemporalInstantBound
 import org.neo4j.cypher.internal.logical.plans.ManySeekableArgs
 import org.neo4j.cypher.internal.logical.plans.PointDistanceRange
 import org.neo4j.cypher.internal.logical.plans.PrefixRange
@@ -251,6 +252,236 @@ class SargableTest extends CypherPlannerTestSuite with AstConstructionTestSuppor
     }
 
     seekable.propertyValueType(table) should be(CTAny)
+  }
+
+  test("AsChronologicalRangeSeekable finds n.prop IS BEFORE value") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    assertMatches(isBefore(propertyExpr, bound)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.head.seekable.ident should equal(nodeA)
+        seekables.head.seekable.property should equal(propertyExpr)
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(lessThan(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Lower)))
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds n.prop IS AFTER value") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    assertMatches(isAfter(propertyExpr, bound)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.head.seekable.ident should equal(nodeA)
+        seekables.head.seekable.property should equal(propertyExpr)
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(greaterThan(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Upper)))
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds value IS BEFORE n.prop on the swapped side") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    assertMatches(isBefore(bound, propertyExpr)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.head.seekable.ident should equal(nodeA)
+        seekables.head.seekable.property should equal(propertyExpr)
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(greaterThan(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Upper)))
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds value IS AFTER n.prop on the swapped side") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    assertMatches(isAfter(bound, propertyExpr)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.head.seekable.ident should equal(nodeA)
+        seekables.head.seekable.property should equal(propertyExpr)
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(lessThan(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Lower)))
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds both seekables when both sides are properties") {
+    val left = prop("a", "created")
+    val right = prop("b", "created")
+
+    assertMatches(isBefore(left, right)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.map(_.seekable.ident).toSet should equal(Set(nodeA, v"b"))
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(lessThan(left, temporalInstantBound(right, TemporalInstantBound.Lower)))
+        )
+        seekables.tail.head.seekable.expr.inequalities should equal(
+          NonEmptyList(greaterThan(right, temporalInstantBound(left, TemporalInstantBound.Upper)))
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds NOT n.prop IS BEFORE value") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    assertMatches(not(isBefore(propertyExpr, bound))) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.head.seekable.ident should equal(nodeA)
+        seekables.head.seekable.property should equal(propertyExpr)
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(greaterThanOrEqual(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Lower)))
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds NOT value IS BEFORE n.prop on the swapped side") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    assertMatches(not(isBefore(bound, propertyExpr))) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.head.seekable.ident should equal(nodeA)
+        seekables.head.seekable.property should equal(propertyExpr)
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(lessThanOrEqual(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Upper)))
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds NOT n.prop IS AFTER value") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    assertMatches(not(isAfter(propertyExpr, bound))) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.head.seekable.ident should equal(nodeA)
+        seekables.head.seekable.property should equal(propertyExpr)
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(lessThanOrEqual(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Upper)))
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds n.prop IS SAME INSTANT value") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    assertMatches(isSameInstant(propertyExpr, bound)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables should have size 1
+        seekables.head.seekable.ident should equal(nodeA)
+        seekables.head.seekable.property should equal(propertyExpr)
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(
+            greaterThanOrEqual(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Lower)),
+            lessThanOrEqual(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Upper))
+          )
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds value IS SAME INSTANT n.prop on the swapped side") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    assertMatches(isSameInstant(bound, propertyExpr)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables should have size 1
+        seekables.head.seekable.ident should equal(nodeA)
+        seekables.head.seekable.property should equal(propertyExpr)
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(
+            greaterThanOrEqual(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Lower)),
+            lessThanOrEqual(propertyExpr, temporalInstantBound(bound, TemporalInstantBound.Upper))
+          )
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable finds both seekables for IS SAME INSTANT when both sides are properties") {
+    val left = prop("a", "created")
+    val right = prop("b", "created")
+
+    assertMatches(isSameInstant(left, right)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.map(_.seekable.ident).toSet should equal(Set(nodeA, v"b"))
+        seekables.head.seekable.expr.inequalities should equal(
+          NonEmptyList(
+            greaterThanOrEqual(left, temporalInstantBound(right, TemporalInstantBound.Lower)),
+            lessThanOrEqual(left, temporalInstantBound(right, TemporalInstantBound.Upper))
+          )
+        )
+        seekables.tail.head.seekable.expr.inequalities should equal(
+          NonEmptyList(
+            greaterThanOrEqual(right, temporalInstantBound(left, TemporalInstantBound.Lower)),
+            lessThanOrEqual(right, temporalInstantBound(left, TemporalInstantBound.Upper))
+          )
+        )
+    }
+  }
+
+  test("AsChronologicalRangeSeekable does not match IS SAME INSTANT if the bound depends on the property variable") {
+    val propertyExpr = prop("a", "created")
+    val bound = prop("a", "other")
+
+    assertDoesNotMatch(isSameInstant(propertyExpr, bound)) { case AsChronologicalRangeSeekable(_) => }
+    assertDoesNotMatch(isSameInstant(bound, propertyExpr)) { case AsChronologicalRangeSeekable(_) => }
+  }
+
+  test("AsChronologicalRangeSeekable does not match negated forms") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    // Extractor-level assertion only: simplifyPredicates rewrites these nodes to Not(IsBefore)/Not(IsAfter)
+    // before the planner sees them, which the extractor does match.
+    assertDoesNotMatch(isNotBefore(propertyExpr, bound)) { case AsChronologicalRangeSeekable(_) => }
+    assertDoesNotMatch(isNotAfter(propertyExpr, bound)) { case AsChronologicalRangeSeekable(_) => }
+  }
+
+  test("AsPropertyScannable finds the property of negated same instant and same representation") {
+    val propertyExpr = prop("a", "created")
+    val bound = literalString("2020-01-01T00:00Z")
+
+    for (predicate <- Seq(not(isSameInstant(propertyExpr, bound)), not(isSameRepresentation(propertyExpr, bound)))) {
+      withClue(predicate.toString) {
+        val scannables = AsPropertyScannable.unapply(predicate).value.iterator.toList
+        scannables should have size 1
+        scannables.head match {
+          case scannable: ImplicitlyPropertyScannable[Expression] =>
+            scannable.ident should equal(nodeA)
+            scannable.property should equal(propertyExpr)
+            scannable.solvesPredicate shouldBe false
+            scannable.safelyScannableWhenNegated shouldBe true
+          case other => fail(s"Expected an ImplicitlyPropertyScannable, got $other")
+        }
+      }
+    }
+  }
+
+  test("AsChronologicalRangeSeekable matches a non-deterministic bound; the provider decides") {
+    val propertyExpr = prop("a", "created")
+    val nonDeterministicBound = function("rand")
+
+    assertMatches(isBefore(propertyExpr, nonDeterministicBound)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.head.seekable.property should equal(propertyExpr)
+    }
+    assertMatches(isBefore(nonDeterministicBound, propertyExpr)) {
+      case AsChronologicalRangeSeekable(seekables) =>
+        seekables.head.seekable.property should equal(propertyExpr)
+    }
+  }
+
+  test("AsChronologicalRangeSeekable does not match when neither side is a property") {
+    assertDoesNotMatch(isBefore(literalString("a"), literalString("b"))) {
+      case AsChronologicalRangeSeekable(_) =>
+    }
   }
 
   test("PropertySeekable does not match if rhs depends on lhs variable") {

@@ -20,17 +20,27 @@
 package org.neo4j.cypher.internal.compiler.planner.logical.steps.leafplanner.index
 
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
+import org.neo4j.cypher.internal.ast.semantics.SemanticTable
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningTestSupport2
+import org.neo4j.cypher.internal.compiler.planner.logical.LogicalPlanningContext
 import org.neo4j.cypher.internal.compiler.planner.logical.ordering.InterestingOrderConfig
+import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.IndexCompatiblePredicate
+import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.IndexRequirement
+import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.NotExactPredicate
+import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.SingleExactPredicate
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.nodeIndexScanPlanProvider
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.nodeIndexSeekPlanProvider
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.nodeIndexStringSearchScanPlanProvider
+import org.neo4j.cypher.internal.expressions.CachedProperty
 import org.neo4j.cypher.internal.expressions.Equals
 import org.neo4j.cypher.internal.expressions.Expression
+import org.neo4j.cypher.internal.expressions.IsNotNull
 import org.neo4j.cypher.internal.expressions.LabelToken
 import org.neo4j.cypher.internal.expressions.NODE_TYPE
+import org.neo4j.cypher.internal.expressions.PartialPredicate
 import org.neo4j.cypher.internal.expressions.PropertyKeyToken
+import org.neo4j.cypher.internal.expressions.TemporalInstantBound
 import org.neo4j.cypher.internal.ir.QueryGraph
 import org.neo4j.cypher.internal.ir.Selections
 import org.neo4j.cypher.internal.ir.helpers.ExpressionConverters.PredicateConverter
@@ -55,9 +65,13 @@ import org.neo4j.cypher.internal.logical.plans.SingleQueryExpression
 import org.neo4j.cypher.internal.util.LabelId
 import org.neo4j.cypher.internal.util.NonEmptyList
 import org.neo4j.cypher.internal.util.PropertyKeyId
+import org.neo4j.cypher.internal.util.symbols.CTAny
+import org.neo4j.cypher.internal.util.symbols.CTDateTime
+import org.neo4j.cypher.internal.util.symbols.CTFloat
 import org.neo4j.cypher.internal.util.symbols.CTInteger
 import org.neo4j.cypher.internal.util.symbols.CTString
 import org.neo4j.graphdb.schema.IndexType
+import org.neo4j.internal.schema.IndexQuery.IndexQueryType
 
 class NodeIndexLeafPlannerTest extends CypherPlannerTestSuite with LogicalPlanningTestSupport2 {
 
@@ -461,4 +475,341 @@ class NodeIndexLeafPlannerTest extends CypherPlannerTestSuite with LogicalPlanni
       compatiblePredicates shouldBe empty
     }
   }
+
+  test("finds a range index seek plan for a chronological comparison") {
+    val nAt = prop("n", "at")
+    val bound = literalString("2020-01-01T00:00Z")
+    val predicate = isBefore(nAt, bound)
+
+    new givenConfig {
+      qg = QueryGraph(
+        selections = Selections(Set(hasLabels("n", "Awesome"), predicate).flatMap(_.asPredicates)),
+        patternNodes = Set(v"n"),
+        argumentIds = Set.empty
+      )
+      indexOn("Awesome", "at")
+      addTypeToSemanticTable(bound, CTDateTime.invariant)
+    }.withLogicalPlanningContext { (cfg, context) =>
+      val seeks = nodeIndexLeafPlanner(cfg.qg, InterestingOrderConfig.empty, context).collect {
+        case seek: NodeIndexSeek => seek
+      }
+
+      seeks should have size 1
+      seeks.head.valueExpr shouldBe
+        RangeQueryExpression(InequalitySeekRangeWrapper(
+          RangeLessThan(NonEmptyList(ExclusiveBound(temporalInstantBound(bound, TemporalInstantBound.Lower))))
+        )(pos))
+    }
+  }
+
+  test("findIndexCompatiblePredicates on IS BEFORE returns a solved RANGE predicate") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = isBefore(prop("n", "at"), bound)
+
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+      val rangePredicates = findRangePredicates(Set(predicate), context, semanticTable)
+
+      rangePredicates should have size 1
+      val compatiblePredicate = rangePredicates.head
+      compatiblePredicate.variable shouldBe v"n"
+      compatiblePredicate.property shouldBe prop("n", "at")
+      compatiblePredicate.predicate shouldBe predicate
+      compatiblePredicate.predicateExactness shouldBe NotExactPredicate
+      compatiblePredicate.solvedPredicate shouldBe Some(predicate)
+      compatiblePredicate.dependencies shouldBe Set.empty
+    }
+  }
+
+  test("findIndexCompatiblePredicates on IS AFTER returns a solved RANGE predicate") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = isAfter(prop("n", "at"), bound)
+
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+      val rangePredicates = findRangePredicates(Set(predicate), context, semanticTable)
+
+      rangePredicates should have size 1
+      rangePredicates.head.solvedPredicate shouldBe Some(predicate)
+    }
+  }
+
+  test("findIndexCompatiblePredicates finds the seekable when value IS BEFORE n.prop") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = isBefore(bound, prop("n", "at"))
+
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+      val rangePredicates = findRangePredicates(Set(predicate), context, semanticTable)
+
+      rangePredicates should have size 1
+      rangePredicates.head.variable shouldBe v"n"
+      rangePredicates.head.solvedPredicate shouldBe Some(predicate)
+    }
+  }
+
+  test("findIndexCompatiblePredicates on NOT IS BEFORE returns a solved RANGE predicate") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = not(isBefore(prop("n", "at"), bound))
+
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+      val rangePredicates = findRangePredicates(Set(predicate), context, semanticTable)
+
+      rangePredicates should have size 1
+      rangePredicates.head.solvedPredicate shouldBe Some(predicate)
+    }
+  }
+
+  test("findIndexCompatiblePredicates on NOT IS AFTER returns a solved RANGE predicate") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = not(isAfter(prop("n", "at"), bound))
+
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+      val rangePredicates = findRangePredicates(Set(predicate), context, semanticTable)
+
+      rangePredicates should have size 1
+      rangePredicates.head.solvedPredicate shouldBe Some(predicate)
+    }
+  }
+
+  test("findIndexCompatiblePredicates on IS SAME INSTANT returns a solved RANGE predicate with both bounds") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = isSameInstant(prop("n", "at"), bound)
+
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+      val rangePredicates = findRangePredicates(Set(predicate), context, semanticTable)
+
+      rangePredicates should have size 1
+      rangePredicates.head.solvedPredicate shouldBe Some(predicate)
+    }
+  }
+
+  test("findIndexCompatiblePredicates on NOT IS SAME INSTANT returns a scan predicate that keeps the filter") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = not(isSameInstant(prop("n", "at"), bound))
+
+      val scanPredicates = findScanPredicates(Set(predicate), context, context.semanticTable)
+
+      scanPredicates should have size 1
+      scanPredicates.head.predicate shouldBe predicate
+      scanPredicates.head.solvedPredicate match {
+        case Some(PartialPredicate.PartialPredicateWrapper(IsNotNull(property), covered)) =>
+          property shouldBe prop("n", "at")
+          covered shouldBe predicate
+        case other => fail(s"Expected the scan to solve only IS NOT NULL, got $other")
+      }
+    }
+  }
+
+  test("findIndexCompatiblePredicates on NOT IS SAME REPRESENTATION returns a scan predicate that keeps the filter") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = not(isSameRepresentation(prop("n", "at"), bound))
+
+      val scanPredicates = findScanPredicates(Set(predicate), context, context.semanticTable)
+
+      scanPredicates should have size 1
+      scanPredicates.head.predicate shouldBe predicate
+      scanPredicates.head.solvedPredicate match {
+        case Some(PartialPredicate.PartialPredicateWrapper(IsNotNull(property), covered)) =>
+          property shouldBe prop("n", "at")
+          covered shouldBe predicate
+        case other => fail(s"Expected the scan to solve only IS NOT NULL, got $other")
+      }
+    }
+  }
+
+  test("findIndexCompatiblePredicates keeps the filter for a non-temporal bound") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = isBefore(prop("n", "at"), bound)
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTString.covariant)
+
+      val rangePredicates = findRangePredicates(Set(predicate), context, semanticTable)
+
+      rangePredicates should have size 1
+      rangePredicates.head.solvedPredicate shouldBe None
+    }
+  }
+
+  test("findIndexCompatiblePredicates does not seek a non-deterministic bound that keeps a filter") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = function("rand")
+      val predicate = isBefore(prop("n", "at"), bound)
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTFloat.covariant)
+
+      findRangePredicates(Set(predicate), context, semanticTable) shouldBe empty
+    }
+  }
+
+  test("findIndexCompatiblePredicates solves a non-deterministic temporal bound") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = function("rand")
+      val predicate = isBefore(prop("n", "at"), bound)
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+
+      val rangePredicates = findRangePredicates(Set(predicate), context, semanticTable)
+
+      rangePredicates should have size 1
+      rangePredicates.head.solvedPredicate shouldBe Some(predicate)
+    }
+  }
+
+  test("findIndexCompatiblePredicates on IS SAME REPRESENTATION returns a solved EXACT predicate") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = isSameRepresentation(prop("n", "at"), bound)
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+
+      val exactPredicates = findExactPredicates(Set(predicate), context, semanticTable)
+
+      exactPredicates should have size 1
+      val compatiblePredicate = exactPredicates.head
+      compatiblePredicate.variable shouldBe v"n"
+      compatiblePredicate.property shouldBe prop("n", "at")
+      compatiblePredicate.predicate shouldBe predicate
+      compatiblePredicate.queryExpression shouldBe SingleQueryExpression(bound)
+      compatiblePredicate.predicateExactness shouldBe SingleExactPredicate
+      compatiblePredicate.solvedPredicate shouldBe Some(predicate)
+    }
+  }
+
+  test("findIndexCompatiblePredicates finds the seekable when value IS SAME REPRESENTATION n.prop") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val predicate = isSameRepresentation(bound, prop("n", "at"))
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+
+      val exactPredicates = findExactPredicates(Set(predicate), context, semanticTable)
+
+      exactPredicates should have size 1
+      exactPredicates.head.variable shouldBe v"n"
+      exactPredicates.head.queryExpression shouldBe SingleQueryExpression(bound)
+      exactPredicates.head.solvedPredicate shouldBe Some(predicate)
+    }
+  }
+
+  test("findIndexCompatiblePredicates on IS SAME REPRESENTATION finds a cached property") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("2020-01-01T00:00Z")
+      val cachedProperty = CachedProperty(v"n", v"n", propName("at"), NODE_TYPE)(pos)
+      val predicate = isSameRepresentation(cachedProperty, bound)
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTDateTime.covariant)
+
+      val exactPredicates = findExactPredicates(Set(predicate), context, semanticTable)
+
+      exactPredicates should have size 1
+      exactPredicates.head.property shouldBe cachedProperty
+      exactPredicates.head.solvedPredicate shouldBe Some(predicate)
+    }
+  }
+
+  test("findIndexCompatiblePredicates does not seek IS SAME REPRESENTATION on a non-temporal value") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = literalString("not a temporal")
+      val predicate = isSameRepresentation(prop("n", "at"), bound)
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTString.covariant)
+
+      findExactPredicates(Set(predicate), context, semanticTable) shouldBe empty
+    }
+  }
+
+  test("findIndexCompatiblePredicates does not seek IS SAME REPRESENTATION on a parameter of unknown type") {
+    new givenConfig {
+      qg = QueryGraph()
+      indexOn("Awesome", "at")
+    } withLogicalPlanningContext { (_, context) =>
+      val bound = parameter("p", CTAny)
+      val predicate = isSameRepresentation(prop("n", "at"), bound)
+      val semanticTable = context.semanticTable.addTypeInfo(bound, CTAny.covariant)
+
+      findExactPredicates(Set(predicate), context, semanticTable) shouldBe empty
+    }
+  }
+
+  private def findRangePredicates(
+    predicates: Set[Expression],
+    context: LogicalPlanningContext,
+    semanticTable: SemanticTable
+  ): Set[IndexCompatiblePredicate] =
+    findIndexCompatiblePredicates(predicates, context, semanticTable, IndexQueryType.RANGE)
+
+  private def findExactPredicates(
+    predicates: Set[Expression],
+    context: LogicalPlanningContext,
+    semanticTable: SemanticTable
+  ): Set[IndexCompatiblePredicate] =
+    findIndexCompatiblePredicates(predicates, context, semanticTable, IndexQueryType.EXACT)
+
+  private def findScanPredicates(
+    predicates: Set[Expression],
+    context: LogicalPlanningContext,
+    semanticTable: SemanticTable
+  ): Set[IndexCompatiblePredicate] =
+    findIndexCompatiblePredicates(predicates, context, semanticTable, IndexQueryType.EXISTS)
+
+  private def findIndexCompatiblePredicates(
+    predicates: Set[Expression],
+    context: LogicalPlanningContext,
+    semanticTable: SemanticTable,
+    queryType: IndexQueryType
+  ): Set[IndexCompatiblePredicate] =
+    NodeIndexLeafPlanner
+      .findIndexCompatiblePredicates(
+        predicates,
+        Set.empty,
+        semanticTable,
+        context.staticComponents.planContext,
+        context.plannerState.indexCompatiblePredicatesProviderContext
+      )
+      .filter(_.indexRequirements.contains(IndexRequirement.SupportsIndexQuery(queryType)))
 }

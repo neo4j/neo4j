@@ -19,6 +19,7 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.cardinality
 
+import org.neo4j.cypher.internal.ast.IsSameRepresentation
 import org.neo4j.cypher.internal.ast.IsTyped
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
 import org.neo4j.cypher.internal.ast.semantics.TokenTable
@@ -45,6 +46,7 @@ import org.neo4j.cypher.internal.compiler.planner.logical.cardinality.Expression
 import org.neo4j.cypher.internal.compiler.planner.logical.cardinality.ExpressionSelectivityCalculator.subqueryCardinalityToExistsSelectivity
 import org.neo4j.cypher.internal.compiler.planner.logical.cardinality.histogram.EstimateSelectivityUsingHistogram
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsBoundingBoxSeekable
+import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsChronologicalRangeSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsDistanceSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsElementIdSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsIdSeekable
@@ -52,6 +54,7 @@ import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsPropertyScanna
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsPropertySeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsStringRangeSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsValueRangeSeekable
+import org.neo4j.cypher.internal.compiler.planner.logical.plans.AsValueRangeSeekable.AsVariableProperty
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.IdSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.InequalityRangeSeekable
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.PointBoundingBoxSeekable
@@ -60,6 +63,7 @@ import org.neo4j.cypher.internal.compiler.planner.logical.plans.PrefixRangeSeeka
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.PropertyScannablesFromDistanceComparison
 import org.neo4j.cypher.internal.compiler.planner.logical.plans.Scannable
 import org.neo4j.cypher.internal.compiler.planner.logical.schema.GraphSchemaOptimizations
+import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.IndexCompatiblePredicatesProvider
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.IndexCompatiblePredicatesProviderContext
 import org.neo4j.cypher.internal.expressions.AssertIsNode
 import org.neo4j.cypher.internal.expressions.Contains
@@ -253,6 +257,19 @@ case class ExpressionSelectivityCalculator(stats: GraphStatistics, combiner: Sel
     // WHERE NOT [...]
     case Not(inner) =>
       apply(inner, labelInfo, relTypeInfo, existenceConstraints, typeConstraints).negate
+
+    // WHERE x.prop IS BEFORE/AFTER or IS SAME INSTANT that could benefit from an index.
+    // A negated chronological comparison is handled above, so this is the positive range only.
+    case AsChronologicalRangeSeekable(seekables) =>
+      calculateSelectivityForValueRangeSeekable(seekables.head.seekable, labelInfo, relTypeInfo)
+    // possible seekables.tail is ignored here
+
+    // An exact key seek behaves like equality
+    case IsSameRepresentation(AsVariableProperty(variable, prop), bound) =>
+      calculateSelectivityForSameRepresentation(variable, prop, bound, labelInfo, relTypeInfo, typeConstraints)
+
+    case IsSameRepresentation(bound, AsVariableProperty(variable, prop)) =>
+      calculateSelectivityForSameRepresentation(variable, prop, bound, labelInfo, relTypeInfo, typeConstraints)
 
     // WHERE a.prop IS :: <TYPE> [NOT NULL]
     case IsTyped(LogicalProperty(variable: Variable, propertyKey), typeName) =>
@@ -523,6 +540,27 @@ case class ExpressionSelectivityCalculator(stats: GraphStatistics, combiner: Sel
       case _ => Some(Selectivity.ZERO)
     }
   }
+
+  private def calculateSelectivityForSameRepresentation(
+    variable: LogicalVariable,
+    prop: LogicalProperty,
+    bound: Expression,
+    labelInfo: LabelInfo,
+    relTypeInfo: RelTypeInfo,
+    typeConstraints: Map[ElementTypeName, Map[String, Seq[ConstrainableType]]]
+  )(implicit semanticTable: SemanticTable, tokenTable: TokenTable): Selectivity =
+    calculateSelectivityForPropertyEquality(
+      variable,
+      boundType(bound),
+      Some(1),
+      labelInfo,
+      relTypeInfo,
+      prop.propertyKey,
+      typeConstraints
+    )
+
+  private def boundType(bound: Expression)(implicit semanticTable: SemanticTable): CypherType =
+    IndexCompatiblePredicatesProvider.cypherTypeForBound(bound)
 
   private def calculateSelectivityForPropertyEquality(
     variable: LogicalVariable,
