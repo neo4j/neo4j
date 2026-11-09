@@ -33,6 +33,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.text.StringSubstitutor;
 import org.eclipse.collections.api.IntIterable;
@@ -52,6 +54,9 @@ public final class DeprecatedBedrock implements Provider<DeprecatedBedrock.Param
     public static final String NAME = "Bedrock";
     private static final String ENDPOINT_TEMPLATE =
             "https://bedrock-runtime.${region}.amazonaws.com/model/${model}/invoke";
+    // model ids such as "amazon.titan-embed-text-v2:0" contain ':', which UrlPath.pathSafe rejects
+    private static final Predicate<String> SAFE_MODEL =
+            Pattern.compile("^[a-zA-Z0-9._:-]+$").asMatchPredicate();
     static final String DEFAULT_REGION = "us-east-1";
     static final Set<String> SUPPORTED_REGIONS = Set.of(
             // https://docs.aws.amazon.com/bedrock/latest/userguide/models-regions.html
@@ -110,12 +115,19 @@ public final class DeprecatedBedrock implements Provider<DeprecatedBedrock.Param
             throw new IllegalArgumentException("Provided region '%s' is not supported. Supported regions: %s"
                     .formatted(configuration.region, STRINGIFIED_SUPPORTED_REGIONS));
         }
+        if (!SAFE_MODEL.test(configuration.model)) {
+            throw new IllegalArgumentException("Not a valid 'model': " + configuration.model);
+        }
         final var endpoint = URI.create(StringSubstitutor.replace(
                 ENDPOINT_TEMPLATE, Map.of("region", configuration.region, "model", configuration.model)));
 
         final var model = KNOWN_MODELS.getOrDefault(configuration.model, FallbackModel.INSTANCE);
         model.validateConfiguration(configuration);
         return model.encoder(endpoint, configuration);
+    }
+
+    private static boolean isValidDimension(IntIterable valid, long dimensions) {
+        return dimensions == (int) dimensions && valid.contains((int) dimensions);
     }
 
     private interface Model {
@@ -272,7 +284,7 @@ public final class DeprecatedBedrock implements Provider<DeprecatedBedrock.Param
         public void validateConfiguration(Parameters configuration) {
             if (configuration.dimensions.isPresent()) {
                 final long dimensions = configuration.dimensions.getAsLong();
-                if (!VALID_DIMENSIONS.contains((int) dimensions)) {
+                if (!isValidDimension(VALID_DIMENSIONS, dimensions)) {
                     throw new IllegalArgumentException(
                             "Provided dimensions '%d' is not supported. Supported dimensions: %s"
                                     .formatted(dimensions, STRINGIFIED_VALID_DIMENSIONS));
@@ -319,7 +331,7 @@ public final class DeprecatedBedrock implements Provider<DeprecatedBedrock.Param
         public void validateConfiguration(Parameters configuration) {
             if (configuration.dimensions.isPresent()) {
                 final long dimensions = configuration.dimensions.getAsLong();
-                if (!VALID_DIMENSIONS.contains((int) dimensions)) {
+                if (!isValidDimension(VALID_DIMENSIONS, dimensions)) {
                     throw new IllegalArgumentException(
                             "Provided dimensions '%d' is not supported. Supported dimensions: %s"
                                     .formatted(dimensions, STRINGIFIED_VALID_DIMENSIONS));

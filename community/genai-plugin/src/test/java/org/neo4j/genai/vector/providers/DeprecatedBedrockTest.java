@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.neo4j.genai.vector.DeprecatedVectorEncoding.BatchRow;
 import org.neo4j.genai.vector.providers.DeprecatedBedrock.Encoder;
 
@@ -88,6 +89,23 @@ class DeprecatedBedrockTest {
 
         private Stream<Object> unsupportedRegions() {
             return Stream.of("fake-region", "eve.example.org/?");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"../foundation-models", "model/../../x", "m?x=1", "m#f", "a b", ""})
+        void unsafeModels(String model) {
+            config.put("model", model);
+            assertThatThrownBy(() -> configure(config)).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(longs = {4294967552L, -4294966784L, 4294968320L, 123})
+        void unsupportedDimensions(long dimensions) {
+            config.put("model", "amazon.titan-embed-text-v2:0");
+            config.put("dimensions", dimensions);
+            assertThatThrownBy(() -> configure(config)).isInstanceOf(IllegalArgumentException.class);
+            config.put("model", "amazon.titan-embed-image-v1");
+            assertThatThrownBy(() -> configure(config)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 

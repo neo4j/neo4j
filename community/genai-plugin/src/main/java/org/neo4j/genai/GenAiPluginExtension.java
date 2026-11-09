@@ -75,8 +75,7 @@ public class GenAiPluginExtension extends ExtensionFactory<GenAiPluginExtension.
             public void init() {
                 final var providers = providersSupplier.get();
                 httpClientExecutor = Executors.newVirtualThreadPerTaskExecutor();
-                httpClient = HttpClient.newBuilder()
-                        .followRedirects(HttpClient.Redirect.NORMAL)
+                httpClient = HttpService.newHttpClientBuilder()
                         .executor(httpClientExecutor)
                         .build();
                 final var httpService = new HttpServiceProvider(httpClient);

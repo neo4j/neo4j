@@ -20,6 +20,7 @@
 package org.neo4j.genai.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.BufferedInputStream;
@@ -35,6 +36,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -101,6 +103,39 @@ class HttpServiceTest {
                         }
                     });
             assertThat(result).isEqualTo(body);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {307, 308})
+    void shouldNotFollowRedirects(int status) throws IOException {
+        var port = PortAuthority.allocatePort();
+        var targetHit = new AtomicBoolean();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
+        try (var httpClient = HttpService.newHttpClientBuilder().build()) {
+            server.createContext("/target", exchange -> {
+                targetHit.set(true);
+                exchange.sendResponseHeaders(HttpURLConnection.HTTP_OK, -1);
+                exchange.close();
+            });
+            server.createContext("/redirect", exchange -> {
+                exchange.getResponseHeaders().add("Location", "http://localhost:%d/target".formatted(port));
+                exchange.sendResponseHeaders(status, -1);
+                exchange.close();
+            });
+            server.start();
+
+            var service = new HttpService(url -> url, httpClient);
+            assertThatThrownBy(() -> service.request(
+                            URI.create("http://localhost:%d/redirect".formatted(port)),
+                            builder -> builder.POST(HttpRequest.BodyPublishers.ofString("{}"))
+                                    .build(),
+                            inputStream -> "unreachable"))
+                    .hasMessageContaining("Unexpected HTTP response code: " + status);
+            assertThat(targetHit).isFalse();
         } finally {
             server.stop(0);
         }

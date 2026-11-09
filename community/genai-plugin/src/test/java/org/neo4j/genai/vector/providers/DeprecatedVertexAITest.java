@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.neo4j.genai.vector.providers.DeprecatedVertexAI.Encoder;
 
 class DeprecatedVertexAITest {
@@ -97,6 +98,20 @@ class DeprecatedVertexAITest {
 
         private Stream<Object> unsupportedRegions() {
             return Stream.of("fake-region", "eve.example.org/?");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"victim/locations/us-central1/x", "p?x=1", "p#f", "../p", "a b", ""})
+        void unsafeProjectIds(String projectId) {
+            config.put("projectId", projectId);
+            assertThatThrownBy(() -> configure(config)).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"text-embedding-005/../x", "m?x=1", "m#f", "a b"})
+        void unsafeModels(String model) {
+            config.put("model", model);
+            assertThatThrownBy(() -> configure(config)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 

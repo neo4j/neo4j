@@ -37,6 +37,7 @@ import org.eclipse.collections.api.factory.Maps;
 import org.eclipse.collections.impl.factory.Multimaps;
 import org.neo4j.genai.GenAIConfig;
 import org.neo4j.genai.ai.text.embed.VectorEmbedding;
+import org.neo4j.genai.util.BedrockEndpoint;
 import org.neo4j.genai.util.HttpService;
 import org.neo4j.genai.util.JsonUtils;
 import org.neo4j.genai.util.aws.AwsSignatureV4HeaderGenerator;
@@ -48,7 +49,6 @@ import org.neo4j.values.virtual.MapValue;
 public abstract class BedrockBase {
     public abstract String name();
 
-    protected static final String DEFAULT_BASE_URL_TEMPLATE = "https://bedrock-runtime.%s.amazonaws.com";
     private static final String DEFAULT_API_PATH_TEMPLATE = "/model/%s/invoke";
     private final Function<Parameters, URI> baseUriResolver;
 
@@ -168,6 +168,6 @@ record BedrockImplementation(
 class DefaultBaseUriResolver implements Function<BedrockBase.Parameters, URI> {
     @Override
     public URI apply(BedrockBase.Parameters conf) {
-        return URI.create(BedrockBase.DEFAULT_BASE_URL_TEMPLATE.formatted(conf.region));
+        return BedrockEndpoint.baseUri(conf.region);
     }
 }

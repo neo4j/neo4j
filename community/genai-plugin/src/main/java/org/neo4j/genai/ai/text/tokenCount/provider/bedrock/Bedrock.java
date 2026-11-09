@@ -35,6 +35,7 @@ import org.eclipse.collections.impl.factory.Multimaps;
 import org.neo4j.annotations.service.ServiceProvider;
 import org.neo4j.genai.GenAIConfig;
 import org.neo4j.genai.ai.text.tokenCount.TextTokenCount;
+import org.neo4j.genai.util.BedrockEndpoint;
 import org.neo4j.genai.util.HttpService;
 import org.neo4j.genai.util.JsonUtils;
 import org.neo4j.genai.util.aws.AwsSignatureV4HeaderGenerator;
@@ -44,7 +45,6 @@ import org.neo4j.values.virtual.MapValue;
 
 @ServiceProvider
 public class Bedrock implements TextTokenCount.Provider {
-    static final String DEFAULT_BASE_URL_TEMPLATE = "https://bedrock-runtime.%s.amazonaws.com";
     static final String DEFAULT_API_PATH_TEMPLATE = "/model/%s/count-tokens";
 
     private final Function<Parameters, URI> baseUriResolver;
@@ -181,7 +181,7 @@ public class Bedrock implements TextTokenCount.Provider {
     static class DefaultBaseUriResolver implements Function<Parameters, URI> {
         @Override
         public URI apply(Parameters conf) {
-            return URI.create(DEFAULT_BASE_URL_TEMPLATE.formatted(conf.region));
+            return BedrockEndpoint.baseUri(conf.region);
         }
     }
 }

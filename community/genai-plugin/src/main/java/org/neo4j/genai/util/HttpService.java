@@ -67,6 +67,14 @@ public final class HttpService {
                 }
             });
 
+    /**
+     * Redirects are never followed: only the initial target is checked by the {@link URLAccessChecker}, so following
+     * a redirect would let a server send the request to a host that was never checked.
+     */
+    public static HttpClient.Builder newHttpClientBuilder() {
+        return HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER);
+    }
+
     public HttpService(URLAccessChecker urlAccessChecker, HttpClient httpClient) {
         this.urlAccessChecker = urlAccessChecker;
         this.httpClient = httpClient;

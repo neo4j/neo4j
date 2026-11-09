@@ -41,6 +41,7 @@ import org.neo4j.annotations.service.ServiceProvider;
 import org.neo4j.genai.util.HttpService;
 import org.neo4j.genai.util.JsonUtils;
 import org.neo4j.genai.util.MalformedGenAIResponseException;
+import org.neo4j.genai.util.UrlPath;
 import org.neo4j.genai.vector.DeprecatedVectorEncoding.BatchRow;
 import org.neo4j.genai.vector.DeprecatedVectorEncoding.Provider;
 
@@ -136,9 +137,9 @@ public final class DeprecatedVertexAI implements Provider<DeprecatedVertexAI.Par
                         "region",
                         configuration.region,
                         "projectId",
-                        configuration.projectId,
+                        UrlPath.pathSafe(configuration.projectId, "projectId"),
                         "model",
-                        configuration.model)));
+                        UrlPath.pathSafe(configuration.model, "model"))));
 
         if (KNOWN_BATCH_SUPPORTED_MODELS.contains(configuration.model)) {
             return new BatchEncoder(endpoint, configuration);
