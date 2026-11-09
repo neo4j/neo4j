@@ -54,7 +54,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneMetricReporter;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneQueryContext;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneSettings;
 import org.neo4j.kernel.api.impl.index.lucene.codec.LuceneCodec;
-import org.neo4j.kernel.api.impl.index.lucene.v10.Lucene10QueryContext.PrefetchCandidatesQuery.PrefetchingDocIdSetIterator;
+import org.neo4j.kernel.api.impl.index.lucene.v10.PrefetchCandidatesQuery.PrefetchingDocIdSetIterator;
 import org.neo4j.kernel.api.impl.schema.LuceneQueryFactory.VectorQueryFactory;
 import org.neo4j.kernel.api.impl.schema.vector.Neo4jVectorSimilarityFunction;
 import org.neo4j.kernel.api.impl.schema.vector.VectorDocumentStructure;
@@ -106,7 +106,7 @@ class Lucene10PrefetchCandidatesQueryTest {
 
                 IndexQueryConstraints constraints =
                         IndexQueryConstraints.unconstrained().limit(TOP_K);
-                LuceneQueryContext queryContext = new VectorQueryFactory(
+                LuceneQueryContext queryContext = VectorQueryFactory.withListDisabled(
                                 documentStructure(),
                                 VectorQuantizationType.BINARY,
                                 SEARCH_EXPANSION,
@@ -157,7 +157,7 @@ class Lucene10PrefetchCandidatesQueryTest {
 
                 IndexQueryConstraints constraints =
                         IndexQueryConstraints.unconstrained().limit(TOP_K);
-                LuceneQueryContext queryContext = new VectorQueryFactory(
+                LuceneQueryContext queryContext = VectorQueryFactory.withListDisabled(
                                 documentStructure(),
                                 VectorQuantizationType.BINARY,
                                 SEARCH_EXPANSION,
@@ -309,8 +309,7 @@ class Lucene10PrefetchCandidatesQueryTest {
     }
 
     /// Wraps the leaf so the vector values record which ordinals were handed to `prefetch`.
-    private static LeafReaderContext recordingPrefetches(LeafReaderContext leaf, List<Integer> prefetched)
-            throws IOException {
+    private static LeafReaderContext recordingPrefetches(LeafReaderContext leaf, List<Integer> prefetched) {
         org.apache.lucene.index.FilterLeafReader reader = new org.apache.lucene.index.FilterLeafReader(leaf.reader()) {
             @Override
             public FloatVectorValues getFloatVectorValues(String field) throws IOException {

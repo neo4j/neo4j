@@ -27,8 +27,6 @@ import java.util.Objects;
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.CharacterUtils;
 import org.apache.lucene.index.FilteredTermsEnum;
-import org.apache.lucene.index.FloatVectorValues;
-import org.apache.lucene.index.KnnVectorValues;
 import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.index.Terms;
@@ -38,13 +36,10 @@ import org.apache.lucene.queryparser.classic.ParseException;
 import org.apache.lucene.queryparser.classic.QueryParserBase;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
-import org.apache.lucene.search.BulkScorer;
 import org.apache.lucene.search.ConstantScoreQuery;
 import org.apache.lucene.search.DocIdSetIterator;
 import org.apache.lucene.search.DoubleValues;
 import org.apache.lucene.search.DoubleValuesSource;
-import org.apache.lucene.search.FilterDocIdSetIterator;
-import org.apache.lucene.search.FilterWeight;
 import org.apache.lucene.search.FullPrecisionFloatVectorSimilarityValuesSource;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.KnnFloatVectorQuery;
@@ -54,13 +49,13 @@ import org.apache.lucene.search.MultiTermQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.QueryVisitor;
 import org.apache.lucene.search.RescoreTopNQuery;
-import org.apache.lucene.search.ScoreMode;
-import org.apache.lucene.search.Scorer;
-import org.apache.lucene.search.ScorerSupplier;
 import org.apache.lucene.search.TermQuery;
-import org.apache.lucene.search.Weight;
 import org.apache.lucene.search.WildcardQuery;
-import org.apache.lucene.util.ArrayUtil;
+import org.apache.lucene.search.join.BitSetProducer;
+import org.apache.lucene.search.join.DiversifyingChildrenFloatKnnVectorQuery;
+import org.apache.lucene.search.join.QueryBitSetProducer;
+import org.apache.lucene.search.join.ScoreMode;
+import org.apache.lucene.search.join.ToParentBlockJoinQuery;
 import org.apache.lucene.util.AttributeSource;
 import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.util.StringHelper;
@@ -75,12 +70,18 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneQueryParseException;
 import org.neo4j.kernel.api.impl.index.lucene.v10.Lucene10TrigramTokenStream.CodePointBuffer;
 import org.neo4j.kernel.api.impl.schema.TextDocumentStructure;
 import org.neo4j.kernel.api.impl.schema.vector.VectorDocumentStructure;
+import org.neo4j.kernel.api.impl.schema.vector.VectorListScoreAggregation;
 import org.neo4j.util.Preconditions;
 import org.neo4j.values.storable.Value;
 
 public class Lucene10QueryContext implements LuceneQueryContext {
+
     private BooleanQuery.Builder booleanBuilder;
     private Query singleQuery;
+    private BitSetProducer parentFilter;
+    private VectorListScoreAggregation parentAggregation;
+
+    public Lucene10QueryContext() {}
 
     static Lucene10QueryContext wrap(Query query) {
         Lucene10QueryContext queryContext = new Lucene10QueryContext();
@@ -172,7 +173,7 @@ public class Lucene10QueryContext implements LuceneQueryContext {
 
     @Override
     public Lucene10QueryContext matchAll() {
-        assignSingle(MatchAllDocsQuery.INSTANCE);
+        assignSingle(MATCH_ALL_ENTITIES_QUERY);
         return this;
     }
 
@@ -210,8 +211,19 @@ public class Lucene10QueryContext implements LuceneQueryContext {
             int k,
             int efSearch,
             boolean rescore,
-            boolean rescoreReadAdvice) {
-        assignSingle(annQuery(documentStructure, query, k, efSearch, rescore, rescoreReadAdvice, null));
+            boolean rescoreReadAdvice,
+            boolean listOfVectors,
+            VectorListScoreAggregation vectorListAggregation) {
+        annQuery(
+                documentStructure,
+                query,
+                k,
+                efSearch,
+                rescore,
+                rescoreReadAdvice,
+                listOfVectors,
+                vectorListAggregation,
+                null);
         return this;
     }
 
@@ -223,32 +235,110 @@ public class Lucene10QueryContext implements LuceneQueryContext {
             int efSearch,
             boolean rescore,
             boolean rescoreReadAdvice,
+            boolean listOfVectors,
+            VectorListScoreAggregation vectorListAggregation,
             EntityFilterPredicate entityFilter,
             PropertyIndexQuery... filterQueries) {
         Query filters = Lucene10FilterQueryBuilder.build(documentStructure, entityFilter, filterQueries);
-        assignSingle(annQuery(documentStructure, query, k, efSearch, rescore, rescoreReadAdvice, filters));
+        annQuery(
+                documentStructure,
+                query,
+                k,
+                efSearch,
+                rescore,
+                rescoreReadAdvice,
+                listOfVectors,
+                vectorListAggregation,
+                filters);
         return this;
     }
 
-    private static Query annQuery(
+    private void annQuery(
             VectorDocumentStructure documentStructure,
             float[] query,
             int k,
             int efSearch,
             boolean rescore,
             boolean rescoreReadAdvice,
+            boolean listOfVectors,
+            VectorListScoreAggregation vectorListAggregation,
             Query filter) {
         assert efSearch >= k : "efSearch must be >= k";
         String field = documentStructure.vectorValueKeyFor(query.length);
-        Query vectorQuery = new KnnFloatVectorQuery(field, query, efSearch, filter);
-        return rescore ? new RescoreOrEmptyQuery(vectorQuery, query, field, k, rescoreReadAdvice) : vectorQuery;
+        if (listOfVectors) {
+            vectorListQuery(field, query, k, efSearch, rescore, rescoreReadAdvice, vectorListAggregation, filter);
+        } else {
+            Query vectorQuery = new KnnFloatVectorQuery(field, query, efSearch, filter);
+            vectorQuery = applyRescoring(vectorQuery, field, query, k, rescore, rescoreReadAdvice);
+            assignSingle(vectorQuery);
+        }
+    }
+
+    private static final Query PARENT_QUERY =
+            new TermQuery(new Term(Lucene10DocumentsFactory.KIND_KEY, Lucene10DocumentsFactory.KIND_PARENT));
+    private static final Query CHILD_QUERY =
+            new TermQuery(new Term(Lucene10DocumentsFactory.KIND_KEY, Lucene10DocumentsFactory.KIND_CHILD));
+    private static final Query MATCH_ALL_ENTITIES_QUERY = new BooleanQuery.Builder()
+            .add(MatchAllDocsQuery.INSTANCE, BooleanClause.Occur.FILTER)
+            .add(CHILD_QUERY, BooleanClause.Occur.MUST_NOT)
+            .build();
+
+    private void vectorListQuery(
+            String field,
+            float[] query,
+            int k,
+            int efSearch,
+            boolean rescore,
+            boolean rescoreReadAdvice,
+            VectorListScoreAggregation vectorListAggregation,
+            Query filter) {
+        final Query parentQuery;
+        if (filter != null) {
+            BooleanQuery.Builder parentFilter = new BooleanQuery.Builder();
+            parentFilter.add(PARENT_QUERY, BooleanClause.Occur.FILTER);
+            parentFilter.add(filter, BooleanClause.Occur.FILTER);
+            parentQuery = parentFilter.build();
+        } else {
+            parentQuery = PARENT_QUERY;
+        }
+
+        BitSetProducer parentFilter = new QueryBitSetProducer(parentQuery);
+        Query knnQuery = new DiversifyingChildrenFloatKnnVectorQuery(field, query, CHILD_QUERY, efSearch, parentFilter);
+        knnQuery = applyRescoring(knnQuery, field, query, k, rescore, rescoreReadAdvice);
+        assignSingleWithParentFilter(knnQuery, parentFilter, vectorListAggregation);
+    }
+
+    private static Query applyRescoring(
+            Query query, String field, float[] search, int k, boolean rescore, boolean rescoreReadAdvice) {
+        return rescore ? new RescoreOrEmptyQuery(query, search, field, k, rescoreReadAdvice) : query;
     }
 
     public Query build() {
-        if (singleQuery != null) {
-            return singleQuery;
+        if (parentFilter != null) {
+            throw new IllegalStateException("ann query must be build with an indexSearcher");
         }
-        return booleanBuilder.build();
+        return buildQuery();
+    }
+
+    public Query build(IndexSearcher indexSearcher) throws IOException {
+        Query query = buildQuery();
+
+        if (this.parentFilter == null) {
+            return query;
+        }
+
+        Query rewrittenQuery = indexSearcher.rewrite(query);
+        ScoreMode scoreMode =
+                switch (this.parentAggregation) {
+                    case SINGLE_BEST_MATCH -> ScoreMode.Max;
+                    case ARITHMETIC_MEAN -> ScoreMode.Avg;
+                    case COMBINED_MATCHES -> ScoreMode.Total;
+                };
+        return new ToParentBlockJoinQuery(rewrittenQuery, parentFilter, scoreMode);
+    }
+
+    private Query buildQuery() {
+        return singleQuery != null ? singleQuery : booleanBuilder.build();
     }
 
     private void ensureBooleanBuilder() {
@@ -268,6 +358,16 @@ public class Lucene10QueryContext implements LuceneQueryContext {
             throw new IllegalStateException("Can only have one absolute query");
         }
         singleQuery = single;
+    }
+
+    private void assignSingleWithParentFilter(
+            Query query, BitSetProducer parentFilter, VectorListScoreAggregation vectorListAggregation) {
+        assignSingle(query);
+        if (this.parentFilter != null) {
+            throw new IllegalStateException("Can only have one absolute query with parentFilter");
+        }
+        this.parentFilter = parentFilter;
+        this.parentAggregation = vectorListAggregation;
     }
 
     private static Query parseFulltextQuery(String query, String[] propertyNames, Analyzer analyzer)
@@ -519,136 +619,6 @@ public class Lucene10QueryContext implements LuceneQueryContext {
         }
     }
 
-    private static class ExistingDocsQuery extends Query {
-        private final Query delegate;
-
-        ExistingDocsQuery(Query delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override
-        public Query rewrite(IndexSearcher indexSearcher) throws IOException {
-            Query inner = delegate.rewrite(indexSearcher);
-            return inner != delegate ? new ExistingDocsQuery(inner) : this;
-        }
-
-        @Override
-        public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost) throws IOException {
-            return new ExistingDocsWeight(searcher.createWeight(delegate, scoreMode, boost));
-        }
-
-        @Override
-        public String toString(String field) {
-            return delegate.toString(field);
-        }
-
-        @Override
-        public void visit(QueryVisitor visitor) {
-            delegate.visit(visitor);
-        }
-
-        @Override
-        public boolean equals(Object obj) {
-            return obj instanceof ExistingDocsQuery that && this.delegate.equals(that.delegate);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(classHash(), delegate);
-        }
-
-        private static final class ExistingDocsWeight extends FilterWeight {
-
-            ExistingDocsWeight(Weight delegate) {
-                super(delegate);
-            }
-
-            @Override
-            public ScorerSupplier scorerSupplier(LeafReaderContext context) throws IOException {
-                ScorerSupplier inner = in.scorerSupplier(context);
-                return inner == null
-                        ? null
-                        : new ExistingDocsScorerSupplier(inner, context.reader().maxDoc());
-            }
-        }
-    }
-
-    private static final class ExistingDocsScorerSupplier extends ScorerSupplier {
-        private final ScorerSupplier delegate;
-        private final int maxDoc;
-
-        ExistingDocsScorerSupplier(ScorerSupplier delegate, int maxDoc) {
-            this.delegate = delegate;
-            this.maxDoc = maxDoc;
-        }
-
-        @Override
-        public Scorer get(long leadCost) throws IOException {
-            return new ExistingDocsScorer(delegate.get(leadCost), maxDoc);
-        }
-
-        @Override
-        public long cost() {
-            return delegate.cost();
-        }
-    }
-
-    private static final class ExistingDocsScorer extends Scorer {
-        private final Scorer delegate;
-        private final DocIdSetIterator iterator;
-
-        ExistingDocsScorer(Scorer delegate, int maxDoc) {
-            this.delegate = delegate;
-            this.iterator = new ExistingDocsIterator(delegate.iterator(), maxDoc);
-        }
-
-        @Override
-        public int docID() {
-            return iterator.docID();
-        }
-
-        @Override
-        public DocIdSetIterator iterator() {
-            return iterator;
-        }
-
-        @Override
-        public float getMaxScore(int upTo) throws IOException {
-            return delegate.getMaxScore(upTo);
-        }
-
-        @Override
-        public float score() throws IOException {
-            return delegate.score();
-        }
-    }
-
-    private static final class ExistingDocsIterator extends FilterDocIdSetIterator {
-        private final int maxDoc;
-
-        ExistingDocsIterator(DocIdSetIterator delegate, int maxDoc) {
-            super(delegate);
-            this.maxDoc = maxDoc;
-        }
-
-        /// The replayed hits are sorted by doc id, so the first one at or past [maxDoc] is also the
-        /// last of the leaf -- the hits beyond it do not exist. [NO_MORE_DOCS] is itself past
-        /// [maxDoc], so it maps to itself.
-        private int filter(int doc) {
-            return doc < maxDoc ? doc : NO_MORE_DOCS;
-        }
-
-        @Override
-        public int nextDoc() throws IOException {
-            return filter(in.nextDoc());
-        }
-
-        @Override
-        public int advance(int target) throws IOException {
-            return filter(in.advance(target));
-        }
-    }
-
     private static class VectorValuesSource extends DoubleValuesSource {
         private final DoubleValuesSource delegate;
         private final float[] queryVector;
@@ -705,418 +675,5 @@ public class Lucene10QueryContext implements LuceneQueryContext {
 
     static {
         Preconditions.requireBetween(FAKE_DOC, LuceneIndexWriter.MAX_DOCS + 1, DocIdSetIterator.NO_MORE_DOCS);
-    }
-
-    private static final class NonEmptyQuery extends Query {
-        private final Query delegate;
-
-        NonEmptyQuery(Query delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override
-        public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost) throws IOException {
-            return new NonEmptyWeight(searcher.createWeight(delegate, scoreMode, boost));
-        }
-
-        @Override
-        public Query rewrite(IndexSearcher indexSearcher) throws IOException {
-            Query inner = delegate.rewrite(indexSearcher);
-            return inner != delegate ? new NonEmptyQuery(inner) : this;
-        }
-
-        @Override
-        public String toString(String field) {
-            return delegate.toString(field);
-        }
-
-        @Override
-        public void visit(QueryVisitor visitor) {
-            delegate.visit(visitor);
-        }
-
-        @Override
-        public boolean equals(Object obj) {
-            return obj instanceof NonEmptyQuery that && this.delegate.equals(that.delegate);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(classHash(), delegate);
-        }
-
-        private static final class NonEmptyWeight extends FilterWeight {
-
-            NonEmptyWeight(Weight delegate) {
-                super(delegate);
-            }
-
-            @Override
-            public ScorerSupplier scorerSupplier(LeafReaderContext context) throws IOException {
-                ScorerSupplier inner = in.scorerSupplier(context);
-                return inner == null
-                        ? new DefaultScorerSupplier(new FakeEntryScorer(context.docBase))
-                        : new NonEmptyScorerSupplier(inner, context.docBase);
-            }
-        }
-
-        private static final class NonEmptyScorerSupplier extends ScorerSupplier {
-            private final ScorerSupplier delegate;
-            private final int docIdBase;
-
-            NonEmptyScorerSupplier(ScorerSupplier delegate, int docIdBase) {
-                this.delegate = delegate;
-                this.docIdBase = docIdBase;
-            }
-
-            @Override
-            public Scorer get(long leadCost) throws IOException {
-                return new NonEmptyScorer(delegate.get(leadCost), docIdBase);
-            }
-
-            @Override
-            public long cost() {
-                return delegate.cost();
-            }
-
-            @Override
-            public BulkScorer bulkScorer() throws IOException {
-                return delegate.bulkScorer();
-            }
-
-            @Override
-            public void setTopLevelScoringClause() throws IOException {
-                delegate.setTopLevelScoringClause();
-            }
-        }
-
-        private static final class NonEmptyScorer extends Scorer {
-            private final DocIdSetIterator iterator;
-
-            NonEmptyScorer(Scorer delegate, int docIdBase) {
-                iterator = new NonEmptyDocIdSetIterator(delegate.iterator(), docIdBase);
-            }
-
-            @Override
-            public int docID() {
-                return iterator.docID();
-            }
-
-            @Override
-            public DocIdSetIterator iterator() {
-                return iterator;
-            }
-
-            @Override
-            public float getMaxScore(int upTo) {
-                return 0.0f;
-            }
-
-            @Override
-            public float score() {
-                return 0.0f;
-            }
-        }
-
-        private static final class FakeEntryScorer extends Scorer {
-            private final DocIdSetIterator iterator;
-
-            FakeEntryScorer(int docIdBase) {
-                int fake = FAKE_DOC - docIdBase;
-                iterator = DocIdSetIterator.range(fake, fake + 1);
-            }
-
-            @Override
-            public int docID() {
-                return iterator.docID();
-            }
-
-            @Override
-            public DocIdSetIterator iterator() {
-                return iterator;
-            }
-
-            @Override
-            public float getMaxScore(int upTo) {
-                return 0.0f;
-            }
-
-            @Override
-            public float score() {
-                return 0.0f;
-            }
-        }
-
-        private static final class NonEmptyDocIdSetIterator extends FilterDocIdSetIterator {
-            private static final int NOT_STARTED = -1;
-
-            private final DocIdSetIterator delegate;
-            private final int docIdBase;
-
-            private int doc = NOT_STARTED;
-
-            NonEmptyDocIdSetIterator(DocIdSetIterator delegate, int docIdBase) {
-                super(delegate);
-                this.delegate = delegate;
-                this.docIdBase = docIdBase;
-            }
-
-            @Override
-            public int docID() {
-                return doc;
-            }
-
-            @Override
-            public int nextDoc() throws IOException {
-                // guard against calling inner again after it's been exhausted
-                if (this.doc == NO_MORE_DOCS) {
-                    return NO_MORE_DOCS;
-                }
-
-                int doc = delegate.nextDoc();
-                // inner returns a value
-                if (doc != NO_MORE_DOCS) {
-                    return this.doc = doc;
-                }
-
-                // we had set at least one doc before, so it's already non-empty
-                if (this.doc != NOT_STARTED) {
-                    return this.doc = NO_MORE_DOCS;
-                }
-
-                // make up fake doc
-                this.doc = NO_MORE_DOCS;
-                return FAKE_DOC - docIdBase;
-            }
-        }
-    }
-
-    /// Prefetches the full-precision vectors of every rescore candidate in one batch.
-    ///
-    /// [RescoreTopNQuery] rescores every hit of the inner query, pulling each candidate's raw vector
-    /// through [DoubleValues#advanceExact] one document at a time. On an index whose raw vectors do
-    /// not fit in page cache that is a page fault per candidate at queue depth one, and it dominates
-    /// the query. The candidates are all known before rescoring starts -- the inner ANN query has
-    /// already collected them -- so this wrapper drains them up front, maps them to vector ordinals
-    /// and hands the whole set to [KnnVectorValues#prefetch], letting the OS fetch them
-    /// concurrently. It only reorders the I/O; the documents it yields are exactly the inner
-    /// query's, in the same order.
-    ///
-    /// Sits inside [NonEmptyQuery] so it never sees that class's synthetic entry.
-    static final class PrefetchCandidatesQuery extends Query {
-        private final Query delegate;
-        private final String field;
-
-        PrefetchCandidatesQuery(Query delegate, String field) {
-            this.delegate = delegate;
-            this.field = field;
-        }
-
-        @Override
-        public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost) throws IOException {
-            return new PrefetchCandidatesWeight(searcher.createWeight(delegate, scoreMode, boost), field);
-        }
-
-        @Override
-        public Query rewrite(IndexSearcher indexSearcher) throws IOException {
-            Query inner = delegate.rewrite(indexSearcher);
-            return inner != delegate ? new PrefetchCandidatesQuery(inner, field) : this;
-        }
-
-        @Override
-        public String toString(String field) {
-            return delegate.toString(field);
-        }
-
-        @Override
-        public void visit(QueryVisitor visitor) {
-            delegate.visit(visitor);
-        }
-
-        @Override
-        public boolean equals(Object obj) {
-            return obj instanceof PrefetchCandidatesQuery that
-                    && this.delegate.equals(that.delegate)
-                    && this.field.equals(that.field);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(classHash(), delegate, field);
-        }
-
-        private static final class PrefetchCandidatesWeight extends FilterWeight {
-            private final String field;
-
-            PrefetchCandidatesWeight(Weight delegate, String field) {
-                super(delegate);
-                this.field = field;
-            }
-
-            @Override
-            public ScorerSupplier scorerSupplier(LeafReaderContext context) throws IOException {
-                ScorerSupplier inner = in.scorerSupplier(context);
-                return inner == null ? null : new PrefetchCandidatesScorerSupplier(inner, context, field);
-            }
-        }
-
-        /// Deliberately does not forward `bulkScorer`, which would hand out a scorer that bypasses
-        /// the prefetching iterator. The inherited default wraps [#get] instead.
-        private static final class PrefetchCandidatesScorerSupplier extends ScorerSupplier {
-            private final ScorerSupplier delegate;
-            private final LeafReaderContext context;
-            private final String field;
-
-            PrefetchCandidatesScorerSupplier(ScorerSupplier delegate, LeafReaderContext context, String field) {
-                this.delegate = delegate;
-                this.context = context;
-                this.field = field;
-            }
-
-            @Override
-            public Scorer get(long leadCost) throws IOException {
-                return new PrefetchCandidatesScorer(delegate.get(leadCost), context, field);
-            }
-
-            @Override
-            public long cost() {
-                return delegate.cost();
-            }
-
-            // NonEmptyScorerSupplier forwards this, so keep the chain unbroken rather than letting
-            // it stop at the inherited no-op
-            @Override
-            public void setTopLevelScoringClause() throws IOException {
-                delegate.setTopLevelScoringClause();
-            }
-        }
-
-        private static final class PrefetchCandidatesScorer extends Scorer {
-            private final DocIdSetIterator iterator;
-
-            PrefetchCandidatesScorer(Scorer delegate, LeafReaderContext context, String field) {
-                iterator = new PrefetchingDocIdSetIterator(delegate.iterator(), context, field);
-            }
-
-            @Override
-            public int docID() {
-                return iterator.docID();
-            }
-
-            @Override
-            public DocIdSetIterator iterator() {
-                return iterator;
-            }
-
-            // draining the delegate leaves it unable to score, and RescoreTopNQuery asks for
-            // COMPLETE_NO_SCORES because the rescoring value source does not need scores
-            @Override
-            public float getMaxScore(int upTo) {
-                return 0.0f;
-            }
-
-            @Override
-            public float score() {
-                return 0.0f;
-            }
-        }
-
-        static final class PrefetchingDocIdSetIterator extends DocIdSetIterator {
-            private static final int INITIAL_CAPACITY = 128;
-
-            private final DocIdSetIterator delegate;
-            private final LeafReaderContext context;
-            private final String field;
-
-            private int[] docs;
-            private int size;
-            private int index = -1;
-            private int doc = -1;
-
-            PrefetchingDocIdSetIterator(DocIdSetIterator delegate, LeafReaderContext context, String field) {
-                this.delegate = delegate;
-                this.context = context;
-                this.field = field;
-            }
-
-            @Override
-            public int docID() {
-                return doc;
-            }
-
-            @Override
-            public int nextDoc() throws IOException {
-                return positionAt(index + 1);
-            }
-
-            @Override
-            public int advance(int target) throws IOException {
-                materialise();
-                int i = index + 1;
-                while (i < size && docs[i] < target) {
-                    i++;
-                }
-                return positionAt(i);
-            }
-
-            @Override
-            public long cost() {
-                return delegate.cost();
-            }
-
-            private int positionAt(int i) throws IOException {
-                materialise();
-                index = i;
-                return doc = i < size ? docs[i] : NO_MORE_DOCS;
-            }
-
-            private void materialise() throws IOException {
-                if (docs != null) {
-                    return;
-                }
-
-                int[] buffer = new int[INITIAL_CAPACITY];
-                int count = 0;
-                for (int d = delegate.nextDoc(); d != NO_MORE_DOCS; d = delegate.nextDoc()) {
-                    if (count == buffer.length) {
-                        buffer = ArrayUtil.grow(buffer, count + 1);
-                    }
-                    buffer[count++] = d;
-                }
-                docs = buffer;
-                size = count;
-
-                prefetch();
-            }
-
-            private void prefetch() throws IOException {
-                if (size <= 1) {
-                    return;
-                }
-
-                FloatVectorValues values = context.reader().getFloatVectorValues(field);
-                if (values == null) {
-                    return;
-                }
-
-                KnnVectorValues.DocIndexIterator ords = values.iterator();
-                int[] toPrefetch = new int[size];
-                int count = 0;
-                for (int i = 0; i < size; i++) {
-                    int target = docs[i];
-                    int current = ords.docID();
-                    if (current < target) {
-                        current = ords.advance(target);
-                    }
-                    if (current == NO_MORE_DOCS) {
-                        break;
-                    }
-                    if (current == target) {
-                        toPrefetch[count++] = ords.index();
-                    }
-                }
-                values.prefetch(toPrefetch, count);
-            }
-        }
     }
 }

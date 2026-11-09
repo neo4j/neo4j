@@ -527,6 +527,7 @@ public final class Values {
             case Point point -> point(point);
             case Vector vector -> vectorValue(vector);
             case UUID uuid -> uuidValue(uuid);
+            case VectorArray vectorArray -> vectorArray;
             case Value ignored ->
                 throw new UnsupportedOperationException(
                         "Converting a Value to a Value using Values.of() is not supported.");

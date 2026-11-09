@@ -191,7 +191,7 @@ public class Lucene10RescoringQueryTest {
 
     private static VectorQueryFactory vectorQueryFactory(
             VectorQuantizationType quantizationType, boolean rescoreReadAdvice) {
-        return new VectorQueryFactory(
+        return VectorQueryFactory.withListDisabled(
                 DOCUMENT_STRUCTURE, quantizationType, DEFAULT_SEARCH_EXPANSION, MAX_EF_SEARCH, rescoreReadAdvice);
     }
 

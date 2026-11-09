@@ -99,6 +99,7 @@ import org.neo4j.util.VisibleForTesting;
 import org.neo4j.values.VectorCandidate;
 import org.neo4j.values.storable.FloatingPointArray;
 import org.neo4j.values.storable.Value;
+import org.neo4j.values.storable.VectorArray;
 
 public enum VectorIndexVersion {
     UNKNOWN(
@@ -523,7 +524,7 @@ public enum VectorIndexVersion {
 
         @Override
         public boolean acceptsValueInstanceType(Value candidate) {
-            return candidate instanceof VectorCandidate;
+            return candidate instanceof VectorCandidate || candidate instanceof VectorArray;
         }
     };
 
@@ -624,8 +625,12 @@ public enum VectorIndexVersion {
             validators.putAll(configureValidators());
             this.validators = Collections.unmodifiableSortedMap(validators);
         }
-        this.defaultLatestIndexSettingValidator =
-                findIndexSettingValidator(KernelVersion.getLatestVersion(Config.defaults()));
+
+        KernelVersion latestVersion = KernelVersion.getLatestVersion(Config.defaults());
+        if (latestVersion.isLessThan(minimumRequiredKernelVersion)) {
+            latestVersion = minimumRequiredKernelVersion;
+        }
+        this.defaultLatestIndexSettingValidator = findIndexSettingValidator(latestVersion);
     }
 
     public KernelVersion minimumRequiredKernelVersion() {

@@ -22,6 +22,7 @@ package org.neo4j.values;
 import static org.neo4j.values.storable.Values.NO_VALUE;
 
 import org.neo4j.values.storable.NumberValue;
+import org.neo4j.values.storable.VectorArray;
 
 /**
  * Represents a candidate that might or might not represent a valid vector.
@@ -62,6 +63,8 @@ public interface VectorCandidate {
 
         return switch (candidate) {
             case VectorCandidate vectorCandidate -> vectorCandidate;
+            case VectorArray ignored -> // noinspection DuplicateBranchesInSwitch: VectorArray extends SequenceValue
+                null;
             case SequenceValue sequenceValue -> new SequenceValueVectorCandidate(sequenceValue);
             default -> null;
         };

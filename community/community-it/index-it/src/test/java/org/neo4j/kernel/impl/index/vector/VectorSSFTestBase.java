@@ -19,12 +19,6 @@
  */
 package org.neo4j.kernel.impl.index.vector;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -55,6 +49,7 @@ import org.neo4j.internal.kernel.api.TokenRead;
 import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.internal.schema.IndexType;
 import org.neo4j.kernel.api.KernelTransaction;
+import org.neo4j.kernel.api.schema.vector.TestEmbeddings;
 import org.neo4j.kernel.api.schema.vector.VectorTestUtils.VectorIndexSettings;
 import org.neo4j.kernel.api.vector.VectorSimilarityFunction;
 import org.neo4j.kernel.impl.coreapi.InternalTransaction;
@@ -65,22 +60,13 @@ import org.neo4j.test.TestDatabaseManagementServiceBuilder;
 import org.neo4j.test.extension.ExtensionCallback;
 import org.neo4j.test.extension.ImpermanentDbmsExtension;
 import org.neo4j.test.extension.Inject;
-import org.neo4j.util.Preconditions;
 import org.neo4j.values.storable.IntegralValue;
 import org.neo4j.values.storable.TextValue;
 import org.neo4j.values.storable.Value;
 
 @ImpermanentDbmsExtension(configurationCallback = "configure")
 abstract class VectorSSFTestBase {
-    protected static final EmbeddingHolder EMBEDDINGS;
-
-    static {
-        try {
-            EMBEDDINGS = EmbeddingHolder.from("vector-test-embedding-kaggle-netflix-shows.txt");
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
+    protected static final TestEmbeddings EMBEDDINGS = TestEmbeddings.INSTANCE;
 
     @Inject
     protected GraphDatabaseAPI db;
@@ -145,50 +131,6 @@ abstract class VectorSSFTestBase {
 
     static final Function<? super VectorSSFQueryResult, String> EXTRACT_NAME =
             result -> result.<TextValue>getValue("name").stringValue();
-
-    static class EmbeddingHolder {
-        private final float[][] embeddings;
-
-        private EmbeddingHolder(float[][] embeddings) {
-            this.embeddings = embeddings;
-        }
-
-        static EmbeddingHolder from(String resource) throws IOException {
-            try (BufferedReader in = new BufferedReader(new InputStreamReader(
-                    Preconditions.requireNonNull(
-                            VectorSSFTestBase.class.getResourceAsStream(resource), "Resource not found"),
-                    StandardCharsets.UTF_8))) {
-                String s = in.readLine();
-                List<float[]> embeddings = new ArrayList<>();
-                while (s != null) {
-                    String[] tokens = s.split(",");
-                    float[] embedding = new float[tokens.length];
-                    for (int i = 0; i < embedding.length; i++) {
-                        embedding[i] = Float.parseFloat(tokens[i].trim());
-                    }
-                    embeddings.add(embedding);
-                    s = in.readLine();
-                }
-                return new EmbeddingHolder(embeddings.toArray(new float[embeddings.size()][]));
-            }
-        }
-
-        int dimensions() {
-            return dimensionsFor(0);
-        }
-
-        int dimensionsFor(int i) {
-            return embeddings[i].length;
-        }
-
-        float[] get(int i) {
-            return embeddings[i];
-        }
-
-        int count() {
-            return embeddings.length;
-        }
-    }
 
     protected void createNodeVectorIndex(String name, int vectorDimension, String... onProperties) {
         createNodeVectorIndex(name, vectorDimension, config -> {}, onProperties);

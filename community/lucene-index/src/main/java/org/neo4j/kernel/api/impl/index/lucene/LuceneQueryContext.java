@@ -23,6 +23,7 @@ import org.apache.lucene.analysis.Analyzer;
 import org.neo4j.internal.kernel.api.PropertyIndexQuery;
 import org.neo4j.internal.kernel.api.PropertyIndexQuery.EntityFilterPredicate;
 import org.neo4j.kernel.api.impl.schema.vector.VectorDocumentStructure;
+import org.neo4j.kernel.api.impl.schema.vector.VectorListScoreAggregation;
 import org.neo4j.values.storable.Value;
 
 /**
@@ -98,7 +99,8 @@ public interface LuceneQueryContext {
     LuceneQueryContext addMustSeek(Value... propertyValues);
 
     /**
-     * A query that will match all documents in the segment.
+     * A query that will match all documents in the segment that represent an entity, excluding documents that only
+     * hold part of an entity, such as the individual vectors of a list of vectors.
      */
     LuceneQueryContext matchAll();
 
@@ -140,6 +142,8 @@ public interface LuceneQueryContext {
      * @param rescore If the query should rescore the results
      * @param rescoreReadAdvice If the raw vector reads the rescore performs should be batched and
      *                          advised to the kernel
+     * @param listOfVectors If the query should expect the index to have been built with lists of vectors
+     * @param vectorListScoreAggregation How to aggregate the score of multiple hits in a vector list
      */
     LuceneQueryContext approximateNearestNeighbors(
             VectorDocumentStructure documentStructure,
@@ -147,7 +151,9 @@ public interface LuceneQueryContext {
             int k,
             int efSearch,
             boolean rescore,
-            boolean rescoreReadAdvice);
+            boolean rescoreReadAdvice,
+            boolean listOfVectors,
+            VectorListScoreAggregation vectorListScoreAggregation);
 
     /**
      * An approximate KNN search optional rescoring and with filters.
@@ -159,6 +165,8 @@ public interface LuceneQueryContext {
      * @param rescore If the query should rescore the results
      * @param rescoreReadAdvice If the raw vector reads the rescore performs should be batched and
      *                          advised to the kernel
+     * @param listOfVectors If the query should expect the index to have been built with lists of vectors
+     * @param vectorListScoreAggregation How to aggregate the score of multiple hits in a vector list
      * @param entityFilter an entityFilter to .
      * @param filterQueries the queries with which to filter the search.
      */
@@ -169,6 +177,8 @@ public interface LuceneQueryContext {
             int efSearch,
             boolean rescore,
             boolean rescoreReadAdvice,
+            boolean listOfVectors,
+            VectorListScoreAggregation vectorListScoreAggregation,
             EntityFilterPredicate entityFilter,
             PropertyIndexQuery... filterQueries);
 }

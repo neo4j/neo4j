@@ -68,6 +68,7 @@ import org.neo4j.util.VisibleForTesting;
 import org.neo4j.values.ElementIdMapper;
 import org.neo4j.values.VectorCandidate;
 import org.neo4j.values.storable.Value;
+import org.neo4j.values.storable.VectorArray;
 
 public class VectorIndexProvider extends AbstractLuceneIndexProvider {
     private final VectorIndexVersion version;
@@ -162,7 +163,8 @@ public class VectorIndexProvider extends AbstractLuceneIndexProvider {
             throw WriteOperationsNotAllowedException.noWriteOperationAllowed();
         }
 
-        IgnoreStrategy ignoreStrategy = new IgnoreStrategy(version, dimensions);
+        IgnoreStrategy ignoreStrategy =
+                new IgnoreStrategy(version, dimensions, vectorIndexConfig.listOfVectorsEnabled());
         Neo4jVectorSimilarityFunction similarityFunction = vectorSimilarityFunctionFrom(vectorIndexConfig);
         return new VectorIndexPopulator(
                 luceneIndex,
@@ -203,7 +205,8 @@ public class VectorIndexProvider extends AbstractLuceneIndexProvider {
         DatabaseIndex<VectorIndexReader> luceneIndex = builder.build();
         luceneIndex.open();
 
-        IgnoreStrategy ignoreStrategy = new IgnoreStrategy(version, vectorIndexConfig.dimensions());
+        IgnoreStrategy ignoreStrategy =
+                new IgnoreStrategy(version, vectorIndexConfig.dimensions(), vectorIndexConfig.listOfVectorsEnabled());
         Neo4jVectorSimilarityFunction similarityFunction = vectorSimilarityFunctionFrom(vectorIndexConfig);
         return new VectorIndexAccessor(
                 luceneIndex, vectorIndexConfig, descriptor, ignoreStrategy, documentStructure, similarityFunction);
@@ -230,14 +233,16 @@ public class VectorIndexProvider extends AbstractLuceneIndexProvider {
         VectorIndexConfig vectorIndexConfig =
                 indexSettingsValidator.interpretAuthoritativeToTypedConfig(new IndexConfigAccessor(config));
         return new VectorIndexCapability(
-                new IgnoreStrategy(version, vectorIndexConfig.dimensions()), vectorIndexConfig.similarityFunction());
+                new IgnoreStrategy(version, vectorIndexConfig.dimensions(), vectorIndexConfig.listOfVectorsEnabled()),
+                vectorIndexConfig.similarityFunction());
     }
 
     private TypedIndexSettingsValidator<VectorIndexConfig> settingsValidator() {
         return this.version.indexSettingValidator(this.kernelVersionProvider.kernelVersion());
     }
 
-    record IgnoreStrategy(VectorIndexVersion version, OptionalInt dimensions) implements IndexUpdateIgnoreStrategy {
+    record IgnoreStrategy(VectorIndexVersion version, OptionalInt dimensions, boolean listOfVectorsEnabled)
+            implements IndexUpdateIgnoreStrategy {
         @Override
         public boolean ignore(Value... values) {
             if (values.length < 1) {
@@ -246,7 +251,23 @@ public class VectorIndexProvider extends AbstractLuceneIndexProvider {
 
             // Vector value
             Value value = values[0];
-            return !version.acceptsValueInstanceType(value) || hasInvalidDimensions(VectorCandidate.maybeFrom(value));
+            if (!version.acceptsValueInstanceType(value)) {
+                return true;
+            }
+            if (value instanceof VectorArray vectors) {
+                return !listOfVectorsEnabled || allHaveInvalidDimensions(vectors);
+            }
+            return hasInvalidDimensions(VectorCandidate.maybeFrom(value));
+        }
+
+        private boolean allHaveInvalidDimensions(VectorArray vectors) {
+            int size = vectors.intSize();
+            for (int i = 0; i < size; i++) {
+                if (!hasInvalidDimensions(VectorCandidate.maybeFrom(vectors.value(i)))) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private boolean hasInvalidDimensions(VectorCandidate candidate) {

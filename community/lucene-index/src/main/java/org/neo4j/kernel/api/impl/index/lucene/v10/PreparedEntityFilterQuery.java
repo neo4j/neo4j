@@ -19,7 +19,6 @@
  */
 package org.neo4j.kernel.api.impl.index.lucene.v10;
 
-import java.io.IOException;
 import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.search.ConstantScoreScorer;
 import org.apache.lucene.search.ConstantScoreWeight;
@@ -57,7 +56,7 @@ final class PreparedEntityFilterQuery extends Query {
             }
 
             @Override
-            public ScorerSupplier scorerSupplier(LeafReaderContext context) throws IOException {
+            public ScorerSupplier scorerSupplier(LeafReaderContext context) {
                 BitSet bits =
                         prepared.bitSetFor(context.reader().getCoreCacheHelper().getKey());
                 if (bits == null) {

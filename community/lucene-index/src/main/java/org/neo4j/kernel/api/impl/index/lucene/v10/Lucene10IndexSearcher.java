@@ -158,8 +158,8 @@ class Lucene10IndexSearcher implements LuceneIndexSearcher {
         return new Lucene10IndexSampler(this, taskCoordinator, samplingConfig);
     }
 
-    private static Query toInternal(LuceneQueryContext queryContext) {
-        return ((Lucene10QueryContext) queryContext).build();
+    private Query toInternal(LuceneQueryContext queryContext) throws IOException {
+        return ((Lucene10QueryContext) queryContext).build(indexSearcher);
     }
 
     private static class DocValuesCollectorManager

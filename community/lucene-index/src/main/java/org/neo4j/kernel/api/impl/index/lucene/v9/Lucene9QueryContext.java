@@ -34,6 +34,7 @@ import org.neo4j.kernel.api.impl.index.lucene.LuceneQueryParseException;
 import org.neo4j.kernel.api.impl.index.lucene.v9.Lucene9TrigramTokenStream.CodePointBuffer;
 import org.neo4j.kernel.api.impl.schema.TextDocumentStructure;
 import org.neo4j.kernel.api.impl.schema.vector.VectorDocumentStructure;
+import org.neo4j.kernel.api.impl.schema.vector.VectorListScoreAggregation;
 import org.neo4j.shaded.lucene9.analysis.CharacterUtils;
 import org.neo4j.shaded.lucene9.index.FilteredTermsEnum;
 import org.neo4j.shaded.lucene9.index.Term;
@@ -173,10 +174,16 @@ public class Lucene9QueryContext implements LuceneQueryContext {
             int k,
             int efSearch,
             boolean rescore,
-            boolean rescoreReadAdvice) {
+            boolean rescoreReadAdvice,
+            boolean listOfVectors,
+            VectorListScoreAggregation vectorListScoreMode) {
         if (rescore) {
             throw InternalException.internalError(
                     getClass().getSimpleName(), "Rescoring is not supported in this index");
+        }
+        if (listOfVectors) {
+            throw InternalException.internalError(
+                    getClass().getSimpleName(), "Lists of vectors is not supported in this index");
         }
         assignSingle(new KnnFloatVectorQuery(documentStructure.vectorValueKeyFor(query.length), query, efSearch));
         return this;
@@ -190,13 +197,16 @@ public class Lucene9QueryContext implements LuceneQueryContext {
             int efSearch,
             boolean rescore,
             boolean rescoreReadAdvice,
+            boolean listOfVectors,
+            VectorListScoreAggregation vectorListScoreMode,
             EntityFilterPredicate entityFilter,
             PropertyIndexQuery... filterQueries) {
         if (entityFilter != EntityFilterPredicate.MatchAll.INSTANCE || filterQueries.length != 0) {
             throw InternalException.internalError(
                     getClass().getSimpleName(), "Single stage filter is not supported in this index");
         }
-        return approximateNearestNeighbors(documentStructure, query, k, efSearch, rescore, rescoreReadAdvice);
+        return approximateNearestNeighbors(
+                documentStructure, query, k, efSearch, rescore, rescoreReadAdvice, listOfVectors, vectorListScoreMode);
     }
 
     public Query build() {

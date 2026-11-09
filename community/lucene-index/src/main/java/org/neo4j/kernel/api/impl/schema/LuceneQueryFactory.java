@@ -33,6 +33,7 @@ import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneIndexSearcher;
 import org.neo4j.kernel.api.impl.index.lucene.LuceneQueryContext;
 import org.neo4j.kernel.api.impl.schema.vector.VectorDocumentStructure;
+import org.neo4j.kernel.api.impl.schema.vector.VectorListScoreAggregation;
 import org.neo4j.kernel.api.impl.schema.vector.VectorQuantizationType;
 
 public abstract class LuceneQueryFactory {
@@ -127,18 +128,75 @@ public abstract class LuceneQueryFactory {
         private final double defaultSearchExpansionFactor;
         private final int maxEfSearch;
         private final boolean rescoreReadAdvice;
+        private final boolean listOfVectors;
+        private final VectorListScoreAggregation vectorListScoreMode;
 
-        public VectorQueryFactory(
+        public static VectorQueryFactory withListDisabled(
                 VectorDocumentStructure documentStructure,
                 VectorQuantizationType quantizationType,
                 double defaultSearchExpansionFactor,
                 int maxEfSearch,
                 boolean rescoreReadAdvice) {
+            return of(
+                    documentStructure,
+                    quantizationType,
+                    defaultSearchExpansionFactor,
+                    maxEfSearch,
+                    rescoreReadAdvice,
+                    false,
+                    VectorListScoreAggregation.SINGLE_BEST_MATCH);
+        }
+
+        public static VectorQueryFactory withListEnabled(
+                VectorDocumentStructure documentStructure,
+                VectorQuantizationType quantizationType,
+                double defaultSearchExpansionFactor,
+                int maxEfSearch,
+                boolean rescoreReadAdvice,
+                VectorListScoreAggregation vectorListScoreMode) {
+            return of(
+                    documentStructure,
+                    quantizationType,
+                    defaultSearchExpansionFactor,
+                    maxEfSearch,
+                    rescoreReadAdvice,
+                    true,
+                    vectorListScoreMode);
+        }
+
+        public static VectorQueryFactory of(
+                VectorDocumentStructure documentStructure,
+                VectorQuantizationType quantizationType,
+                double defaultSearchExpansionFactor,
+                int maxEfSearch,
+                boolean rescoreReadAdvice,
+                boolean listOfVectors,
+                VectorListScoreAggregation vectorListScoreMode) {
+            return new VectorQueryFactory(
+                    documentStructure,
+                    quantizationType,
+                    defaultSearchExpansionFactor,
+                    maxEfSearch,
+                    rescoreReadAdvice,
+                    listOfVectors,
+                    vectorListScoreMode);
+        }
+
+        private VectorQueryFactory(
+                VectorDocumentStructure documentStructure,
+                VectorQuantizationType quantizationType,
+                double defaultSearchExpansionFactor,
+                int maxEfSearch,
+                boolean rescoreReadAdvice,
+                boolean listOfVectors,
+                VectorListScoreAggregation vectorListScoreMode) {
             this.documentStructure = documentStructure;
             this.quantizationType = quantizationType;
             this.defaultSearchExpansionFactor = defaultSearchExpansionFactor;
             this.maxEfSearch = maxEfSearch;
             this.rescoreReadAdvice = rescoreReadAdvice;
+            this.listOfVectors = listOfVectors;
+            this.vectorListScoreMode = vectorListScoreMode;
         }
 
         @Override
@@ -168,6 +226,8 @@ public abstract class LuceneQueryFactory {
                                         efSearch,
                                         rescore,
                                         rescoreReadAdvice,
+                                        listOfVectors,
+                                        vectorListScoreMode,
                                         extractEntityFilter(predicates),
                                         extractPropertyFilters(predicates));
                     } else {
@@ -178,7 +238,9 @@ public abstract class LuceneQueryFactory {
                                         k,
                                         efSearch,
                                         rescore,
-                                        rescoreReadAdvice);
+                                        rescoreReadAdvice,
+                                        listOfVectors,
+                                        vectorListScoreMode);
                     }
                 }
                 default -> throw invalidQuery(descriptor, predicate);

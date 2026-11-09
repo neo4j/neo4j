@@ -24,6 +24,7 @@ import static org.neo4j.internal.helpers.collection.Iterators.emptyResourceItera
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Iterator;
+import java.util.List;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.IndexCommit;
@@ -60,7 +61,16 @@ class Lucene10IndexWriter implements LuceneIndexWriter {
 
     @Override
     public void updateDocument(String idField, long id, LuceneDocument document) throws IOException {
-        indexWriter.updateDocument(new Term(idField, Long.toString(id)), toInternalDocument(document));
+        Term idTerm = new Term(idField, Long.toString(id));
+        if (document instanceof Lucene10Document singleDoc) {
+            indexWriter.updateDocument(idTerm, singleDoc.document);
+        } else if (document instanceof Lucene10DocumentBlock block) {
+            // NOTE: defensive copy, but if we never re-use Lucene10Document instances
+            // this copy could be avoided. We do need to add the parent last though.
+            List<Document> docs = new java.util.ArrayList<>(block.children);
+            docs.add(block.parent.document);
+            indexWriter.updateDocuments(idTerm, docs);
+        }
     }
 
     @Override
@@ -159,7 +169,16 @@ class Lucene10IndexWriter implements LuceneIndexWriter {
 
     @Override
     public void addDocument(LuceneDocument document) throws IOException {
-        indexWriter.addDocument(toInternalDocument(document));
+        if (document instanceof Lucene10Document singleDoc) {
+            indexWriter.addDocument(singleDoc.document);
+        } else if (document instanceof Lucene10DocumentBlock block) {
+            // NOTE: defensive copy, but if we never re-use Lucene10Document instances
+            // this copy could be avoided. We do need to add the parent last though.
+            List<Document> docs = new java.util.ArrayList<>(block.children);
+            docs.add(block.parent.document);
+
+            indexWriter.addDocuments(docs);
+        }
     }
 
     @Override

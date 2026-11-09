@@ -77,12 +77,14 @@ public class VectorIndexReader extends AbstractLuceneIndexReader implements Enti
         super(
                 descriptor,
                 usageTracker,
-                new LuceneQueryFactory.VectorQueryFactory(
+                LuceneQueryFactory.VectorQueryFactory.of(
                         documentStructure,
                         vectorIndexConfig.quantization(),
                         vectorIndexConfig.defaultSearchExpansionFactor(),
                         maxEfSearch,
-                        rescoreReadAdvice),
+                        rescoreReadAdvice,
+                        vectorIndexConfig.listOfVectorsEnabled(),
+                        vectorIndexConfig.defaultListAggregation()),
                 logProvider);
         this.dimensions = vectorIndexConfig.dimensions();
         this.searchers = searchers;

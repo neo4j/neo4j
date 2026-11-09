@@ -19,10 +19,12 @@
  */
 package org.neo4j.kernel.api.impl.index.lucene;
 
+import java.util.Arrays;
 import org.neo4j.kernel.api.impl.schema.vector.Neo4jVectorSimilarityFunction;
 import org.neo4j.kernel.api.impl.schema.vector.VectorDocumentStructure;
 import org.neo4j.values.VectorCandidate;
 import org.neo4j.values.storable.Value;
+import org.neo4j.values.storable.VectorArray;
 
 public interface LuceneDocumentsFactory {
 
@@ -70,6 +72,41 @@ public interface LuceneDocumentsFactory {
             return null;
         }
         return similarityFunction.maybeToValidVector(candidate);
+    }
+
+    /**
+     * Helper to extract a valid vector list from the vector document values parameter.
+     * Invalid vectors, and vectors whose dimensions differ from the first valid vector, are skipped.
+     * @param values values configuring the vector document. the first value should be the list of vectors
+     * @param similarityFunction checks the validity of the vector in the context of the function
+     * @return a valid {@code float[][]} representation of the list of vectors, otherwise {@code null}.
+     */
+    static float[][] maybeVectorsFromValues(Value[] values, Neo4jVectorSimilarityFunction similarityFunction) {
+        if (!(values[0] instanceof VectorArray candidates) || candidates.isEmpty()) {
+            return null;
+        }
+        int dimensions = -1;
+        int writeIndex = 0;
+        float[][] vectors = new float[candidates.intSize()][];
+        for (int readIndex = 0; readIndex < vectors.length; readIndex++) {
+            float[] vector = similarityFunction.maybeToValidVector((VectorCandidate) candidates.value(readIndex));
+            if (vector == null) {
+                continue;
+            }
+
+            if (dimensions == -1) {
+                dimensions = vector.length;
+            } else if (vector.length != dimensions) {
+                continue;
+            }
+
+            vectors[writeIndex++] = vector;
+        }
+
+        if (writeIndex == 0) {
+            return null;
+        }
+        return writeIndex < vectors.length ? Arrays.copyOf(vectors, writeIndex) : vectors;
     }
 
     LuceneDocument reusableTextDocument(long id, Value... values);

@@ -70,7 +70,7 @@ class Lucene10Document implements LuceneDocument {
         return document.get(key);
     }
 
-    private static VectorSimilarityFunction toLucene(Neo4jVectorSimilarityFunction similarityFunction) {
+    static VectorSimilarityFunction toLucene(Neo4jVectorSimilarityFunction similarityFunction) {
         return switch (similarityFunction) {
             case EUCLIDEAN -> VectorSimilarityFunction.EUCLIDEAN;
             case SIMPLE_COSINE -> VectorSimilarityFunction.COSINE;

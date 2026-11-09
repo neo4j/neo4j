@@ -56,6 +56,11 @@ import org.neo4j.values.storable.ValueGroup;
 
 public class Lucene10DocumentsFactory implements LuceneDocumentsFactory {
     private static final LuceneDocumentsFactory INSTANCE = new Lucene10DocumentsFactory();
+    private static final LuceneDocumentsFactory BLOCK_INSTANCE = new Lucene10BlockDocumentsFactory();
+
+    static final String KIND_KEY = "_kind";
+    static final String KIND_PARENT = "P";
+    static final String KIND_CHILD = "C";
 
     public static LuceneDocumentsFactory instance(boolean listOfVectorsEnabled) {
         return listOfVectorsEnabled ? listOfVectors() : singleVector();
@@ -66,7 +71,7 @@ public class Lucene10DocumentsFactory implements LuceneDocumentsFactory {
     }
 
     public static LuceneDocumentsFactory listOfVectors() {
-        return INSTANCE;
+        return BLOCK_INSTANCE;
     }
 
     @Override
@@ -109,16 +114,32 @@ public class Lucene10DocumentsFactory implements LuceneDocumentsFactory {
                 values != null && values.length >= 1,
                 "%s vector document has no values",
                 getClass().getSimpleName());
+
         float[] vector = LuceneDocumentsFactory.maybeVectorFromValues(values, similarityFunction);
         if (vector == null) {
             return null;
         }
 
+        return createSingleVectorDocument(vectorDocumentStructure, id, similarityFunction, values, vector);
+    }
+
+    LuceneDocument createSingleVectorDocument(
+            VectorDocumentStructure vectorDocumentStructure,
+            long id,
+            Neo4jVectorSimilarityFunction similarityFunction,
+            Value[] values,
+            float[] vector) {
+        Lucene10Document document = createBaseVectorDocument(vectorDocumentStructure, id, values);
+        String key = vectorDocumentStructure.vectorValueKeyFor(vector.length);
+        document.addKnnFloatVectorField(key, vector, similarityFunction);
+        return document;
+    }
+
+    Lucene10Document createBaseVectorDocument(
+            VectorDocumentStructure vectorDocumentStructure, long id, Value[] values) {
         Lucene10Document document = new Lucene10Document();
         document.addStringField(ENTITY_ID_KEY, Long.toString(id), false);
         document.addNumericDocValuesField(ENTITY_ID_KEY, id);
-        document.addKnnFloatVectorField(
-                vectorDocumentStructure.vectorValueKeyFor(vector.length), vector, similarityFunction);
 
         for (int i = 1; i < values.length; i++) {
             Value value = values[i];
@@ -213,6 +234,47 @@ public class Lucene10DocumentsFactory implements LuceneDocumentsFactory {
                 throw InvalidArgumentException.invalidFunctionArgument(
                         "addIndexableFields", "Invalid input for 'addIndexableFields': the value parameter is null");
             default -> {}
+        }
+    }
+
+    private static final class Lucene10BlockDocumentsFactory extends Lucene10DocumentsFactory {
+
+        @Override
+        public LuceneDocument createVectorDocument(
+                VectorDocumentStructure vectorDocumentStructure,
+                long id,
+                Neo4jVectorSimilarityFunction similarityFunction,
+                Value[] values) {
+            Preconditions.checkArgument(
+                    values != null && values.length >= 1,
+                    "%s vector document has no values",
+                    getClass().getSimpleName());
+
+            float[][] vectorList = maybeListOfVectors(values, similarityFunction);
+            if (vectorList == null) {
+                return null;
+            }
+
+            Lucene10Document parent = createBaseVectorDocument(vectorDocumentStructure, id, values);
+            Lucene10DocumentBlock block = new Lucene10DocumentBlock(parent);
+            String key = vectorDocumentStructure.vectorValueKeyFor(vectorList[0].length);
+            block.addManyKnnFloatVectorFields(key, vectorList, similarityFunction);
+
+            return block;
+        }
+
+        static float[][] maybeListOfVectors(Value[] values, Neo4jVectorSimilarityFunction similarityFunction) {
+            float[][] listOfVectors = LuceneDocumentsFactory.maybeVectorsFromValues(values, similarityFunction);
+            if (listOfVectors != null) {
+                return listOfVectors;
+            }
+
+            float[] singleVector = LuceneDocumentsFactory.maybeVectorFromValues(values, similarityFunction);
+            if (singleVector != null) {
+                return new float[][] {singleVector};
+            }
+
+            return null;
         }
     }
 }
