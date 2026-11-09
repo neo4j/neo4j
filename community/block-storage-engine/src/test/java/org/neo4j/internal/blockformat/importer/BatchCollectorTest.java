@@ -479,7 +479,7 @@ public class BatchCollectorTest {
                 expectedPropertiesBuffer[i] = (byte) i;
             }
             var kernelVersion = logMetadataProvider.kernelVersion();
-            var counts = new BlockBatchImporterLogic.BatchingCounts(stores, NULL_CONTEXT);
+            var counts = new BatchingCounts(stores, NULL_CONTEXT);
             var applierHasSeenRelationships = new MutableBoolean(false);
             var applier =
                     new BatchRelationshipsWorker.DataApplier(
@@ -652,7 +652,7 @@ public class BatchCollectorTest {
 
         var locking = new NodeApplyLocking.NodeApplyLocker(highNodeId, 10);
         try (var stores = openStores();
-                var counts = new BlockBatchImporterLogic.BatchingCounts(stores, NULL_CONTEXT)) {
+                var counts = new BatchingCounts(stores, NULL_CONTEXT)) {
             var mappedRelationshipIdAllocator =
                     new BlockBatchImporterLogic.SingleIdAllocator(stores.relationshipIdMapStore.idGenerator());
             var propertyTokensRepository = new BlockBatchImporterLogic.BatchingTokens(
@@ -755,14 +755,14 @@ public class BatchCollectorTest {
         private final BlockFormatVersion version;
         private final CommandApplierFactory commandApplierFactory;
         private final IdGeneratorUpdatesWorkSync idGeneratorUpdatesWorkSync;
-        private final BlockBatchImporterLogic.BatchingCounts counts;
+        private final BatchingCounts counts;
         private final List<CapturingApplier> appliers = Collections.synchronizedList(new ArrayList<>());
 
         public CapturingAppliers(
                 Stores stores,
                 LogMetadataProvider logMetadataProvider,
                 IdGeneratorUpdatesWorkSync idGeneratorUpdatesWorkSync,
-                BlockBatchImporterLogic.BatchingCounts counts) {
+                BatchingCounts counts) {
             this.stores = stores;
             var kernelVersion = logMetadataProvider.kernelVersion();
             this.serialization = BlockCommandReaderFactory.INSTANCE.get(kernelVersion);

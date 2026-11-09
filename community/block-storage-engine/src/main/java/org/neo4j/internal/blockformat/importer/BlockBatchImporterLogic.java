@@ -86,7 +86,6 @@ import org.neo4j.common.EntityType;
 import org.neo4j.common.TokenNameLookup;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.pagecache.ConfigurableIOBufferFactory;
-import org.neo4j.counts.CountsUpdater;
 import org.neo4j.internal.batchimport.BackgroundFlusher;
 import org.neo4j.internal.batchimport.DefaultAdditionalIds;
 import org.neo4j.internal.batchimport.OtherAffectedSchemaMonitors;
@@ -155,7 +154,6 @@ import org.neo4j.memory.MemoryTracker;
 import org.neo4j.scheduler.Group;
 import org.neo4j.scheduler.JobHandle;
 import org.neo4j.scheduler.JobScheduler;
-import org.neo4j.storageengine.api.CountsDelta;
 import org.neo4j.storageengine.api.LogFilesInitializer;
 import org.neo4j.storageengine.api.LogMetadataProvider;
 import org.neo4j.storageengine.api.StandardConstraintRuleAccessor;
@@ -1632,51 +1630,6 @@ public class BlockBatchImporterLogic implements PageCacheSwitchListener, BlockBa
                 map.forEach((name, id) -> tokens.add(new NamedToken(name, id)));
                 return tokens;
             }
-        }
-    }
-
-    /**
-     * Serializes access to underlying non-thread safe updater.
-     */
-    static class BatchingCounts implements Closeable {
-        private static final int NUM_COLLECTED_COUNTS = 10_000;
-
-        private final CountsUpdater updater;
-
-        BatchingCounts(Stores stores, CursorContext cursorContext) throws IOException {
-            this.updater = stores.countsStore.directUpdater(cursorContext);
-        }
-
-        void maybeFlush(CountsDelta counts) {
-            if (counts.size() >= NUM_COLLECTED_COUNTS) {
-                internalFlush(counts);
-            }
-        }
-
-        void flush(CountsDelta counts) {
-            if (counts.hasChanges()) {
-                internalFlush(counts);
-            }
-        }
-
-        private synchronized void internalFlush(CountsDelta counts) {
-            counts.accept(new CountsDelta.Visitor() {
-                @Override
-                public void visitNodeCount(int labelId, long count) {
-                    updater.incrementNodeCount(labelId, count);
-                }
-
-                @Override
-                public void visitRelationshipCount(int startLabelId, int typeId, int endLabelId, long count) {
-                    updater.incrementRelationshipCount(startLabelId, typeId, endLabelId, count);
-                }
-            });
-            counts.clear();
-        }
-
-        @Override
-        public synchronized void close() throws IOException {
-            this.updater.close();
         }
     }
 

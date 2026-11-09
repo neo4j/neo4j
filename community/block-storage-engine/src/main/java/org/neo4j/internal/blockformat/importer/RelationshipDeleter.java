@@ -21,7 +21,6 @@ package org.neo4j.internal.blockformat.importer;
 
 import static org.neo4j.internal.blockformat.BlockNodeCursor.BlockCursorType.IMPORT;
 import static org.neo4j.internal.blockformat.CursorAccessPatternTracer.NO_TRACING;
-import static org.neo4j.internal.blockformat.importer.BatchRelationshipsWorker.gatherCounts;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -35,7 +34,6 @@ import org.neo4j.internal.blockformat.GraphUpdates.SerializationContext;
 import org.neo4j.internal.blockformat.MutableRelationships;
 import org.neo4j.internal.blockformat.MutableRelationships.Relationship;
 import org.neo4j.internal.blockformat.Stores;
-import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingCounts;
 import org.neo4j.internal.blockformat.importer.RangeImportContext.ApplyingPassContext;
 import org.neo4j.internal.blockformat.importer.RelationshipDeletions.RelationshipData;
 import org.neo4j.io.IOUtils;
@@ -78,7 +76,8 @@ class RelationshipDeleter implements Closeable {
             for (RelationshipData relationship : relationshipsPerNode.get(nodeId)) {
                 boolean outgoing = relationship.startNode() == nodeId;
                 long otherNodeId = outgoing ? relationship.endNode() : relationship.startNode();
-                gatherCounts(counts, labels, outgoing, nodeId == otherNodeId, relationship.type(), -1);
+                CountsDeltaUpdates.relationshipCounts(
+                        counts, labels, outgoing, nodeId == otherNodeId, relationship.type(), -1);
                 relationships.track(Relationship.delete(
                         relationship.relationshipId(), nodeId, otherNodeId, relationship.type(), outgoing));
             }

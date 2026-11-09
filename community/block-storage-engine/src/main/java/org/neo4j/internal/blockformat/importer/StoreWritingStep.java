@@ -69,7 +69,6 @@ import org.neo4j.internal.blockformat.MutableRelationships.Relationship;
 import org.neo4j.internal.blockformat.ParallelUtils;
 import org.neo4j.internal.blockformat.RelationshipsCommand;
 import org.neo4j.internal.blockformat.Stores;
-import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingCounts;
 import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingTokens;
 import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingTokens.Client;
 import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.SingleIdAllocator;
@@ -96,7 +95,6 @@ import org.neo4j.storageengine.api.LogMetadataProvider;
 import org.neo4j.storageengine.api.RelationshipDirection;
 import org.neo4j.storageengine.api.StorageProperty;
 import org.neo4j.storageengine.util.IdGeneratorUpdatesWorkSync;
-import org.neo4j.token.api.TokenConstants;
 import org.neo4j.util.FeatureToggles;
 
 class StoreWritingStep {
@@ -678,8 +676,7 @@ class StoreWritingStep {
             detailedProgressReport.registerNodeStats(ApplicationMode.CREATE, labels);
             progressListener.add(1);
 
-            counts.incrementNodeCount(TokenConstants.ANY_LABEL, 1);
-            counts.incrementNodeCount(labels.toArray(), 1);
+            CountsDeltaUpdates.nodeCounts(counts, labels.toArray(), 1);
         }
 
         private void addRelationships(long nodeId, IntSet labels) throws IOException {
@@ -737,7 +734,7 @@ class StoreWritingStep {
 
         private void updateCounts(Relationship relationship, IntSet labels) {
             var direction = relationship.direction();
-            BatchRelationshipsWorker.gatherCounts(
+            CountsDeltaUpdates.relationshipCounts(
                     counts,
                     labels,
                     // For the counts a loop also counts as outgoing.

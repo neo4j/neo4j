@@ -54,7 +54,6 @@ import org.neo4j.internal.blockformat.BlockFormatVersion;
 import org.neo4j.internal.blockformat.BlockRelationshipTraversalCursor;
 import org.neo4j.internal.blockformat.MutableRelationships.Relationship;
 import org.neo4j.internal.blockformat.Stores;
-import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingCounts;
 import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingTokens;
 import org.neo4j.internal.blockformat.importer.BlockImportLogicHelpers.ImportStoresContext;
 import org.neo4j.internal.helpers.progress.ProgressListener;

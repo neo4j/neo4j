@@ -25,7 +25,6 @@ import static org.neo4j.internal.batchimport.SchemaMonitor.EMPTY_UNIQUENESS_UPDA
 import static org.neo4j.internal.blockformat.BlockNodeCursor.BlockCursorType.IMPORT;
 import static org.neo4j.internal.blockformat.CursorAccessPatternTracer.NO_TRACING;
 import static org.neo4j.io.IOUtils.closeAll;
-import static org.neo4j.token.api.TokenConstants.ANY_LABEL;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -82,7 +81,6 @@ import org.neo4j.internal.blockformat.RelationshipsCommand;
 import org.neo4j.internal.blockformat.Stores;
 import org.neo4j.internal.blockformat.Tombstones;
 import org.neo4j.internal.blockformat.id.BlockTransactionIdSequenceProvider;
-import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingCounts;
 import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingTokens;
 import org.neo4j.internal.helpers.progress.ProgressListener;
 import org.neo4j.internal.id.IdGenerator;
@@ -399,11 +397,8 @@ public class BatchNodeWorker implements Callable<Void> {
             applier.handle(deleteEmptyRelationshipsCommand(nodeId));
 
             // Adjust label counts and remove from label index. If the node had no labels there will be no index data.
-            var removedLabels = command.removedAndAddedLabels().getLeft();
-            for (int label : removedLabels) {
-                counts.incrementNodeCount(label, -1);
-            }
-            counts.incrementNodeCount(ANY_LABEL, -1);
+            CountsDeltaUpdates.nodeCounts(
+                    counts, command.removedAndAddedLabels().getLeft(), -1);
         }
 
         @Override
@@ -437,7 +432,7 @@ public class BatchNodeWorker implements Callable<Void> {
                         relationshipId, nodeId, relationshipsCursor.currentOtherNodeId(), type, outgoing));
                 // Here only change the relationship count. Counts for the removed labels as part of this node deletion
                 // will be accounted for separately.
-                BatchRelationshipsWorker.gatherCounts(counts, IntLists.immutable.empty(), outgoing, loop, type, -1);
+                CountsDeltaUpdates.relationshipCounts(counts, IntLists.immutable.empty(), outgoing, loop, type, -1);
                 if (relationshipsToDeleteLater != null) {
                     relationshipsToDeleteLater.writeInitial(
                             ApplicationMode.DELETE,
@@ -459,13 +454,14 @@ public class BatchNodeWorker implements Callable<Void> {
 
         private void registerCounts(
                 NodeCommand command, Pair<int[], int[]> removedAndAddedLabels, EagerDegrees relationshipDegrees) {
-            if (command.mode == BlockCommand.Mode.CREATE) {
-                counts.incrementNodeCount(ANY_LABEL, 1);
-            } else if (command.mode == BlockCommand.Mode.DELETE) {
-                counts.incrementNodeCount(ANY_LABEL, -1);
+            switch (command.mode) {
+                case CREATE -> CountsDeltaUpdates.nodeCounts(counts, removedAndAddedLabels.getRight(), 1);
+                case DELETE -> CountsDeltaUpdates.nodeCounts(counts, removedAndAddedLabels.getLeft(), -1);
+                case UPDATE -> {
+                    counts.incrementNodeCount(removedAndAddedLabels.getLeft(), -1);
+                    counts.incrementNodeCount(removedAndAddedLabels.getRight(), 1);
+                }
             }
-            counts.incrementNodeCount(removedAndAddedLabels.getLeft(), -1);
-            counts.incrementNodeCount(removedAndAddedLabels.getRight(), 1);
             if (relationshipDegrees != null) {
                 for (int type : relationshipDegrees.types()) {
                     long out = relationshipDegrees.outgoingDegree(type);

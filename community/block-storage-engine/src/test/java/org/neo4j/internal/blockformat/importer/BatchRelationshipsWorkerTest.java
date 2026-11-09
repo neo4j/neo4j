@@ -136,7 +136,7 @@ class BatchRelationshipsWorkerTest {
     private BlockBatchImporterLogic.BatchingTokens typeTokens;
     private RelationshipsToImportLater relationshipsToImportLater;
     private IdGeneratorUpdatesWorkSync idGeneratorWorkSync;
-    private BlockBatchImporterLogic.BatchingCounts counts;
+    private BatchingCounts counts;
     private BlockCommandSerialization serialization;
     private BlockFormatVersion formatVersion;
     private BlockBatchImporterLogic.SingleIdAllocator mappedRelationshipIdAllocator;
@@ -165,7 +165,7 @@ class BatchRelationshipsWorkerTest {
         idGeneratorWorkSync = new IdGeneratorUpdatesWorkSync(true);
         idGeneratorWorkSync.add(stores.dynamicRelationshipStore.idGenerator());
         idGeneratorWorkSync.add(stores.relationshipIdMapStore.idGenerator());
-        counts = new BlockBatchImporterLogic.BatchingCounts(stores, NULL_CONTEXT);
+        counts = new BatchingCounts(stores, NULL_CONTEXT);
         formatVersion = BlockLayoutVersion_V1.INSTANCE.latestSupportedVersion(kernelVersion);
         mappedRelationshipIdAllocator =
                 new BlockBatchImporterLogic.SingleIdAllocator(stores.relationshipIdMapStore.idGenerator());

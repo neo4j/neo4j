@@ -30,8 +30,6 @@ import static org.neo4j.internal.blockformat.MutableProperties.iterateProperties
 import static org.neo4j.internal.blockformat.importer.BatchNodeWorker.NodeEntityVisitor.extractProperties;
 import static org.neo4j.io.IOUtils.closeAll;
 import static org.neo4j.io.pagecache.PageCacheOpenOptions.MULTI_VERSIONED;
-import static org.neo4j.token.api.TokenConstants.ANY_LABEL;
-import static org.neo4j.token.api.TokenConstants.ANY_RELATIONSHIP_TYPE;
 import static org.neo4j.token.api.TokenConstants.NO_TOKEN;
 
 import java.io.IOException;
@@ -99,7 +97,6 @@ import org.neo4j.internal.blockformat.X1Record;
 import org.neo4j.internal.blockformat.id.BlockTransactionIdSequenceProvider;
 import org.neo4j.internal.blockformat.importer.BatchCollector.RelationshipBatch;
 import org.neo4j.internal.blockformat.importer.BatchCollector.Sorter;
-import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingCounts;
 import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingTokens;
 import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.SingleIdAllocator;
 import org.neo4j.internal.helpers.collection.PrefetchingIterator;
@@ -569,7 +566,7 @@ class BatchRelationshipsWorker implements Callable<Void> {
             var relationship =
                     switch (mode) {
                         case CREATE -> {
-                            gatherCounts(counts, labels, outgoing, loop, type, 1);
+                            CountsDeltaUpdates.relationshipCounts(counts, labels, outgoing, loop, type, 1);
                             var rel = Relationship.create(
                                     relationshipId,
                                     nodeId,
@@ -597,7 +594,7 @@ class BatchRelationshipsWorker implements Callable<Void> {
                             yield r;
                         }
                         case DELETE -> {
-                            gatherCounts(counts, labels, outgoing, loop, type, -1);
+                            CountsDeltaUpdates.relationshipCounts(counts, labels, outgoing, loop, type, -1);
                             yield Relationship.delete(relationshipId, nodeId, otherNodeId, type, outgoing);
                         }
                     };
@@ -1264,30 +1261,6 @@ class BatchRelationshipsWorker implements Callable<Void> {
             properties.forEachKeyValue(
                     (keyId, value) -> result.put(propertyKeyTokens.getName(keyId), value.asObjectCopy()));
             return result;
-        }
-    }
-
-    static void gatherCounts(
-            CountsDelta counts, IntIterable labels, boolean outgoing, boolean loop, int type, int delta) {
-        if (outgoing) {
-            // ANY, ANY, ANY
-            counts.incrementRelationshipCount(ANY_LABEL, ANY_RELATIONSHIP_TYPE, ANY_LABEL, delta);
-            // ANY, type, ANY
-            counts.incrementRelationshipCount(ANY_LABEL, type, ANY_LABEL, delta);
-            // N, ANY, ANY
-            // N, type, ANY
-            labels.each(label -> {
-                counts.incrementRelationshipCount(label, ANY_RELATIONSHIP_TYPE, ANY_LABEL, delta);
-                counts.incrementRelationshipCount(label, type, ANY_LABEL, delta);
-            });
-        }
-        if (!outgoing || loop) {
-            // ANY, ANY, O
-            // ANY, type, O
-            labels.each(label -> {
-                counts.incrementRelationshipCount(ANY_LABEL, ANY_RELATIONSHIP_TYPE, label, delta);
-                counts.incrementRelationshipCount(ANY_LABEL, type, label, delta);
-            });
         }
     }
 }

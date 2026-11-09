@@ -19,15 +19,12 @@
  */
 package org.neo4j.internal.blockformat.importer;
 
-import static org.neo4j.token.api.TokenConstants.ANY_LABEL;
-
 import java.io.Closeable;
 import java.io.IOException;
 import org.neo4j.internal.blockformat.BlockTransactionApplier;
 import org.neo4j.internal.blockformat.GraphUpdates.SerializationContext;
 import org.neo4j.internal.blockformat.MutableNode;
 import org.neo4j.internal.blockformat.MutableRelationships;
-import org.neo4j.internal.blockformat.importer.BlockBatchImporterLogic.BatchingCounts;
 import org.neo4j.internal.blockformat.importer.RangeImportContext.ApplyingPassContext;
 import org.neo4j.internal.kernel.api.exceptions.DeletedNodeStillHasRelationshipsException;
 import org.neo4j.storageengine.api.CountsDelta;
@@ -60,10 +57,7 @@ class NodeDeleter implements Closeable {
         }
 
         // Adjust label counts and remove from label index. If the node had no labels there will be no index data.
-        for (int label : command.removedAndAddedLabels().getLeft()) {
-            counts.incrementNodeCount(label, -1);
-        }
-        counts.incrementNodeCount(ANY_LABEL, -1);
+        CountsDeltaUpdates.nodeCounts(counts, command.removedAndAddedLabels().getLeft(), -1);
     }
 
     @Override
