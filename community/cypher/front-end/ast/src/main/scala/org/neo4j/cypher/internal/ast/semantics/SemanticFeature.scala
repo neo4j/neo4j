@@ -77,10 +77,6 @@ object SemanticFeature {
     override def name: String = "local callables"
   }
 
-  case object ChronologicalComparisons extends SemanticFeature with FeatureToString {
-    override def name: String = "chronological comparisons"
-  }
-
   case object ScopeQueries extends SemanticFeature with FeatureToString {
     override def name: String = "scope queries"
   }
@@ -155,7 +151,6 @@ object SemanticFeature {
     VectorSearchWithComplexPattern,
     CombineSearch,
     LocalCallables,
-    ChronologicalComparisons,
     ScopeQueries,
     EnableParsingOfObfuscatedLiterals,
     DisableTypeCheckingInSemanticAnalysis,

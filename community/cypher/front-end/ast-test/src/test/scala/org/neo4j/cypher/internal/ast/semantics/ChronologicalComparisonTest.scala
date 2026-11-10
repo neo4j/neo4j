@@ -37,7 +37,6 @@ import org.neo4j.cypher.internal.util.symbols.CTInteger
 import org.neo4j.cypher.internal.util.symbols.CTString
 import org.neo4j.cypher.internal.util.symbols.StorableType.storableType
 import org.neo4j.cypher.internal.util.symbols.invariantTypeSpec
-import org.neo4j.gqlstatus.GqlStatusInfoCodes
 
 class ChronologicalComparisonTest extends SemanticFunSuite {
 
@@ -145,27 +144,8 @@ class ChronologicalComparisonTest extends SemanticFunSuite {
       "IS SAME REPRESENTATION" -> IsSameRepresentation(lhs, rhs)(pos)
     )
 
-  test("is rejected with 42001 and cause 51N26 when the feature is disabled") {
-    for {
-      (name, expr) <- allOperators(DummyExpression(CTDate), DummyExpression(CTDate))
-    } {
-      withClue(name) {
-        val result = SemanticExpressionCheck.simple(expr).run(SemanticState.clean)
-
-        result.errors should have size 1
-        result.errors.head.msg shouldBe s"The `$name` expression is not supported."
-        result.errors.head.gqlStatusObject.gqlStatus() shouldBe
-          GqlStatusInfoCodes.STATUS_42001.getStatusString
-        result.errors.head.gqlStatusObject.cause().get().gqlStatus() shouldBe
-          GqlStatusInfoCodes.STATUS_51N26.getStatusString
-      }
-    }
-  }
-
-  private val enabledState = SemanticState.clean.withFeature(SemanticFeature.ChronologicalComparisons)
-
   private def check(expr: ChronologicalComparison): SemanticCheckResult =
-    SemanticExpressionCheck.simple(expr).run(enabledState)
+    SemanticExpressionCheck.simple(expr).run(SemanticState.clean)
 
   private def checkWithExpectedType(expr: ChronologicalComparison): (ChronologicalComparison, SemanticCheckResult) =
     expr -> check(expr)

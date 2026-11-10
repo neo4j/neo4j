@@ -260,6 +260,17 @@ class PrettifierIT extends AbstractPrettifierTest {
     FailsInCypher5("RETURN a IS NOT SAME INSTANT\n      b", "RETURN a IS NOT SAME INSTANT b"),
     FailsInCypher5("RETURN a    IS SAME REPRESENTATION    b", "RETURN a IS SAME REPRESENTATION b"),
     FailsInCypher5("RETURN a is not same representation b", "RETURN a IS NOT SAME REPRESENTATION b"),
+    FailsInCypher5("RETURN (a IS BEFORE b) = c", "RETURN a IS BEFORE b = c"),
+    FailsInCypher5("RETURN a = (b IS BEFORE c)", "RETURN a = b IS BEFORE c"),
+    FailsInCypher5("RETURN NOT (a IS BEFORE b)", "RETURN NOT a IS BEFORE b"),
+    FailsInCypher5(
+      "RETURN a IS BEFORE b AND c IS AFTER d",
+      "RETURN a IS BEFORE b AND c IS AFTER d"
+    ),
+    SameAcrossVersions("RETURN [x IN [1] WHERE x:A&B]", "RETURN [x IN [1] WHERE (x:A&B)]"),
+    IgnoreInCypher5("RETURN [x IN [1] WHERE (x:A|B)]", "RETURN [x IN [1] WHERE (x:A|B)]"),
+    SameAcrossVersions("RETURN [x IN x:A&B]", "RETURN [x IN (x:A&B)]"),
+    SameAcrossVersions("RETURN [x IN [1] WHERE x:A&B | x]", "RETURN [x IN [1] WHERE (x:A&B) | x]"),
     FailsInCypher5(
       "MATCH (n) RETURN CASE n WHEN IS SAME INSTANT b THEN 1 ELSE 0 END",
       """MATCH (n)

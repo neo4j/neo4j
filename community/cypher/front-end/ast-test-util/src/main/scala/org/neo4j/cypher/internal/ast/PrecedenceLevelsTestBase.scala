@@ -42,7 +42,7 @@ trait PrecedenceLevelsTestBase extends AstConstructionTestSupport {
    * 10: AND
    * 9: NOT
    * 8: =, !=, <>, <, >, <=, >=
-   * 7: =~, STARS WITH, ENDS WITH, CONTAINS, IN, IS NULL, IS NOT NULL, IS ::, IS NOT ::, IS NORMALIZED, IS NOT NORMALIZED, :Label (Cypher 25),
+   * 7: =~, STARS WITH, ENDS WITH, CONTAINS, IN, IS NULL, IS NOT NULL, IS ::, IS NOT ::, IS NORMALIZED, IS NOT NORMALIZED, IS BEFORE, IS AFTER, IS SAME INSTANT, IS SAME REPRESENTATION (Cypher 25), :Label (Cypher 25),
    * 6: +, -, ||
    * 5: *, /, %
    * 4: POW
@@ -237,6 +237,34 @@ trait PrecedenceLevelsTestBase extends AstConstructionTestSupport {
         Some(_ => s":Label1|Label2"),
         eagerlyConsumedOperatorSymbols = Set("|", "&"),
         onlyInVersions = Set(CypherVersion.Cypher25)
+      ),
+      NormalOperator(
+        2,
+        a => isBefore(a(0), a(1)),
+        a => s"${a(0)} IS BEFORE ${a(1)}",
+        Some(a => s"IS BEFORE ${a(1)}"),
+        onlyInVersions = Set(CypherVersion.Cypher25)
+      ),
+      NormalOperator(
+        2,
+        a => isAfter(a(0), a(1)),
+        a => s"${a(0)} IS AFTER ${a(1)}",
+        Some(a => s"IS AFTER ${a(1)}"),
+        onlyInVersions = Set(CypherVersion.Cypher25)
+      ),
+      NormalOperator(
+        2,
+        a => isSameInstant(a(0), a(1)),
+        a => s"${a(0)} IS SAME INSTANT ${a(1)}",
+        Some(a => s"IS SAME INSTANT ${a(1)}"),
+        onlyInVersions = Set(CypherVersion.Cypher25)
+      ),
+      NormalOperator(
+        2,
+        a => isSameRepresentation(a(0), a(1)),
+        a => s"${a(0)} IS SAME REPRESENTATION ${a(1)}",
+        Some(a => s"IS SAME REPRESENTATION ${a(1)}"),
+        onlyInVersions = Set(CypherVersion.Cypher25)
       )
     ),
     Seq( // level 6
@@ -428,7 +456,9 @@ trait PrecedenceLevelsTestBase extends AstConstructionTestSupport {
         2,
         a => listComprehension(varFor("x"), a(0), Some(a(1)), None),
         a => s"[x IN ${a(0)} WHERE ${a(1)}]",
-        syntacticallyDelimited = Set(0 -> "WHERE", 1 -> "]")
+        // A `|` inside the predicate is parsed as the extract delimiter, so the predicate
+        // is delimited by `|` even when no extract expression is written.
+        syntacticallyDelimited = Set(0 -> "WHERE", 1 -> "|")
       ),
       NormalOperator(
         3,
@@ -571,7 +601,7 @@ trait PrecedenceLevelsTestBase extends AstConstructionTestSupport {
   ): Seq[(Expression, String, Set[CypherVersion])] = {
     val levelsToTestWithIndex =
       (precedenceLevel.dropRight(1).map(_.filter(operatorFilter)) :+ precedenceLevel.last.filter {
-        case nop: NormalOperator     => nop.numArgs > 0
+        case nop: NormalOperator     => nop.numArgs > 0 && operatorFilter(nop)
         case ParenthesizedExpression => false
       }).zipWithIndex
     val baseLevel = precedenceLevel.last.filter(_.numArgs == 0)

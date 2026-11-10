@@ -22,7 +22,6 @@ package org.neo4j.cypher.internal.compiler.planner.logical
 import org.neo4j.configuration.GraphDatabaseSettings
 import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
-import org.neo4j.cypher.internal.ast.semantics.SemanticFeature
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
 import org.neo4j.cypher.internal.compiler.planner.BeLikeMatcher.beLike
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
@@ -296,7 +295,6 @@ class LeafPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalPla
       .setAllNodesCardinality(100000)
       .setLabelCardinality("Person", 100000)
       .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
-      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
       .build()
 
     val plan = planner
@@ -318,7 +316,6 @@ class LeafPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalPla
       .setAllNodesCardinality(100000)
       .setLabelCardinality("Person", 100000)
       .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
-      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
       .build()
 
     val plan = planner
@@ -337,7 +334,6 @@ class LeafPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalPla
       .setAllNodesCardinality(100000)
       .setLabelCardinality("Person", 100000)
       .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
-      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
       .build()
 
     val plan = planner
@@ -356,7 +352,6 @@ class LeafPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalPla
       .setAllNodesCardinality(100000)
       .setLabelCardinality("Person", 100000)
       .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
-      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
       .registerTemporalFunctions()
       .build()
 
@@ -386,7 +381,6 @@ class LeafPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalPla
       .setAllNodesCardinality(100000)
       .setLabelCardinality("Person", 100000)
       .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
-      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
       .registerTemporalFunctions()
       .build()
 
@@ -409,7 +403,6 @@ class LeafPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalPla
       .setAllNodesCardinality(100000)
       .setLabelCardinality("Person", 100000)
       .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
-      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
       .registerTemporalFunctions()
       .build()
 
@@ -439,7 +432,6 @@ class LeafPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalPla
       .setAllNodesCardinality(100000)
       .setLabelCardinality("Person", 100000)
       .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
-      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
       .build()
 
     val plan = planner
@@ -458,7 +450,6 @@ class LeafPlanningIntegrationTest extends CypherPlannerTestSuite with LogicalPla
       .setAllNodesCardinality(100000)
       .setLabelCardinality("Person", 100000)
       .addNodeIndex("Person", Seq("created"), 1.0, 0.01)
-      .addSemanticFeature(SemanticFeature.ChronologicalComparisons)
       .build()
 
     val plan = planner

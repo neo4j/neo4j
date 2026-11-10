@@ -66,6 +66,47 @@ class ChronologicalComparisonParserTest extends AstParsingTestBase {
     parsesInCypher25(IsBefore(varFor("a"), add(varFor("b"), varFor("c")))(pos))
   }
 
+  test("a + b IS BEFORE c") {
+    parsesInCypher25(IsBefore(add(varFor("a"), varFor("b")), varFor("c"))(pos))
+  }
+
+  test("a IS BEFORE b = c") {
+    parsesInCypher25(equals(IsBefore(varFor("a"), varFor("b"))(pos), varFor("c")))
+  }
+
+  test("a = b IS BEFORE c") {
+    parsesInCypher25(equals(varFor("a"), IsBefore(varFor("b"), varFor("c"))(pos)))
+  }
+
+  test("NOT a IS BEFORE b") {
+    parsesInCypher25(not(IsBefore(varFor("a"), varFor("b"))(pos)))
+  }
+
+  test("a IS BEFORE b AND c IS AFTER d") {
+    parsesInCypher25(and(
+      IsBefore(varFor("a"), varFor("b"))(pos),
+      IsAfter(varFor("c"), varFor("d"))(pos)
+    ))
+  }
+
+  test("a IS BEFORE b XOR c IS AFTER d") {
+    parsesInCypher25(xor(
+      IsBefore(varFor("a"), varFor("b"))(pos),
+      IsAfter(varFor("c"), varFor("d"))(pos)
+    ))
+  }
+
+  test("a IS BEFORE b OR c IS AFTER d") {
+    parsesInCypher25(or(
+      IsBefore(varFor("a"), varFor("b"))(pos),
+      IsAfter(varFor("c"), varFor("d"))(pos)
+    ))
+  }
+
+  test("a IS BEFORE b IS BEFORE c is rejected") {
+    failsParsing[Expression]
+  }
+
   test("a IS REPRESENTATION b") {
     failsParsing[Expression]
   }

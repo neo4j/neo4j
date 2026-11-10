@@ -46,7 +46,7 @@ class ExpressionPrecedenceParsingTest extends AstParsingTestBase with Precedence
    * 10: AND
    * 9: NOT
    * 8: =, !=, <>, <, >, <=, >=
-   * 7: =~, STARS WITH, ENDS WITH, CONTAINS, IN, IS NULL, IS NOT NULL, IS ::, IS NOT ::, IS NORMALIZED, IS NOT NORMALIZED, :Label (Cypher 25),
+   * 7: =~, STARS WITH, ENDS WITH, CONTAINS, IN, IS NULL, IS NOT NULL, IS ::, IS NOT ::, IS NORMALIZED, IS NOT NORMALIZED, IS BEFORE, IS AFTER, IS SAME INSTANT, IS SAME REPRESENTATION (Cypher 25), :Label (Cypher 25),
    * 6: +, -, ||
    * 5: *, /, %
    * 4: POW

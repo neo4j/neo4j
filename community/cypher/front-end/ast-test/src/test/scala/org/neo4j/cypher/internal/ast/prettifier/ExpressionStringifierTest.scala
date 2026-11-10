@@ -21,6 +21,7 @@ import org.neo4j.cypher.internal.ast.CollectExpression
 import org.neo4j.cypher.internal.ast.CountExpression
 import org.neo4j.cypher.internal.ast.ExistsExpression
 import org.neo4j.cypher.internal.ast.PrecedenceLevelsTestBase
+import org.neo4j.cypher.internal.expressions.CaseExpression
 import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.PatternComprehension
 import org.neo4j.cypher.internal.expressions.RelationshipChain
@@ -39,6 +40,14 @@ class ExpressionStringifierTest extends CypherFunSuite with PrecedenceLevelsTest
   }
 
   private val allVersions = CypherVersion.values().toSet
+
+  // The random CASE generator does not model the simple-CASE part-2 form; searched CASE and
+  // hand-written CASE cases remain covered.
+  private val stringifierOperatorFilter: OperatorFilter = {
+    case nop: NormalOperator =>
+      nop.isParseable && !(nop.astType == classOf[CaseExpression] && nop.part2Arguments.nonEmpty)
+    case op => op.isParseable
+  }
 
   private val tests: Seq[(Expression, String, Set[CypherVersion])] = Seq(
     (
@@ -358,8 +367,11 @@ class ExpressionStringifierTest extends CypherFunSuite with PrecedenceLevelsTest
       allVersions
     )
   ) ++
-    all2LevelCombinationsWithRandomBase() ++
-    sampledNLevelCombinationsWithRandomBase(500, 5)
+    all2LevelCombinationsWithRandomBase(
+      innerFilter = stringifierOperatorFilter,
+      outerFilter = stringifierOperatorFilter
+    ) ++
+    sampledNLevelCombinationsWithRandomBase(500, 5, stringifierOperatorFilter)
 
   private val stringifier = ExpressionStringifier()
 

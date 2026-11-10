@@ -377,6 +377,22 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
   val mixedList: ListLiteral =
     listOf(literalInt(1), literalString("s"), literalFloat(1.1), falseLiteral, parameter("value1", CTAny))
 
+  private def chronologicalPropertyRuleExpressions(property: Expression): Seq[(String, Expression)] = {
+    val rhs = function("datetime", literalString("2020-01-01T00:00Z"))
+    Seq(
+      "IS BEFORE" -> IsBefore(property, rhs)(p),
+      "IS AFTER" -> IsAfter(property, rhs)(p),
+      "IS SAME INSTANT" -> IsSameInstant(property, rhs)(p),
+      "IS SAME REPRESENTATION" -> IsSameRepresentation(property, rhs)(p),
+      "IS NOT BEFORE" -> IsNotBefore(property, rhs)(p),
+      "IS NOT AFTER" -> IsNotAfter(property, rhs)(p),
+      "IS NOT SAME INSTANT" -> IsNotSameInstant(property, rhs)(p),
+      "IS NOT SAME REPRESENTATION" -> IsNotSameRepresentation(property, rhs)(p),
+      "IS BEFORE with property on the right" -> IsBefore(rhs, property)(p),
+      "IS SAME INSTANT with property on the right" -> IsSameInstant(rhs, property)(p)
+    )
+  }
+
   Seq(
     (allLabelPatternQualifier, "all labels", Node),
     (singleLabelPatternQualifier, "single label", Node),
@@ -389,6 +405,30 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
       // e.g. FOR (n{prop1:val1, prop2:val2}) for node property rules
       // e.g. FOR ()-[r{prop1:val1, prop2:val2}]-() for relationship property rules
       // NOTE: comment examples after this ^ one all cite node property rules only, but are all applicable to relationships too.
+
+      chronologicalPropertyRuleExpressions(prop(varFor("n", p), "prop1")).foreach { case (name, expression) =>
+        testVersionsExcept5(
+          s"property rules reject chronological comparison $name ($qualifierDescription)"
+        ) { version =>
+          val privilege = GrantPrivilege(
+            GraphPrivilege(TraverseAction, HomeGraphScope()(p))(p),
+            false,
+            None,
+            qualifierFn(Some(varFor("n", p)), expression),
+            Seq(literalString("role1"))
+          )(p)
+
+          val result = privilege.semanticCheck.run(initialStateWithFeatureFlags, versionedSemanticContext(version))
+          result.errors.size shouldBe 1
+          val error = result.errors.head
+          val renderedExpression = ExpressionStringifier.apply(_.asCanonicalStringVal).apply(expression)
+          error.msg shouldBe
+            s"Failed to administer property rule. The expression: `$renderedExpression` is not supported. " +
+            "Only single, literal-based predicate expressions are allowed for property-based access control."
+          error.gqlStatusObject.gqlStatus() shouldBe GqlStatusInfoCodes.STATUS_22NA0.getStatusString
+          error.gqlStatusObject.cause().get().gqlStatus() shouldBe GqlStatusInfoCodes.STATUS_22NA7.getStatusString
+        }
+      }
 
       testVersions(
         s"property rules with more than one property should fail semantic checking ($qualifierDescription)"
