@@ -26,6 +26,7 @@ import io.cucumber.junit.platform.engine.Constants.OBJECT_FACTORY_PROPERTY_NAME
 import io.cucumber.junit.platform.engine.Constants.PARALLEL_EXECUTION_ENABLED_PROPERTY_NAME
 import org.junit.platform.engine.discovery.DiscoverySelectors.selectPackage
 import org.junit.platform.launcher.EngineFilter
+import org.junit.platform.launcher.TagFilter
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder
 import org.junit.platform.launcher.core.LauncherFactory
 import org.junit.platform.launcher.listeners.SummaryGeneratingListener
@@ -38,11 +39,14 @@ import java.io.PrintWriter
 
 class ScenarioReader {
 
-  def readAllScenarios(featurePaths: String*): Seq[RecordedScenario] = {
+  def readAllScenarios(featurePaths: String*): Seq[RecordedScenario] =
+    readAllScenariosExcluding(Seq.empty, featurePaths: _*)
+
+  def readAllScenariosExcluding(excludeTags: Seq[String], featurePaths: String*): Seq[RecordedScenario] = {
     val recorder = new ScenarioRecorder
     require(ScenarioRecordingSteps.recorder.compareAndSet(null, recorder))
 
-    val request = featurePaths
+    val builder = featurePaths
       .foldLeft(LauncherDiscoveryRequestBuilder.request()) {
         case (request, path) => request.selectors(selectPackage(path))
       }
@@ -52,7 +56,8 @@ class ScenarioReader {
       .configurationParameter(JUNIT_PLATFORM_LONG_NAMING_STRATEGY_EXAMPLE_NAME_PROPERTY_NAME, "number")
       .configurationParameter(PARALLEL_EXECUTION_ENABLED_PROPERTY_NAME, "true")
       .configurationParameter(OBJECT_FACTORY_PROPERTY_NAME, classOf[ScenarioRecordingSteps.ObjectFactory].getName)
-      .build()
+    if (excludeTags.nonEmpty) builder.filters(TagFilter.excludeTags(excludeTags: _*))
+    val request = builder.build()
 
     val summaryListener = new SummaryGeneratingListener()
     LauncherFactory.create().execute(request, summaryListener)
