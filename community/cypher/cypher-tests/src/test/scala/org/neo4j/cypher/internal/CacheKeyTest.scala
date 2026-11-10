@@ -33,6 +33,7 @@ import org.neo4j.cypher.internal.options.CypherHeapEstimatorCacheOption
 import org.neo4j.cypher.internal.options.CypherInferSchemaPartsOption
 import org.neo4j.cypher.internal.options.CypherInterpretedPipesFallbackOption
 import org.neo4j.cypher.internal.options.CypherOperatorEngineOption
+import org.neo4j.cypher.internal.options.CypherPagePrefetchStrategyOption
 import org.neo4j.cypher.internal.options.CypherParallelRepeatHeuristicOption
 import org.neo4j.cypher.internal.options.CypherParallelRuntimeConfigOption
 import org.neo4j.cypher.internal.options.CypherParallelRuntimeSupportOption
@@ -94,12 +95,13 @@ class CacheKeyTest extends CommunityCypherTestSuite {
       heapEstimatorCacheOption = CypherHeapEstimatorCacheOption.disabled,
       transactionBatchStrategy = CypherTransactionBatchStrategyOption.auto,
       transactionBatchScheduler = CypherTransactionBatchSchedulerOption.affinity,
-      parallelRepeatHeuristic = CypherParallelRepeatHeuristicOption.enabled
+      parallelRepeatHeuristic = CypherParallelRepeatHeuristicOption.enabled,
+      pagePrefetchStrategy = CypherPagePrefetchStrategyOption.auto
     )
 
     options.cacheKey
       .shouldEqual(
-        """PROFILE planner=dp runtime=pipelined updateStrategy=eager expressionEngine=interpreted operatorEngine=interpreted interpretedPipesFallback=all connectComponentsPlanner=idp debug=querygraph debug=tostring parallelRuntimeSupport=disabled eagerAnalyzer=ir inferSchemaParts=most_selective_label statefulShortestPlanningMode=all_if_possible planVarExpandInto=minimum_cost plannerVersion=2026.03 transactionBatchStrategy=auto parallelRepeatHeuristic=enabled"""
+        """PROFILE planner=dp runtime=pipelined updateStrategy=eager expressionEngine=interpreted operatorEngine=interpreted interpretedPipesFallback=all connectComponentsPlanner=idp debug=querygraph debug=tostring parallelRuntimeSupport=disabled eagerAnalyzer=ir inferSchemaParts=most_selective_label statefulShortestPlanningMode=all_if_possible planVarExpandInto=minimum_cost plannerVersion=2026.03 transactionBatchStrategy=auto parallelRepeatHeuristic=enabled pagePrefetchStrategy=auto"""
       )
 
     val derivedOptions = CypherQueryOptions.derivedOptions(options, CypherConfiguration.fromConfig(Config.defaults()))
@@ -136,7 +138,8 @@ class CacheKeyTest extends CommunityCypherTestSuite {
       heapEstimatorCacheOption = CypherHeapEstimatorCacheOption.disabled,
       transactionBatchStrategy = CypherTransactionBatchStrategyOption.auto,
       transactionBatchScheduler = CypherTransactionBatchSchedulerOption.affinity,
-      parallelRepeatHeuristic = CypherParallelRepeatHeuristicOption.enabled
+      parallelRepeatHeuristic = CypherParallelRepeatHeuristicOption.enabled,
+      pagePrefetchStrategy = CypherPagePrefetchStrategyOption.auto
     )
 
     options.logicalPlanCacheKey

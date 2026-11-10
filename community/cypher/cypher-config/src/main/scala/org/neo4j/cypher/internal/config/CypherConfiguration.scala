@@ -32,6 +32,7 @@ import org.neo4j.cypher.internal.options.CypherHeapEstimatorCacheOption
 import org.neo4j.cypher.internal.options.CypherInferSchemaPartsOption
 import org.neo4j.cypher.internal.options.CypherInterpretedPipesFallbackOption
 import org.neo4j.cypher.internal.options.CypherOperatorEngineOption
+import org.neo4j.cypher.internal.options.CypherPagePrefetchStrategyOption
 import org.neo4j.cypher.internal.options.CypherParallelRuntimeConfigOption
 import org.neo4j.cypher.internal.options.CypherParallelRuntimeSupportOption
 import org.neo4j.cypher.internal.options.CypherPipelinedBatchReuseOption
@@ -193,6 +194,8 @@ class CypherConfiguration private (val config: Config) {
 
   val interpretedPipesFallback: CypherInterpretedPipesFallbackOption =
     CypherInterpretedPipesFallbackOption.fromConfig(config)
+
+  def pagePrefetchStrategy: CypherPagePrefetchStrategyOption = CypherPagePrefetchStrategyOption.fromConfig(config)
 
   val operatorFusionOverPipelineLimit: Int =
     config.get(GraphDatabaseInternalSettings.cypher_pipelined_operator_fusion_over_pipeline_limit).intValue()

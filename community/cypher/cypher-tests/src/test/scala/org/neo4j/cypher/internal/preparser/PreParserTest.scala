@@ -438,6 +438,45 @@ class PreParserTest extends CommunityCypherTestSuite {
     )
   }
 
+  test("should accept page prefetch strategies") {
+    def strategyOf(query: String) = preParse(query).options.queryOptions.pagePrefetchStrategy
+
+    strategyOf("RETURN 42") shouldEqual CypherPagePrefetchStrategyOption.default
+    strategyOf("CYPHER pagePrefetchStrategy=default RETURN 42") shouldEqual CypherPagePrefetchStrategyOption.default
+    strategyOf("CYPHER pagePrefetchStrategy=none RETURN 42") shouldEqual CypherPagePrefetchStrategyOption.none
+    strategyOf("CYPHER pagePrefetchStrategy=auto RETURN 42") shouldEqual CypherPagePrefetchStrategyOption.auto
+    strategyOf("CYPHER pagePrefetchStrategy=AUTO RETURN 42") shouldEqual CypherPagePrefetchStrategyOption.auto
+  }
+
+  test("should not accept unknown or conflicting page prefetch strategies") {
+    intercept[InvalidArgumentException](preParse("CYPHER pagePrefetchStrategy=everything RETURN 42"))
+    intercept[InvalidArgumentException](
+      preParse("CYPHER pagePrefetchStrategy=none pagePrefetchStrategy=auto RETURN 42")
+    )
+  }
+
+  test("should take page prefetch strategy from config, overridable per query") {
+    val parser = preParserWith(
+      GraphDatabaseInternalSettings.cypher_pipelined_page_prefetch_strategy ->
+        GraphDatabaseInternalSettings.CypherPagePrefetchStrategy.AUTO
+    )
+    def strategyOf(query: String) =
+      parser.preParseQuery(query, devNullLogger, CypherVersion.Legacy.legacyVersion())
+        .options.queryOptions.pagePrefetchStrategy
+
+    strategyOf("RETURN 1") shouldEqual CypherPagePrefetchStrategyOption.auto
+    strategyOf("CYPHER pagePrefetchStrategy=none RETURN 1") shouldEqual CypherPagePrefetchStrategyOption.none
+  }
+
+  test("should accept page prefetch strategy with any runtime") {
+    Seq("pipelined", "parallel", "slotted", "legacy").foreach { runtime =>
+      withClue(runtime) {
+        preParse(s"CYPHER runtime=$runtime pagePrefetchStrategy=auto RETURN 42")
+          .options.queryOptions.pagePrefetchStrategy shouldEqual CypherPagePrefetchStrategyOption.auto
+      }
+    }
+  }
+
   test("should not allow multiple conflicting connect component planners") {
     intercept[InvalidArgumentException](
       preParse("CYPHER connectComponentsPlanner=idp connectComponentsPlanner=greedy RETURN 42")

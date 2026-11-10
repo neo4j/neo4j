@@ -701,6 +701,25 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
     }
 
     @Internal
+    @Description("The page prefetch strategy of the pipelined runtime. "
+            + "When set to `NONE`, store pages are not prefetched. "
+            + "When set to `AUTO`, the runtime prefetches the record page of each entity ahead of the operators that read it. "
+            + "When set to `DEFAULT`, the current default is used (currently `NONE`). "
+            + "Can be overridden per query with the `pagePrefetchStrategy` pre-parser option.")
+    public static final Setting<CypherPagePrefetchStrategy> cypher_pipelined_page_prefetch_strategy = newBuilder(
+                    "internal.cypher.pipelined.page_prefetch_strategy",
+                    ofEnum(CypherPagePrefetchStrategy.class),
+                    CypherPagePrefetchStrategy.DEFAULT)
+            .dynamic()
+            .build();
+
+    public enum CypherPagePrefetchStrategy {
+        DEFAULT,
+        NONE,
+        AUTO
+    }
+
+    @Internal
     @Description("The maximum size in bytes of methods generated for fused operators")
     public static final Setting<Integer> cypher_operator_compiled_method_limit = newBuilder(
                     "internal.cypher.pipelined.method_limit", INT, 65535)

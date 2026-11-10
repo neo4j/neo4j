@@ -47,6 +47,7 @@ import org.neo4j.cypher.internal.options.CypherHeapEstimatorCacheOption
 import org.neo4j.cypher.internal.options.CypherInferSchemaPartsOption
 import org.neo4j.cypher.internal.options.CypherInterpretedPipesFallbackOption
 import org.neo4j.cypher.internal.options.CypherOperatorEngineOption
+import org.neo4j.cypher.internal.options.CypherPagePrefetchStrategyOption
 import org.neo4j.cypher.internal.options.CypherParallelRepeatHeuristicOption
 import org.neo4j.cypher.internal.options.CypherParallelRuntimeConfigOption
 import org.neo4j.cypher.internal.options.CypherParallelRuntimeSupportOption
@@ -1396,7 +1397,8 @@ class FabricPlannerTest
         heapEstimatorCacheOption = CypherHeapEstimatorCacheOption.default,
         transactionBatchStrategy = CypherTransactionBatchStrategyOption.default,
         transactionBatchScheduler = CypherTransactionBatchSchedulerOption.default,
-        parallelRepeatHeuristic = CypherParallelRepeatHeuristicOption.disabled
+        parallelRepeatHeuristic = CypherParallelRepeatHeuristicOption.disabled,
+        pagePrefetchStrategy = CypherPagePrefetchStrategyOption.default
       )
       val expectedInner = QueryOptions(
         offset = InputPosition.NONE,
@@ -1489,7 +1491,8 @@ class FabricPlannerTest
         heapEstimatorCacheOption = CypherHeapEstimatorCacheOption.default,
         transactionBatchStrategy = CypherTransactionBatchStrategyOption.default,
         transactionBatchScheduler = CypherTransactionBatchSchedulerOption.default,
-        parallelRepeatHeuristic = CypherParallelRepeatHeuristicOption.disabled
+        parallelRepeatHeuristic = CypherParallelRepeatHeuristicOption.disabled,
+        pagePrefetchStrategy = CypherPagePrefetchStrategyOption.default
       )
       val expectedInner = QueryOptions(
         offset = InputPosition.NONE,

@@ -65,7 +65,8 @@ case class CypherQueryOptions(
   heapEstimatorCacheOption: CypherHeapEstimatorCacheOption,
   transactionBatchStrategy: CypherTransactionBatchStrategyOption,
   transactionBatchScheduler: CypherTransactionBatchSchedulerOption,
-  parallelRepeatHeuristic: CypherParallelRepeatHeuristicOption
+  parallelRepeatHeuristic: CypherParallelRepeatHeuristicOption,
+  pagePrefetchStrategy: CypherPagePrefetchStrategyOption
 ) {
 
   if (ILLEGAL_EXPRESSION_ENGINE_RUNTIME_COMBINATIONS((expressionEngine, runtime)))
@@ -516,6 +517,32 @@ object CypherOperatorEngineOption extends CypherOptionCompanion[CypherOperatorEn
   implicit val logicalPlanCacheKey: OptionLogicalPlanCacheKey[CypherOperatorEngineOption] =
     OptionLogicalPlanCacheKey.create(_.logicalPlanCacheKey)
   implicit val reader: OptionReader[CypherOperatorEngineOption] = singleOptionReader()
+}
+
+sealed abstract class CypherPagePrefetchStrategyOption(strategy: String) extends CypherKeyValueOption(strategy) {
+  override def companion: CypherPagePrefetchStrategyOption.type = CypherPagePrefetchStrategyOption
+
+  override def relevantForLogicalPlanCacheKey: Boolean = false
+}
+
+object CypherPagePrefetchStrategyOption extends CypherOptionCompanion[CypherPagePrefetchStrategyOption](
+      name = "pagePrefetchStrategy",
+      setting = Some(GraphDatabaseInternalSettings.cypher_pipelined_page_prefetch_strategy),
+      cypherConfigField = Some(_.pagePrefetchStrategy)
+    ) {
+  case object default extends CypherPagePrefetchStrategyOption("default")
+  case object none extends CypherPagePrefetchStrategyOption("none")
+  case object auto extends CypherPagePrefetchStrategyOption("auto")
+
+  def values: Set[CypherPagePrefetchStrategyOption] = Set(default, none, auto)
+
+  implicit val hasDefault: OptionDefault[CypherPagePrefetchStrategyOption] = OptionDefault.create(default)
+  implicit val renderer: OptionRenderer[CypherPagePrefetchStrategyOption] = OptionRenderer.create(_.render)
+  implicit val cacheKey: OptionCacheKey[CypherPagePrefetchStrategyOption] = OptionCacheKey.create(_.cacheKey)
+
+  implicit val logicalPlanCacheKey: OptionLogicalPlanCacheKey[CypherPagePrefetchStrategyOption] =
+    OptionLogicalPlanCacheKey.create(_.logicalPlanCacheKey)
+  implicit val reader: OptionReader[CypherPagePrefetchStrategyOption] = singleOptionReader()
 }
 
 sealed abstract class CypherParallelRuntimeSupportOption(mode: String) extends CypherKeyValueOption(mode) {
