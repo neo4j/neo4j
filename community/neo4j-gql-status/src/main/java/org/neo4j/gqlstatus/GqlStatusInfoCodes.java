@@ -1473,6 +1473,11 @@ public enum GqlStatusInfoCodes implements GqlStatusInfo {
             new GqlParams.GqlParam[] {new NonSensitiveGqlParam(GqlParams.StringParam.idx, List.of(SCHEMA))},
             "eventually consistent index not supported",
             ErrorClassification.CLIENT_ERROR),
+    STATUS_22ND6(
+            "The secret { %s } references an external secret that does not exist.",
+            new GqlParams.GqlParam[] {new NonSensitiveGqlParam(GqlParams.StringParam.secret, List.of(FIXED_TEXT))},
+            "external secret reference does not exist",
+            ErrorClassification.CLIENT_ERROR),
     STATUS_25000("", "", ErrorClassification.DATABASE_ERROR),
     STATUS_25G01("", "active GQL-transaction", ErrorClassification.UNKNOWN),
     STATUS_25G02("", "catalog and data statement mixing not supported", ErrorClassification.CLIENT_ERROR),

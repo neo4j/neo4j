@@ -22,6 +22,7 @@ package org.neo4j.secrets.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 class SecretValueTest {
@@ -37,6 +38,26 @@ class SecretValueTest {
     void shouldHoldByteValue() {
         SecretValue value = SecretValue.fromBytes(new byte[] {1, 2, 3});
         assertThat(value.valueAsBytes()).isEqualTo(new byte[] {1, 2, 3});
+        value.close();
+    }
+
+    @Test
+    void shouldReadCharsAndBytesFromACharsValue() {
+        SecretValue value = SecretValue.fromChars("s3crët".toCharArray());
+
+        assertThat(value.valueAsChars()).isEqualTo("s3crët".toCharArray());
+        assertThat(value.valueAsBytes()).isEqualTo("s3crët".getBytes(StandardCharsets.UTF_8));
+
+        value.close();
+    }
+
+    @Test
+    void shouldReadCharsAndBytesFromABytesValue() {
+        SecretValue value = SecretValue.fromBytes("s3crët".getBytes(StandardCharsets.UTF_8));
+
+        assertThat(value.valueAsChars()).isEqualTo("s3crët".toCharArray());
+        assertThat(value.valueAsBytes()).isEqualTo("s3crët".getBytes(StandardCharsets.UTF_8));
+
         value.close();
     }
 

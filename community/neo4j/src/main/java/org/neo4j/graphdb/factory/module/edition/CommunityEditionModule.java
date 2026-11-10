@@ -134,8 +134,6 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
 
         globalDependencies.satisfyDependency(createAuthConfigProvider(globalModule));
 
-        globalDependencies.satisfyDependency(UnsupportedSecrets.INSTANCE); // secrets are an enterprise feature
-
         logProvider = globalModule.getLogService().getInternalLogProvider();
         securityLog = new CommunitySecurityLog(logProvider.getLog(CommunitySecurityModule.class));
         globalDependencies.satisfyDependency(securityLog);
@@ -359,6 +357,9 @@ public class CommunityEditionModule extends AbstractEditionModule implements Def
 
     @Override
     public void createDefaultDatabaseResolver(SystemDatabaseProvider systemDatabaseProvider) {
+        // registers the edition's secrets implementation; secrets are an enterprise feature
+        globalModule.getGlobalDependencies().satisfyDependency(UnsupportedSecrets.INSTANCE);
+
         this.defaultDatabaseResolver =
                 DefaultDatabaseResolver.constant(globalModule.getGlobalConfig().get(initial_default_database));
     }

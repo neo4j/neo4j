@@ -19,6 +19,9 @@
  */
 package org.neo4j.secrets.api;
 
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 /**
@@ -50,16 +53,34 @@ public final class SecretValue implements AutoCloseable {
         return zeroed;
     }
 
-    /** A copy of the value; zero the copy after use. */
+    /** A copy of the value, decoding the bytes as UTF-8 if the value is bytes-backed; zero the copy after use. */
     public synchronized char[] valueAsChars() {
         requireNotZeroed();
-        return Arrays.copyOf(chars, chars.length);
+        if (chars != null) {
+            return Arrays.copyOf(chars, chars.length);
+        }
+        CharBuffer decoded = StandardCharsets.UTF_8.decode(ByteBuffer.wrap(bytes));
+        char[] result = new char[decoded.remaining()];
+        decoded.get(result);
+        if (decoded.hasArray()) {
+            Arrays.fill(decoded.array(), '\0');
+        }
+        return result;
     }
 
-    /** A copy of the value; zero the copy after use. */
+    /** A copy of the value, encoding the chars as UTF-8 if the value is chars-backed; zero the copy after use. */
     public synchronized byte[] valueAsBytes() {
         requireNotZeroed();
-        return Arrays.copyOf(bytes, bytes.length);
+        if (bytes != null) {
+            return Arrays.copyOf(bytes, bytes.length);
+        }
+        ByteBuffer encoded = StandardCharsets.UTF_8.encode(CharBuffer.wrap(chars));
+        byte[] result = new byte[encoded.remaining()];
+        encoded.get(result);
+        if (encoded.hasArray()) {
+            Arrays.fill(encoded.array(), (byte) 0);
+        }
+        return result;
     }
 
     @Override

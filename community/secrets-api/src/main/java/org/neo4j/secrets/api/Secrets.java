@@ -19,6 +19,7 @@
  */
 package org.neo4j.secrets.api;
 
+import org.neo4j.graphdb.security.AuthorizationViolationException;
 import org.neo4j.internal.kernel.api.security.SecurityContext;
 
 /**
@@ -32,6 +33,11 @@ public interface Secrets {
      * read - e.g. {@code getSecret(name).user()} for a basic secret or {@code getSecret(name).secretString()} for a
      * string secret. The {@code ACCESS SECRET} privilege is enforced for the given security context. The caller must
      * close the returned secret.
+     *
+     * @throws SecretNotFoundException if no secret with the given name exists, or if a field of the secret references
+     *         an external secret that does not exist.
+     * @throws AuthorizationViolationException if the security context does not allow
+     *         {@code ACCESS SECRET} on the secret.
      */
     ResolvedSecret getSecret(String name, SecurityContext securityContext);
 }
