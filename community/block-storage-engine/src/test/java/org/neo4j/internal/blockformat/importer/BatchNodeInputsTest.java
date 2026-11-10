@@ -29,6 +29,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.neo4j.batchimport.api.PropertyValueLookup;
+import org.neo4j.internal.batchimport.input.InputException;
 import org.neo4j.io.pagecache.PageCache;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.test.Race;
@@ -123,6 +124,28 @@ class BatchNodeInputsTest {
                     .isEqualTo(smallInputId);
             assertThat(lookup.lookupProperty(largeNodeId, EmptyMemoryTracker.INSTANCE))
                     .isEqualTo(largeInputId);
+        }
+    }
+
+    @Test
+    void shouldThrowClearExceptionWhenWritingNegativeInputId() throws IOException {
+        try (var writer = batchNodeInputs.newWriter()) {
+            assertThatThrownBy(() -> writer.write(-1014, 1))
+                    .isInstanceOf(InputException.class)
+                    .hasMessage("Invalid input id: -1014. Input ids must be 0 <= id <= 9223372036854775807");
+        }
+    }
+
+    @Test
+    void shouldReadAndWriteLongInputIdBoundaries() throws IOException {
+        try (var writer = batchNodeInputs.newWriter()) {
+            writer.write(0, 0);
+            writer.write(Long.MAX_VALUE, 1);
+        }
+
+        try (var lookup = batchNodeInputs.newLookup(true)) {
+            assertThat(lookup.lookupProperty(0, EmptyMemoryTracker.INSTANCE)).isEqualTo(0L);
+            assertThat(lookup.lookupProperty(1, EmptyMemoryTracker.INSTANCE)).isEqualTo(Long.MAX_VALUE);
         }
     }
 

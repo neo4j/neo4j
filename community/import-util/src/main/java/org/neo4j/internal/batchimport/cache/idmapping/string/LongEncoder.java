@@ -35,7 +35,7 @@ public class LongEncoder implements Encoder {
         long longValue = convertToLong(value);
         if ((longValue & RESERVED_BITS) != 0) {
             throw new ArithmeticException(
-                    "Invalid integer ID %d, it must be %d <= id <= 0".formatted(longValue, ID_BITS));
+                    "Invalid integer ID %d, it must be 0 <= id <= %d".formatted(longValue, ID_BITS));
         }
         long length = numberOfDigits(longValue);
         length = length << 57;

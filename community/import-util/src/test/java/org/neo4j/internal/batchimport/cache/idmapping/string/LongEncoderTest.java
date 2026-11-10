@@ -48,7 +48,9 @@ class LongEncoderTest {
         long invalidValue = 0x01ABC123_4567890FL;
 
         // THEN
-        assertThatExceptionOfType(ArithmeticException.class).isThrownBy(() -> encoder.encode(invalidValue));
+        assertThatExceptionOfType(ArithmeticException.class)
+                .isThrownBy(() -> encoder.encode(invalidValue))
+                .withMessageContaining("0 <= id <=");
     }
 
     @Test
@@ -60,7 +62,9 @@ class LongEncoderTest {
         long invalidValue = -1;
 
         // THEN
-        assertThatExceptionOfType(ArithmeticException.class).isThrownBy(() -> encoder.encode(invalidValue));
+        assertThatExceptionOfType(ArithmeticException.class)
+                .isThrownBy(() -> encoder.encode(invalidValue))
+                .withMessageContaining("0 <= id <=");
     }
 
     @Test
@@ -70,6 +74,9 @@ class LongEncoderTest {
 
         // WHEN/THEN the largest value that fits in the id bits encodes, the next one steals a reserved bit
         assertThatCode(() -> encoder.encode(LongEncoder.ID_BITS)).doesNotThrowAnyException();
-        assertThatExceptionOfType(ArithmeticException.class).isThrownBy(() -> encoder.encode(LongEncoder.ID_BITS + 1));
+        assertThatExceptionOfType(ArithmeticException.class)
+                .isThrownBy(() -> encoder.encode(LongEncoder.ID_BITS + 1))
+                .withMessage("Invalid integer ID %d, it must be 0 <= id <= %d"
+                        .formatted(LongEncoder.ID_BITS + 1, LongEncoder.ID_BITS));
     }
 }

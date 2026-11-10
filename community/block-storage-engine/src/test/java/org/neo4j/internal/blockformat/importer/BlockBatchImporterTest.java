@@ -1240,6 +1240,36 @@ public class BlockBatchImporterTest {
     }
 
     @Test
+    void shouldFailImportingNodeWithNegativeIdWithClearMessage() throws IOException {
+        Path nodeFile = directory.file("nodes.csv");
+        Files.writeString(nodeFile, """
+                :ID(Person){id-type:long},name
+                -1014,Alice
+                1,Bob""", StandardCharsets.UTF_8);
+        var input =
+                new CsvInput(
+                        datas(data(NO_DECORATOR, StandardCharsets.UTF_8, nodeFile)),
+                        defaultFormatNodeFileHeader(),
+                        datas(),
+                        defaultFormatRelationshipFileHeader(),
+                        IdType.STRING,
+                        COMMAS,
+                        false,
+                        NO_MONITOR,
+                        INSTANCE) {
+                    @Override
+                    protected boolean shouldSampleData() {
+                        return false;
+                    }
+                };
+
+        assertThatThrownBy(() -> new ImporterBuilder().build().doImport(input))
+                .rootCause()
+                .isInstanceOf(InputException.class)
+                .hasMessage("Invalid input id: -1014. Input ids must be 0 <= id <= 9223372036854775807");
+    }
+
+    @Test
     void shouldInitializeCountsStoresWithProvidedInitialTxId() throws IOException {
         // given
         long txId = 10_000_000_000L;

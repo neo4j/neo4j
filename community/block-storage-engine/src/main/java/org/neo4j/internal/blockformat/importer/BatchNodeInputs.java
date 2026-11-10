@@ -37,6 +37,7 @@ import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicLong;
 import org.eclipse.collections.api.set.ImmutableSet;
 import org.neo4j.batchimport.api.PropertyValueLookup;
+import org.neo4j.internal.batchimport.input.InputException;
 import org.neo4j.internal.blockformat.BlockByteBuffer;
 import org.neo4j.internal.blockformat.BlockOpenOptions;
 import org.neo4j.internal.blockformat.BufferFullException;
@@ -97,9 +98,10 @@ class BatchNodeInputs implements PropertyValueLookup, Closeable {
         return (data & LONG_BIT) != 0;
     }
 
-    private static long makeLongData(long l) {
+    private static long makeLongIdData(long l) {
         if (isLongData(l)) {
-            throw new RuntimeException(String.format("Too big long input: %d", l));
+            throw new InputException(
+                    "Invalid input id: %d. Input ids must be 0 <= id <= %d".formatted(l, Long.MAX_VALUE));
         }
         return l | LONG_BIT;
     }
@@ -182,7 +184,7 @@ class BatchNodeInputs implements PropertyValueLookup, Closeable {
         }
 
         void write(long inputId, long nodeId) throws IOException {
-            writeNode(nodeId, nodeCursor, makeLongData(inputId), numberPerPage);
+            writeNode(nodeId, nodeCursor, makeLongIdData(inputId), numberPerPage);
         }
 
         void write(String inputId, long nodeId) throws IOException {
