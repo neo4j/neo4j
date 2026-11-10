@@ -217,13 +217,29 @@ public final class NumberArrayFactories {
             if (buffer.hasArray()) {
                 Arrays.fill(buffer.array(), defaultValue);
             } else {
-                UnsafeUtil.setMemory(getDirectByteBufferAddress(buffer), buffer.capacity(), defaultValue);
+                clearBufferWithUnsafeFallback(buffer, defaultValue);
             }
         }
 
         @Override
         public void close() {
             IOUtils.closeAllUnchecked(candidates);
+        }
+    }
+
+    static void clearBufferWithUnsafeFallback(ByteBuffer buffer, byte defaultValue) {
+        if (UnsafeUtil.unsafeByteBufferAccessAvailable()) {
+            UnsafeUtil.setMemory(getDirectByteBufferAddress(buffer), buffer.capacity(), defaultValue);
+        } else {
+            int limit = buffer.limit();
+            try {
+                buffer.limit(buffer.capacity());
+                for (int i = 0; i < buffer.capacity(); i++) {
+                    buffer.put(i, defaultValue);
+                }
+            } finally {
+                buffer.limit(limit);
+            }
         }
     }
 }

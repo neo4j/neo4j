@@ -20,13 +20,11 @@
 package org.neo4j.internal.batchimport.cache;
 
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
-import static org.neo4j.internal.unsafe.UnsafeUtil.getDirectByteBufferAddress;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
-import org.neo4j.internal.unsafe.UnsafeUtil;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.memory.NativeScopedBuffer;
 import org.neo4j.memory.MemoryTracker;
@@ -41,7 +39,7 @@ public final class BufferFactories {
 
         @Override
         public void clear(ByteBuffer buffer, byte defaultValue) {
-            UnsafeUtil.setMemory(getDirectByteBufferAddress(buffer), buffer.capacity(), defaultValue);
+            NumberArrayFactories.clearBufferWithUnsafeFallback(buffer, defaultValue);
         }
 
         @Override
