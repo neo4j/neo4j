@@ -40,6 +40,7 @@ import org.apache.commons.lang3.mutable.MutableObject;
 import org.neo4j.common.EmptyDependencyResolver;
 import org.neo4j.common.Subject;
 import org.neo4j.configuration.Config;
+import org.neo4j.configuration.GraphDatabaseSettings;
 import org.neo4j.exceptions.KernelException;
 import org.neo4j.index.internal.gbptree.RecoveryCleanupWorkCollector;
 import org.neo4j.internal.id.DefaultIdGeneratorFactory;
@@ -499,6 +500,7 @@ public class BlockStorageEngineForTest {
             var clock = Clocks.systemClock();
             var logTailMetadata = new EmptyLogTailMetadata(config);
             var vectorStores = new MutableObject<VectorStoreHolder>();
+            config.setIfNotSet(GraphDatabaseSettings.db_format, BlockStorageEngineFactory.NAME);
             final var blockStorageEngine = new BlockStorageEngine(
                     fs,
                     clock,

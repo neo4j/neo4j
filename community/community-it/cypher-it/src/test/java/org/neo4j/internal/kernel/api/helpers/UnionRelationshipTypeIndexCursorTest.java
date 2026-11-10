@@ -67,12 +67,12 @@ class UnionRelationshipTypeIndexCursorTest {
 
         // when
         try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
-                var tx = itx.kernelTransaction();
-                var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
+                var cursor1 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor2 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor3 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
             var cursors = new RelationshipTypeIndexCursor[] {cursor1, cursor2, cursor3};
-            var unionCursor = ascendingUnionRelationshipTypeIndexCursor(tx, typesToLookFor, cursors);
+            var unionCursor =
+                    ascendingUnionRelationshipTypeIndexCursor(itx.kernelTransaction(), typesToLookFor, cursors);
 
             // then
             assertThat(unionCursor.next()).isFalse();
@@ -99,12 +99,12 @@ class UnionRelationshipTypeIndexCursorTest {
 
         // when
         try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
-                var tx = itx.kernelTransaction();
-                var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
+                var cursor1 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor2 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor3 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
             var cursors = new RelationshipTypeIndexCursor[] {cursor1, cursor2, cursor3};
-            var unionCursor = descendingUnionRelationshipTypeIndexCursor(tx, typesToLookFor, cursors);
+            var unionCursor =
+                    descendingUnionRelationshipTypeIndexCursor(itx.kernelTransaction(), typesToLookFor, cursors);
 
             // then
             assertThat(unionCursor.next()).isFalse();
@@ -131,12 +131,12 @@ class UnionRelationshipTypeIndexCursorTest {
 
         // when
         try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
-                var tx = itx.kernelTransaction();
-                var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
+                var cursor1 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor2 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor3 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
             var cursors = new RelationshipTypeIndexCursor[] {cursor1, cursor2, cursor3};
-            var unionCursor = ascendingUnionRelationshipTypeIndexCursor(tx, typesToLookFor, cursors);
+            var unionCursor =
+                    ascendingUnionRelationshipTypeIndexCursor(itx.kernelTransaction(), typesToLookFor, cursors);
 
             // then
             assertThat(asList(unionCursor)).isEqualTo(relsToFind);
@@ -163,12 +163,12 @@ class UnionRelationshipTypeIndexCursorTest {
 
         // when
         try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
-                var tx = itx.kernelTransaction();
-                var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
+                var cursor1 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor2 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor3 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
             var cursors = new RelationshipTypeIndexCursor[] {cursor1, cursor2, cursor3};
-            var unionCursor = descendingUnionRelationshipTypeIndexCursor(tx, typesToLookFor, cursors);
+            var unionCursor =
+                    descendingUnionRelationshipTypeIndexCursor(itx.kernelTransaction(), typesToLookFor, cursors);
 
             // then
             relsToFind.sort(Collections.reverseOrder());
@@ -200,12 +200,12 @@ class UnionRelationshipTypeIndexCursorTest {
 
         // when
         try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
-                var tx = itx.kernelTransaction();
-                var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
+                var cursor1 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor2 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor3 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
             var cursors = new RelationshipTypeIndexCursor[] {cursor1, cursor2, cursor3};
-            var unionCursor = ascendingUnionRelationshipTypeIndexCursor(tx, typesToLookFor, cursors);
+            var unionCursor =
+                    ascendingUnionRelationshipTypeIndexCursor(itx.kernelTransaction(), typesToLookFor, cursors);
 
             // then
             assertThat(asList(unionCursor)).containsExactlyInAnyOrderElementsOf(relsToFind);
@@ -236,12 +236,12 @@ class UnionRelationshipTypeIndexCursorTest {
 
         // when
         try (var itx = db.beginTransaction(EXPLICIT, AUTH_DISABLED);
-                var tx = itx.kernelTransaction();
-                var cursor1 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor2 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
-                var cursor3 = tx.cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
+                var cursor1 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor2 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT);
+                var cursor3 = itx.kernelTransaction().cursors().allocateRelationshipTypeIndexCursor(NULL_CONTEXT)) {
             var cursors = new RelationshipTypeIndexCursor[] {cursor1, cursor2, cursor3};
-            var unionCursor = descendingUnionRelationshipTypeIndexCursor(tx, typesToLookFor, cursors);
+            var unionCursor =
+                    descendingUnionRelationshipTypeIndexCursor(itx.kernelTransaction(), typesToLookFor, cursors);
 
             // then
             relsToFind.sort(Collections.reverseOrder());
