@@ -155,28 +155,28 @@ public class EnvelopeWriteChannel implements PhysicalLogChannel {
             LogTracers logTracers,
             LogRotation logRotation)
             throws IOException {
-        this.channel = requireNonNull(channel);
         this.scopedBuffer = requireNonNull(scopedBuffer);
-        this.previousChecksum = initialChecksum;
-        requirePowerOfTwo(segmentBlockSize);
-        this.segmentBlockSize = segmentBlockSize;
-        applyLogFormat(logFormat);
-        this.logRotation = requireNonNull(logRotation);
-        this.logTracers = requireNonNull(logTracers);
-        this.buffer = scopedBuffer.getBuffer();
-        this.currentIndex = currentIndex;
-        this.currentTerm = initialTerm;
-        this.currentMaxTxId = initialMaxTxId;
-        this.nextTerm = initialTerm;
-        requireMultipleOf("Buffer", buffer.capacity(), "segment block size", segmentBlockSize);
-
         boolean successfulInitialization = false;
         try {
+            this.channel = requireNonNull(channel);
+            this.previousChecksum = initialChecksum;
+            requirePowerOfTwo(segmentBlockSize);
+            this.segmentBlockSize = segmentBlockSize;
+            applyLogFormat(logFormat);
+            this.logRotation = requireNonNull(logRotation);
+            this.logTracers = requireNonNull(logTracers);
+            this.buffer = scopedBuffer.getBuffer();
+            this.currentIndex = currentIndex;
+            this.currentTerm = initialTerm;
+            this.currentMaxTxId = initialMaxTxId;
+            this.nextTerm = initialTerm;
+            requireMultipleOf("Buffer", buffer.capacity(), "segment block size", segmentBlockSize);
+
             initialPositions(channel.position());
             successfulInitialization = true;
         } finally {
             if (!successfulInitialization) {
-                scopedBuffer.close();
+                this.scopedBuffer.close();
             }
         }
     }

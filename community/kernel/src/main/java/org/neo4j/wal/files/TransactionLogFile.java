@@ -206,12 +206,20 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
         // try to set position
         seekChannelPosition(currentLogVersion);
 
-        final var channelProvider =
-                new PhysicalFlushableLogPositionAwareChannel.VersionedPhysicalFlushableLogChannelProvider(
-                        logRotation, context.databaseTracers().getDatabaseTracer(), createScopedBuffer());
+        NativeScopedBuffer scopedBuffer = createScopedBuffer();
+        try {
+            final var channelProvider =
+                    new PhysicalFlushableLogPositionAwareChannel.VersionedPhysicalFlushableLogChannelProvider(
+                            logRotation, context.databaseTracers().getDatabaseTracer(), scopedBuffer);
 
-        writer = new PhysicalFlushableLogPositionAwareChannel(
-                channel, channelAllocator.readLogHeaderForVersion(currentLogVersion), channelProvider);
+            writer = new PhysicalFlushableLogPositionAwareChannel(
+                    channel, channelAllocator.readLogHeaderForVersion(currentLogVersion), channelProvider);
+        } catch (Throwable t) {
+            // No writer owns the buffer yet, so nothing will release it if the channel construction fails.
+            try (var buffer = scopedBuffer) {
+                throw t;
+            }
+        }
         if (!context.readOnly()) {
             transactionLogWriter = new TransactionLogWriter(
                     writer,

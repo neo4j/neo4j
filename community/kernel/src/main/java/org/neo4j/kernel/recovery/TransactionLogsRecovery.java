@@ -46,6 +46,7 @@ import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.dbms.database.DatabaseStartAbortedException;
 import org.neo4j.internal.helpers.progress.ProgressListener;
 import org.neo4j.internal.helpers.progress.ProgressMonitorFactory;
+import org.neo4j.io.memory.NativeScopedBuffer;
 import org.neo4j.io.pagecache.context.CursorContextFactory;
 import org.neo4j.kernel.BinarySupportedKernelVersions;
 import org.neo4j.kernel.KernelVersion;
@@ -70,6 +71,7 @@ import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
 import org.neo4j.wal.RecoveryOutcome;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.LogEntryWriter;
+import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.rotation.LogRotateEvents;
 import org.neo4j.wal.rotation.LogRotation;
 import org.neo4j.wal.rotation.NextLogHeader;
@@ -513,11 +515,20 @@ public class TransactionLogsRecovery extends LifecycleAdapter {
 
             channel = logFile.createLogChannelForExistingVersion(writePosition.getLogVersion());
             channel.position(writePosition.getByteOffset());
-            writer = new PhysicalFlushableLogPositionAwareChannel(
-                    channel,
-                    logFile.extractHeader(writePosition.getLogVersion()),
-                    new PhysicalFlushableLogPositionAwareChannel.VersionedPhysicalFlushableLogChannelProvider(
-                            LogRotation.NO_ROTATION, DatabaseTracer.NULL, logFile.createScopedBuffer()));
+            LogHeader logHeader = logFile.extractHeader(writePosition.getLogVersion());
+            NativeScopedBuffer scopedBuffer = logFile.createScopedBuffer();
+            try {
+                writer = new PhysicalFlushableLogPositionAwareChannel(
+                        channel,
+                        logHeader,
+                        new PhysicalFlushableLogPositionAwareChannel.VersionedPhysicalFlushableLogChannelProvider(
+                                LogRotation.NO_ROTATION, DatabaseTracer.NULL, scopedBuffer));
+            } catch (Throwable t) {
+                // No writer owns the buffer yet, so nothing will release it if the channel construction fails.
+                try (var buffer = scopedBuffer) {
+                    throw t;
+                }
+            }
         }
 
         public PhysicalFlushableLogPositionAwareChannel getWriterChannel() {

@@ -182,12 +182,13 @@ public class PhysicalFlushableChannel implements FlushableChannel {
      */
     @Override
     public void close() throws IOException {
-        prepareForFlush().flush();
-        this.closed = true;
-        this.channel.close();
-        this.scopedBuffer.close();
-        this.scopedBuffer = EMPTY_BUFFER;
-        this.buffer = EMPTY_BUFFER.getBuffer();
+        try (var buffer = this.scopedBuffer;
+                var channel = this.channel) {
+            prepareForFlush().flush();
+            this.closed = true;
+            this.scopedBuffer = EMPTY_BUFFER;
+            this.buffer = EMPTY_BUFFER.getBuffer();
+        }
     }
 
     /**
