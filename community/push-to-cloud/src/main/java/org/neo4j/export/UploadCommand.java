@@ -76,7 +76,7 @@ public class UploadCommand extends AbstractAdminCommand {
             names = "--to-dbid",
             paramLabel = "<databaseid>",
             description =
-                    "Database ID of the target database. Required when uploading to a Multi-DB instance, using an instance-based URI (e.g. *.instances.neo4j.io).")
+                    "Database ID of the target database. Required when uploading to a multi-database Aura instance, using an instance-based URI (e.g., *.instances.neo4j.io).")
     private String toDbId;
 
     @Option(
