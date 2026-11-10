@@ -2576,6 +2576,7 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
             .addConstraint(valueDependency(List.of(true), license_management_enabled))
             .build();
 
+    // TODO(license): Replace with server.directories.licenses
     @Internal
     @Description("Directory from which the server can load license tokens.")
     public static final Setting<Path> license_management_directory = newBuilder(
