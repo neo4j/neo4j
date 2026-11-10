@@ -80,8 +80,10 @@ public interface TopologyGraphDbmsModelConstants {
     Label COMPOSITE_DATABASE_LABEL = Label.label("CompositeDatabase");
     String COMPOSITE_DATABASE = COMPOSITE_DATABASE_LABEL.name();
     Label GRAPH_ENGINE_DATABASE_LABEL = Label.label("GraphEngine");
-    String GRAPH_ENGINE_SCHEMA_PROPERTY = "graph_engine_schema";
     String GRAPH_ENGINE_DATASOURCE_PROPERTY = "graph_engine_datasource";
+    String GRAPH_ENGINE_MAPPING_PROPERTY = "graph_engine_mapping";
+    String GRAPH_ENGINE_VALIDATED_SCHEMA_PROPERTY = "graph_engine_validated_schema";
+    String GRAPH_ENGINE_VALIDATED_AT_PROPERTY = "graph_engine_validated_at";
     String GRAPH_ENGINE_SECRET_REFERENCE_PROPERTY = "graph_engine_secret_ref";
     String NAME_PROPERTY = "name";
     String VERSION_PROPERTY = "version"; // used to refresh connection pool on change
