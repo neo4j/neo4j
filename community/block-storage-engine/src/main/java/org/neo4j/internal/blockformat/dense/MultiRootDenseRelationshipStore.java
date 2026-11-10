@@ -72,7 +72,7 @@ public final class MultiRootDenseRelationshipStore extends LifecycleAdapter impl
     private final CursorAccessPatternTracer accessPatternTracer;
     private final BlockLayoutVersion blockLayoutVersion;
     private final int writerFlags;
-    private final boolean sortedLoad;
+    private final boolean allowSortedLoad;
     private final StoreFile storeFile;
 
     public MultiRootDenseRelationshipStore(
@@ -120,7 +120,7 @@ public final class MultiRootDenseRelationshipStore extends LifecycleAdapter impl
         this.blockLayoutVersion = blockLayoutVersion;
         this.storeFile = storeFile;
         this.writerFlags = singleThreadedApply ? DataTree.W_BATCHED_SINGLE_THREADED : 0;
-        this.sortedLoad = config.get(GraphDatabaseInternalSettings.dense_relationships_store_sorted_load);
+        this.allowSortedLoad = config.get(GraphDatabaseInternalSettings.dense_relationships_store_sorted_load);
     }
 
     @Override
@@ -246,7 +246,7 @@ public final class MultiRootDenseRelationshipStore extends LifecycleAdapter impl
     }
 
     /**
-     * Splits keep everything on the left, so leaves come out full. A node this updater just created is built as a
+     * Splits keep everything on the left, so leaves come out full. A root this updater just created is built as a
      * sorted load, which takes its relationships in ascending key order and refuses a key below the last one or a
      * delete.
      */
@@ -318,15 +318,15 @@ public final class MultiRootDenseRelationshipStore extends LifecycleAdapter impl
         private final DenseValue value = new DenseValue();
         private final CursorContext cursorContext;
         private final int flags;
-        private final boolean loadCreatedNodes;
+        private final boolean sortedLoadForNewRoots;
         private long currentNodeId = -1;
-        private long createdNodeId = -1;
+        private long pendingNewRootNodeId = -1;
         private Writer<DenseKey, DenseValue> writer;
 
-        MultiRootUpdater(CursorContext cursorContext, boolean sorted) {
+        MultiRootUpdater(CursorContext cursorContext, boolean sortedInput) {
             this.cursorContext = cursorContext;
-            this.flags = sorted ? writerFlags | DataTree.W_SPLIT_KEEP_ALL_LEFT : writerFlags;
-            this.loadCreatedNodes = sorted && sortedLoad;
+            this.flags = sortedInput ? writerFlags | DataTree.W_SPLIT_KEEP_ALL_LEFT : writerFlags;
+            this.sortedLoadForNewRoots = sortedInput && allowSortedLoad;
         }
 
         @Override
@@ -361,13 +361,13 @@ public final class MultiRootDenseRelationshipStore extends LifecycleAdapter impl
                 return;
             }
 
-            boolean created = nodeId == createdNodeId;
-            createdNodeId = -1;
+            boolean rootJustCreated = nodeId == pendingNewRootNodeId;
+            pendingNewRootNodeId = -1;
             try {
                 closeWriter();
-                boolean load = loadCreatedNodes && created;
+                boolean sortedLoad = sortedLoadForNewRoots && rootJustCreated;
                 writer = tree.access(nodeIdKey(nodeId))
-                        .writer(load ? flags | DataTree.W_SORTED_LOAD : flags, cursorContext);
+                        .writer(sortedLoad ? flags | DataTree.W_SORTED_LOAD : flags, cursorContext);
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
@@ -377,7 +377,7 @@ public final class MultiRootDenseRelationshipStore extends LifecycleAdapter impl
         @Override
         public void createDenseNode(long nodeId) throws IOException {
             tree.create(nodeIdKey(nodeId), cursorContext);
-            createdNodeId = nodeId;
+            pendingNewRootNodeId = nodeId;
         }
 
         @Override
