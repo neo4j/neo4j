@@ -19,6 +19,7 @@
  */
 package org.neo4j.internal.blockformat;
 
+import static org.neo4j.collection.trackable.HeapTrackingCollections.newArrayList;
 import static org.neo4j.collection.trackable.HeapTrackingCollections.newLongObjectMap;
 import static org.neo4j.collection.trackable.HeapTrackingCollections.newLongSet;
 import static org.neo4j.internal.blockformat.MutableRelationships.Relationship;
@@ -31,6 +32,7 @@ import java.io.UncheckedIOException;
 import java.util.function.Consumer;
 import org.eclipse.collections.api.IntIterable;
 import org.eclipse.collections.api.set.primitive.IntSet;
+import org.neo4j.collection.trackable.HeapTrackingArrayList;
 import org.neo4j.collection.trackable.HeapTrackingLongHashSet;
 import org.neo4j.collection.trackable.HeapTrackingLongObjectHashMap;
 import org.neo4j.internal.id.IdSequenceProvider;
@@ -260,15 +262,17 @@ public class GraphUpdates implements AutoCloseable {
                         idSequenceProvider,
                         multiversion,
                         multiversion);
-                HeapTrackingLongHashSet writtenX1Pages = multiversion ? newLongSet(memoryTracker) : null) {
+                HeapTrackingLongHashSet writtenX1Pages = multiversion ? newLongSet(memoryTracker) : null;
+                HeapTrackingArrayList<StorageCommand> nodeCreations = newArrayList(memoryTracker);
+                HeapTrackingArrayList<StorageCommand> otherCommands = newArrayList(memoryTracker);
+                HeapTrackingArrayList<StorageCommand> nodeDeletions = newArrayList(memoryTracker)) {
             for (var keyValue : mutations.keyValuesView()) {
                 var nodeId = keyValue.getOne();
                 var mutation = keyValue.getTwo();
-                // Write relationship records first to avoid read tearing while deleting nodes.
                 if (mutation.relationships != null) {
                     RelationshipsCommand relationships = mutation.relationships.serialize(nodeId, ctx);
                     trackX1Write(relationships, writtenX1Pages);
-                    commands.accept(relationships);
+                    otherCommands.add(relationships);
                 }
                 if (mutation.node != null) {
                     NodeCommand node = mutation.node.serialize(nodeId, ctx);
@@ -276,10 +280,28 @@ public class GraphUpdates implements AutoCloseable {
                     // A change outside x1, e.g. to node.xd or huge properties, still conflicts on the node's x1 page,
                     // and that page is validated before the node's other pages
                     if (multiversion && node.mode == BlockCommand.Mode.UPDATE && node.x1 == null) {
-                        emitX1GhostWrite(stores.x1Store.idPage(nodeId), commands, writtenX1Pages);
+                        emitX1GhostWrite(stores.x1Store.idPage(nodeId), otherCommands::add, writtenX1Pages);
                     }
-                    commands.accept(node);
+                    switch (node.mode) {
+                        case CREATE -> nodeCreations.add(node);
+                        case UPDATE -> otherCommands.add(node);
+                        case DELETE -> nodeDeletions.add(node);
+                    }
                 }
+            }
+
+            // Pass 1: Created nodes
+            for (var command : nodeCreations) {
+                commands.accept(command);
+            }
+            // Pass 2: Other commands
+            //  (relationship updates including new and deleted relationships, X1 ghost writes, node updates)
+            for (var command : otherCommands) {
+                commands.accept(command);
+            }
+            // Pass 3: Deleted nodes
+            for (var command : nodeDeletions) {
+                commands.accept(command);
             }
             extractX1GhostWrites(commands, writtenX1Pages);
         } catch (IOException e) {
