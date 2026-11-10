@@ -62,6 +62,7 @@ import org.neo4j.string.UTF8;
 import org.neo4j.util.BitBuffer;
 import org.neo4j.values.storable.ArrayValue;
 import org.neo4j.values.storable.CoordinateReferenceSystem;
+import org.neo4j.values.storable.Float16Format;
 import org.neo4j.values.storable.StringValue;
 import org.neo4j.values.storable.TextValue;
 import org.neo4j.values.storable.UUIDValue;
@@ -625,6 +626,12 @@ public class PropertyStore extends CommonAbstractStore<PropertyRecord, NoStoreHe
 
         @Override
         public void writeInt64Vector(long[] values) throws RuntimeException {
+            throw FeatureUnsupportedOnStoreFormatException.vectorsUnsupportedInStoreFormat(
+                    storeFormatForFeatureUnsupportedException);
+        }
+
+        @Override
+        public void writeFloat16Vector(Float16Format format, short[] values) throws IllegalArgumentException {
             throw FeatureUnsupportedOnStoreFormatException.vectorsUnsupportedInStoreFormat(
                     storeFormatForFeatureUnsupportedException);
         }
