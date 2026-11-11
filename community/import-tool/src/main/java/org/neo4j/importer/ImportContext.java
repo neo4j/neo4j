@@ -130,6 +130,8 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
 
     private final String collectorPath;
 
+    private final Path collectorOutputPath;
+
     private final Config databaseConfig;
 
     private final Path baseDir;
@@ -172,6 +174,7 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
         this.fs = fs;
         this.originalArgs = originalArgs;
         this.collectorPath = collectorPath;
+        this.collectorOutputPath = collectorOutputPath;
         this.logProvider = new LazyIO<>(
                 () -> new Log4jLogProvider(new BufferedOutputStream(output(logPath())), verbose ? DEBUG : INFO));
         this.progressStream = new LazyIO<>(() -> new PrintStream(output(progressReportingPath()), true));
@@ -261,6 +264,10 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
 
     public Path progressReportingPath() {
         return baseDir().resolve(PROGRESS_REPORTING_FILE_NAME);
+    }
+
+    public Path collectorOutputPath() {
+        return collectorOutputPath;
     }
 
     public StoreChannel collectorChannel() {

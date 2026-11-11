@@ -736,7 +736,7 @@ public class ImportCommand {
                     } else {
                         try (var ignore = maybeLockChecker().maybeCheckLock(databaseLayout)) {
                             preImport(importContext, importer);
-                            importer.doImport(this, resumable, resume);
+                            runImport(importer, importContext, resumable);
                             postImport(fileSystem, databaseConfig, importContext, databaseLayout);
                             importContext.markSuccessful();
                         }
@@ -745,6 +745,15 @@ public class ImportCommand {
                     throw importContext.captureError(e);
                 }
             }
+        }
+
+        /**
+         * Runs the import once the input is known and the database is locked. An edition with an importer of its own
+         * overrides this to run that one instead of the batch importer.
+         */
+        protected void runImport(FileImporter importer, ImportContext importContext, boolean resumable)
+                throws IOException {
+            importer.doImport(this, resumable, resume);
         }
 
         private void preImport(ImportContext importContext, FileImporter importer) throws IOException {

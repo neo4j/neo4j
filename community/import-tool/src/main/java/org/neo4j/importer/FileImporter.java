@@ -209,6 +209,90 @@ public class FileImporter {
         return relationshipFiles;
     }
 
+    public DatabaseLayout databaseLayout() {
+        return databaseLayout;
+    }
+
+    public Config databaseConfig() {
+        return databaseConfig;
+    }
+
+    public StorageEngineFactory storageEngineFactory() {
+        return storageEngineFactory;
+    }
+
+    public FileSystemAbstraction fileSystem() {
+        return fileSystem;
+    }
+
+    public org.neo4j.csv.reader.Configuration csvConfig() {
+        return csvConfig;
+    }
+
+    public Configuration importConfig() {
+        return importConfig;
+    }
+
+    public IdType defaultIdType() {
+        return defaultIdType;
+    }
+
+    public Charset inputEncoding() {
+        return inputEncoding;
+    }
+
+    public boolean ignoreExtraColumns() {
+        return ignoreExtraColumns;
+    }
+
+    public boolean autoSkipHeaders() {
+        return autoSkipHeaders;
+    }
+
+    public boolean skipBadRelationships() {
+        return skipBadRelationships;
+    }
+
+    public boolean skipDuplicateNodes() {
+        return skipDuplicateNodes;
+    }
+
+    public boolean skipBadEntriesLogging() {
+        return skipBadEntriesLogging;
+    }
+
+    public long badTolerance() {
+        return badTolerance;
+    }
+
+    public boolean normalizeTypes() {
+        return normalizeTypes;
+    }
+
+    public SchemaCommandSource schemaCommands() {
+        return schemaCommands;
+    }
+
+    public boolean force() {
+        return force;
+    }
+
+    public PrintStream stdOut() {
+        return stdOut;
+    }
+
+    public PageCacheTracer pageCacheTracer() {
+        return pageCacheTracer;
+    }
+
+    public CursorContextFactory contextFactory() {
+        return contextFactory;
+    }
+
+    public InternalLogProvider logProvider() {
+        return logProvider;
+    }
+
     public void dryRun(ImportCommand.Base type, boolean resumable) throws IOException {
         printOverview(true);
 
@@ -288,17 +372,25 @@ public class FileImporter {
      */
     public void doImport(ImportCommand.Base type, boolean resumable, boolean resume) throws IOException {
         if (force) {
-            Predicate<Path> preserved = resume ? preservedByResume() : path -> false;
-            fileSystem.deleteRecursively(
-                    databaseLayout.databaseDirectory(),
-                    path -> !path.equals(databaseLayout.databaseLockFile()) && !preserved.test(path));
-            fileSystem.deleteRecursively(databaseLayout.getTransactionLogsDirectory());
+            clearDestination(resume);
         }
 
         try (var badCollector = getBadCollector();
                 var input = importInput(type.isIncrementalImport())) {
             doImport(input, badCollector, type, resumable, resume);
         }
+    }
+
+    /**
+     * Deletes the database and its transaction logs, keeping the lock file and, for a resume, what
+     * {@link #preservedByResume()} matches.
+     */
+    public void clearDestination(boolean resume) throws IOException {
+        Predicate<Path> preserved = resume ? preservedByResume() : path -> false;
+        fileSystem.deleteRecursively(
+                databaseLayout.databaseDirectory(),
+                path -> !path.equals(databaseLayout.databaseLockFile()) && !preserved.test(path));
+        fileSystem.deleteRecursively(databaseLayout.getTransactionLogsDirectory());
     }
 
     /**
