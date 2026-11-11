@@ -114,9 +114,9 @@ case class ResolvedFunctionInvocation(
   }
 
   override def semanticCheck(ctx: SemanticContext): SemanticCheck =
-    signatureCheck chain illegalAggregationCheck(ctx)
+    signatureCheck(ctx) chain illegalAggregationCheck(ctx)
 
-  private def signatureCheck: SemanticCheck = fcnSignature match {
+  private def signatureCheck(ctx: SemanticContext): SemanticCheck = fcnSignature match {
     case None =>
       functionName match {
         case fn: FunctionName if fn.name.equalsIgnoreCase("not") =>
@@ -164,7 +164,7 @@ case class ResolvedFunctionInvocation(
         // default values are checked at load time
         signature.inputSignature.zip(callArguments).map {
           case (field, arg) =>
-            SemanticExpressionCheck.check(SemanticContext.Results, arg) chain
+            SemanticExpressionCheck.check(ctx, arg) chain
               CallableArgumentChecks.checkArgument(field.typ, arg)
         }.foldLeft(success)(_ chain _) chain
           SemanticExpressionCheck.specifyType(signature.outputType.covariant, this)
