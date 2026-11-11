@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.TestInstance.Lifecycle.PER_METHOD;
 import static org.neo4j.test.utils.TestDirectory.testDirectory;
 
 import java.io.IOException;
+import java.util.Optional;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
@@ -92,8 +93,11 @@ public class TestDirectorySupportExtension extends StatefulFieldExtension<TestDi
     public void afterEach(ExtensionContext context) {
         if (getLifecycle(context) == PER_METHOD) {
             cleanUp(context);
-        } else if (context.getExecutionException().isPresent()) {
-            getTestDirectoryStore(context).put(FAILURE_MARKER, TRUE);
+        } else {
+            Optional<Throwable> executionException = context.getExecutionException();
+            if (executionException.isPresent() && !isTestAssumptionCheckFailure(executionException.get())) {
+                getTestDirectoryStore(context).put(FAILURE_MARKER, TRUE);
+            }
         }
     }
 
