@@ -25,7 +25,7 @@ import java.lang.annotation.RetentionPolicy;
 @Retention(RetentionPolicy.RUNTIME)
 @SkipTestExtension.Skip(
         key = "NEO4J_OVERRIDE_RAFT_LOG_IMPL",
-        values = {"merged", "merged_on_latest"})
+        values = {"merged"})
 public @interface SkipOnMergedLog {
     String reason() default "";
 
