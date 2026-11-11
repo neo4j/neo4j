@@ -83,6 +83,7 @@ import org.neo4j.cypher.internal.logical.plans.LogicalPlan
 import org.neo4j.cypher.internal.logical.plans.LogicalPlanToPlanBuilderString
 import org.neo4j.cypher.internal.logical.plans.Prober
 import org.neo4j.cypher.internal.logical.plans.StatefulShortestPath
+import org.neo4j.cypher.internal.logical.plans.TransactionConcurrency
 import org.neo4j.cypher.internal.logical.plans.TraversalPathMode
 import org.neo4j.cypher.internal.util.FunctionName
 import org.neo4j.cypher.internal.util.InputPosition
@@ -3528,6 +3529,27 @@ class LogicalPlanToPlanBuilderStringTest
       .|.emptyResult()
       .|.create(createNode("y"))
       .|.argument("x")
+      .allNodeScan("x")
+      .build()
+  )
+
+  testPlan(
+    "laneSplitter",
+    new TestPlanBuilder()
+      .produceResults("x")
+      .laneMerger()
+      .create(createNode("y"))
+      .laneSplitter(10, TransactionConcurrency.Concurrent(None))
+      .allNodeScan("x")
+      .build()
+  )
+
+  testPlan(
+    "laneMerger",
+    new TestPlanBuilder()
+      .produceResults("x")
+      .laneMerger()
+      .laneSplitter()
       .allNodeScan("x")
       .build()
   )

@@ -38,6 +38,7 @@ import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.pos
 import org.neo4j.cypher.internal.logical.builder.Resolver
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan
 import org.neo4j.cypher.internal.logical.plans.NestedPlanCollectExpression
+import org.neo4j.cypher.internal.logical.plans.TransactionConcurrency
 import org.neo4j.cypher.internal.logical.plans.ordering.ProvidedOrder
 import org.neo4j.cypher.internal.planner.spi.LeafStability.MvccEmptyTx
 import org.neo4j.cypher.internal.planner.spi.PlanningAttributes.EffectiveCardinalities
@@ -125,11 +126,13 @@ class LogicalQueryBuilder(
 
   def transactionApplyRandomErrorBehaviour(randomValuesTestSupport: RandomValuesTestSupport[_])(
     batchSize: Int = randomValuesTestSupport.random.between(1, 16),
+    concurrency: TransactionConcurrency = TransactionConcurrency.Serial,
     maybeReportAs: Option[String] = None
   ): LogicalQueryBuilder = {
     val (errorBehaviour, retryParameters) = randomErrorBehaviour(randomValuesTestSupport, maybeReportAs)
     transactionApply(
       batchSize,
+      concurrency = concurrency,
       onErrorBehaviour = errorBehaviour,
       maybeRetryParameters = retryParameters,
       maybeReportAs = maybeReportAs
@@ -138,11 +141,13 @@ class LogicalQueryBuilder(
 
   def transactionForeachRandomErrorBehaviour(randomValuesTestSupport: RandomValuesTestSupport[_])(
     batchSize: Int = randomValuesTestSupport.random.between(1, 16),
+    concurrency: TransactionConcurrency = TransactionConcurrency.Serial,
     maybeReportAs: Option[String] = None
   ): LogicalQueryBuilder = {
     val (errorBehaviour, retryParameters) = randomErrorBehaviour(randomValuesTestSupport, maybeReportAs)
     transactionForeach(
       batchSize,
+      concurrency = concurrency,
       onErrorBehaviour = errorBehaviour,
       maybeRetryParameters = retryParameters,
       maybeReportAs = maybeReportAs

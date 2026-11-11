@@ -23,11 +23,19 @@ import org.neo4j.cypher.internal.expressions.Expression
 import org.neo4j.cypher.internal.expressions.SignedDecimalIntegerLiteral
 import org.neo4j.cypher.internal.util.InputPosition
 
-sealed trait TransactionConcurrency
+sealed trait TransactionConcurrency {
+  def isConcurrent: Boolean
+}
 
 object TransactionConcurrency {
-  case object Serial extends TransactionConcurrency
-  case class Concurrent(concurrency: Option[Expression]) extends TransactionConcurrency
+
+  case object Serial extends TransactionConcurrency {
+    override def isConcurrent: Boolean = false
+  }
+
+  case class Concurrent(concurrency: Option[Expression]) extends TransactionConcurrency {
+    override def isConcurrent: Boolean = true
+  }
 
   object Concurrent {
 

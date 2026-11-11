@@ -79,6 +79,8 @@ import org.neo4j.cypher.internal.logical.plans.ForeignLeafPlan
 import org.neo4j.cypher.internal.logical.plans.FusedMerge
 import org.neo4j.cypher.internal.logical.plans.InjectCompilationError
 import org.neo4j.cypher.internal.logical.plans.Input
+import org.neo4j.cypher.internal.logical.plans.LaneMerger
+import org.neo4j.cypher.internal.logical.plans.LaneSplitter
 import org.neo4j.cypher.internal.logical.plans.LeftOuterHashJoin
 import org.neo4j.cypher.internal.logical.plans.LetAntiSemiApply
 import org.neo4j.cypher.internal.logical.plans.LetSelectOrAntiSemiApply
@@ -152,6 +154,7 @@ import org.neo4j.cypher.internal.logical.plans.SubqueryForeach
 import org.neo4j.cypher.internal.logical.plans.Top
 import org.neo4j.cypher.internal.logical.plans.Top1WithTies
 import org.neo4j.cypher.internal.logical.plans.TransactionApply
+import org.neo4j.cypher.internal.logical.plans.TransactionConcurrency.Concurrent
 import org.neo4j.cypher.internal.logical.plans.TransactionForeach
 import org.neo4j.cypher.internal.logical.plans.TransactionalPlan.RecoveryMode
 import org.neo4j.cypher.internal.logical.plans.TriadicBuild
@@ -335,6 +338,11 @@ class SingleQuerySlotAllocator private[physicalplanning] (
       plan match {
         // Repeat requires 2 arguments: one per incoming LHS row (regular ApplyPlan case), and one per RHS invocation (QPP repetition)
         case _: Repeat =>
+          true
+        // Concurrent transactions also requires 2 arguments: one per incoming LHS row (regular ApplyPlan case),
+        // and one local argument sequence per lane so that ASMs on the RHS does not see any gaps in the argument sequence.
+        case TransactionApply(_, _, _, Concurrent(_), _, _, _, _) |
+          TransactionForeach(_, _, _, Concurrent(_), _, _, _, _) =>
           true
         // TransactionApply with retry need an explicit argument slot for batch id
         case p: TransactionApply =>
@@ -1034,7 +1042,9 @@ class SingleQuerySlotAllocator private[physicalplanning] (
 
       case _: EmptyResult |
         _: ErrorPlan |
-        _: Eager =>
+        _: Eager |
+        _: LaneSplitter |
+        _: LaneMerger =>
 
       case UnwindCollection(_, variable, expression) => allocateUnwind(variable, nullable, expression, slots)
 

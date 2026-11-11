@@ -175,6 +175,8 @@ import org.neo4j.cypher.internal.logical.plans.IndexedProperty
 import org.neo4j.cypher.internal.logical.plans.InjectCompilationError
 import org.neo4j.cypher.internal.logical.plans.Input
 import org.neo4j.cypher.internal.logical.plans.IntersectionNodeByLabelsScan
+import org.neo4j.cypher.internal.logical.plans.LaneMerger
+import org.neo4j.cypher.internal.logical.plans.LaneSplitter
 import org.neo4j.cypher.internal.logical.plans.LeftOuterHashJoin
 import org.neo4j.cypher.internal.logical.plans.LetAntiSemiApply
 import org.neo4j.cypher.internal.logical.plans.LetSelectOrAntiSemiApply
@@ -3691,6 +3693,15 @@ abstract class AbstractLogicalPlanBuilder[T, IMPL <: AbstractLogicalPlanBuilder[
   }
 
   def transactionForeach(
+    batchSize: Long,
+    concurrency: Int
+  ): IMPL =
+    transactionForeach(
+      batchSize = batchSize,
+      concurrency = TransactionConcurrency.Concurrent(Some(literalInt(concurrency)))
+    )
+
+  def transactionForeach(
     batchSize: Long = TransactionForeach.defaultBatchSize,
     concurrency: TransactionConcurrency = TransactionConcurrency.Serial,
     onErrorBehaviour: InTransactionsOnErrorBehaviour = OnErrorFail,
@@ -3729,6 +3740,20 @@ abstract class AbstractLogicalPlanBuilder[T, IMPL <: AbstractLogicalPlanBuilder[
       Some(InTransactionsRetryParameters(maybeDurationExpr)(pos)),
       effectiveDisjointBy = effectiveDisjointBy
     )
+  }
+
+  def laneSplitter(
+    batchSize: Long = TransactionForeach.defaultBatchSize,
+    concurrency: TransactionConcurrency = TransactionConcurrency.Serial,
+    strategy: LaneSplitter.Strategy = LaneSplitter.SharedPull
+  ): IMPL = {
+    appendAtCurrentIndent(UnaryOperator(lp => LaneSplitter(lp, literalInt(batchSize), concurrency, strategy)(_)))
+    self
+  }
+
+  def laneMerger(): IMPL = {
+    appendAtCurrentIndent(UnaryOperator(lp => LaneMerger(lp)(_)))
+    self
   }
 
   def transactionApply(

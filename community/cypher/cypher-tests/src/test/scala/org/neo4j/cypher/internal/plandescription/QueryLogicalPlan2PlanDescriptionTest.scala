@@ -153,6 +153,8 @@ import org.neo4j.cypher.internal.logical.plans.IndexedProperty
 import org.neo4j.cypher.internal.logical.plans.InequalitySeekRangeWrapper
 import org.neo4j.cypher.internal.logical.plans.Input
 import org.neo4j.cypher.internal.logical.plans.IntersectionNodeByLabelsScan
+import org.neo4j.cypher.internal.logical.plans.LaneMerger
+import org.neo4j.cypher.internal.logical.plans.LaneSplitter
 import org.neo4j.cypher.internal.logical.plans.LeftOuterHashJoin
 import org.neo4j.cypher.internal.logical.plans.LetAntiSemiApply
 import org.neo4j.cypher.internal.logical.plans.LetSelectOrAntiSemiApply
@@ -6591,6 +6593,46 @@ class QueryLogicalPlan2PlanDescriptionTest extends LogicalPlan2PlanDescriptionTe
     assertGood(
       attach(ArgumentTracker(lhsLP), 113.0),
       planDescription(id, "ArgumentTracker", Seq(lhsPD), Seq(), Set("a"))
+    )
+  }
+
+  test("LaneSplitter with concurrency") {
+    assertGood(
+      attach(LaneSplitter(lhsLP, number("100"), TransactionConcurrency.Concurrent(Some(number("5")))), 113.0),
+      planDescription(
+        id,
+        "LaneSplitter",
+        Seq(lhsPD),
+        Seq(details("IN 5 CONCURRENT TRANSACTIONS OF 100 ROWS")),
+        Set("a")
+      )
+    )
+  }
+
+  test("LaneSplitter with default concurrency") {
+    assertGood(
+      attach(LaneSplitter(lhsLP, number("100"), TransactionConcurrency.Concurrent(None)), 113.0),
+      planDescription(
+        id,
+        "LaneSplitter",
+        Seq(lhsPD),
+        Seq(details("IN CONCURRENT TRANSACTIONS OF 100 ROWS")),
+        Set("a")
+      )
+    )
+  }
+
+  test("LaneSplitter without concurrency") {
+    assertGood(
+      attach(LaneSplitter(lhsLP, number("100"), TransactionConcurrency.Serial), 113.0),
+      planDescription(id, "LaneSplitter", Seq(lhsPD), Seq(details("IN TRANSACTIONS OF 100 ROWS")), Set("a"))
+    )
+  }
+
+  test("LaneMerger") {
+    assertGood(
+      attach(LaneMerger(lhsLP), 113.0),
+      planDescription(id, "LaneMerger", Seq(lhsPD), Seq(), Set("a"))
     )
   }
 

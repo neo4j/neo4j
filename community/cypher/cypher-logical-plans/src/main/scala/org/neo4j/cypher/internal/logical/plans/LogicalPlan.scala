@@ -7125,6 +7125,92 @@ case class ValueMergeJoin(override val left: LogicalPlan, override val right: Lo
 }
 
 /**
+ * Plan used to indicate the start / ingress of a transaction lane group
+ *
+ * NOTE: Only introduced by physical plan rewriter in parallel runtime
+ */
+case class LaneSplitter(
+  override val source: LogicalPlan,
+  batchSize: Expression,
+  concurrency: TransactionConcurrency,
+  strategy: LaneSplitter.Strategy = LaneSplitter.SharedPull
+)(implicit idGen: IdGen) extends LogicalUnaryPlan(idGen)
+    with PhysicalPlanningPlan {
+  override def withLhs(newLHS: LogicalPlan)(idGen: IdGen): LogicalUnaryPlan = copy(source = newLHS)(idGen)
+
+  override val localAvailableSymbols: Set[LogicalVariable] = source.localAvailableSymbols
+
+  override val distinctness: Distinctness = source.distinctness
+}
+
+object LaneSplitter {
+
+  /**
+   * How rows are distributed across the transaction lanes of a lane group.
+   *
+   * Two push strategies were evaluated and rejected in favor of [[SharedPull]]: RoundRobinPush
+   * (scatter incoming morsels to lanes round-robin) and FillPush (fill one lane's transaction
+   * batch completely before moving on to the next lane). The reasons, kept here because this
+   * trait is the extension point for any future strategy:
+   *
+   *   - Inner transaction durations are high-variance (lock waits, deadlock-prevention backoff,
+   *     retries). A shared queue drained by whichever lane is idle absorbs that variance, while
+   *     static assignment queues work behind a slow lane unless work stealing is added on top,
+   *     which reintroduces the shared coordination push was meant to remove.
+   *   - Per-lane ingress buffers multiply the flow-control surface. Every bounded buffer needs
+   *     backpressure and wake edges, and a failed or wedged lane strands its pushed rows. With
+   *     pull, unclaimed rows stay in the shared buffer for any lane to claim.
+   *
+   * If the shared structure ever becomes a contention bottleneck (many lanes, small batches,
+   * cheap inner transactions), prefer sharding or striping the shared buffer over resurrecting
+   * a push topology.
+   */
+  sealed trait Strategy
+
+  /**
+   * Lane workers pull morsels on demand from their lane group's single shared ingress buffer,
+   * first come first served:
+   *
+   * {{{
+   *        upstream pipeline (outer rows)
+   *                    |
+   *                    | put(morsel)
+   *                    v
+   *      +---------------------------+
+   *      |   shared ingress buffer   |  one FIFO shared by all lanes
+   *      +---------------------------+
+   *         ^          ^          ^
+   *    take |     take |     take |    whichever lane is idle
+   *         |          |          |    pulls the next morsel
+   *      +------+   +------+   +------+
+   *      | lane |   | lane |   | lane |
+   *      |  0   |   |  1   |   |  2   |
+   *      +------+   +------+   +------+
+   * }}}
+   *
+   * Each lane groups the rows it pulls into batches of batchSize rows and runs one inner
+   * transaction per batch, committing independently of the other lanes. In the parallel runtime
+   * the shared buffer is the LaneSplitterBuffer, read through one storageless LaneIngressBuffer
+   * per lane inside the lane scope.
+   */
+  case object SharedPull extends Strategy
+}
+
+/**
+ * Plan used to indicate the end / egress of a transaction lane group
+ *
+ * NOTE: Only introduced by physical plan rewriter in parallel runtime
+ */
+case class LaneMerger(override val source: LogicalPlan)(implicit idGen: IdGen) extends LogicalUnaryPlan(idGen)
+    with PhysicalPlanningPlan {
+  override def withLhs(newLHS: LogicalPlan)(idGen: IdGen): LogicalUnaryPlan = copy(source = newLHS)(idGen)
+
+  override val localAvailableSymbols: Set[LogicalVariable] = source.localAvailableSymbols
+
+  override val distinctness: Distinctness = source.distinctness
+}
+
+/**
  * Marker trait of light-weight simulations of a basic plans that can be used to test or benchmark runtime frameworks
  * in isolation from the database.
  */

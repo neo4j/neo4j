@@ -3492,6 +3492,34 @@ case class LogicalPlan2PlanDescription(
           withDistinctness
         )
 
+      case plans.LaneSplitter(_, batchSize, concurrency, _) =>
+        // The strategy is not rendered: SharedPull is the only one, so it would be constant noise.
+        val details = Details(
+          pretty"IN ${asPrettyString.raw(concurrencyPrefix(concurrency))}TRANSACTIONS OF ${asPrettyString(
+              batchSize
+            )} ROWS"
+        )
+        PlanDescriptionImpl(
+          id,
+          "LaneSplitter",
+          children,
+          Seq(details),
+          variables,
+          withRawCardinalities,
+          withDistinctness
+        )
+
+      case plans.LaneMerger(_) =>
+        PlanDescriptionImpl(
+          id,
+          "LaneMerger",
+          children,
+          arguments = Seq.empty,
+          variables,
+          withRawCardinalities,
+          withDistinctness
+        )
+
       case x => throw InternalException.internalError(
           this.getClass.getSimpleName,
           s"Unknown plan type: ${x.getClass.getSimpleName}. Missing a case?"

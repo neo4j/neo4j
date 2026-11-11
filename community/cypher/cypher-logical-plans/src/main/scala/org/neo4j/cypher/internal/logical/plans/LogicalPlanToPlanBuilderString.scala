@@ -2196,6 +2196,16 @@ object LogicalPlanToPlanBuilderString {
           "columns" -> conditional(columns.nonEmpty)(columns)
         )
 
+      case LaneSplitter(_, batchSize, concurrency, strategy) =>
+        params(
+          batchSize,
+          concurrency match {
+            case TransactionConcurrency.Concurrent(Some(concurrency)) => s"Concurrent(Some($concurrency))"
+            case c                                                    => c.toString
+          },
+          s"LaneSplitter.$strategy"
+        )
+
       case SimulatedNodeScan(idName, numberOfRows) =>
         params(idName.escaped, numberOfRows)
       case SimulatedExpand(_, from, rel, to, factor) =>
