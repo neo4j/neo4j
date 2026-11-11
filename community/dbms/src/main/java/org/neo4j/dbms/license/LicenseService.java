@@ -39,11 +39,32 @@ public interface LicenseService extends Lifecycle {
     Result addToken(Transaction tx, String jwt);
 
     sealed interface Standing {
+        String LICENSE_EXPIRED =
+                "The license for this Enterprise Edition of Neo4j expired %d day(s) ago. Please contact Neo4j to arrange a renewal to continue using the product.";
+        String LICENSE_ABOUT_TO_EXPIRE =
+                "The license for this Enterprise Edition of Neo4j will expire in %d day(s). Please contact Neo4j to arrange a renewal.";
+        String LICENSE_MISSING =
+                "This is an Enterprise Edition of Neo4j which requires a license key for usage. Please see docs and contact Neo4j for details on how to obtain a key.";
+        String LICENSE_NOT_YET_VALID = "The license for this Enterprise Edition of Neo4j will be valid in %d day(s).";
+
         Standing GOOD = new Good();
+        Standing NO_LICENSE = new Message(LICENSE_MISSING, false);
+
+        static Standing expired(long numDaysAgo) {
+            return new Message(LICENSE_EXPIRED.formatted(numDaysAgo), false);
+        }
+
+        static Standing aboutToExpire(long inNumDays) {
+            return new Message(LICENSE_ABOUT_TO_EXPIRE.formatted(inNumDays), true);
+        }
+
+        static Standing notYetValid(long inNumDays) {
+            return new Message(LICENSE_NOT_YET_VALID.formatted(inNumDays), true);
+        }
 
         record Good() implements Standing {}
 
-        record Nag(String message) implements Standing {}
+        record Message(String message, boolean dismissable) implements Standing {}
     }
 
     Standing getCurrentStanding(Transaction tx);
