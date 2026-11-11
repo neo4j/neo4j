@@ -63,13 +63,13 @@ public interface LuceneQueryContext {
      * @param analyzer The analyzer to use when parsing.
      * @throws LuceneQueryParseException If the provided query could not be parsed.
      */
-    LuceneQueryContext addShouldQueryText(String query, String[] fields, Analyzer analyzer)
+    LuceneQueryContext addMustQueryText(String query, String[] fields, Analyzer analyzer)
             throws LuceneQueryParseException;
 
     /**
      * Restrict the query to only match the entities accepted by the given entity filter. The filter is
      * added as a non-scoring filter clause alongside any text clauses added by e.g.
-     * {@link #addShouldQueryText(String, String[], Analyzer)}.
+     * {@link #addMustQueryText(String, String[], Analyzer)}.
      *
      * @param entityIdKey Name of the field holding the entity id in the index documents.
      * @param entityFilter The entity filter to apply.

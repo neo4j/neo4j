@@ -53,6 +53,8 @@ class FulltextEntityFilterTest extends LuceneFulltextTestSupport {
     private static final String REL_INDEX_NAME = "relFulltextEntityFilterIndex";
     private static final int NUM_ENTITIES = 1000;
     private static final int ITERATIONS = 100;
+    // The query is matched against the filtered entities, so it has to match every name used by a test.
+    private static final String ALL_NAMES_QUERY = "alice bob carol";
 
     @Inject
     private RandomSupport random;
@@ -71,14 +73,36 @@ class FulltextEntityFilterTest extends LuceneFulltextTestSupport {
         }
         try (Transaction tx = db.beginTx()) {
             KernelTransaction ktx = kernelTransaction(tx);
-            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "name", entityFilter());
-            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "name", entityFilter(alice), alice);
-            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "name", entityFilter(bob), bob);
-            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "name", entityFilter(carol), carol);
-            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "name", entityFilter(alice, bob), alice, bob);
-            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "name", entityFilter(alice, carol), alice, carol);
-            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "name", entityFilter(bob, carol), bob, carol);
-            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "name", entityFilter(alice, bob, carol), alice, bob, carol);
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, ALL_NAMES_QUERY, entityFilter());
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(alice), alice);
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(bob), bob);
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(carol), carol);
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(alice, bob), alice, bob);
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(alice, carol), alice, carol);
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(bob, carol), bob, carol);
+            assertQueryFindsIds(
+                    ktx, true, NODE_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(alice, bob, carol), alice, bob, carol);
+        }
+    }
+
+    @Test
+    void filterNodesOnlyReturnsEntitiesMatchingTheQuery() throws Exception {
+        createNodeFulltextIndex(NODE_INDEX_NAME);
+        long alice;
+        long bob;
+        long carol;
+        try (Transaction tx = db.beginTx()) {
+            alice = createNodeWithProperty(tx, LABEL, PROP, "alice");
+            bob = createNodeWithProperty(tx, LABEL, PROP, "bob");
+            carol = createNodeWithProperty(tx, LABEL, PROP, "carol");
+            tx.commit();
+        }
+        try (Transaction tx = db.beginTx()) {
+            KernelTransaction ktx = kernelTransaction(tx);
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "alice", entityFilter(alice, bob, carol), alice);
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "alice", entityFilter(bob, carol));
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "bob", entityFilter(alice, bob), bob);
+            assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "alice", entityFilter());
         }
     }
 
@@ -142,7 +166,7 @@ class FulltextEntityFilterTest extends LuceneFulltextTestSupport {
                 builder.add(alice);
                 builder.add(carol);
                 EntityFilterPredicate preparedFilter = PropertyIndexQuery.entityFilter(builder.build());
-                assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, "name", preparedFilter, alice, carol);
+                assertQueryFindsIds(ktx, true, NODE_INDEX_NAME, ALL_NAMES_QUERY, preparedFilter, alice, carol);
             }
         } finally {
             ktx.close();
@@ -167,14 +191,15 @@ class FulltextEntityFilterTest extends LuceneFulltextTestSupport {
         }
         try (Transaction tx = db.beginTx()) {
             KernelTransaction ktx = kernelTransaction(tx);
-            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, "name", entityFilter());
-            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, "name", entityFilter(alice), alice);
-            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, "name", entityFilter(bob), bob);
-            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, "name", entityFilter(carol), carol);
-            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, "name", entityFilter(alice, bob), alice, bob);
-            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, "name", entityFilter(alice, carol), alice, carol);
-            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, "name", entityFilter(bob, carol), bob, carol);
-            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, "name", entityFilter(alice, bob, carol), alice, bob, carol);
+            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, ALL_NAMES_QUERY, entityFilter());
+            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(alice), alice);
+            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(bob), bob);
+            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(carol), carol);
+            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(alice, bob), alice, bob);
+            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(alice, carol), alice, carol);
+            assertQueryFindsIds(ktx, false, REL_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(bob, carol), bob, carol);
+            assertQueryFindsIds(
+                    ktx, false, REL_INDEX_NAME, ALL_NAMES_QUERY, entityFilter(alice, bob, carol), alice, bob, carol);
         }
     }
 

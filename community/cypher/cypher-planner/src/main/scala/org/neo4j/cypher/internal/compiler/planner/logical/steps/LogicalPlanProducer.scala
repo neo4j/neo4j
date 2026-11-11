@@ -133,6 +133,7 @@ import org.neo4j.cypher.internal.ir.RegularQueryProjection
 import org.neo4j.cypher.internal.ir.RegularSinglePlannerQuery
 import org.neo4j.cypher.internal.ir.RemoveLabelPattern
 import org.neo4j.cypher.internal.ir.RunQueryAtProjection
+import org.neo4j.cypher.internal.ir.SearchClause.MatchFilterConfig
 import org.neo4j.cypher.internal.ir.SelectivePathPattern
 import org.neo4j.cypher.internal.ir.SetDynamicPropertyPattern
 import org.neo4j.cypher.internal.ir.SetLabelPattern
@@ -152,7 +153,6 @@ import org.neo4j.cypher.internal.ir.UnionQuery
 import org.neo4j.cypher.internal.ir.UnwindProjection
 import org.neo4j.cypher.internal.ir.VarPatternLength
 import org.neo4j.cypher.internal.ir.VectorSearchClause
-import org.neo4j.cypher.internal.ir.VectorSearchClause.MatchFilterConfig
 import org.neo4j.cypher.internal.ir.ast.IRExpression
 import org.neo4j.cypher.internal.ir.ordering
 import org.neo4j.cypher.internal.ir.ordering.InterestingOrder
@@ -2136,7 +2136,7 @@ case class LogicalPlanProducer(
 
   private def computeEntityFiltering(
     maybeExplicitEntityFilter: Option[MatchEntitySetQueryExpression[Expression]],
-    maybeMatchFilterConfig: Option[VectorSearchClause.MatchFilterConfig]
+    maybeMatchFilterConfig: Option[MatchFilterConfig]
   ): EntityFilterQueryExpression[Expression] = {
     val maybeImplicitEntityFilter: Option[EntityFilterQueryExpression[Expression]] = maybeMatchFilterConfig.map(mfc =>
       if (mfc.usesCollectDistinctIds) MatchEntitySetQueryExpression(mfc.candidateIds)
@@ -2166,7 +2166,7 @@ case class LogicalPlanProducer(
     scoreVariable: Option[LogicalVariable],
     argumentIds: Set[LogicalVariable],
     implicitlySolvedPredicates: Set[Expression],
-    maybeMatchFilterConfig: Option[VectorSearchClause.MatchFilterConfig]
+    maybeMatchFilterConfig: Option[MatchFilterConfig]
   ): LogicalPlan = {
     val solved = RegularSinglePlannerQuery(
       queryGraph =
@@ -2235,7 +2235,7 @@ case class LogicalPlanProducer(
           createNodeVectorIndexSearchPlan
         )
       case Some(matchFilterConfig) =>
-        planMatchFilterForVectorSearch(
+        planMatchFilterForSearch(
           createNodeVectorIndexSearchPlan(resultVariable),
           matchFilterConfig,
           argumentIds,
@@ -2245,19 +2245,15 @@ case class LogicalPlanProducer(
     }
   }
 
-  private def planMatchFilterForVectorSearch(
+  private def planMatchFilterForSearch(
     searchPlan: LogicalPlan,
-    mfc: VectorSearchClause.MatchFilterConfig,
+    mfc: MatchFilterConfig,
     argumentIds: Set[LogicalVariable],
     distinctSearchResultColumns: Option[Set[LogicalVariable]],
     context: LogicalPlanningContext
   ): LogicalPlan = {
     val solved = solveds.get(searchPlan.id).asSinglePlannerQuery.amendQueryGraph(qg =>
-      qg.mapSearchClause {
-        case vsc: VectorSearchClause => vsc.withMatchFilterConfig(mfc)
-        case ftsc: FulltextSearchClause =>
-          throw new IllegalArgumentException(s"Expected ${classOf[VectorSearchClause].getSimpleName}, got: $ftsc")
-      }
+      qg.mapSearchClause(_.withMatchFilterConfig(mfc))
     )
 
     /*
@@ -2318,7 +2314,8 @@ case class LogicalPlanProducer(
     limit: Expression,
     scoreVariable: Option[LogicalVariable],
     argumentIds: Set[LogicalVariable],
-    implicitlySolvedPredicates: Set[Expression]
+    implicitlySolvedPredicates: Set[Expression],
+    maybeMatchFilterConfig: Option[MatchFilterConfig]
   ): LogicalPlan = {
 
     val solved = RegularSinglePlannerQuery(
@@ -2332,7 +2329,8 @@ case class LogicalPlanProducer(
             analyzer,
             skip,
             limit,
-            scoreVariable
+            scoreVariable,
+            matchFilterConfig = None
           )))
           .addPredicates(implicitlySolvedPredicates)
           .addArgumentIds(argumentIds),
@@ -2363,8 +2361,7 @@ case class LogicalPlanProducer(
         analyzer = rewrittenAnalyzer,
         skip = rewrittenSkip,
         limit = rewrittenLimit,
-        // TODO: we only produce match all for now
-        entityFilter = MatchAllQueryExpression,
+        entityFilter = computeEntityFiltering(None, maybeMatchFilterConfig),
         argumentIds = allArgumentIds
       )(idGen)
 
@@ -2380,12 +2377,23 @@ case class LogicalPlanProducer(
       solver.rewriteLeafPlan(annotatedFulltextSearchPlan)
     }
 
-    planLeafFilteredOnPreBoundVariable(
-      resultVariable,
-      argumentIds,
-      context,
-      createNodeFulltextIndexSearchPlan
-    )
+    maybeMatchFilterConfig match {
+      case None =>
+        planLeafFilteredOnPreBoundVariable(
+          resultVariable,
+          argumentIds,
+          context,
+          createNodeFulltextIndexSearchPlan
+        )
+      case Some(matchFilterConfig) =>
+        planMatchFilterForSearch(
+          createNodeFulltextIndexSearchPlan(resultVariable),
+          matchFilterConfig,
+          argumentIds,
+          None,
+          context
+        )
+    }
   }
 
   def planRelationshipVectorIndexSearch(
@@ -2508,7 +2516,7 @@ case class LogicalPlanProducer(
             Set(patternRelationship.variable) ++ scoreVariable
           )
 
-        planMatchFilterForVectorSearch(
+        planMatchFilterForSearch(
           createRelationshipVectorIndexSearchPlan(patternRelationship.variable),
           matchFilterConfig,
           argumentIds,
@@ -2554,7 +2562,8 @@ case class LogicalPlanProducer(
     limit: Expression,
     scoreVariable: Option[LogicalVariable],
     argumentIds: Set[LogicalVariable],
-    implicitlySolvedPredicates: Set[Expression] = Set.empty
+    implicitlySolvedPredicates: Set[Expression] = Set.empty,
+    maybeMatchFilterConfig: Option[MatchFilterConfig]
   ): LogicalPlan = {
     val selectionsFromUnsolvedTypes = selectionsFromTypesUnsolvedByIndex(patternRelationship, indexedTypes)
 
@@ -2567,7 +2576,8 @@ case class LogicalPlanProducer(
           analyzer,
           skip,
           limit,
-          scoreVariable
+          scoreVariable,
+          matchFilterConfig = None
         )))
         .addPredicates(implicitlySolvedPredicates)
         .addArgumentIds(argumentIds)
@@ -2613,8 +2623,7 @@ case class LogicalPlanProducer(
             limit = rewrittenLimit,
             analyzer = rewrittenAnalyzer,
             skip = rewrittenSkip,
-            // TODO: we only produce match all for now
-            entityFilter = MatchAllQueryExpression,
+            entityFilter = computeEntityFiltering(None, maybeMatchFilterConfig),
             argumentIds = allArgumentIds
           )(idGen)
         case _ => DirectedRelationshipFulltextIndexSearch(
@@ -2629,8 +2638,7 @@ case class LogicalPlanProducer(
             limit = rewrittenLimit,
             analyzer = rewrittenAnalyzer,
             skip = rewrittenSkip,
-            // TODO: we only produce match all for now
-            entityFilter = MatchAllQueryExpression,
+            entityFilter = computeEntityFiltering(None, maybeMatchFilterConfig),
             argumentIds = allArgumentIds
           )(idGen)
       }
@@ -2648,12 +2656,30 @@ case class LogicalPlanProducer(
       planHiddenSelectionIfNeeded(rewritten, selectionsFromUnsolvedTypes, context, patternRelationship)
     }
 
-    planLeafFilteredOnPreBoundVariable(
-      patternRelationship.variable,
-      argumentIds,
-      context,
-      createRelationshipFulltextIndexSearchPlan
-    )
+    maybeMatchFilterConfig match {
+      case None =>
+        planLeafFilteredOnPreBoundVariable(
+          patternRelationship.variable,
+          argumentIds,
+          context,
+          createRelationshipFulltextIndexSearchPlan
+        )
+      case Some(matchFilterConfig) =>
+        // SEARCH with undirected relationship might output the same relationship twice.
+        // Make result distinct to not increase the cardinality of the original MATCH.
+        val distinctSearchResultColumns =
+          Option.when(patternRelationship.dir == SemanticDirection.BOTH)(
+            Set(patternRelationship.variable) ++ scoreVariable
+          )
+
+        planMatchFilterForSearch(
+          createRelationshipFulltextIndexSearchPlan(patternRelationship.variable),
+          matchFilterConfig,
+          argumentIds,
+          distinctSearchResultColumns,
+          context
+        )
+    }
   }
 
   private def selectionsFromTypesUnsolvedByIndex(

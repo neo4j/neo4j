@@ -62,7 +62,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
       val qg = QueryGraph(
         patternNodes = Set(bindingVariable),
@@ -105,7 +106,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -150,7 +152,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -190,7 +193,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -219,7 +223,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limitWithDeps,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -248,7 +253,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = Some(analyzerWithDeps),
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -277,7 +283,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = Some(skipWithDeps),
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -304,7 +311,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -343,7 +351,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -374,7 +383,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = Some(scoreVariable)
+        scoreVariable = Some(scoreVariable),
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -407,7 +417,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = Some(literalString("english")),
         skip = Some(literalInt(5)),
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -443,7 +454,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -476,7 +488,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -510,7 +523,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -546,7 +560,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -589,7 +604,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -631,7 +647,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(
@@ -674,7 +691,8 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         analyzer = None,
         skip = None,
         limit = limit,
-        scoreVariable = None
+        scoreVariable = None,
+        matchFilterConfig = None
       )
 
       val qg = QueryGraph(

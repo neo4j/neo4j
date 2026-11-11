@@ -84,11 +84,11 @@ public class Lucene9QueryContext implements LuceneQueryContext {
     }
 
     @Override
-    public Lucene9QueryContext addShouldQueryText(String query, String[] fields, Analyzer analyzer)
+    public Lucene9QueryContext addMustQueryText(String query, String[] fields, Analyzer analyzer)
             throws LuceneQueryParseException {
         try {
             ensureBooleanBuilder();
-            booleanBuilder.add(parseFulltextQuery(query, fields, analyzer), BooleanClause.Occur.SHOULD);
+            booleanBuilder.add(parseFulltextQuery(query, fields, analyzer), BooleanClause.Occur.MUST);
             return this;
         } catch (ParseException e) {
             throw new LuceneQueryParseException(e);

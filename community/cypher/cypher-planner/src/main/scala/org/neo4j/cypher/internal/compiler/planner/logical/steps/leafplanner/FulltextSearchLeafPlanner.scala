@@ -58,7 +58,8 @@ case object FulltextSearchLeafPlanner extends LeafPlanner {
           analyzer,
           skip,
           limit,
-          scoreVariable
+          scoreVariable,
+          maybeMatchFilterConfig
         ))
         if search.isSolvableGivenSymbols(queryGraph.argumentIds) =>
 
@@ -96,7 +97,8 @@ case object FulltextSearchLeafPlanner extends LeafPlanner {
                   limit = limit,
                   scoreVariable = scoreVariable,
                   argumentIds = queryGraph.argumentIds,
-                  implicitlySolvedPredicates = implicitlySolvedPredicates
+                  implicitlySolvedPredicates = implicitlySolvedPredicates,
+                  maybeMatchFilterConfig = maybeMatchFilterConfig
                 )
               Set(nodeFulltextIndexSearch)
 
@@ -147,7 +149,8 @@ case object FulltextSearchLeafPlanner extends LeafPlanner {
                   limit = limit,
                   scoreVariable = scoreVariable,
                   argumentIds = queryGraph.argumentIds,
-                  implicitlySolvedPredicates = implicitlySolvedPredicates
+                  implicitlySolvedPredicates = implicitlySolvedPredicates,
+                  maybeMatchFilterConfig = maybeMatchFilterConfig
                 )
               Set(relationshipFulltextIndexSearch)
 

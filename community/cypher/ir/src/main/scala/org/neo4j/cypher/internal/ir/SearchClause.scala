@@ -38,26 +38,12 @@ sealed trait SearchClause {
   def dependencies: Set[LogicalVariable]
   def inlinedPredicatesSet: ListSet[Expression]
   def availableSymbols: Set[LogicalVariable]
+  def indexName: String
+  def scoreVariable: Option[LogicalVariable]
+  def matchFilterConfig: Option[SearchClause.MatchFilterConfig]
+  def withMatchFilterConfig(mfc: SearchClause.MatchFilterConfig): SearchClause
 
   def isSolvableGivenSymbols(symbols: Set[LogicalVariable]): Boolean = dependencies.subsetOf(symbols)
-}
-
-object VectorSearchClause {
-
-  case class MatchFilterConfig(
-    candidateIds: LogicalVariable,
-    groupsCollection: LogicalVariable,
-    group: LogicalVariable,
-    joinPredicate: Equals,
-    /*
-     * Records how `candidateIds` was aggregated. `collect_distinct_ids` yields a materialized set of entity ids,
-     * which can be intersected with an explicit entity filter at plan time. `compile_match_filter` yields a prepared
-     * filter instead, which is opaque and cannot be intersected.
-     */
-    usesCollectDistinctIds: Boolean
-  ) {
-    def dependencies: Set[LogicalVariable] = Set(candidateIds, groupsCollection)
-  }
 }
 
 case class VectorSearchClause(
@@ -67,7 +53,7 @@ case class VectorSearchClause(
   where: Option[Where],
   limit: Expression,
   scoreVariable: Option[LogicalVariable],
-  matchFilterConfig: Option[VectorSearchClause.MatchFilterConfig]
+  matchFilterConfig: Option[SearchClause.MatchFilterConfig]
 ) extends SearchClause {
 
   override def dependencies: Set[LogicalVariable] =
@@ -90,7 +76,7 @@ case class VectorSearchClause(
     s"SEARCH ${resultVariable.name} IN (VECTOR INDEX $indexName FOR $embeddingStr $whereStr LIMIT $limitStr)$scoreStr"
   }
 
-  def withMatchFilterConfig(mfc: VectorSearchClause.MatchFilterConfig): VectorSearchClause = {
+  override def withMatchFilterConfig(mfc: SearchClause.MatchFilterConfig): VectorSearchClause = {
     copy(matchFilterConfig = Some(mfc))
   }
 }
@@ -102,14 +88,16 @@ case class FulltextSearchClause(
   analyzer: Option[Expression],
   skip: Option[Expression],
   limit: Expression,
-  scoreVariable: Option[LogicalVariable]
+  scoreVariable: Option[LogicalVariable],
+  matchFilterConfig: Option[SearchClause.MatchFilterConfig]
 ) extends SearchClause {
 
   override def dependencies: Set[LogicalVariable] =
     queryString.dependencies ++
       analyzer.fold(Set.empty[LogicalVariable])(_.dependencies) ++
       skip.fold(Set.empty[LogicalVariable])(_.dependencies) ++
-      limit.dependencies
+      limit.dependencies ++
+      matchFilterConfig.fold(Set.empty[LogicalVariable])(_.dependencies)
 
   // A WHERE clause is not allowed together with FULLTEXT INDEX, so there are no predicates to inline.
   override def inlinedPredicatesSet: ListSet[Expression] = ListSet.empty
@@ -124,9 +112,28 @@ case class FulltextSearchClause(
     val scoreStr = scoreVariable.map(v => s" SCORE AS ${v.name}").getOrElse("")
     s"SEARCH ${resultVariable.name} IN (FULLTEXT INDEX $indexName FOR $queryStringStr $analyzerStr $skipStr LIMIT $limitStr)$scoreStr"
   }
+
+  override def withMatchFilterConfig(mfc: SearchClause.MatchFilterConfig): FulltextSearchClause = {
+    copy(matchFilterConfig = Some(mfc))
+  }
 }
 
 object SearchClause {
+
+  case class MatchFilterConfig(
+    candidateIds: LogicalVariable,
+    groupsCollection: LogicalVariable,
+    group: LogicalVariable,
+    joinPredicate: Equals,
+    /*
+     * Records how `candidateIds` was aggregated. `collect_distinct_ids` yields a materialized set of entity ids,
+     * which can be intersected with an explicit entity filter at plan time. `compile_match_filter` yields a prepared
+     * filter instead, which is opaque and cannot be intersected.
+     */
+    usesCollectDistinctIds: Boolean
+  ) {
+    def dependencies: Set[LogicalVariable] = Set(candidateIds, groupsCollection)
+  }
 
   val stringifier: ExpressionStringifier = ExpressionStringifier(
     extensionStringifier = new ExpressionStringifier.Extension {
@@ -175,7 +182,8 @@ object SearchClause {
               analyzer = source.analyzer,
               skip = source.skip.map(_.expression),
               limit = source.limit.expression,
-              scoreVariable = ast.score
+              scoreVariable = ast.score,
+              matchFilterConfig = None
             )
         }
       case exp =>

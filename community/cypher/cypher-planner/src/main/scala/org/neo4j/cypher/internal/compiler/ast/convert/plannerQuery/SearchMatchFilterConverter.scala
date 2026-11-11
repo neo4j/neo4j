@@ -50,10 +50,10 @@ import org.neo4j.cypher.internal.ir.QueryProjection
 import org.neo4j.cypher.internal.ir.RegularQueryProjection
 import org.neo4j.cypher.internal.ir.RegularSinglePlannerQuery
 import org.neo4j.cypher.internal.ir.SearchClause
+import org.neo4j.cypher.internal.ir.SearchClause.MatchFilterConfig
 import org.neo4j.cypher.internal.ir.Selections
 import org.neo4j.cypher.internal.ir.UnwindProjection
 import org.neo4j.cypher.internal.ir.VectorSearchClause
-import org.neo4j.cypher.internal.ir.VectorSearchClause.MatchFilterConfig
 import org.neo4j.cypher.internal.ir.helpers.ExpressionConverters.PredicateConverter
 import org.neo4j.cypher.internal.macros.AssertMacros3.checkOnlyWhenAssertionsAreEnabled
 import org.neo4j.cypher.internal.util.AnonymousVariableNameGenerator
@@ -66,7 +66,6 @@ import org.neo4j.cypher.internal.util.Rewritable.RewritableAny
 import org.neo4j.cypher.internal.util.Rewriter
 import org.neo4j.cypher.internal.util.helpers.NameDeduplicator
 import org.neo4j.cypher.internal.util.topDown
-import org.neo4j.exceptions.InternalException
 
 import scala.util.chaining.scalaUtilChainingOps
 
@@ -130,9 +129,10 @@ class SearchMatchFilterConverter(
   ): Option[PlannerQueryBuilder] = {
     for {
       search <- matchClause.search
-      if isVectorSearch(search) &&
+      if (isVectorSearch(search) &&
         (!search.patternComplexity.isSimple ||
-          (useMatchFilterForSimplePatterns && hasMatchFilterWorthyPredicates(queryGraph, search.score)))
+          (useMatchFilterForSimplePatterns && hasMatchFilterWorthyPredicates(queryGraph, search.score)))) ||
+        (isFulltextSearch(search) && !search.patternComplexity.isSimple)
     } yield {
       val importedVariables = acc.currentlyAvailableVariables // CALL (*) { ... }
       val isolatedMatchClause = matchClause.copy(search = None, optional = false)(matchClause.position)
@@ -153,6 +153,11 @@ class SearchMatchFilterConverter(
   private def isVectorSearch(search: Search): Boolean = search.source match {
     case IndexSource(SearchSource.Vector, _, _, _, _, _, _) => true
     case _                                                  => false
+  }
+
+  private def isFulltextSearch(search: Search): Boolean = search.source match {
+    case IndexSource(SearchSource.Fulltext, _, _, _, _, _, _) => true
+    case _                                                    => false
   }
 
   private def hasMatchFilterWorthyPredicates(
@@ -315,7 +320,7 @@ class SearchMatchFilterConverter(
       newBindingVar
     )(pos)
 
-    VectorSearchClause.MatchFilterConfig(
+    SearchClause.MatchFilterConfig(
       candidateIds = candidateIdsVar,
       groupsCollection = groupsCollectionVar,
       group = groupVar,
@@ -328,18 +333,10 @@ class SearchMatchFilterConverter(
     rewrittenSearchAst: Search,
     matchFilterConfig: MatchFilterConfig,
     newBindingVar: LogicalVariable
-  ): VectorSearchClause = {
+  ): SearchClause = {
     val withRewrittenBindingVar =
       renameVariables(rewrittenSearchAst, Map(rewrittenSearchAst.bindingVariable -> newBindingVar), cancellationChecker)
-    SearchClause.fromAst(withRewrittenBindingVar) match {
-      case vsc: VectorSearchClause =>
-        vsc.withMatchFilterConfig(matchFilterConfig)
-      case ftsc: FulltextSearchClause =>
-        throw InternalException.internalError(
-          "SearchMatchFilterConverter",
-          s"Expected ${classOf[VectorSearchClause].getSimpleName}, got: $ftsc"
-        )
-    }
+    SearchClause.fromAst(withRewrittenBindingVar).withMatchFilterConfig(matchFilterConfig)
   }
 
   /**
@@ -630,7 +627,7 @@ object SearchMatchFilterConverter {
                   _,
                   _,
                   _,
-                  Some(vsc @ VectorSearchClause(_, _, _, _, _, _, Some(matchFilterConfig: MatchFilterConfig)))
+                  Some(searchClause)
                 ),
                 _,
                 _: UnwindProjection,
@@ -642,10 +639,10 @@ object SearchMatchFilterConverter {
             _
           ) =>
           // recreate inner binding variable from `group.<innerBindingVarName> = <newBindingVar>` join predicate
-          val innerBindingVarName: Option[String] = matchFilterConfig.joinPredicate.lhs match {
-            case Property(_, PropertyKeyName(name)) => Some(name)
-            case _                                  => None
-          }
+          val innerBindingVarName: Option[String] =
+            searchClause.matchFilterConfig.map(_.joinPredicate.lhs).collect {
+              case Property(_, PropertyKeyName(name)) => name
+            }
 
           val possibleBindingVars =
             matchPatternQueryGraph.patternNodes ++ matchPatternQueryGraph.patternRelationships.map(_.variable)
@@ -654,12 +651,16 @@ object SearchMatchFilterConverter {
             name <- innerBindingVarName
             innerBindingVar <- possibleBindingVars.find(_.name == name)
           } yield {
-            val innerVsc = renameVariables(
-              vsc.copy(matchFilterConfig = None),
-              Map(vsc.resultVariable -> innerBindingVar),
+            val withoutMatchFilterConfig = searchClause match {
+              case vsc: VectorSearchClause   => vsc.copy(matchFilterConfig = None)
+              case fsc: FulltextSearchClause => fsc.copy(matchFilterConfig = None)
+            }
+            val innerSearchClause = renameVariables(
+              withoutMatchFilterConfig,
+              Map(searchClause.resultVariable -> innerBindingVar),
               CancellationChecker.NeverCancelled
             )
-            matchPatternQueryGraph.addSearchClause(Some(innerVsc))
+            matchPatternQueryGraph.addSearchClause(Some(innerSearchClause))
           }
 
         case _ => None

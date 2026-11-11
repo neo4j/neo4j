@@ -34,6 +34,7 @@ import org.neo4j.cypher.internal.expressions.VarLengthUpperBound
 import org.neo4j.cypher.internal.expressions.Variable
 import org.neo4j.cypher.internal.ir.AggregatingQueryProjection
 import org.neo4j.cypher.internal.ir.CallSubqueryHorizon
+import org.neo4j.cypher.internal.ir.FulltextSearchClause
 import org.neo4j.cypher.internal.ir.NodeBinding
 import org.neo4j.cypher.internal.ir.PassthroughAllHorizon
 import org.neo4j.cypher.internal.ir.PatternRelationship
@@ -42,13 +43,13 @@ import org.neo4j.cypher.internal.ir.QueryGraph
 import org.neo4j.cypher.internal.ir.QueryProjection
 import org.neo4j.cypher.internal.ir.RegularQueryProjection
 import org.neo4j.cypher.internal.ir.RegularSinglePlannerQuery
+import org.neo4j.cypher.internal.ir.SearchClause.MatchFilterConfig
 import org.neo4j.cypher.internal.ir.Selections
 import org.neo4j.cypher.internal.ir.SimplePatternLength
 import org.neo4j.cypher.internal.ir.SinglePlannerQuery
 import org.neo4j.cypher.internal.ir.UnwindProjection
 import org.neo4j.cypher.internal.ir.VarPatternLength
 import org.neo4j.cypher.internal.ir.VectorSearchClause
-import org.neo4j.cypher.internal.ir.VectorSearchClause.MatchFilterConfig
 import org.neo4j.cypher.internal.util.AnonymousVariableNameGenerator
 import org.neo4j.cypher.internal.util.Foldable.FoldableAny
 import org.neo4j.cypher.internal.util.NonEmptyList
@@ -2409,6 +2410,53 @@ abstract class ComplexSearchMatchFilterTestBase extends SimpleSearchPostFilterTe
     }
   }
 
+  test("should extract match pattern query graph with fulltext SEARCH clause included") {
+    versionsExcept5 { version =>
+      val searchQuery =
+        """
+          |MATCH (movie:Movie)<-[rel:DIRECTED]-(director:Person)
+          |  SEARCH movie IN (
+          |    FULLTEXT INDEX moviePlots
+          |    FOR 'magic genie' WITH ANALYZER 'english'
+          |    SKIP 1
+          |    LIMIT 5
+          |  ) SCORE AS score
+          |RETURN movie.title AS title
+          |""".stripMargin
+
+      val searchPlannerQuery = buildSinglePlannerQuery(searchQuery, version)
+
+      val director0 = v"inner_director".at(0)
+      val movie1 = v"inner_movie".at(1)
+      val rel2 = v"inner_rel".at(2)
+
+      inside(searchPlannerQuery.horizon) {
+        case SearchMatchFilterConverter.MatchFilterSubquery(matchFilterQueryGraph) =>
+          matchFilterQueryGraph shouldEqual
+            QueryGraph(
+              patternNodes = Set(director0, movie1),
+              patternRelationships = Set(PatternRelationship(
+                rel2,
+                (movie1, director0),
+                SemanticDirection.INCOMING,
+                Seq(relTypeName("DIRECTED")),
+                SimplePatternLength
+              )),
+              selections = Selections.from(Set(hasLabels(director0, "Person"), hasLabels(movie1, "Movie"))),
+              searchClause = Some(FulltextSearchClause(
+                resultVariable = movie1,
+                indexName = "moviePlots",
+                queryString = literalString("magic genie"),
+                analyzer = Some(literalString("english")),
+                skip = Some(literal(1)),
+                limit = literal(5),
+                scoreVariable = Some(v"score"),
+                matchFilterConfig = None
+              ))
+            )
+      }
+    }
+  }
 }
 
 abstract class SimpleSearchMatchFilterTestBase extends SearchCommonTestBase

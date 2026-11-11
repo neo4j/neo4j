@@ -210,8 +210,7 @@ public class FulltextIndexReader implements ValueIndexReader, EntityFilterIndexR
                             ? FulltextIndexAnalyzerLoader.INSTANCE.createAnalyzerFromString(queryAnalyzer)
                             : analyzer;
 
-                    queryContext.addShouldQueryText(
-                            fulltextSearchPredicate.query(), propertyNames, actualQueryAnalyzer);
+                    queryContext.addMustQueryText(fulltextSearchPredicate.query(), propertyNames, actualQueryAnalyzer);
                     if (entityFilter != null) {
                         queryContext.addEntityFilter(LuceneFulltextDocumentStructure.FIELD_ENTITY_ID, entityFilter);
                     }

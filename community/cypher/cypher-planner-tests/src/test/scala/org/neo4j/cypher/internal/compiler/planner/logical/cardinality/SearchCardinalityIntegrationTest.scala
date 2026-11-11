@@ -741,4 +741,41 @@ class SearchCardinalityIntegrationTest extends CypherPlannerTestSuite with Cardi
       )
     )
   }
+
+  test("Node fulltext index SEARCH with MATCH (n:Movie)<-[e:ACTED_IN]-(a) SEARCH n") {
+    Seq(1, 10, 20, 300, 5000).foreach(limit =>
+      queryShouldHaveCardinality(
+        planner
+          .build(),
+        CypherVersion.Cypher25,
+        s"""MATCH (n:Movie)<-[e:ACTED_IN]-(a)
+           |SEARCH n IN (
+           |  FULLTEXT INDEX moviePlotsText
+           |  FOR 'magic genie'
+           |  LIMIT $limit
+           |)
+           |""".stripMargin,
+        `()-[:ACTED_IN]->(:Movie)` * Math.min(limit / `(:Movie)`, 1)
+      )
+    )
+  }
+
+  test("Node fulltext index SEARCH with MATCH (n)<-[e:ACTED_IN]-(a) SEARCH n") {
+    // The SEARCH only retrieves nodes with the label :Movie due to the construction of the index moviePlotsText
+    Seq(1, 10, 20, 300, 5000).foreach(limit =>
+      queryShouldHaveCardinality(
+        planner
+          .build(),
+        CypherVersion.Cypher25,
+        s"""MATCH (n)<-[e:ACTED_IN]-(a)
+           |SEARCH n IN (
+           |  FULLTEXT INDEX moviePlotsText
+           |  FOR 'magic genie'
+           |  LIMIT $limit
+           |)
+           |""".stripMargin,
+        `()-[:ACTED_IN]->(:Movie)` * Math.min(limit / `(:Movie)`, 1)
+      )
+    )
+  }
 }
