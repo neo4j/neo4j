@@ -83,7 +83,7 @@ public class PartitionedIndexWriter implements LucenePartitionIndexWriter {
 
     @Override
     public void addDocuments(int numDocs, Iterable<LuceneDocument> documents) throws IOException {
-        getIndexWriter(numDocs).addDocuments(documents);
+        getIndexWriter(numDocs).addDocumentsAtomically(documents);
     }
 
     @Override

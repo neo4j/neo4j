@@ -37,6 +37,12 @@ public interface LucenePartitionIndexWriter {
 
     void addDocument(LuceneDocument document) throws IOException;
 
+    /**
+     * Adds a batch of documents as an atomic block, i.e. all documents are either added and visible
+     * in the same commit, or not, and they are physically located next to each other and kept
+     * together during merges. Batches here come from index population and transaction state, where
+     * one flush should cover the whole batch rather than the writer's RAM buffer.
+     */
     void addDocuments(int numDocs, Iterable<LuceneDocument> document) throws IOException;
 
     void updateDocument(String idField, long id, LuceneDocument document) throws IOException;

@@ -65,7 +65,7 @@ class TransactionStateLuceneIndexWriter implements LucenePartitionIndexWriter, C
 
     @Override
     public void addDocuments(int numDocs, Iterable<LuceneDocument> document) throws IOException {
-        writer.addDocuments(document);
+        writer.addDocumentsAtomically(document);
     }
 
     @Override
