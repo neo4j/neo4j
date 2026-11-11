@@ -109,7 +109,13 @@ object CypherTypeChecking extends SemanticAnalysisTooling {
     originalPropertyType: CypherType,
     normalizedPropertyType: CypherType,
     errorFn: (CypherType, String, Option[ErrorGqlStatusObject]) => SemanticError
-  ): SemanticCheck = checkPropertyTypes(originalPropertyType, normalizedPropertyType, errorFn, allowedPropertyTypes)
+  ): SemanticCheck = checkPropertyTypes(
+    originalPropertyType,
+    normalizedPropertyType,
+    errorFn,
+    allowedPropertyTypes,
+    allowNotNullVectorTypes = false
+  )
 
   /**
    * Graph Types support NOT NULL variants, which will translate into a property type constraint and a property existence constraint
@@ -120,13 +126,20 @@ object CypherTypeChecking extends SemanticAnalysisTooling {
     normalizedPropertyType: CypherType,
     errorFn: (CypherType, String, Option[ErrorGqlStatusObject]) => SemanticError
   ): SemanticCheck =
-    checkPropertyTypes(originalPropertyType, normalizedPropertyType, errorFn, allowedPropertyTypesInGraphType)
+    checkPropertyTypes(
+      originalPropertyType,
+      normalizedPropertyType,
+      errorFn,
+      allowedPropertyTypesInGraphType,
+      allowNotNullVectorTypes = true
+    )
 
   private def checkPropertyTypes(
     originalPropertyType: CypherType,
     normalizedPropertyType: CypherType,
     errorFn: (CypherType, String, Option[ErrorGqlStatusObject]) => SemanticError,
-    allowedTypes: List[CypherType]
+    allowedTypes: List[CypherType],
+    allowNotNullVectorTypes: Boolean
   ): SemanticCheck = {
 
     def allowedTypesCheck = {
@@ -140,11 +153,11 @@ object CypherTypeChecking extends SemanticAnalysisTooling {
       val containsPropertyValueType = anyPropertyValueType(originalPropertyType)
 
       val onlyAllowedTypes = normalizedPropertyType match {
-        case v: VectorType => checkVectorAllowed(v)
+        case v: VectorType => checkVectorAllowed(v, allowNotNullVectorTypes)
         case c: ClosedDynamicUnionType =>
           c.sortedInnerTypes.forall(p =>
             allowedTypes.contains(p.withPosition(InputPosition.NONE)) ||
-              p.isInstanceOf[VectorType] && checkVectorAllowed(p.asInstanceOf[VectorType])
+              p.isInstanceOf[VectorType] && checkVectorAllowed(p.asInstanceOf[VectorType], allowNotNullVectorTypes)
           )
         case _ =>
           allowedTypes.contains(normalizedPropertyType.withPosition(InputPosition.NONE))
@@ -250,9 +263,9 @@ object CypherTypeChecking extends SemanticAnalysisTooling {
       } chain allowedTypesCheck
   }
 
-  private def checkVectorAllowed(vectorType: VectorType): Boolean = {
+  private def checkVectorAllowed(vectorType: VectorType, allowNotNull: Boolean): Boolean = {
     vectorType match {
-      case VectorType(Some(_), Some(dim), true) =>
+      case VectorType(Some(_), Some(dim), nullable) if nullable || allowNotNull =>
         dim >= MIN_VECTOR_DIMENSIONS && dim <= MAX_VECTOR_DIMENSIONS
       case _ => false
     }
