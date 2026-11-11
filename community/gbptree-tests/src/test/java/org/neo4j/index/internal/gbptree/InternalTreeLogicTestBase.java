@@ -41,6 +41,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -1660,6 +1661,59 @@ abstract class InternalTreeLogicTestBase<KEY, VALUE> {
                                 + key
                                 + ", cursor is at pageId " + navigationCursor.getCurrentPageId()
                                 + ". This is most likely caused by an inconsistency " + "in the index.");
+    }
+
+    @ParameterizedTest
+    @MethodSource("generators")
+    void forceCreateSuccessorMustReachInternalNodeWithoutKeys(
+            String name, GenerationManager generationManager, boolean isCheckpointing) throws Exception {
+        assumeTrue(isCheckpointing, "No checkpointing, no successor");
+        forceCreateSuccessorOnInternalNodeWithoutKeys(generationManager, false);
+    }
+
+    @ParameterizedTest
+    @MethodSource("generators")
+    void forceCreateSuccessorMustReachInternalNodeWithoutKeysWithSameNavigationAndWriteCursor(
+            String name, GenerationManager generationManager, boolean isCheckpointing) throws Exception {
+        assumeTrue(isCheckpointing, "No checkpointing, no successor");
+        forceCreateSuccessorOnInternalNodeWithoutKeys(generationManager, true);
+    }
+
+    private void forceCreateSuccessorOnInternalNodeWithoutKeys(
+            GenerationManager generationManager, boolean sameNavigationAndWriteCursor) throws IOException {
+        // GIVEN root with children on two levels
+        initialize();
+        long someHighMultiplier = 1000;
+        for (int i = 1; numberOfRootSplits < 2; i++) {
+            long seed = i * someHighMultiplier;
+            insert(key(seed), value(seed));
+        }
+
+        // Turn the rightmost internal node on level 1 into one without keys, pointing only to its leftmost child.
+        root.goTo(readCursor);
+        long emptyInternal = childAt(readCursor, keyCount(), stableGeneration, unstableGeneration);
+        goTo(readCursor, emptyInternal);
+        long onlyChild = childAt(readCursor, 0, stableGeneration, unstableGeneration);
+        goTo(cursor, emptyInternal);
+        cursor.zapPage();
+        internal.initialize(cursor, DATA_LAYER_FLAG, stableGeneration, unstableGeneration);
+        internal.setChildAt(cursor, onlyChild, 0, stableGeneration, unstableGeneration);
+        root.goTo(cursor);
+        generationManager.checkpoint();
+        treeLogic.initialize(
+                sameNavigationAndWriteCursor ? cursor : navigationCursor,
+                cursor,
+                ratioToKeepInLeftOnSplit,
+                StructureWriteLog.EMPTY);
+
+        // WHEN
+        OptionalLong newSuccessor = treeLogic.forceCreateSuccessor(
+                structurePropagation, emptyInternal, stableGeneration, unstableGeneration, NULL_CONTEXT);
+
+        // THEN
+        assertThat(newSuccessor).isPresent();
+        goTo(readCursor, emptyInternal);
+        assertThat(successor(readCursor, stableGeneration, unstableGeneration)).isEqualTo(newSuccessor.getAsLong());
     }
 
     private long setTypeInvalidOnLeftChildOfRoot(PageCursor cursor) throws IOException {

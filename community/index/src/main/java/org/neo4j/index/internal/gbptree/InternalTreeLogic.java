@@ -509,26 +509,34 @@ class InternalTreeLogic<KEY, VALUE> implements InternalAccess<KEY, VALUE> {
         goTo(navigationCursor, "read key", nodeId);
         KEY key = layout.newKey();
         int keyCount;
-        while ((keyCount = keyCount(cursor)) == 0) {
-            // Apparently there can be completely empty tree nodes in the tree for some reason.
-            // Go down in the tree until finding a tree node that has at least one key and read that instead.
-            if (!isInternal(cursor)) {
-                // This is very odd - a leaf node w/o any keys in it
-                return false;
-            }
-            long childId = internalNode.childAt(cursor, 0, stableGeneration, unstableGeneration);
-            if (!GenerationSafePointerPair.isSuccess(childId)) {
-                return false;
-            }
-            TreeNodeUtil.goTo(cursor, "navigateToPage", childId);
-        }
+        do {
+            boolean internal;
+            long childId = TreeNodeUtil.NO_NODE_FLAG;
+            do {
+                keyCount = keyCount(navigationCursor);
+                internal = isInternal(navigationCursor);
+                if (keyCount > 0) {
+                    // Read the last key because that's what KeySearch compares first of all
+                    SharedNodeBehaviour<KEY> reader = internal ? internalNode : leafNode;
+                    reader.keyAt(navigationCursor, key, keyCount - 1, cursorContext);
+                } else if (internal) {
+                    childId = internalNode.childAt(navigationCursor, 0, stableGeneration, unstableGeneration);
+                }
+            } while (navigationCursor.shouldRetry());
 
-        // Read the last key because that's what KeySearch compares first of all
-        SharedNodeBehaviour<KEY> reader = isInternal(navigationCursor) ? internalNode : leafNode;
-        reader.keyAt(navigationCursor, key, keyCount - 1, cursorContext);
+            if (keyCount == 0) {
+                // Apparently there can be completely empty tree nodes in the tree for some reason.
+                // Go down in the tree until finding a tree node that has at least one key and read that instead.
+                if (!internal || !GenerationSafePointerPair.isSuccess(childId)) {
+                    goTo(navigationCursor, "back to previous tree node", prevId);
+                    return false;
+                }
+                goTo(navigationCursor, "navigateToPage", childId);
+            }
+        } while (keyCount == 0);
+
         SpecificNodeIdGoal goal = new SpecificNodeIdGoal(nodeId);
-
-        goTo(navigationCursor, "back to root", prevId);
+        goTo(navigationCursor, "back to previous tree node", prevId);
         moveToCorrectLeaf(cursor, key, stableGeneration, unstableGeneration, cursorContext, goal, false);
         return goal.reached;
     }
