@@ -216,10 +216,31 @@ public final class NumberValues {
      */
     public static long equalLongCandidate(double value) {
         double magnitude = Math.abs(value);
+        if (magnitude < 0x1p53 || magnitude >= 0x1p63) {
+            return (long) value;
+        }
         // From 2^53 the comparison uses the shortest decimal that round-trips, not the exact value.
-        return magnitude >= 0x1p53 && magnitude < 0x1p63
-                ? BigDecimal.valueOf(value).longValue()
-                : (long) value;
+        // Round the (integral) magnitude to increasingly coarse multiples of ten and keep the coarsest one that
+        // still round-trips; this is the shortest decimal's integer value, without allocating a BigDecimal.
+        long exact = (long) magnitude;
+        long candidate = exact;
+        for (long scale = 10; ; scale *= 10) {
+            long quotient = exact / scale;
+            long remainder = exact % scale;
+            long half = scale >>> 1;
+            if (remainder > half || (remainder == half && (quotient & 1) != 0)) {
+                quotient++;
+            }
+            long rounded = quotient * scale;
+            if ((double) rounded != magnitude) {
+                break;
+            }
+            candidate = rounded;
+            if (scale > Long.MAX_VALUE / 10) {
+                break;
+            }
+        }
+        return value < 0 ? -candidate : candidate;
     }
 
     public static int compareIntegerArrays(IntegralArray a, IntegralArray b) {

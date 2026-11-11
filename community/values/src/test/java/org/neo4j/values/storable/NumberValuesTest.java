@@ -137,6 +137,14 @@ class NumberValuesTest {
             assertAgreementWithComparison(Double.longBitsToDouble(random.nextLong()));
             assertAgreementWithComparison(random.nextDouble() * Math.pow(2.0, random.nextInt(-20, 70)));
         }
+
+        // Densely sample the range where the comparison uses BigDecimal, i.e. the equalLongCandidate fast path.
+        long minBits = Double.doubleToLongBits(0x1p53);
+        long maxBits = Double.doubleToLongBits(0x1p63);
+        for (int i = 0; i < 10_000; i++) {
+            double value = Double.longBitsToDouble(minBits + (long) (random.nextDouble() * (maxBits - minBits)));
+            assertAgreementWithComparison(value, -value);
+        }
     }
 
     private static void assertAgreementWithComparison(double... values) {
