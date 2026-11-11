@@ -63,7 +63,6 @@ import org.neo4j.internal.blockformat.BlockCommand.Mode;
 import org.neo4j.internal.blockformat.MutableProperties.HugeEntityPropertiesIterator;
 import org.neo4j.internal.blockformat.MutableProperties.PropertyChanges;
 import org.neo4j.internal.blockformat.RelationshipsCommand.IdMap;
-import org.neo4j.internal.blockformat.VectorValueWriters.VectorValueWriter;
 import org.neo4j.internal.blockformat.X1XdCommand.HugeEntityProperty;
 import org.neo4j.internal.blockformat.counts.BlockDegreeUpdater;
 import org.neo4j.internal.blockformat.dense.DenseRelationshipUpdater;
@@ -456,9 +455,9 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
     }
 
     private void handleNodeCommandInReverse(NodeCommand node) throws IOException {
-        // Reverse big properties and vectors by creating deleted records and deleting created ones
+        // Reverse big properties and vectors by restoring deleted records and deleting created ones
         applyCreatedBigRecords(node.deletedBigValueRecords);
-        applyCreatedVectorRecords(node.deletedVectorValueRecords);
+        applyUndeletedVectorRecords(node.deletedVectorValueRecords);
         applyDeletedBigRecords(node.createdBigValueRecords);
         applyDeletedVectorRecords(node.createdVectorValueRecords);
 
@@ -548,36 +547,43 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
         cursor.unpin();
     }
 
-    void applyCreatedVectorRecords(List<VectorPropertyValueRecord> records) throws IOException {
-        if (records == null || records.isEmpty()) {
-            return;
-        }
-
-        for (VectorPropertyValueRecord record : records) {
-            if (record != null) {
-                PageCursor cursor = vectorStoreCursor(new VectorCursorType(record.idType()));
-                VectorValueWriter writer = stores.vectorStores.writerFor(record.idType());
-                writer.write(cursor, record, layoutVersion, version, idUpdates, cursorContext, memoryTracker);
-                if (cursor != null) {
-                    cursor.unpin();
-                }
-            }
-        }
+    @FunctionalInterface
+    private interface VectorWriteAction {
+        void apply(VectorValueWriters.VectorValueWriter writer, PageCursor cursor, VectorPropertyValueRecord record)
+                throws IOException;
     }
 
-    void applyDeletedVectorRecords(List<VectorPropertyValueRecord> records) throws IOException {
-        if (records == null || records.isEmpty()) {
+    private void applyCreatedVectorRecords(List<VectorPropertyValueRecord> records) throws IOException {
+        applyVectorRecords(
+                records,
+                (writer, cursor, record) ->
+                        writer.write(cursor, record, layoutVersion, version, idUpdates, cursorContext, memoryTracker));
+    }
+
+    private void applyDeletedVectorRecords(List<VectorPropertyValueRecord> records) throws IOException {
+        applyVectorRecords(
+                records, (writer, cursor, record) -> writer.delete(record.id(), idUpdates, cursorContext, cursor));
+    }
+
+    private void applyUndeletedVectorRecords(List<VectorPropertyValueRecord> records) throws IOException {
+        applyVectorRecords(
+                records, (writer, cursor, record) -> writer.undelete(record.id(), idUpdates, cursorContext, cursor));
+    }
+
+    private void applyVectorRecords(List<VectorPropertyValueRecord> records, VectorWriteAction action)
+            throws IOException {
+        if (records == null) {
             return;
         }
 
-        for (VectorPropertyValueRecord record : records) {
+        for (var record : records) {
             if (record != null) {
-                PageCursor cursor = vectorStoreCursor(new VectorCursorType(record.idType()));
-                VectorValueWriter writer = stores.vectorStores.writerFor(record.idType());
-                writer.delete(record.id(), idUpdates, cursorContext, cursor);
-                if (cursor != null) {
-                    cursor.unpin();
+                var cursor = vectorStoreCursor(new VectorCursorType(record.idType()));
+                if (cursor == null) {
+                    continue;
                 }
+                action.apply(stores.vectorStores.writerFor(record.idType()), cursor, record);
+                cursor.unpin();
             }
         }
     }
@@ -724,9 +730,9 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
         // - T will be re-applied and at this point the dense relationships store is already in the
         //   state that this command want to take it to.
 
-        // Reverse big properties and vectors by creating deleted records and deleting created ones
+        // Reverse big properties and vectors by restoring deleted records and deleting created ones
         applyCreatedBigRecords(command.deletedBigValueRecords);
-        applyCreatedVectorRecords(command.deletedVectorValueRecords);
+        applyUndeletedVectorRecords(command.deletedVectorValueRecords);
         applyDeletedBigRecords(command.createdBigValueRecords);
         applyDeletedVectorRecords(command.createdVectorValueRecords);
 

@@ -807,14 +807,25 @@ public final class VectorStore extends LifecycleAdapter
     @Override
     public void delete(long id, IdUpdateListener idUpdateListener, CursorContext cursorContext, PageCursor cursor)
             throws IOException {
+        setInUse(id, false, idUpdateListener, cursorContext, cursor);
+    }
+
+    @Override
+    public void undelete(long id, IdUpdateListener idUpdateListener, CursorContext cursorContext, PageCursor cursor)
+            throws IOException {
+        setInUse(id, true, idUpdateListener, cursorContext, cursor);
+    }
+
+    private void setInUse(
+            long id, boolean inUse, IdUpdateListener idUpdateListener, CursorContext cursorContext, PageCursor cursor)
+            throws IOException {
         if (!positionCursor(cursor, id)) {
-            throw new IllegalStateException("Cannot delete");
+            throw new IllegalStateException("Cannot set in-use");
         }
         byte header = cursor.getByte(cursor.getOffset());
-        header &= ~FLAG_IN_USE;
-        cursor.putByte(header);
+        cursor.putByte(inUse ? (byte) (header | FLAG_IN_USE) : (byte) (header & ~FLAG_IN_USE));
         checkPageCursorAfterInteraction(cursor, id);
-        idUpdateListener.markId(idGenerator(), id, 1, false, cursorContext);
+        idUpdateListener.markId(idGenerator(), id, 1, inUse, cursorContext);
     }
 
     @VisibleForTesting

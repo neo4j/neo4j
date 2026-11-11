@@ -47,6 +47,9 @@ public interface VectorValueWriters {
         void delete(long id, IdUpdateListener idUpdateListener, CursorContext cursorContext, PageCursor cursor)
                 throws IOException;
 
+        void undelete(long id, IdUpdateListener idUpdateListener, CursorContext cursorContext, PageCursor cursor)
+                throws IOException;
+
         PageCursor openWriteCursor(CursorContext cursorContext);
 
         VectorValueWriter EMPTY = new VectorValueWriter() {
@@ -62,6 +65,10 @@ public interface VectorValueWriters {
 
             @Override
             public void delete(
+                    long id, IdUpdateListener idUpdateListener, CursorContext cursorContext, PageCursor cursor) {}
+
+            @Override
+            public void undelete(
                     long id, IdUpdateListener idUpdateListener, CursorContext cursorContext, PageCursor cursor) {}
 
             @Override
