@@ -22,6 +22,7 @@ package org.neo4j.fleetmanagement.queries;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.configuration.GraphDatabaseSettings;
+import org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat;
 import org.neo4j.fleetmanagement.communication.QueryService;
 import org.neo4j.fleetmanagement.utils.Logger;
 import org.neo4j.gqlstatus.ErrorGqlStatusObject;
@@ -80,6 +81,7 @@ public class QueryInterceptor implements QueryExecutionMonitor {
         queryService.add(
                 query,
                 errorGqlStatusObject,
-                config.get(GraphDatabaseInternalSettings.obfuscated_query_log_literal_type_hints));
+                config.get(GraphDatabaseSettings.log_queries_obfuscate_literals_format)
+                        == ObfuscateLiteralsFormat.PARAMETER);
     }
 }

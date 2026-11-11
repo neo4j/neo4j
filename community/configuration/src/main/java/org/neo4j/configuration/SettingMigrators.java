@@ -32,6 +32,7 @@ import static org.neo4j.configuration.BootloaderSettings.run_directory;
 import static org.neo4j.configuration.BootloaderSettings.windows_service_name;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.automatic_upgrade_enabled;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.upgrade_processors;
+import static org.neo4j.configuration.GraphDatabaseSettings.admin_report_query_log_obfuscation_enabled;
 import static org.neo4j.configuration.GraphDatabaseSettings.bookmark_ready_timeout;
 import static org.neo4j.configuration.GraphDatabaseSettings.check_point_interval_time;
 import static org.neo4j.configuration.GraphDatabaseSettings.check_point_interval_tx;
@@ -66,6 +67,7 @@ import static org.neo4j.configuration.GraphDatabaseSettings.log_queries;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_annotation_data_format;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_early_raw_logging_enabled;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_obfuscate_literals;
+import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_obfuscate_literals_format;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_parameter_logging_enabled;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_query_plan;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_threshold;
@@ -118,6 +120,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import org.neo4j.annotations.service.ServiceProvider;
 import org.neo4j.configuration.GraphDatabaseSettings.AnnotationDataFormat;
+import org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat;
 import org.neo4j.configuration.connectors.BoltConnector;
 import org.neo4j.graphdb.config.Setting;
 import org.neo4j.logging.InternalLog;
@@ -648,6 +651,46 @@ public final class SettingMigrators {
             migrateAutoUpgrade(values, defaultValues, log);
             migrateAnnotationDataAsJson(values, defaultValues, log);
             migrateQuietPeriod(values, defaultValues, log);
+            migrateLogObfuscationSettings(values, defaultValues, log);
+        }
+
+        private static void migrateLogObfuscationSettings(
+                Map<String, String> values, Map<String, String> defaultValues, InternalLog log) {
+            String reportObfuscation = values.remove("internal.dbms.logs.query.obfuscation_in_report_enabled");
+            if (isNotBlank(reportObfuscation)) {
+                log.warn(
+                        "Use of deprecated setting 'internal.dbms.logs.query.obfuscation_in_report_enabled'. It is replaced by %s.",
+                        admin_report_query_log_obfuscation_enabled.name());
+                if (isNotBlank(values.get(admin_report_query_log_obfuscation_enabled.name()))) {
+                    log.warn(
+                            "The setting %s is already configured, ignoring internal.dbms.logs.query.obfuscation_in_report_enabled.",
+                            admin_report_query_log_obfuscation_enabled.name());
+                } else {
+                    values.put(admin_report_query_log_obfuscation_enabled.name(), reportObfuscation);
+                }
+            }
+
+            String typeHintsString = values.remove("internal.dbms.cypher.obfuscated_query_log_literal_type_hints");
+            String obfuscateLiteralsFormat = values.get(log_queries_obfuscate_literals_format.name());
+            if (isNotBlank(typeHintsString)) {
+                log.warn(
+                        "Use of deprecated setting 'internal.dbms.cypher.obfuscated_query_log_literal_type_hints'. It is replaced by %s.",
+                        log_queries_obfuscate_literals_format.name());
+                if (isNotBlank(obfuscateLiteralsFormat)) {
+                    log.warn(
+                            "The setting %s is already configured, ignoring internal.dbms.cypher.obfuscated_query_log_literal_type_hints.",
+                            log_queries_obfuscate_literals_format.name());
+                } else {
+                    boolean typeHints = SettingValueParsers.BOOL.parse(typeHintsString);
+                    if (typeHints) {
+                        values.put(
+                                log_queries_obfuscate_literals_format.name(), ObfuscateLiteralsFormat.PARAMETER.name());
+                    } else {
+                        values.put(
+                                log_queries_obfuscate_literals_format.name(), ObfuscateLiteralsFormat.ASTERISK.name());
+                    }
+                }
+            }
         }
 
         private void migrateQuietPeriod(

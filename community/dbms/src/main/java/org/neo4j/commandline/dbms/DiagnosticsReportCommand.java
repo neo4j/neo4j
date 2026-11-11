@@ -34,7 +34,7 @@ import org.neo4j.cli.CommandFailedException;
 import org.neo4j.cli.Converters;
 import org.neo4j.cli.ExecutionContext;
 import org.neo4j.configuration.Config;
-import org.neo4j.configuration.GraphDatabaseInternalSettings;
+import org.neo4j.configuration.GraphDatabaseSettings;
 import org.neo4j.configuration.helpers.DatabaseNamePattern;
 import org.neo4j.dbms.diagnostics.profile.ProfileCommand;
 import org.neo4j.kernel.diagnostics.DiagnosticsConnectionException;
@@ -237,7 +237,7 @@ public class DiagnosticsReportCommand extends AbstractAdminCommand {
     Config getConfig() {
         Config.Builder builder = createPrefilledConfigBuilder();
         if (spec.commandLine().getParseResult().hasMatchedOption(OBFUSCATE_QUERY_LOG_OPTION)) {
-            builder.set(GraphDatabaseInternalSettings.log_queries_obfuscation_in_report_enabled, obfuscateQueryLog);
+            builder.set(GraphDatabaseSettings.admin_report_query_log_obfuscation_enabled, obfuscateQueryLog);
         }
         return builder.build();
     }

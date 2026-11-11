@@ -31,7 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.neo4j.cli.ContextInjectingFactory;
 import org.neo4j.cli.ExecutionContext;
 import org.neo4j.configuration.Config;
-import org.neo4j.configuration.GraphDatabaseInternalSettings;
+import org.neo4j.configuration.GraphDatabaseSettings;
 import picocli.CommandLine;
 
 class DiagnosticsReportCommandTest {
@@ -135,7 +135,7 @@ class DiagnosticsReportCommandTest {
     private static void writeSetting(Path confDir, boolean value) throws IOException {
         Files.writeString(
                 confDir.resolve(Config.DEFAULT_CONFIG_FILE_NAME),
-                GraphDatabaseInternalSettings.log_queries_obfuscation_in_report_enabled.name() + "=" + value);
+                GraphDatabaseSettings.admin_report_query_log_obfuscation_enabled.name() + "=" + value);
     }
 
     private static Config config(Path confDir, String... args) {
@@ -146,6 +146,6 @@ class DiagnosticsReportCommandTest {
     }
 
     private static boolean obfuscateQueryLogIn(Config config) {
-        return config.get(GraphDatabaseInternalSettings.log_queries_obfuscation_in_report_enabled);
+        return config.get(GraphDatabaseSettings.admin_report_query_log_obfuscation_enabled);
     }
 }

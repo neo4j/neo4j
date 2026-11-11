@@ -36,6 +36,7 @@ import static org.neo4j.configuration.GraphDatabaseInternalSettings.upgrade_proc
 import static org.neo4j.configuration.GraphDatabaseSettings.LogQueryLevel.INFO;
 import static org.neo4j.configuration.GraphDatabaseSettings.LogQueryLevel.VERBOSE;
 import static org.neo4j.configuration.GraphDatabaseSettings.TransactionTracingLevel.SAMPLE;
+import static org.neo4j.configuration.GraphDatabaseSettings.admin_report_query_log_obfuscation_enabled;
 import static org.neo4j.configuration.GraphDatabaseSettings.bookmark_ready_timeout;
 import static org.neo4j.configuration.GraphDatabaseSettings.check_point_interval_time;
 import static org.neo4j.configuration.GraphDatabaseSettings.check_point_interval_tx;
@@ -69,6 +70,7 @@ import static org.neo4j.configuration.GraphDatabaseSettings.log_queries;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_annotation_data_format;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_early_raw_logging_enabled;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_obfuscate_literals;
+import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_obfuscate_literals_format;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_parameter_logging_enabled;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_query_plan;
 import static org.neo4j.configuration.GraphDatabaseSettings.log_queries_threshold;
@@ -124,6 +126,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.neo4j.configuration.GraphDatabaseSettings.AnnotationDataFormat;
+import org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat;
 import org.neo4j.configuration.connectors.BoltConnector;
 import org.neo4j.configuration.connectors.HttpConnector;
 import org.neo4j.configuration.connectors.HttpsConnector;
@@ -755,6 +758,95 @@ class SettingMigratorsTest {
                 .forLevel(WARN)
                 .containsMessages(
                         "Use of deprecated setting 'internal.dbms.allow_single_automatic_upgrade'. It is replaced by");
+    }
+
+    @Test
+    void obfuscationInReportEnabledIsRenamed() {
+        var logProvider = new AssertableLogProvider();
+        Config config = Config.newBuilder()
+                .setRaw(Map.of("internal.dbms.logs.query.obfuscation_in_report_enabled", "true"))
+                .build();
+        config.setLogger(logProvider.getLog(Config.class));
+
+        assertThat(config.get(admin_report_query_log_obfuscation_enabled)).isTrue();
+
+        assertThat(logProvider)
+                .forClass(Config.class)
+                .forLevel(WARN)
+                .containsMessages(
+                        "Use of deprecated setting 'internal.dbms.logs.query.obfuscation_in_report_enabled'. It is replaced by");
+    }
+
+    @Test
+    void obfuscationInReportEnabledConflict() {
+        var logProvider = new AssertableLogProvider();
+        Config config = Config.newBuilder()
+                .setRaw(Map.of(
+                        "internal.dbms.logs.query.obfuscation_in_report_enabled",
+                        "true",
+                        admin_report_query_log_obfuscation_enabled.name(),
+                        "false"))
+                .build();
+        config.setLogger(logProvider.getLog(Config.class));
+
+        assertThat(config.get(admin_report_query_log_obfuscation_enabled)).isFalse();
+
+        assertThat(logProvider)
+                .forClass(Config.class)
+                .forLevel(WARN)
+                .containsMessages(
+                        "Use of deprecated setting 'internal.dbms.logs.query.obfuscation_in_report_enabled'. It is replaced by")
+                .containsMessages(
+                        " is already configured, ignoring internal.dbms.logs.query.obfuscation_in_report_enabled.");
+    }
+
+    @Test
+    void obfuscatedQueryLogLiteralTypeHintsTrueBecomesParameterFormat() {
+        var logProvider = new AssertableLogProvider();
+        Config config = Config.newBuilder()
+                .setRaw(Map.of("internal.dbms.cypher.obfuscated_query_log_literal_type_hints", "true"))
+                .build();
+        config.setLogger(logProvider.getLog(Config.class));
+
+        assertThat(config.get(log_queries_obfuscate_literals_format)).isEqualTo(ObfuscateLiteralsFormat.PARAMETER);
+
+        assertThat(logProvider)
+                .forClass(Config.class)
+                .forLevel(WARN)
+                .containsMessages(
+                        "Use of deprecated setting 'internal.dbms.cypher.obfuscated_query_log_literal_type_hints'. It is replaced by");
+    }
+
+    @Test
+    void obfuscatedQueryLogLiteralTypeHintsFalseBecomesAsteriskFormat() {
+        Config config = Config.newBuilder()
+                .setRaw(Map.of("internal.dbms.cypher.obfuscated_query_log_literal_type_hints", "false"))
+                .build();
+
+        assertThat(config.get(log_queries_obfuscate_literals_format)).isEqualTo(ObfuscateLiteralsFormat.ASTERISK);
+    }
+
+    @Test
+    void obfuscatedQueryLogLiteralTypeHintsConflict() {
+        var logProvider = new AssertableLogProvider();
+        Config config = Config.newBuilder()
+                .setRaw(Map.of(
+                        "internal.dbms.cypher.obfuscated_query_log_literal_type_hints",
+                        "true",
+                        log_queries_obfuscate_literals_format.name(),
+                        ObfuscateLiteralsFormat.ASTERISK.name()))
+                .build();
+        config.setLogger(logProvider.getLog(Config.class));
+
+        assertThat(config.get(log_queries_obfuscate_literals_format)).isEqualTo(ObfuscateLiteralsFormat.ASTERISK);
+
+        assertThat(logProvider)
+                .forClass(Config.class)
+                .forLevel(WARN)
+                .containsMessages(
+                        "Use of deprecated setting 'internal.dbms.cypher.obfuscated_query_log_literal_type_hints'. It is replaced by")
+                .containsMessages(
+                        " is already configured, ignoring internal.dbms.cypher.obfuscated_query_log_literal_type_hints.");
     }
 
     @Test

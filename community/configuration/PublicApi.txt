@@ -40,6 +40,11 @@ org.neo4j.configuration.GraphDatabaseSettings.LogQueryLevel::OFF org.neo4j.confi
 org.neo4j.configuration.GraphDatabaseSettings.LogQueryLevel::VERBOSE org.neo4j.configuration.GraphDatabaseSettings.LogQueryLevel public static final
 org.neo4j.configuration.GraphDatabaseSettings.LogQueryLevel::valueOf(java.lang.String) org.neo4j.configuration.GraphDatabaseSettings.LogQueryLevel public static
 org.neo4j.configuration.GraphDatabaseSettings.LogQueryLevel::values() org.neo4j.configuration.GraphDatabaseSettings.LogQueryLevel[] public static
+org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat public static final enum extends java.lang.Enum<org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat>
+org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat::ASTERISK org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat public static final
+org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat::PARAMETER org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat public static final
+org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat::valueOf(java.lang.String) org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat public static
+org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat::values() org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat[] public static
 org.neo4j.configuration.GraphDatabaseSettings.RoutingMode public static final enum extends java.lang.Enum<org.neo4j.configuration.GraphDatabaseSettings.RoutingMode>
 org.neo4j.configuration.GraphDatabaseSettings.RoutingMode::CLIENT org.neo4j.configuration.GraphDatabaseSettings.RoutingMode public static final
 org.neo4j.configuration.GraphDatabaseSettings.RoutingMode::SERVER org.neo4j.configuration.GraphDatabaseSettings.RoutingMode public static final
@@ -75,6 +80,7 @@ org.neo4j.configuration.GraphDatabaseSettings::SERVER_DEFAULTS java.util.Map<org
 org.neo4j.configuration.GraphDatabaseSettings::SYSTEM_DATABASE_NAME java.lang.String public static final = system
 org.neo4j.configuration.GraphDatabaseSettings::TRANSACTION_LOGS_ROOT_PATH_SETTING_NAME java.lang.String public static final = server.directories.transaction.logs.root
 org.neo4j.configuration.GraphDatabaseSettings::UNSPECIFIED_TIMEOUT long public static final = 0
+org.neo4j.configuration.GraphDatabaseSettings::admin_report_query_log_obfuscation_enabled org.neo4j.graphdb.config.Setting<java.lang.Boolean> public static final
 org.neo4j.configuration.GraphDatabaseSettings::allow_file_urls org.neo4j.graphdb.config.Setting<java.lang.Boolean> public static final
 org.neo4j.configuration.GraphDatabaseSettings::auth_enabled org.neo4j.graphdb.config.Setting<java.lang.Boolean> public static final
 org.neo4j.configuration.GraphDatabaseSettings::auth_lock_time org.neo4j.graphdb.config.Setting<java.time.Duration> public static final
@@ -128,6 +134,7 @@ org.neo4j.configuration.GraphDatabaseSettings::log_queries_annotation_data_forma
 org.neo4j.configuration.GraphDatabaseSettings::log_queries_early_raw_logging_enabled org.neo4j.graphdb.config.Setting<java.lang.Boolean> public static final
 org.neo4j.configuration.GraphDatabaseSettings::log_queries_obfuscate_errors org.neo4j.graphdb.config.Setting<java.lang.Boolean> public static final
 org.neo4j.configuration.GraphDatabaseSettings::log_queries_obfuscate_literals org.neo4j.graphdb.config.Setting<java.lang.Boolean> public static final
+org.neo4j.configuration.GraphDatabaseSettings::log_queries_obfuscate_literals_format org.neo4j.graphdb.config.Setting<org.neo4j.configuration.GraphDatabaseSettings.ObfuscateLiteralsFormat> public static final
 org.neo4j.configuration.GraphDatabaseSettings::log_queries_parameter_logging_enabled org.neo4j.graphdb.config.Setting<java.lang.Boolean> public static final
 org.neo4j.configuration.GraphDatabaseSettings::log_queries_query_plan org.neo4j.graphdb.config.Setting<java.lang.Boolean> public static final
 org.neo4j.configuration.GraphDatabaseSettings::log_queries_threshold org.neo4j.graphdb.config.Setting<java.time.Duration> public static final
