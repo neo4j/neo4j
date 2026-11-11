@@ -62,7 +62,7 @@ object PredicateHelper {
   def isPredicate(expression: Expression): Boolean = {
     expression match {
       case _: BooleanExpression | _: BooleanLiteral => true
-      case o: OperatorExpression                    => o.signatures.forall(_.outputType == symbols.CTBoolean)
+      case o: OperatorExpression => o.signatures.nonEmpty && o.signatures.forall(_.outputType == symbols.CTBoolean)
       case f: FunctionInvocation => f.function match {
           case ts: TypeSignatures => ts.signatures.forall(_.outputType == symbols.CTBoolean)
         }
