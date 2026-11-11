@@ -4242,7 +4242,7 @@
     "cypherVersionScope": [
       25
     ],
-    "signature": "property_exists(element :: NODE | RELATIONSHIP, propertyKeyName :: STRING) :: BOOLEAN",
+    "signature": "property_exists(element :: NODE | RELATIONSHIP, propertyKeyName :: IDENTIFIER) :: BOOLEAN",
     "argumentDescription": [
       {
         "name": "element",
@@ -4254,7 +4254,7 @@
         "name": "propertyKeyName",
         "description": "The name of the property to check for.",
         "isDeprecated": false,
-        "type": "STRING"
+        "type": "IDENTIFIER"
       }
     ],
     "category": "Predicate"

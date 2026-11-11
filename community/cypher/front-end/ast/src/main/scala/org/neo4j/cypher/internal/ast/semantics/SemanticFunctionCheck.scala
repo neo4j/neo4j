@@ -37,6 +37,7 @@ import org.neo4j.cypher.internal.expressions.PropertyKeyName
 import org.neo4j.cypher.internal.expressions.TypeSignature
 import org.neo4j.cypher.internal.expressions.functions.AggregatingFunction
 import org.neo4j.cypher.internal.expressions.functions.AllReduce
+import org.neo4j.cypher.internal.expressions.functions.AllShortestPathsFunction
 import org.neo4j.cypher.internal.expressions.functions.Cardinality
 import org.neo4j.cypher.internal.expressions.functions.Coalesce
 import org.neo4j.cypher.internal.expressions.functions.CollDistinct
@@ -66,9 +67,11 @@ import org.neo4j.cypher.internal.expressions.functions.Min
 import org.neo4j.cypher.internal.expressions.functions.PercentileCont
 import org.neo4j.cypher.internal.expressions.functions.PercentileDisc
 import org.neo4j.cypher.internal.expressions.functions.Point
+import org.neo4j.cypher.internal.expressions.functions.PropertyExistsFunction
 import org.neo4j.cypher.internal.expressions.functions.Reduce
 import org.neo4j.cypher.internal.expressions.functions.Replace
 import org.neo4j.cypher.internal.expressions.functions.Reverse
+import org.neo4j.cypher.internal.expressions.functions.ShortestPathFunction
 import org.neo4j.cypher.internal.expressions.functions.Tail
 import org.neo4j.cypher.internal.expressions.functions.ToBoolean
 import org.neo4j.cypher.internal.expressions.functions.ToString
@@ -387,6 +390,34 @@ object SemanticFunctionCheck extends SemanticAnalysisTooling {
         case WithinBBox =>
           checkArgs(invocation, 3, WithinBBox.signatures) ifOkChain
             specifyType(CTBoolean, invocation)
+
+        case f @ (ShortestPathFunction | AllShortestPathsFunction) =>
+          // Valid uses have a path pattern argument and are turned into shortest path patterns by the parser,
+          // so any invocation that reaches this point is not one.
+          checkArgs(invocation, 1, f.signatures.toVector) ifOkChain
+            error(SemanticError.shortestPathUsedAsFunction(f.name, invocation.position))
+
+        case PropertyExistsFunction =>
+          // A valid property_exists(element, identifier) is turned into a PropertyExists predicate by the parser,
+          // so any invocation that reaches this point has a property key which is not an identifier.
+          checkArgs(invocation, 2, PropertyExistsFunction.signatures) ifOkChain {
+            (s: SemanticState) =>
+              {
+                val keyArgument = invocation.arguments(1)
+                val actualType =
+                  TypeSpec.cypherTypeForTypeSpec(s.expressionType(keyArgument).actual).normalizedCypherTypeString()
+                SemanticCheckResult.error(
+                  s,
+                  SemanticError.invalidEntityType(
+                    actualType,
+                    "propertyKeyName",
+                    List("IDENTIFIER"),
+                    s"Type mismatch: expected an identifier as the property key of ${invocation.name}(...) but was $actualType",
+                    keyArgument.position
+                  )
+                )
+              }
+          }
 
         case UnresolvedFunction =>
           // We cannot do a full semantic check until we have resolved the function call.

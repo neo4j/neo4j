@@ -16,10 +16,7 @@
  */
 package org.neo4j.cypher.internal.expressions
 
-import org.neo4j.cypher.internal.CypherVersion
 import org.neo4j.cypher.internal.expressions.CanonicalStringHelper.nodeRelationCanonicalString
-import org.neo4j.cypher.internal.expressions.functions.Category
-import org.neo4j.cypher.internal.expressions.functions.FunctionWithName
 import org.neo4j.cypher.internal.util.FunctionName
 import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.collection.immutable.ListSet
@@ -342,30 +339,6 @@ case class PropertyExists(element: Expression, propertyKeyName: PropertyKeyName)
 
   override def asCanonicalStringVal: String =
     s"property_exists(${element.asCanonicalStringVal}, ${propertyKeyName.asCanonicalStringVal})"
-}
-
-object PropertyExistsShowInfo extends FunctionWithName {
-  def name: String = "property_exists"
-
-  val functionInfoForShow: Seq[FunctionTypeSignature] = Vector(
-    FunctionTypeSignature(
-      function = this,
-      outputType = CTBoolean,
-      names = Vector("element", "propertyKeyName"),
-      description =
-        "Returns true if the given node or relationship has a property with the given key, otherwise false. Returns null if the first argument is null.",
-      category = Category.PREDICATE,
-      argumentTypes = Vector(
-        ClosedDynamicUnionType(Set(CTNode, CTRelationship))(InputPosition.NONE),
-        CTString
-      ),
-      argumentDescriptions = Map(
-        "element" -> "A node or relationship to check for the property.",
-        "propertyKeyName" -> "The name of the property to check for."
-      ),
-      scopes = Set(CypherVersion.Cypher25)
-    )
-  )
 }
 
 object InequalityExpression {

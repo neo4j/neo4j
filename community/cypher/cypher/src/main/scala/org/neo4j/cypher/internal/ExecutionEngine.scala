@@ -535,16 +535,7 @@ abstract class ExecutionEngine(
     val predicateInformations: Seq[FunctionInformation] =
       org.neo4j.cypher.internal.expressions.IterablePredicateExpression.functionInfo.map(FunctionWithInformation.apply)
 
-    val propertyExistsInformations: Seq[FunctionInformation] =
-      org.neo4j.cypher.internal.expressions.PropertyExistsShowInfo
-        .functionInfoForShow.map(FunctionWithInformation.apply)
-
-    val shortestPathInformations: Seq[FunctionInformation] =
-      (org.neo4j.cypher.internal.expressions.ShortestPathShowInfo.functionInfoForShow ++
-        org.neo4j.cypher.internal.expressions.AllShortestPathsShowInfo.functionInfoForShow)
-        .map(FunctionWithInformation.apply)
-
-    (informations ++ predicateInformations ++ propertyExistsInformations ++ shortestPathInformations).asJava
+    (informations ++ predicateInformations).asJava
   }
 
   override def close(): Unit =

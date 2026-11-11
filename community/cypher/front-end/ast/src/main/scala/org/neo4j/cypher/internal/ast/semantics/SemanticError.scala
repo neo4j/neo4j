@@ -1876,6 +1876,15 @@ object SemanticError {
     )
   }
 
+  def shortestPathUsedAsFunction(shortestPathFunc: String, position: InputPosition): SemanticError =
+    invalidEntityType(
+      "argument",
+      shortestPathFunc,
+      List("pattern"),
+      s"$shortestPathFunc(...) can only be used with a path pattern as its argument, e.g. $shortestPathFunc((a)-[*]->(b)).",
+      position
+    )
+
   def shortestPathInsideQPP(position: InputPosition): SemanticError = {
     SemanticError(
       GqlHelper.getGql42001_42N69(
