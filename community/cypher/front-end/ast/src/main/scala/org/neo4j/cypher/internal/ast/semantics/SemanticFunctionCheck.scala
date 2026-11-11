@@ -528,7 +528,7 @@ object SemanticFunctionCheck extends SemanticAnalysisTooling {
       val argument = invocation.args.head
       val specifiedType = s.expressionType(argument).specified
       val correctType = allowedTypes.foldLeft(false) {
-        case (acc, t) => acc || specifiedType.contains(t)
+        case (acc, t) => acc || specifiedType.containsAny(t)
       }
 
       if (correctType) SemanticCheckResult.success(s)

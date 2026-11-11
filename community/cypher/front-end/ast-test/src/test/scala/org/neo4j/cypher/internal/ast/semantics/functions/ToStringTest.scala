@@ -24,14 +24,17 @@ import org.neo4j.cypher.internal.util.symbols.CTDateTime
 import org.neo4j.cypher.internal.util.symbols.CTDuration
 import org.neo4j.cypher.internal.util.symbols.CTFloat
 import org.neo4j.cypher.internal.util.symbols.CTInteger
+import org.neo4j.cypher.internal.util.symbols.CTList
 import org.neo4j.cypher.internal.util.symbols.CTLocalDateTime
 import org.neo4j.cypher.internal.util.symbols.CTLocalTime
+import org.neo4j.cypher.internal.util.symbols.CTMap
 import org.neo4j.cypher.internal.util.symbols.CTNode
 import org.neo4j.cypher.internal.util.symbols.CTNumber
 import org.neo4j.cypher.internal.util.symbols.CTPoint
 import org.neo4j.cypher.internal.util.symbols.CTRelationship
 import org.neo4j.cypher.internal.util.symbols.CTString
 import org.neo4j.cypher.internal.util.symbols.CTTime
+import org.neo4j.cypher.internal.util.symbols.TypeSpec
 import org.neo4j.cypher.internal.util.symbols.invariantTypeSpec
 
 class ToStringTest extends FunctionTestBase("toString") {
@@ -50,6 +53,29 @@ class ToStringTest extends FunctionTestBase("toString") {
     testValidTypes(CTLocalDateTime)(CTString)
     testValidTypes(CTDateTime)(CTString)
     testValidTypes(CTPoint)(CTString)
+  }
+
+  test("Cypher 25 should accept homogeneous and heterogeneous lists") {
+    Seq(
+      CTList(CTInteger),
+      CTList(CTString),
+      CTList(CTBoolean),
+      CTList(CTFloat),
+      CTList(CTAny),
+      CTList(CTList(CTInteger)),
+      CTList(CTNode),
+      CTList(CTMap)
+    ).foreach { listType =>
+      withClue(s"argument type $listType") {
+        val (result, _) = evaluateWithTypes(CypherVersion.Cypher25, IndexedSeq[TypeSpec](listType))
+        result.errors shouldBe empty
+      }
+    }
+  }
+
+  test("Cypher 5 should reject lists") {
+    val (result, _) = evaluateWithTypes(CypherVersion.Cypher5, IndexedSeq[TypeSpec](CTList(CTInteger)))
+    result.errors should not be empty
   }
 
   test("should fail type check for incompatible arguments") {
