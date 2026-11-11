@@ -104,7 +104,8 @@ public sealed interface DenseRelationshipStore extends Lifecycle, Closeable, Con
             int type,
             Direction direction,
             long neighbourNodeId,
-            boolean excludeLoops);
+            boolean excludeLoops,
+            boolean readProperties);
 
     void getRelationship(
             DenseRelationshipCursor cursor,
@@ -112,7 +113,8 @@ public sealed interface DenseRelationshipStore extends Lifecycle, Closeable, Con
             int type,
             Direction direction,
             long neighbourNodeId,
-            long relationshipId);
+            long relationshipId,
+            boolean readProperties);
 
     DenseRelationshipUpdater newUpdater(CursorContext cursorContext);
 

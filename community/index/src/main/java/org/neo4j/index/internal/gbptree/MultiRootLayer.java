@@ -232,7 +232,7 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
         if (!visitor.visitDataLayer()) {
             return;
         }
-        try (Seeker<ROOT_KEY, RootMappingValue> allRootsSeek = allRootsSeek(cursorContext)) {
+        try (Seeker<ROOT_KEY, RootMappingValue> allRootsSeek = allRootsSeek(cursorContext, true)) {
             while (allRootsSeek.next()) {
                 // Data
                 try (PageCursor cursor =
@@ -287,7 +287,7 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
         var batchSizeSwitchThreshold = dataRootCount.sum() * 0.9;
         try (var context = contextFactory.create("allRootsSeek")) {
             var dataTreeRootBatch = new ArrayList<Root>();
-            try (var rootSeeker = allRootsSeek(context)) {
+            try (var rootSeeker = allRootsSeek(context, true)) {
                 var numBatchesAdded = 0;
                 for (long numRootsSeen = 0; rootSeeker.next(); numRootsSeen++) {
                     dataTreeRootBatch.add(rootSeeker.value().asRoot());
@@ -383,14 +383,15 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
             throws IOException {
         try {
             var depthMonitor = new SeekDepthMonitor();
-            support.initializeSeeker(seeker, c -> root, low, high, 1, LEAF_LEVEL, depthMonitor);
+            support.initializeSeeker(seeker, c -> root, low, high, 1, LEAF_LEVEL, depthMonitor, false);
             return depthMonitor.treeDepth;
         } catch (TreeInconsistencyException e) {
             return -1;
         }
     }
 
-    private Seeker<ROOT_KEY, RootMappingValue> allRootsSeek(CursorContext cursorContext) throws IOException {
+    private Seeker<ROOT_KEY, RootMappingValue> allRootsSeek(CursorContext cursorContext, boolean readValues)
+            throws IOException {
         ROOT_KEY low = rootLayout.newKey();
         ROOT_KEY high = rootLayout.newKey();
         rootLayout.initializeAsLowest(low);
@@ -402,7 +403,8 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
                 high,
                 DEFAULT_MAX_READ_AHEAD,
                 LEAF_LEVEL,
-                SeekCursor.NO_MONITOR);
+                SeekCursor.NO_MONITOR,
+                readValues);
     }
 
     private Seeker<ROOT_KEY, RootMappingValue> rootsSeek(
@@ -414,7 +416,8 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
                 toExclusiveKey,
                 DEFAULT_MAX_READ_AHEAD,
                 LEAF_LEVEL,
-                SeekCursor.NO_MONITOR);
+                SeekCursor.NO_MONITOR,
+                false);
     }
 
     @Override
@@ -483,7 +486,7 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
 
     @Override
     void visitAllDataTreeRoots(CursorContext cursorContext, TreeRootsVisitor<ROOT_KEY> visitor) throws IOException {
-        try (Seeker<ROOT_KEY, RootMappingValue> seek = allRootsSeek(cursorContext)) {
+        try (Seeker<ROOT_KEY, RootMappingValue> seek = allRootsSeek(cursorContext, false)) {
             while (seek.next()) {
                 if (visitor.accept(rootLayout.copyKey(seek.key()))) {
                     break;
@@ -556,7 +559,8 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
                     key,
                     DEFAULT_MAX_READ_AHEAD,
                     LEAF_LEVEL,
-                    SeekCursor.NO_MONITOR)) {
+                    SeekCursor.NO_MONITOR,
+                    true)) {
                 if (!seek.next()) {
                     return orElse.get();
                 }
@@ -632,7 +636,8 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
 
         @Override
         public Seeker<DATA_KEY, DATA_VALUE> seek(
-                Seeker<DATA_KEY, DATA_VALUE> seeker, DATA_KEY fromInclusive, DATA_KEY toExclusive) throws IOException {
+                Seeker<DATA_KEY, DATA_VALUE> seeker, DATA_KEY fromInclusive, DATA_KEY toExclusive, boolean readValues)
+                throws IOException {
             dataLayout.assertValidSeekKeys(fromInclusive, toExclusive);
             return support.initializeSeeker(
                     seeker,
@@ -641,7 +646,8 @@ class MultiRootLayer<ROOT_KEY, DATA_KEY, DATA_VALUE> extends RootLayer<ROOT_KEY,
                     toExclusive,
                     DEFAULT_MAX_READ_AHEAD,
                     LEAF_LEVEL,
-                    SeekCursor.NO_MONITOR);
+                    SeekCursor.NO_MONITOR,
+                    readValues);
         }
 
         @Override

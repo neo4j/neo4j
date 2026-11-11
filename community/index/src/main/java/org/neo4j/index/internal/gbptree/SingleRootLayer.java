@@ -222,8 +222,8 @@ class SingleRootLayer<KEY, VALUE> extends RootLayer<SingleRoot, KEY, VALUE> {
         }
 
         @Override
-        public Seeker<KEY, VALUE> seek(Seeker<KEY, VALUE> seeker, KEY fromInclusive, KEY toExclusive)
-                throws IOException {
+        public Seeker<KEY, VALUE> seek(
+                Seeker<KEY, VALUE> seeker, KEY fromInclusive, KEY toExclusive, boolean readValues) throws IOException {
             layout.assertValidSeekKeys(fromInclusive, toExclusive);
             return support.initializeSeeker(
                     seeker,
@@ -232,7 +232,8 @@ class SingleRootLayer<KEY, VALUE> extends RootLayer<SingleRoot, KEY, VALUE> {
                     toExclusive,
                     SeekCursor.DEFAULT_MAX_READ_AHEAD,
                     LEAF_LEVEL,
-                    SeekCursor.NO_MONITOR);
+                    SeekCursor.NO_MONITOR,
+                    readValues);
         }
 
         @Override

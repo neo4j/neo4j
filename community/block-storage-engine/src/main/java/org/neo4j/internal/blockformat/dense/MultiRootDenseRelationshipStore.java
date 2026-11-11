@@ -225,8 +225,9 @@ public final class MultiRootDenseRelationshipStore extends LifecycleAdapter impl
             int type,
             Direction direction,
             long neighbourNodeId,
-            boolean excludeLoops) {
-        cursor.initializeGroup(nodeId, type, direction, neighbourNodeId, excludeLoops);
+            boolean excludeLoops,
+            boolean readProperties) {
+        cursor.initializeGroup(nodeId, type, direction, neighbourNodeId, excludeLoops, readProperties);
     }
 
     @Override
@@ -236,8 +237,9 @@ public final class MultiRootDenseRelationshipStore extends LifecycleAdapter impl
             int type,
             Direction direction,
             long neighbourNodeId,
-            long relationshipId) {
-        cursor.initializeSingle(nodeId, type, direction, neighbourNodeId, relationshipId);
+            long relationshipId,
+            boolean readProperties) {
+        cursor.initializeSingle(nodeId, type, direction, neighbourNodeId, relationshipId, readProperties);
     }
 
     @Override
@@ -449,17 +451,23 @@ public final class MultiRootDenseRelationshipStore extends LifecycleAdapter impl
         }
 
         @Override
-        protected void seek(Seeker<DenseKey, DenseValue> seeker, long nodeId, DenseKey from, DenseKey to)
+        protected void seek(
+                Seeker<DenseKey, DenseValue> seeker, long nodeId, DenseKey from, DenseKey to, boolean readProperties)
                 throws IOException {
-            tree.access(nodeIdKey(nodeId)).seek(seeker, from, to);
+            tree.access(nodeIdKey(nodeId)).seek(seeker, from, to, readProperties);
         }
 
         @Override
         protected void initializeSeeker(
-                long nodeId, Direction direction, DenseKey from, DenseKey to, boolean excludeLoops) {
+                long nodeId,
+                Direction direction,
+                DenseKey from,
+                DenseKey to,
+                boolean excludeLoops,
+                boolean readProperties) {
             deleted = false;
             try {
-                super.initializeSeeker(nodeId, direction, from, to, excludeLoops);
+                super.initializeSeeker(nodeId, direction, from, to, excludeLoops, readProperties);
             } catch (DataTreeNotFoundException e) {
                 // The dense node got deleted concurrently.
                 deleted = true;

@@ -35,6 +35,12 @@ import org.neo4j.storageengine.api.txstate.NodeState;
  * Used to specify a selection of relationships to get from a node.
  */
 public abstract class RelationshipSelection {
+    final boolean readProperties;
+
+    RelationshipSelection(boolean readProperties) {
+        this.readProperties = readProperties;
+    }
+
     /**
      * Tests whether a relationship of a certain type should be part of this selection.
      *
@@ -118,6 +124,19 @@ public abstract class RelationshipSelection {
 
     public abstract RelationshipSelection reverse();
 
+    /**
+     * @return a hint whether the selection should include relationship properties.
+     */
+    public boolean readProperties() {
+        return readProperties;
+    }
+
+    /**
+     * @return a {@link RelationshipSelection} which is identical in all ways to this instance, but one that
+     * has {@link #readProperties()} return {@code false}.
+     */
+    public abstract RelationshipSelection excludeProperties();
+
     public static RelationshipSelection selection(int[] types, Direction direction) {
         if (types == null) {
             return selection(direction);
@@ -127,7 +146,7 @@ public abstract class RelationshipSelection {
             if (types[0] == NO_TOKEN) {
                 return NO_RELATIONSHIPS;
             } else {
-                return new DirectionalSingleType(types[0], direction);
+                return new DirectionalSingleType(types[0], direction, true);
             }
         } else {
             return directionalMultipleTypesSelection(types, direction);
@@ -149,7 +168,7 @@ public abstract class RelationshipSelection {
         lowest = Math.min(lowest, highest);
 
         if (toFilter == 0) {
-            return new DirectionalMultipleTypes(types.clone(), direction, lowest, highest);
+            return new DirectionalMultipleTypes(types.clone(), direction, lowest, highest, true);
         } else {
             int[] filtered = new int[types.length - toFilter];
             int i = 0;
@@ -161,9 +180,9 @@ public abstract class RelationshipSelection {
             if (filtered.length == 0) {
                 return NO_RELATIONSHIPS;
             } else if (filtered.length == 1) {
-                return new DirectionalSingleType(filtered[0], direction);
+                return new DirectionalSingleType(filtered[0], direction, true);
             } else {
-                return new DirectionalMultipleTypes(filtered, direction, lowest, highest);
+                return new DirectionalMultipleTypes(filtered, direction, lowest, highest, true);
             }
         }
     }
@@ -172,12 +191,12 @@ public abstract class RelationshipSelection {
         if (type == NO_TOKEN) {
             return NO_RELATIONSHIPS;
         } else {
-            return new DirectionalSingleType(type, direction);
+            return new DirectionalSingleType(type, direction, true);
         }
     }
 
     public static RelationshipSelection selection(Direction direction) {
-        return direction == Direction.BOTH ? ALL_RELATIONSHIPS : new DirectionalAllTypes(direction);
+        return direction == Direction.BOTH ? ALL_RELATIONSHIPS : new DirectionalAllTypes(direction, true);
     }
 
     /**
@@ -203,13 +222,14 @@ public abstract class RelationshipSelection {
             return selection(directedTypes.typesWithoutDirections(), Direction.BOTH);
         }
 
-        return new MultiDirectionalMultiType(directedTypes);
+        return new MultiDirectionalMultiType(directedTypes, true);
     }
 
     private abstract static class Directional extends RelationshipSelection {
         protected final Direction direction;
 
-        Directional(Direction direction) {
+        Directional(Direction direction, boolean readProperties) {
+            super(readProperties);
             this.direction = direction;
         }
 
@@ -227,8 +247,8 @@ public abstract class RelationshipSelection {
     private abstract static class DirectionalSingleCriterion extends Directional {
         protected final int type;
 
-        DirectionalSingleCriterion(int type, Direction direction) {
-            super(direction);
+        DirectionalSingleCriterion(int type, Direction direction, boolean readProperties) {
+            super(direction, readProperties);
             this.type = type;
         }
 
@@ -261,8 +281,8 @@ public abstract class RelationshipSelection {
     }
 
     private static class DirectionalSingleType extends DirectionalSingleCriterion {
-        DirectionalSingleType(int type, Direction direction) {
-            super(type, direction);
+        DirectionalSingleType(int type, Direction direction, boolean readProperties) {
+            super(type, direction, readProperties);
         }
 
         @Override
@@ -287,12 +307,20 @@ public abstract class RelationshipSelection {
 
         @Override
         public RelationshipSelection reverse() {
-            return Direction.BOTH.equals(direction) ? this : new DirectionalSingleType(type, direction.reverse());
+            return Direction.BOTH.equals(direction)
+                    ? this
+                    : new DirectionalSingleType(type, direction.reverse(), readProperties);
+        }
+
+        @Override
+        public RelationshipSelection excludeProperties() {
+            return new DirectionalSingleType(type, direction, false);
         }
 
         @Override
         public String toString() {
-            return "RelationshipSelection[" + "type=" + type + ", " + direction + "]";
+            return format(
+                    "RelationshipSelection[types=%s, %s%s", type, direction, readProperties ? "" : ",<no-properties>");
         }
     }
 
@@ -301,8 +329,9 @@ public abstract class RelationshipSelection {
         private final int lowestType;
         private final int highestType;
 
-        private DirectionalMultipleTypes(int[] types, Direction direction, int lowestType, int highestType) {
-            super(direction);
+        private DirectionalMultipleTypes(
+                int[] types, Direction direction, int lowestType, int highestType, boolean readProperties) {
+            super(direction, readProperties);
             this.types = types;
             this.lowestType = lowestType;
             this.highestType = highestType;
@@ -370,12 +399,19 @@ public abstract class RelationshipSelection {
         public RelationshipSelection reverse() {
             return Direction.BOTH.equals(direction)
                     ? this
-                    : new DirectionalMultipleTypes(types, direction.reverse(), lowestType, highestType);
+                    : new DirectionalMultipleTypes(types, direction.reverse(), lowestType, highestType, readProperties);
+        }
+
+        @Override
+        public RelationshipSelection excludeProperties() {
+            return new DirectionalMultipleTypes(types, direction, lowestType, highestType, false);
         }
 
         @Override
         public String toString() {
-            return "RelationshipSelection[" + "types=" + Arrays.toString(types) + ", " + direction + "]";
+            return format(
+                    "RelationshipSelection[types=%s, %s%s]",
+                    Arrays.toString(types), direction, readProperties ? "" : ",<no-properties>");
         }
 
         private static boolean existsEarlier(int[] types, int i) {
@@ -390,8 +426,8 @@ public abstract class RelationshipSelection {
     }
 
     private static class DirectionalAllTypes extends DirectionalSingleCriterion {
-        DirectionalAllTypes(Direction direction) {
-            super(ANY_RELATIONSHIP_TYPE, direction);
+        DirectionalAllTypes(Direction direction, boolean readProperties) {
+            super(ANY_RELATIONSHIP_TYPE, direction, readProperties);
         }
 
         @Override
@@ -421,7 +457,14 @@ public abstract class RelationshipSelection {
 
         @Override
         public RelationshipSelection reverse() {
-            return Direction.BOTH.equals(direction) ? this : new DirectionalAllTypes(direction.reverse());
+            return Direction.BOTH.equals(direction)
+                    ? this
+                    : new DirectionalAllTypes(direction.reverse(), readProperties);
+        }
+
+        @Override
+        public RelationshipSelection excludeProperties() {
+            return new DirectionalAllTypes(direction, false);
         }
 
         @Override
@@ -441,8 +484,8 @@ public abstract class RelationshipSelection {
          * If one of the directed arrays are null, then the other directed array must be empty per the disjoint
          * assumption. If the bothTypes array is null, then both other arrays need to be empty.
          */
-        MultiDirectionalMultiType(DirectedTypes directedTypes) {
-            super(directedTypes.computeDirection());
+        MultiDirectionalMultiType(DirectedTypes directedTypes, boolean readProperties) {
+            super(directedTypes.computeDirection(), readProperties);
             this.directedTypes = directedTypes;
         }
 
@@ -506,7 +549,7 @@ public abstract class RelationshipSelection {
 
         @Override
         public RelationshipSelection reverse() {
-            return new MultiDirectionalMultiType(directedTypes.reverse());
+            return new MultiDirectionalMultiType(directedTypes.reverse(), readProperties);
         }
 
         @Override
@@ -515,12 +558,21 @@ public abstract class RelationshipSelection {
         }
 
         @Override
+        public RelationshipSelection excludeProperties() {
+            return new MultiDirectionalMultiType(directedTypes, false);
+        }
+
+        @Override
         public String toString() {
-            return format("RelationshipSelection[%s]", directedTypes);
+            return format("RelationshipSelection[%s%s]", directedTypes, readProperties ? "" : ",<no-properties>");
         }
     }
 
-    public static final RelationshipSelection ALL_RELATIONSHIPS = new RelationshipSelection() {
+    private static class AllRelationships extends RelationshipSelection {
+        AllRelationships(boolean readProperties) {
+            super(readProperties);
+        }
+
         @Override
         public boolean test(int type) {
             return true;
@@ -589,12 +641,21 @@ public abstract class RelationshipSelection {
         }
 
         @Override
-        public String toString() {
-            return "RelationshipSelection[*]";
+        public RelationshipSelection excludeProperties() {
+            return ALL_RELATIONSHIPS_NO_PROPERTIES;
         }
-    };
 
-    public static final RelationshipSelection NO_RELATIONSHIPS = new RelationshipSelection() {
+        @Override
+        public String toString() {
+            return format("RelationshipSelection[*%s]", readProperties ? "" : ",<no-properties>");
+        }
+    }
+
+    public static final RelationshipSelection ALL_RELATIONSHIPS = new AllRelationships(true);
+
+    public static final RelationshipSelection ALL_RELATIONSHIPS_NO_PROPERTIES = new AllRelationships(false);
+
+    public static final RelationshipSelection NO_RELATIONSHIPS = new RelationshipSelection(false) {
         @Override
         public boolean test(int type) {
             return false;
@@ -652,6 +713,11 @@ public abstract class RelationshipSelection {
 
         @Override
         public RelationshipSelection reverse() {
+            return this;
+        }
+
+        @Override
+        public RelationshipSelection excludeProperties() {
             return this;
         }
 

@@ -183,9 +183,9 @@ class DenseStoreUtil {
         var tracker = new DegreeTracker();
         try (var cursor = store.allocateCursor(cursorContext, memoryTracker)) {
             switch (relationshipDirection) {
-                case OUTGOING -> store.getRelationships(cursor, nodeId, type, Direction.OUTGOING, NULL, true);
-                case INCOMING -> store.getRelationships(cursor, nodeId, type, Direction.INCOMING, NULL, true);
-                case LOOP -> store.getRelationships(cursor, nodeId, type, Direction.OUTGOING, nodeId, false);
+                case OUTGOING -> store.getRelationships(cursor, nodeId, type, Direction.OUTGOING, NULL, true, false);
+                case INCOMING -> store.getRelationships(cursor, nodeId, type, Direction.INCOMING, NULL, true, false);
+                case LOOP -> store.getRelationships(cursor, nodeId, type, Direction.OUTGOING, nodeId, false, false);
             }
             while (cursor.next()) {
                 tracker.checkAndUpdate(cursor.originNodeId(), cursor.type(), cursor.direction());

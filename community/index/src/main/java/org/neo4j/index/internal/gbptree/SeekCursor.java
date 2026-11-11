@@ -393,6 +393,11 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
      */
     private final KEY tempKey;
 
+    /**
+     * Whether to read values or not - some use cases do not need to read values
+     */
+    private boolean readValues;
+
     SeekCursor(
             PageCursor cursor,
             Layout<KEY, VALUE> layout,
@@ -422,7 +427,8 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
             KEY toExclusive,
             int maxReadAhead,
             int searchLevel,
-            Monitor monitor)
+            Monitor monitor,
+            boolean readValues)
             throws IOException {
         Preconditions.checkState(!closed, "Seeker already closed");
         this.rootInitializer = rootInitializer;
@@ -453,6 +459,7 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
         this.isInternal = false;
         this.nextSibling = PointerWithGeneration.EMPTY;
         this.prevSibling = PointerWithGeneration.EMPTY;
+        this.readValues = readValues;
         return this;
     }
 
@@ -1197,6 +1204,7 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
     @Override
     public VALUE value() {
         assertHasResult();
+        assertHasValues();
         var value = cache.currentValue();
         assert !value.deleted;
         return value.value;
@@ -1220,6 +1228,12 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
         }
     }
 
+    private void assertHasValues() {
+        if (!readValues) {
+            throw new IllegalStateException("This cursor does not read values");
+        }
+    }
+
     @Override
     public void reinitializeToNewRange(KEY fromInclusive, KEY toExclusive) {
         if (!ended) {
@@ -1232,7 +1246,8 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
                         this.toExclusive,
                         cache.size(),
                         searchLevel,
-                        monitor);
+                        monitor,
+                        readValues);
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
@@ -1275,8 +1290,10 @@ class SeekCursor<KEY, VALUE> implements Seeker<KEY, VALUE> {
         private void readIntoSlot(int index, int readPos) throws IOException {
             if (isInternal) {
                 internalNode.keyAt(cursor, keys[index], readPos, cursorContext);
-            } else {
+            } else if (readValues) {
                 leafNode.keyValueAt(cursor, keys[index], values[index], readPos, cursorContext);
+            } else {
+                leafNode.keyAndValueDeletedStateAt(cursor, keys[index], values[index], readPos, cursorContext);
             }
         }
 

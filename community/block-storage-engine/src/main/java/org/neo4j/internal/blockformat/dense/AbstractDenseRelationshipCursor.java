@@ -60,6 +60,7 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
     private Seeker<KEY, DenseValue> treeSeeker;
     private RelationshipInfo relationshipInfo;
     private DenseValue value;
+    private boolean readProperties;
 
     protected record RelationshipInfo(
             int typeId, RelationshipDirection direction, long neighbourNodeId, long compactRelationshipId) {}
@@ -86,11 +87,17 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
 
     protected abstract Seeker<KEY, DenseValue> allocateSeeker(CursorContext cursorContext) throws IOException;
 
-    protected abstract void seek(Seeker<KEY, DenseValue> seeker, long nodeId, KEY from, KEY to) throws IOException;
+    protected abstract void seek(Seeker<KEY, DenseValue> seeker, long nodeId, KEY from, KEY to, boolean readProperties)
+            throws IOException;
 
     @Override
     public void initializeSingle(
-            long nodeId, int type, Direction direction, long neighbourNodeId, long relationshipId) {
+            long nodeId,
+            int type,
+            Direction direction,
+            long neighbourNodeId,
+            long relationshipId,
+            boolean readProperties) {
         assert neighbourNodeId != NULL;
         assert direction != Direction.BOTH;
         assert type != ANY_RELATIONSHIP_TYPE;
@@ -98,18 +105,25 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
         this.nodeId = nodeId;
         this.requestedType = type;
         this.requestedDirection = direction;
+        this.readProperties = readProperties;
         var compactRelationshipId = RelationshipId.toCompact(relationshipId);
         var key = createKey(nodeId, type, direction, neighbourNodeId, compactRelationshipId);
-        initializeSeeker(nodeId, direction, key, key, false);
+        initializeSeeker(nodeId, direction, key, key, false, readProperties);
     }
 
     @Override
     public void initializeGroup(
-            long nodeId, int type, Direction direction, long neighbourNodeId, boolean excludeLoops) {
+            long nodeId,
+            int type,
+            Direction direction,
+            long neighbourNodeId,
+            boolean excludeLoops,
+            boolean readProperties) {
         this.nodeId = nodeId;
         this.requestedType = type;
         this.requestedDirection = direction;
         this.requestedNeighbourNodeId = neighbourNodeId;
+        this.readProperties = readProperties;
         // If we're looking for a specific neighbour in BOTH directions we have to first look in OUTGOING and then
         // INCOMING
         // (a condition on next():false will make it go into INCOMING after OUTGOING)
@@ -118,9 +132,9 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
                     createGroupBound(nodeId, type, groupFromDirectionBits(direction), Long.MIN_VALUE, Long.MIN_VALUE);
             var to = createGroupBound(
                     nodeId, toType(type), groupToDirectionBits(direction), Long.MAX_VALUE, Long.MAX_VALUE);
-            initializeSeeker(nodeId, direction, from, to, excludeLoops);
+            initializeSeeker(nodeId, direction, from, to, excludeLoops, readProperties);
         } else {
-            initializeNeighbourNodeSeeker(direction);
+            initializeNeighbourNodeSeeker(direction, readProperties);
         }
     }
 
@@ -138,13 +152,13 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
         };
     }
 
-    private void initializeNeighbourNodeSeeker(Direction direction) {
+    private void initializeNeighbourNodeSeeker(Direction direction, boolean readProperties) {
         // If we're searching for "BOTH" we start with OUTGOING and switch to INCOMING (in next() ) once all
         // OUTGOING are found
         Direction searchDir = direction == Direction.BOTH ? Direction.OUTGOING : direction;
         var from = createKey(nodeId, fromType(requestedType), searchDir, requestedNeighbourNodeId, Long.MIN_VALUE);
         var to = createKey(nodeId, toType(requestedType), searchDir, requestedNeighbourNodeId, Long.MAX_VALUE);
-        initializeSeeker(nodeId, searchDir, from, to, false);
+        initializeSeeker(nodeId, searchDir, from, to, false, readProperties);
     }
 
     static int fromType(int type) {
@@ -155,7 +169,8 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
         return type == ANY_RELATIONSHIP_TYPE ? Integer.MAX_VALUE : type;
     }
 
-    protected void initializeSeeker(long nodeId, Direction direction, KEY from, KEY to, boolean excludeLoops) {
+    protected void initializeSeeker(
+            long nodeId, Direction direction, KEY from, KEY to, boolean excludeLoops, boolean readProperties) {
         try {
             accessTracer.registerDenseNodeSeek();
             currentDirection = direction;
@@ -163,7 +178,7 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
                 memoryTracker.allocateHeap(MAX_COLOCATED_RELATIONSHIP_PROPERTIES_DATA_BYTE_SIZE);
                 treeSeeker = allocateSeeker(cursorContext);
             }
-            seek(treeSeeker, nodeId, from, to);
+            seek(treeSeeker, nodeId, from, to, readProperties);
             filter = buildFilter(requestedType, direction, requestedNeighbourNodeId, excludeLoops);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -203,14 +218,14 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
                         && requestedDirection == Direction.BOTH
                         && currentDirection == Direction.OUTGOING) {
                     // Let's check the INCOMING direction for this specific neighbourNodeId, shall we?
-                    initializeNeighbourNodeSeeker(Direction.INCOMING);
+                    initializeNeighbourNodeSeeker(Direction.INCOMING, readProperties);
                     continue;
                 }
                 if (!next) {
                     return false;
                 }
                 relationshipInfo = convertKey(treeSeeker.key());
-                value = treeSeeker.value();
+                value = null;
                 if (filter != null && !filter.test(this)) {
                     continue;
                 }
@@ -257,9 +272,17 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
         return includesChangesFromThisTransaction;
     }
 
+    private DenseValue value() {
+        if (value == null) {
+            value = treeSeeker.value();
+        }
+        return value;
+    }
+
     @Override
     public void properties(StoragePropertyCursor propertyCursor, PropertySelection selection) {
         long relationshipId = relationshipId();
+        var value = value();
         if (!value.propertiesOffloaded) {
             value.data.position(0);
             if (value.data.remaining() == 0) {
@@ -276,22 +299,23 @@ abstract sealed class AbstractDenseRelationshipCursor<KEY> implements DenseRelat
 
     @Override
     public BlockByteBuffer getPropertiesBuffer() {
-        return value.data;
+        return value().data;
     }
 
     @Override
     public boolean hasProperties() {
+        var value = value();
         return value.data.limit() > 0 || value.propertiesOffloaded;
     }
 
     @Override
     public BlockFormatVersion valueVersion() {
-        return value.version;
+        return value().version;
     }
 
     @Override
     public boolean propertiesOffloaded() {
-        return value.propertiesOffloaded;
+        return value().propertiesOffloaded;
     }
 
     @Override

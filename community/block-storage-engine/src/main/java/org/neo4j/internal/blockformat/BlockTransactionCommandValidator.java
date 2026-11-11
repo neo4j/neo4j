@@ -466,7 +466,8 @@ public class BlockTransactionCommandValidator implements TransactionValidator, B
                 denseRelationship.type,
                 denseRelationship.outgoing ? Direction.OUTGOING : Direction.INCOMING,
                 denseRelationship.otherNodeId,
-                id);
+                id,
+                false);
         if (denseCursor.next()) {
             if (versionContext.invisibleHeadObserved()) {
                 transactionMonitor.transactionValidationFailure(DENSE_RELATIONSHIP_STORE);

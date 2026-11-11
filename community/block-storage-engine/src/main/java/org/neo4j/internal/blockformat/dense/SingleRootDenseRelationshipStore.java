@@ -266,8 +266,9 @@ public final class SingleRootDenseRelationshipStore extends LifecycleAdapter imp
             int type,
             Direction direction,
             long neighbourNodeId,
-            boolean excludeLoops) {
-        cursor.initializeGroup(nodeId, type, direction, neighbourNodeId, excludeLoops);
+            boolean excludeLoops,
+            boolean readProperties) {
+        cursor.initializeGroup(nodeId, type, direction, neighbourNodeId, excludeLoops, readProperties);
     }
 
     @Override
@@ -277,8 +278,9 @@ public final class SingleRootDenseRelationshipStore extends LifecycleAdapter imp
             int type,
             Direction direction,
             long neighbourNodeId,
-            long relationshipId) {
-        cursor.initializeSingle(nodeId, type, direction, neighbourNodeId, relationshipId);
+            long relationshipId,
+            boolean readProperties) {
+        cursor.initializeSingle(nodeId, type, direction, neighbourNodeId, relationshipId, readProperties);
     }
 
     @Override
@@ -468,9 +470,10 @@ public final class SingleRootDenseRelationshipStore extends LifecycleAdapter imp
                 Seeker<NodeRelationshipKey, DenseValue> seeker,
                 long nodeId,
                 NodeRelationshipKey from,
-                NodeRelationshipKey to)
+                NodeRelationshipKey to,
+                boolean readProperties)
                 throws IOException {
-            tree.seek(seeker, from, to);
+            tree.seek(seeker, from, to, readProperties);
         }
     }
 }

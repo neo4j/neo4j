@@ -442,7 +442,8 @@ class LazyMigrationGraphWritesIT {
             checkRelX1Version(nodeId2, stores, storageCursors, expectedStartVersion);
 
             try (DenseRelationshipCursor cursor = stores.denseStore.allocateCursor(NULL_CONTEXT, INSTANCE)) {
-                stores.denseStore.getRelationships(cursor, nodeId1, relationshipType, Direction.OUTGOING, NULL, false);
+                stores.denseStore.getRelationships(
+                        cursor, nodeId1, relationshipType, Direction.OUTGOING, NULL, false, true);
                 while (cursor.next()) {
                     assertThat(cursor.valueVersion()).isEqualTo(expectedStartVersion);
                 }
@@ -472,7 +473,8 @@ class LazyMigrationGraphWritesIT {
             checkRelX1Version(nodeId2, stores, storageCursors, expectedStartVersion);
 
             try (DenseRelationshipCursor cursor = stores.denseStore.allocateCursor(NULL_CONTEXT, INSTANCE)) {
-                stores.denseStore.getRelationships(cursor, nodeId1, relationshipType, Direction.OUTGOING, NULL, false);
+                stores.denseStore.getRelationships(
+                        cursor, nodeId1, relationshipType, Direction.OUTGOING, NULL, false, true);
                 while (cursor.next()) {
                     // Only the relationship we changed was written with the new version
                     assertThat(cursor.valueVersion())
@@ -481,7 +483,8 @@ class LazyMigrationGraphWritesIT {
                 }
 
                 // Check other side as well
-                stores.denseStore.getRelationships(cursor, nodeId2, relationshipType, Direction.OUTGOING, NULL, false);
+                stores.denseStore.getRelationships(
+                        cursor, nodeId2, relationshipType, Direction.OUTGOING, NULL, false, true);
                 while (cursor.next()) {
                     // Only the relationship we changed was written with the new version
                     assertThat(cursor.valueVersion())
@@ -926,7 +929,7 @@ class LazyMigrationGraphWritesIT {
 
             try (DenseRelationshipCursor cursor = stores.denseStore.allocateCursor(NULL_CONTEXT, INSTANCE)) {
                 stores.denseStore.getRelationships(
-                        cursor, nodeId1, relationshipTypeDense, Direction.OUTGOING, NULL, false);
+                        cursor, nodeId1, relationshipTypeDense, Direction.OUTGOING, NULL, false, true);
                 while (cursor.next()) {
                     assertThat(cursor.valueVersion()).isEqualTo(expectedStartVersion);
                 }
@@ -980,12 +983,12 @@ class LazyMigrationGraphWritesIT {
 
             try (DenseRelationshipCursor cursor = stores.denseStore.allocateCursor(NULL_CONTEXT, INSTANCE)) {
                 stores.denseStore.getRelationships(
-                        cursor, nodeId1, relationshipTypeDense, Direction.OUTGOING, NULL, false);
+                        cursor, nodeId1, relationshipTypeDense, Direction.OUTGOING, NULL, false, true);
                 while (cursor.next()) {
                     assertThat(cursor.valueVersion()).isEqualTo(expectedStartVersion);
                 }
                 stores.denseStore.getRelationships(
-                        cursor, nodeId1, relationshipTypeDense2, Direction.OUTGOING, NULL, false);
+                        cursor, nodeId1, relationshipTypeDense2, Direction.OUTGOING, NULL, false, true);
                 while (cursor.next()) {
                     assertThat(cursor.valueVersion()).isEqualTo(GLORIOUS_FUTURE);
                 }

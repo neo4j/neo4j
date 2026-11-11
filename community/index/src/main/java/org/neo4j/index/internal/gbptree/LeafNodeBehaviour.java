@@ -29,6 +29,13 @@ public interface LeafNodeBehaviour<KEY, VALUE> extends SharedNodeBehaviour<KEY> 
     void keyValueAt(PageCursor cursor, KEY intoKey, ValueHolder<VALUE> intoValue, int pos, CursorContext cursorContext)
             throws IOException;
 
+    /**
+     * Reads key and only the deleted-state of the value visible (as dictated by the cursorContext), not the value.
+     */
+    void keyAndValueDeletedStateAt(
+            PageCursor cursor, KEY intoKey, ValueHolder<VALUE> intoValue, int pos, CursorContext cursorContext)
+            throws IOException;
+
     void insertKeyValueAt(
             PageCursor cursor,
             KEY key,

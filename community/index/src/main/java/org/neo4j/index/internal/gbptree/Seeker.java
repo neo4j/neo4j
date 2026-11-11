@@ -80,7 +80,7 @@ public interface Seeker<KEY, VALUE> extends Closeable {
          * Seeks hits in this tree, given a key range. Hits are iterated over using the returned {@link Seeker}.
          * There's no guarantee that neither the {@link KEY} nor the {@link VALUE} instances are immutable and so
          * if caller wants to cache the results it's safest to copy the instances, or rather their contents,
-         * into its own result cache.
+         * into its own result cache. Reads values too.
          * <p>
          * Seeks can go either forwards or backwards depending on the values of the key arguments.
          * <ul>
@@ -100,7 +100,51 @@ public interface Seeker<KEY, VALUE> extends Closeable {
          */
         default Seeker<KEY, VALUE> seek(KEY fromInclusive, KEY toExclusive, CursorContext cursorContext)
                 throws IOException {
-            return seek(allocateSeeker(cursorContext), fromInclusive, toExclusive);
+            return seek(fromInclusive, toExclusive, true, cursorContext);
+        }
+
+        /**
+         * Seeks hits in this tree, given a key range. Hits are iterated over using the returned {@link Seeker}.
+         * There's no guarantee that neither the {@link KEY} nor the {@link VALUE} instances are immutable and so
+         * if caller wants to cache the results it's safest to copy the instances, or rather their contents,
+         * into its own result cache.
+         * <p>
+         * Seeks can go either forwards or backwards depending on the values of the key arguments.
+         * <ul>
+         * <li>
+         * A {@code fromInclusive} that is smaller than the {@code toExclusive} results in results in ascending order.
+         * </li>
+         * <li>
+         * A {@code fromInclusive} that is bigger than the {@code toExclusive} results in results in descending order.
+         * </li>
+         * </ul>
+         *
+         * @param fromInclusive lower bound of the range to seek (inclusive).
+         * @param toExclusive higher bound of the range to seek (exclusive).
+         * @param readValues whether to read values too.
+         * @param cursorContext underlying page cursor context
+         * @return a {@link Seeker} used to iterate over the hits within the specified key range.
+         * @throws IOException on error reading from index.
+         */
+        default Seeker<KEY, VALUE> seek(
+                KEY fromInclusive, KEY toExclusive, boolean readValues, CursorContext cursorContext)
+                throws IOException {
+            return seek(allocateSeeker(cursorContext), fromInclusive, toExclusive, readValues);
+        }
+
+        /**
+         * Seeks with an existing {@link Seeker} instance, for reduced overhead. (reads values too).
+         *
+         * @see #seek(Object, Object, CursorContext)
+         * @param seeker {@link Seeker} instance to use to do this seek. This instance is also returned for convenience.
+         * @param fromInclusive lower bound of the range to seek (inclusive).
+         * @param toExclusive higher bound of the range to seek (exclusive).
+         * @return a {@link Seeker} used to iterate over the hits within the specified key range.
+         * @throws IOException on error reading from index.
+         */
+        default Seeker<KEY, VALUE> seek(Seeker<KEY, VALUE> seeker, KEY fromInclusive, KEY toExclusive)
+                throws IOException {
+            return seek(seeker, fromInclusive, toExclusive, true);
         }
 
         /**
@@ -110,10 +154,12 @@ public interface Seeker<KEY, VALUE> extends Closeable {
          * @param seeker {@link Seeker} instance to use to do this seek. This instance is also returned for convenience.
          * @param fromInclusive lower bound of the range to seek (inclusive).
          * @param toExclusive higher bound of the range to seek (exclusive).
+         * @param readValues whether to read values too.
          * @return a {@link Seeker} used to iterate over the hits within the specified key range.
          * @throws IOException on error reading from index.
          */
-        Seeker<KEY, VALUE> seek(Seeker<KEY, VALUE> seeker, KEY fromInclusive, KEY toExclusive) throws IOException;
+        Seeker<KEY, VALUE> seek(Seeker<KEY, VALUE> seeker, KEY fromInclusive, KEY toExclusive, boolean readValues)
+                throws IOException;
 
         /**
          * Partitions the provided key range into {@code numberOfPartitions} partitions and instantiates a {@link Seeker} for each.

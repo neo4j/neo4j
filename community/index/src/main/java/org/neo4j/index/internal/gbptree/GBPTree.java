@@ -159,9 +159,10 @@ public class GBPTree<KEY, VALUE> extends MultiRootGBPTree<SingleRoot, KEY, VALUE
     }
 
     @Override
-    public Seeker<KEY, VALUE> seek(Seeker<KEY, VALUE> seeker, KEY fromInclusive, KEY toExclusive) throws IOException {
+    public Seeker<KEY, VALUE> seek(Seeker<KEY, VALUE> seeker, KEY fromInclusive, KEY toExclusive, boolean readValues)
+            throws IOException {
         layout.assertValidSeekKeys(fromInclusive, toExclusive);
-        return access.seek(seeker, fromInclusive, toExclusive);
+        return access.seek(seeker, fromInclusive, toExclusive, readValues);
     }
 
     @Override

@@ -135,6 +135,13 @@ class LeafNodeDynamicSize<KEY, VALUE> implements LeafNodeBehaviour<KEY, VALUE> {
     }
 
     @Override
+    public void keyAndValueDeletedStateAt(
+            PageCursor cursor, KEY intoKey, ValueHolder<VALUE> intoValue, int pos, CursorContext cursorContext) {
+        keyAt(cursor, intoKey, pos, cursorContext);
+        intoValue.deleted = false;
+    }
+
+    @Override
     public Comparator<KEY> keyComparator() {
         return layout;
     }

@@ -47,9 +47,21 @@ public sealed interface DenseRelationshipCursor extends Closeable permits Abstra
 
     boolean hasProperties();
 
-    void initializeGroup(long nodeId, int type, Direction direction, long neighbourNodeId, boolean excludeLoops);
+    void initializeGroup(
+            long nodeId,
+            int type,
+            Direction direction,
+            long neighbourNodeId,
+            boolean excludeLoops,
+            boolean readProperties);
 
-    void initializeSingle(long nodeId, int type, Direction direction, long neighbourNodeId, long relationshipId);
+    void initializeSingle(
+            long nodeId,
+            int type,
+            Direction direction,
+            long neighbourNodeId,
+            long relationshipId,
+            boolean readProperties);
 
     void properties(StoragePropertyCursor propertyCursor, PropertySelection selection);
 

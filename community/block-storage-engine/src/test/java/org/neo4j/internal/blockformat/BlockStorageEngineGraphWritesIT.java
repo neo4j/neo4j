@@ -2347,7 +2347,8 @@ class BlockStorageEngineGraphWritesIT extends AbstractBlockStorageEngineTest {
                             ANY_RELATIONSHIP_TYPE,
                             Direction.BOTH,
                             BlockConstants.NULL,
-                            false);
+                            false,
+                            true);
             assertThat(denseCursor.next()).isFalse();
         }
     }
@@ -2390,7 +2391,8 @@ class BlockStorageEngineGraphWritesIT extends AbstractBlockStorageEngineTest {
                             ANY_RELATIONSHIP_TYPE,
                             Direction.BOTH,
                             BlockConstants.NULL,
-                            false);
+                            false,
+                            true);
             assertThat(denseCursor.next()).isTrue();
             denseCursor.properties(propertyCursor, ALL_PROPERTIES);
 
@@ -3230,7 +3232,8 @@ class BlockStorageEngineGraphWritesIT extends AbstractBlockStorageEngineTest {
                             ANY_RELATIONSHIP_TYPE,
                             Direction.BOTH,
                             BlockConstants.NULL,
-                            false);
+                            false,
+                            true);
             denseRelationshipCursor.next();
         }
     }

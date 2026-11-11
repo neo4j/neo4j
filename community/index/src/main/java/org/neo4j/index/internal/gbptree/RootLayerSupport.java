@@ -115,7 +115,8 @@ class RootLayerSupport {
             K toExclusive,
             int readAheadLength,
             int searchLevel,
-            Monitor monitor)
+            Monitor monitor,
+            boolean readValues)
             throws IOException {
         return ((SeekCursor<K, V>) seeker)
                 .initialize(
@@ -125,7 +126,8 @@ class RootLayerSupport {
                         toExclusive,
                         readAheadLength,
                         searchLevel,
-                        monitor);
+                        monitor,
+                        readValues);
     }
 
     /**
@@ -204,7 +206,8 @@ class RootLayerSupport {
                     localTo,
                     DEFAULT_MAX_READ_AHEAD,
                     searchLevel,
-                    depthMonitor)) {
+                    depthMonitor,
+                    false)) {
                 while (seek.next()) {
                     if (depthMonitor.reachedLeafLevel) {
                         // Don't partition any further if we've reached leaf level.
@@ -534,9 +537,11 @@ class RootLayerSupport {
                 }
 
                 @Override
-                public Seeker<K, V> seek(Seeker<K, V> seeker, K fromInclusive, K toExclusive) throws IOException {
+                public Seeker<K, V> seek(Seeker<K, V> seeker, K fromInclusive, K toExclusive, boolean readValues)
+                        throws IOException {
                     layout.assertValidSeekKeys(fromInclusive, toExclusive);
-                    return initializeSeeker(seeker, rootSupplier, fromInclusive, toExclusive, 1, LEAF_LEVEL, monitor);
+                    return initializeSeeker(
+                            seeker, rootSupplier, fromInclusive, toExclusive, 1, LEAF_LEVEL, monitor, false);
                 }
 
                 @Override

@@ -227,7 +227,7 @@ class SingleRootDenseRelationshipStoreTest {
             int type,
             Direction direction,
             long neighbourNodeId) {
-        store.getRelationships(cursor, nodeId, type, direction, neighbourNodeId, false);
+        store.getRelationships(cursor, nodeId, type, direction, neighbourNodeId, false, true);
         assertThat(read(cursor))
                 .as("node %d type %d %s neighbour %d", nodeId, type, direction, neighbourNodeId)
                 .containsExactlyInAnyOrderElementsOf(nodeRels.stream()
@@ -237,7 +237,7 @@ class SingleRootDenseRelationshipStoreTest {
 
     private List<Rel> getRelationship(DenseRelationshipCursor cursor, Rel rel) {
         var direction = rel.outgoing() ? Direction.OUTGOING : Direction.INCOMING;
-        store.getRelationship(cursor, rel.nodeId, rel.type, direction, rel.neighbourNodeId, rel.relationshipId);
+        store.getRelationship(cursor, rel.nodeId, rel.type, direction, rel.neighbourNodeId, rel.relationshipId, true);
         return read(cursor);
     }
 

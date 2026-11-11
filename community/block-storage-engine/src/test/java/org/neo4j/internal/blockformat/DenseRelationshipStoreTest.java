@@ -81,7 +81,6 @@ import org.neo4j.io.pagecache.PageCache;
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.impl.api.FlatRelationshipModifications.RelationshipData;
 import org.neo4j.kernel.lifecycle.LifeSupport;
-import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.storageengine.api.PropertyKeyValue;
 import org.neo4j.storageengine.api.PropertySelection;
 import org.neo4j.storageengine.api.RelationshipDirection;
@@ -229,7 +228,7 @@ class DenseRelationshipStoreTest {
         // when
         List<Rel> relationships = new ArrayList<>();
         try (DenseRelationshipCursor cursor = store.allocateCursor(NULL_CONTEXT, INSTANCE)) {
-            store.getRelationships(cursor, nodeId, ANY_RELATIONSHIP_TYPE, BOTH, NULL, false);
+            store.getRelationships(cursor, nodeId, ANY_RELATIONSHIP_TYPE, BOTH, NULL, false, true);
             while (cursor.next()) {
                 relationships.add(newRel(
                         cursor.relationshipId(),
@@ -253,7 +252,7 @@ class DenseRelationshipStoreTest {
 
         // then
         try (DenseRelationshipCursor cursor = store.allocateCursor(NULL_CONTEXT, INSTANCE)) {
-            store.getRelationships(cursor, nodeId, ANY_RELATIONSHIP_TYPE, BOTH, NULL, false);
+            store.getRelationships(cursor, nodeId, ANY_RELATIONSHIP_TYPE, BOTH, NULL, false, true);
             assertThat(cursor.next()).isFalse();
         }
     }
@@ -337,7 +336,7 @@ class DenseRelationshipStoreTest {
             for (Direction direction : new Direction[] {OUTGOING, INCOMING, BOTH}) {
                 for (int type = -1; type < numTypes; type++) {
                     for (long otherNodeId = 0; otherNodeId < numOtherNodes; otherNodeId++) {
-                        store.getRelationships(cursor, nodeId, type, direction, otherNodeId, false);
+                        store.getRelationships(cursor, nodeId, type, direction, otherNodeId, false, true);
                         assertRelationships(cursor, subset(relationships, type, direction, otherNodeId));
                     }
                 }
@@ -379,7 +378,8 @@ class DenseRelationshipStoreTest {
                         relationship.type,
                         relationship.direction.matches(OUTGOING) ? OUTGOING : INCOMING,
                         relationship.neighbourNodeId,
-                        relationship.relationshipId);
+                        relationship.relationshipId,
+                        true);
                 assertRelationships(cursor, Set.of(relationship));
             }
         }
@@ -419,7 +419,7 @@ class DenseRelationshipStoreTest {
                         INSTANCE,
                         stores.cursorSelector())) {
             // when
-            store.getRelationship(rels, sourceNodeId, type, OUTGOING, targetNodeId, relationshipId);
+            store.getRelationship(rels, sourceNodeId, type, OUTGOING, targetNodeId, relationshipId, true);
             assertThat(rels.next()).as("relationship exists").isTrue();
 
             // then
@@ -609,7 +609,7 @@ class DenseRelationshipStoreTest {
         createdRelationshipBatches.forEach(expectedRelationships::addAll);
         try (var cursor = store.allocateCursor(NULL_CONTEXT, INSTANCE)) {
             createdNodeIds.forEach(nodeId -> {
-                store.getRelationships(cursor, nodeId, -1, BOTH, NULL, false);
+                store.getRelationships(cursor, nodeId, -1, BOTH, NULL, false, true);
                 while (cursor.next()) {
                     readRelationships.add(relationship(
                             cursor.relationshipId(),
@@ -856,7 +856,7 @@ class DenseRelationshipStoreTest {
 
         // when
         try (var cursor = store.allocateCursor(NULL_CONTEXT, INSTANCE)) {
-            store.getRelationships(cursor, nodeId, type, OUTGOING, nodeId, false);
+            store.getRelationships(cursor, nodeId, type, OUTGOING, nodeId, false, true);
             for (int i = 0; i < count; i++) {
                 assertThat(cursor.next()).isTrue();
                 assertThat(cursor.originNodeId()).isEqualTo(nodeId);
@@ -905,6 +905,26 @@ class DenseRelationshipStoreTest {
         }
     }
 
+    @Test
+    void shouldThrowOnAccessingPropertiesWhenToldNotToReadThem() throws IOException {
+        // given
+        long nodeId = 1;
+        try (var updater = store.newUpdater(NULL_CONTEXT)) {
+            updater.createDenseNode(nodeId);
+            updater.insertRelationship(
+                    0, nodeId, 0, 0, true, version, BlockByteBuffer.wrap(new byte[] {1, 2, 3, 4}), false);
+        }
+
+        // when/then
+        try (var cursor = store.allocateCursor(NULL_CONTEXT, INSTANCE)) {
+            store.getRelationships(cursor, nodeId, 0, OUTGOING, NULL, false, false);
+            assertThat(cursor.next()).isTrue();
+            assertThatThrownBy(cursor::hasProperties).isInstanceOf(IllegalStateException.class);
+        }
+
+        // then
+    }
+
     private long randomLargeNodeId() {
         // Margins so callers can subtract up to 4 or add a few neighbour ids within [0, MAX_NODE_ID]
         return random.nextLong(4, MAX_NODE_ID - 10);
@@ -943,7 +963,7 @@ class DenseRelationshipStoreTest {
             long sourceNodeId, int type, Direction direction, long neighbourNodeId, Set<Rel> expectedRelationships)
             throws IOException {
         try (DenseRelationshipCursor cursor = store.allocateCursor(NULL_CONTEXT, INSTANCE)) {
-            store.getRelationships(cursor, sourceNodeId, type, direction, neighbourNodeId, false);
+            store.getRelationships(cursor, sourceNodeId, type, direction, neighbourNodeId, false, true);
             assertRelationships(cursor, expectedRelationships);
         }
     }
@@ -991,7 +1011,7 @@ class DenseRelationshipStoreTest {
                 null,
                 StoreCursors.NULL,
                 NULL_CONTEXT,
-                EmptyMemoryTracker.INSTANCE,
+                INSTANCE,
                 null,
                 false,
                 false,

@@ -21,6 +21,7 @@ package org.neo4j.index.internal.gbptree;
 
 import static java.lang.String.format;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -994,7 +995,7 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
         RootCatchup tripCountingRootCatchup = new TripCountingRootCatchup(context -> new Root(rootId, rootGeneration));
         assertThrows(TreeInconsistencyException.class, () -> {
             try (SeekCursor<KEY, VALUE> seek =
-                    seekCursor(0, 0, cursor, stableGeneration, unstableGeneration, tripCountingRootCatchup)) {
+                    seekCursor(0, 0, cursor, stableGeneration, unstableGeneration, tripCountingRootCatchup, false)) {
                 seek.next();
             }
         });
@@ -1233,7 +1234,8 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
                         to,
                         1,
                         LEAF_LEVEL,
-                        SeekCursor.NO_MONITOR)) {
+                        SeekCursor.NO_MONITOR,
+                        false)) {
             // reading a couple of keys
             assertTrue(cursor.next());
             assertEqualsKey(key(0), cursor.key());
@@ -1817,7 +1819,8 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
                         key(1),
                         1,
                         LEAF_LEVEL,
-                        SeekCursor.NO_MONITOR)) {
+                        SeekCursor.NO_MONITOR,
+                        false)) {
             seekCursor.next();
         }
 
@@ -1874,7 +1877,8 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
                         to,
                         1,
                         LEAF_LEVEL,
-                        SeekCursor.NO_MONITOR)) {
+                        SeekCursor.NO_MONITOR,
+                        false)) {
             seekCursor.next();
         }
 
@@ -1937,7 +1941,8 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
                         to,
                         1,
                         LEAF_LEVEL,
-                        SeekCursor.NO_MONITOR)) {
+                        SeekCursor.NO_MONITOR,
+                        false)) {
             while (seek.next()) {
                 seek.key();
             }
@@ -2077,6 +2082,22 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
             }
         }
         assertEquals(1, cursor.getCloseCount());
+    }
+
+    @Test
+    void shouldThrowOnAccessingValueWhenToldNotToReadValues() throws IOException {
+        // given
+        insert(123);
+
+        // when
+        var seekCursor = cursor.duplicate(rootId);
+        seekCursor.next();
+        try (var seek = seekCursor(
+                0, Long.MAX_VALUE, seekCursor, stableGeneration, unstableGeneration, FAILING_ROOT_CATCHUP, false)) {
+            // then
+            assertThat(seek.next()).isTrue();
+            assertThatThrownBy(seek::value).isInstanceOf(IllegalStateException.class);
+        }
     }
 
     private List<Long> allKeysOnLevel(int level, long fromInclusive, long toExclusive) throws IOException {
@@ -2304,7 +2325,8 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
                         key(toExclusive),
                         random.nextInt(1, DEFAULT_MAX_READ_AHEAD),
                         level,
-                        SeekCursor.NO_MONITOR);
+                        SeekCursor.NO_MONITOR,
+                        true);
     }
 
     private SeekCursor<KEY, VALUE> seekCursor(long fromInclusive, long toExclusive) throws IOException {
@@ -2320,7 +2342,13 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
             long fromInclusive, long toExclusive, PageCursor pageCursor, long stableGeneration, long unstableGeneration)
             throws IOException {
         return seekCursor(
-                fromInclusive, toExclusive, pageCursor, stableGeneration, unstableGeneration, FAILING_ROOT_CATCHUP);
+                fromInclusive,
+                toExclusive,
+                pageCursor,
+                stableGeneration,
+                unstableGeneration,
+                FAILING_ROOT_CATCHUP,
+                true);
     }
 
     private SeekCursor<KEY, VALUE> seekCursor(
@@ -2329,7 +2357,8 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
             PageCursor pageCursor,
             long stableGeneration,
             long unstableGeneration,
-            RootCatchup rootCatchup)
+            RootCatchup rootCatchup,
+            boolean readValues)
             throws IOException {
         LongSupplier generationSupplier =
                 firstCustomThenCurrentGenerationSupplier(stableGeneration, unstableGeneration);
@@ -2342,7 +2371,8 @@ abstract class SeekCursorTestBase<KEY, VALUE> {
                         key(toExclusive),
                         random.nextInt(1, DEFAULT_MAX_READ_AHEAD),
                         LEAF_LEVEL,
-                        SeekCursor.NO_MONITOR);
+                        SeekCursor.NO_MONITOR,
+                        readValues);
     }
 
     /**

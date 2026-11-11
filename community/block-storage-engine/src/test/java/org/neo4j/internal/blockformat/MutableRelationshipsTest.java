@@ -2987,7 +2987,7 @@ class MutableRelationshipsTest extends AbstractMutableTest {
         var template = new RelTemplate();
         try {
             try (var cursor = stores.denseStore.allocateCursor(cursorContext, INSTANCE)) {
-                stores.denseStore.getRelationships(cursor, nodeId, ANY_RELATIONSHIP_TYPE, BOTH, NULL, false);
+                stores.denseStore.getRelationships(cursor, nodeId, ANY_RELATIONSHIP_TYPE, BOTH, NULL, false, true);
                 RelType currentType = new RelType(-1);
                 while (cursor.next()) {
                     if (currentType.type != cursor.type()) {

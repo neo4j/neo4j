@@ -722,7 +722,8 @@ public class MutableRelationships {
                     relationship.type,
                     direction,
                     relationship.otherNodeId,
-                    relationship.relationshipId);
+                    relationship.relationshipId,
+                    true);
             if (!denseCursor.next()) {
                 throw new IllegalStateException("Relationship not found id:" + relationship.relationshipId);
             }

@@ -286,7 +286,13 @@ public class BlockRelationshipTraversalCursor extends SparseRelationshipsFormat.
                 || criterionType == ANY_RELATIONSHIP_TYPE
                 || direction == Direction.BOTH) {
             stores.denseStore.getRelationships(
-                    denseCursor(), nodeId, criterionType, direction, neighbourNodeReferenceSelection, false);
+                    denseCursor(),
+                    nodeId,
+                    criterionType,
+                    direction,
+                    neighbourNodeReferenceSelection,
+                    false,
+                    selection.readProperties());
         } else {
             stores.denseStore.getRelationship(
                     denseCursor(),
@@ -294,7 +300,8 @@ public class BlockRelationshipTraversalCursor extends SparseRelationshipsFormat.
                     criterionType,
                     direction,
                     neighbourNodeReferenceSelection,
-                    relationshipIdSelection);
+                    relationshipIdSelection,
+                    selection.readProperties());
         }
 
         currentRelationshipTypeIsDense = true;
@@ -401,8 +408,7 @@ public class BlockRelationshipTraversalCursor extends SparseRelationshipsFormat.
                     mayHaveDense = relationshipX1DataHeaderMayHaveDense(x1DataHeader);
                     var readTombstones = needTombstones && hasTombstones;
                     if (mayHaveDense) {
-                        selectionIsComplex =
-                                !selection.isTypeLimited() && selection != RelationshipSelection.ALL_RELATIONSHIPS;
+                        selectionIsComplex = !selection.isTypeLimited() && selection.isLimited();
                         if (relTypeFilter == null) {
                             relTypeFilter = RelationshipTypeBloomFilter.empty(
                                     stores.recordSizes.relationshipTypeBloomFilterNumLongs);

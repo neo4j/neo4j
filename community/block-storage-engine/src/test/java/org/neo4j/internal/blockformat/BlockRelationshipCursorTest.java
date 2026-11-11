@@ -20,9 +20,12 @@
 package org.neo4j.internal.blockformat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.neo4j.internal.blockformat.BlockConstants.NULL;
 import static org.neo4j.io.pagecache.context.CursorContext.NULL_CONTEXT;
 import static org.neo4j.memory.EmptyMemoryTracker.INSTANCE;
+import static org.neo4j.storageengine.api.PropertySelection.ALL_PROPERTIES;
+import static org.neo4j.storageengine.api.RelationshipSelection.ALL_RELATIONSHIPS;
 import static org.neo4j.token.api.TokenConstants.NO_TOKEN;
 import static org.neo4j.values.storable.Values.intValue;
 
@@ -35,9 +38,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.neo4j.kernel.impl.api.FlatRelationshipModifications.RelationshipData;
 import org.neo4j.storageengine.api.AllRelationshipsScan;
 import org.neo4j.storageengine.api.LongReference;
-import org.neo4j.storageengine.api.PropertySelection;
-import org.neo4j.storageengine.api.RelationshipSelection;
 import org.neo4j.values.storable.IntValue;
+import org.neo4j.values.storable.Values;
 
 class BlockRelationshipCursorTest extends CursorsTest {
     @Test
@@ -55,13 +57,13 @@ class BlockRelationshipCursorTest extends CursorsTest {
             assertThat(relCursor.entityReference()).isEqualTo(NULL);
             assertThat(relCursor.relationshipReference()).isEqualTo(LongReference.NULL_REFERENCE);
             // when
-            relCursor.init(node.id(), rel.id(), RelationshipSelection.ALL_RELATIONSHIPS);
+            relCursor.init(node.id(), rel.id(), ALL_RELATIONSHIPS);
             // then
             assertThat(relCursor.entityReference()).isEqualTo(NULL);
             assertThat(relCursor.type()).isEqualTo(NO_TOKEN);
             assertThat(relCursor.relationshipReference()).isEqualTo(LongReference.NULL_REFERENCE);
             // when
-            relCursor.init(node.id(), RelationshipSelection.ALL_RELATIONSHIPS, otherNode.id(), rel.id(), false);
+            relCursor.init(node.id(), ALL_RELATIONSHIPS, otherNode.id(), rel.id(), false);
             // then
             assertThat(relCursor.entityReference()).isEqualTo(NULL);
             assertThat(relCursor.type()).isEqualTo(NO_TOKEN);
@@ -71,10 +73,7 @@ class BlockRelationshipCursorTest extends CursorsTest {
             assertThat(relCursor.type()).isEqualTo(NO_TOKEN);
 
             nodeCursor.next();
-            relCursor.init(
-                    nodeCursor.entityReference(),
-                    nodeCursor.relationshipsReference(),
-                    RelationshipSelection.ALL_RELATIONSHIPS);
+            relCursor.init(nodeCursor.entityReference(), nodeCursor.relationshipsReference(), ALL_RELATIONSHIPS);
             // then
             assertThat(relCursor.entityReference()).isEqualTo(NULL);
             assertThat(relCursor.type()).isEqualTo(NO_TOKEN);
@@ -149,7 +148,7 @@ class BlockRelationshipCursorTest extends CursorsTest {
                     .isEqualTo(x1LoadsBefore);
 
             assertThat(cursor.hasProperties()).isTrue();
-            cursor.properties(propertyCursor, PropertySelection.ALL_PROPERTIES);
+            cursor.properties(propertyCursor, ALL_PROPERTIES);
             assertThat(propertyCursor.next()).isTrue();
             assertThat(propertyCursor.propertyKey()).isEqualTo(key);
             assertThat(propertyCursor.propertyValue()).isEqualTo(value);
@@ -255,5 +254,26 @@ class BlockRelationshipCursorTest extends CursorsTest {
         assertThat(cursor.next()).isTrue();
         assertThat(cursor.next()).isTrue();
         assertThat(cursor.next()).isFalse();
+    }
+
+    @Test
+    void shouldThrowOnAccessingDenseRelationshipPropertiesWhenSelectionExcludesProperties() {
+        // given
+        var node = node();
+        for (int i = 0; i < 1_000; i++) {
+            node.relationship(0, node, IntObjectMaps.immutable.of(0, Values.intValue(10)));
+        }
+        store();
+
+        // when
+        try (var cursor = cursorFactory.allocateRelationshipTraversalCursor(NULL_CONTEXT, storeCursors, INSTANCE);
+                var propertyCursor = cursorFactory.allocatePropertyCursor(NULL_CONTEXT, storeCursors, INSTANCE)) {
+            cursor.init(node.id(), ALL_RELATIONSHIPS.excludeProperties(), NULL, NULL, false);
+
+            // then
+            assertThat(cursor.next()).isTrue();
+            assertThatThrownBy(() -> cursor.properties(propertyCursor, ALL_PROPERTIES))
+                    .isInstanceOf(IllegalStateException.class);
+        }
     }
 }
