@@ -54,7 +54,7 @@ public interface BlockRelationshipDegreesStore extends AutoCloseable, Consistenc
     void degrees(long nodeId, Degrees.Mutator degrees, RelationshipSelection selection, CursorContext cursorContext);
 
     /**
-     * Iterates over all stored relationship-degree counts and feeds them to the provided visitor, used in consistency checking
+     * Iterates over all non-zero relationship-degree counts and feeds them to the provided visitor, used in consistency checking
      *
      * @param visitor receives each degree entry via {@link NodeDegreeVisitor#degree(long, int, RelationshipDirection, long)}.
      * @param cursorContext cursor context used for page-cache access/tracing during the scan.

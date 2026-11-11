@@ -257,7 +257,9 @@ public class BlockVersionedDegreeStore implements BlockRelationshipDegreesStore 
                 var key = seeker.key();
                 long degree =
                         DegreeValueOperations.calculateDegree(seeker.value(), cursorContext, versionStorageAccessor);
-                visitor.degree(key.nodeId, key.relationshipTypeId, key.direction, degree);
+                if (degree != 0) {
+                    visitor.degree(key.nodeId, key.relationshipTypeId, key.direction, degree);
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);

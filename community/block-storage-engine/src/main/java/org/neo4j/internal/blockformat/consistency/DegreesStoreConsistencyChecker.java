@@ -127,11 +127,7 @@ class DegreesStoreConsistencyChecker implements StoreReader.Visitor {
             context.stores.relationshipDegreesStore.accept(
                     (nodeId, relType, direction, degree) -> {
                         if (!observedDenseNodes.contains(nodeId)) {
-                            logMissingFromStore(
-                                    context,
-                                    inconsistencies,
-                                    EntityType.RELATIONSHIP.withIdTypeDirection(nodeId, relType, direction),
-                                    degree);
+                            logNotInDenseStore(context, inconsistencies, nodeId, relType, direction, degree);
                         }
                     },
                     cursorContext);
@@ -156,6 +152,24 @@ class DegreesStoreConsistencyChecker implements StoreReader.Visitor {
                 StoreType.RELATIONSHIP_DEGREES.store(),
                 label,
                 count,
+                StoreType.DENSE_RELATIONSHIP.store());
+    }
+
+    private static void logNotInDenseStore(
+            Context context,
+            Map inconsistencies,
+            long nodeId,
+            int relType,
+            RelationshipDirection direction,
+            long count) {
+        context.logError(
+                inconsistencies.get(InconsistencyType.RELATIONSHIP_DEGREES_STORE),
+                "The %s has a count of %d for the %s relationships with token `%s` of `%s`; however, the %s has no relationships for that node",
+                StoreType.RELATIONSHIP_DEGREES.store(),
+                count,
+                direction,
+                context.token(TokenType.RELATIONSHIP_TYPE, relType),
+                EntityType.NODE.withId(nodeId),
                 StoreType.DENSE_RELATIONSHIP.store());
     }
 

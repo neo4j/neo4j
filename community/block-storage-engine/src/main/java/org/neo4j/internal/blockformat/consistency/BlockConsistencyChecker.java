@@ -59,7 +59,6 @@ import org.neo4j.kernel.impl.api.index.IndexProviderMap;
 import org.neo4j.kernel.impl.index.schema.ConsistencyCheckable;
 import org.neo4j.logging.Log;
 import org.neo4j.memory.MemoryTracker;
-import org.neo4j.storageengine.api.RelationshipDirection;
 import org.neo4j.storageengine.api.StandardConstraintRuleAccessor;
 import org.neo4j.time.Stopwatch;
 import org.neo4j.token.TokenHolders;
@@ -570,13 +569,6 @@ public class BlockConsistencyChecker implements AutoCloseable {
                 return withIds(x1Id, xdId);
             }
             return withId(entityId);
-        }
-
-        String withIdTypeDirection(long id, int type, RelationshipDirection direction) {
-            return switch (this) {
-                case NODE -> throw new IllegalStateException("Not supported for " + this);
-                case RELATIONSHIP -> "%s (id:%d, type:%d, direction:%s".formatted(this.toString(), id, type, direction);
-            };
         }
 
         org.neo4j.common.EntityType toPublicApi() {

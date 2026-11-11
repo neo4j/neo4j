@@ -22,6 +22,7 @@ package org.neo4j.internal.blockformat.consistency;
 import static org.neo4j.internal.blockformat.MutableRelationships.MAX_SPARSE_RELS_PER_TYPE;
 
 import org.neo4j.graphdb.Node;
+import org.neo4j.graphdb.Relationship;
 import org.neo4j.logging.Level;
 
 class BlockDegreeStoreConsistencyCheckerIT extends BlockConsistencyCheckerBaseIT {
@@ -30,6 +31,66 @@ class BlockDegreeStoreConsistencyCheckerIT extends BlockConsistencyCheckerBaseIT
        Tests that cannot be written:
            missing entries from the degree store
     */
+
+    @ConsistentDatabaseTest
+    final void denseNodeWithAllRelationshipsDeleted() {
+        try (var context = new Context()) {
+            final var rel = relTypeSupplier.get();
+            final long sourceId;
+            try (var tx = context.beginTx()) {
+                final var source = tx.createNode();
+                for (var i = 0; i < MAX_SPARSE_RELS_PER_TYPE + 1; i++) {
+                    source.createRelationshipTo(tx.createNode(), rel);
+                    source.createRelationshipTo(source, rel);
+                }
+                sourceId = source.getId();
+                tx.commit();
+            }
+
+            try (var tx = context.beginTx()) {
+                tx.getNodeById(sourceId).getRelationships().forEach(Relationship::delete);
+                tx.commit();
+            }
+        }
+    }
+
+    @InconsistentDatabaseTest
+    final void extraDegreeStoreEntryForNodeWithoutDenseRelationships() throws Exception {
+        final long nodeId;
+        final int relType;
+        try (var context = new Context()) {
+            final var rel = relTypeSupplier.get();
+            try (var tx = context.beginTx()) {
+                final var node = tx.createNode();
+                node.createRelationshipTo(tx.createNode(), rel);
+                nodeId = node.getId();
+                tx.commit();
+            }
+
+            try (var tx = context.beginKtx()) {
+                relType = tx.tokenRead().relationshipType(rel.name());
+                changeDegreeStoreCount(context, nodeId, relType, 1);
+                tx.commit();
+            }
+        }
+
+        try (var assertions = expectedInconsistencies()) {
+            assertions
+                    .assertInconsistency(BlockConsistencyChecker.InconsistencyType.RELATIONSHIP_DEGREES_STORE)
+                    .assertLog(log -> log.as("log contains error")
+                            .containsSubsequence(
+                                    Level.ERROR.name(),
+                                    "The",
+                                    BlockConsistencyChecker.StoreType.RELATIONSHIP_DEGREES.store(),
+                                    "has a count of 1 for the OUTGOING relationships with token",
+                                    token(BlockConsistencyChecker.TokenType.RELATIONSHIP_TYPE, relType),
+                                    "of",
+                                    BlockConsistencyChecker.EntityType.NODE.withId(nodeId),
+                                    "however, the",
+                                    BlockConsistencyChecker.StoreType.DENSE_RELATIONSHIP.store(),
+                                    "has no relationships for that node"));
+        }
+    }
 
     @InconsistentDatabaseTest
     final void missingRelationshipTypeCountInDegreeStore() throws Exception {
