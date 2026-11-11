@@ -413,6 +413,10 @@ public final class CypherFunctions {
         RoundingMode mode;
         try {
             mode = RoundingMode.valueOf(((StringValue) modeValue).stringValue());
+            // Java additionally accepts UNNECESSARY, Cypher does not
+            if (mode.equals(RoundingMode.UNNECESSARY)) {
+                throw new IllegalArgumentException("argument out of range");
+            }
         } catch (IllegalArgumentException e) {
             var gql = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22000)
                     .withCause(ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22N26)
@@ -420,7 +424,7 @@ public final class CypherFunctions {
                     .build();
             throw new InvalidArgumentException(
                     gql,
-                    "Unknown rounding mode. Valid values are: CEILING, FLOOR, UP, DOWN, HALF_EVEN, HALF_UP, HALF_DOWN, UNNECESSARY.");
+                    "Unknown rounding mode. Valid values are: CEILING, FLOOR, UP, DOWN, HALF_EVEN, HALF_UP, HALF_DOWN.");
         }
 
         if (in instanceof NumberValue inNumber && precisionValue instanceof NumberValue) {

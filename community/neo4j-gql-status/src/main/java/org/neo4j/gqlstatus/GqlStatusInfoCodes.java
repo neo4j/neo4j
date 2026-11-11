@@ -691,7 +691,7 @@ public enum GqlStatusInfoCodes implements GqlStatusInfo {
             "invalid temporal arguments",
             ErrorClassification.CLIENT_ERROR),
     STATUS_22N26(
-            "Unknown rounding mode. Valid values are: CEILING, FLOOR, UP, DOWN, HALF_EVEN, HALF_UP, HALF_DOWN, UNNECESSARY.",
+            "Unknown rounding mode. Valid values are: CEILING, FLOOR, UP, DOWN, HALF_EVEN, HALF_UP, HALF_DOWN.",
             "unsupported rounding mode",
             ErrorClassification.CLIENT_ERROR),
     STATUS_22N27(
