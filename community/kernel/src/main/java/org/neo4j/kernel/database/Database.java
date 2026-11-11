@@ -913,7 +913,6 @@ public class Database extends AbstractDatabase {
     private LogFormat pickUpgradeLogFormat(KernelVersion from, KernelVersion to, LogFormat currentLogFormat) {
         // The upgrade is appended to the existing logs, so it must keep their logs mode rather than follow
         // merged_log, which may have been changed since the logs were created.
-        // TODO MERGELOG: If we ever do online upgrade from dual logs to merged log then this will need changing
         var upgradeConfig = new DatabaseConfig(
                 Map.of(GraphDatabaseInternalSettings.merged_log, mergedLogs.getAsBoolean()), databaseConfig);
         return pickLogFormatOnUpgrade(from, to, upgradeConfig, currentLogFormat);

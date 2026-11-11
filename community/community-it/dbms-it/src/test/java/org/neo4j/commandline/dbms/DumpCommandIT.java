@@ -255,8 +255,8 @@ class DumpCommandIT {
             writer.writeStartEntry(
                     LatestVersions.LATEST_KERNEL_VERSION,
                     0x123456789ABCDEFL,
-                    4,
-                    4,
+                    3,
+                    3,
                     UNKNOWN_TX_SEQUENCE_NUMBER,
                     BASE_CHECKSUM,
                     new byte[] {0});
