@@ -121,6 +121,7 @@
     <ge-postgresql-jdbc.version>42.7.14</ge-postgresql-jdbc.version>
     <ge-snowflake-jdbc.version>4.4.1</ge-snowflake-jdbc.version>
     <ge-sqlite-jdbc.version>3.54.1.0</ge-sqlite-jdbc.version>
+    <ge-sqlserver-jdbc.version>13.6.2.jre11</ge-sqlserver-jdbc.version>
 
     <generate-config-docs-phase>prepare-package</generate-config-docs-phase>
     <grpc.version>1.84.1</grpc.version>
@@ -514,6 +515,11 @@
         <groupId>com.lihaoyi</groupId>
         <artifactId>sourcecode_${scala.binary.version}</artifactId>
         <version>0.4.2</version>
+      </dependency>
+      <dependency>
+        <groupId>com.microsoft.sqlserver</groupId>
+        <artifactId>mssql-jdbc</artifactId>
+        <version>${ge-sqlserver-jdbc.version}</version>
       </dependency>
       <dependency>
         <groupId>com.oracle.database.jdbc</groupId>
@@ -1104,13 +1110,29 @@
         <groupId>org.flywaydb</groupId>
         <artifactId>flyway-database-postgresql</artifactId>
         <version>${ge-flyway-core.version}</version>
+        <exclusions>
+          <exclusion>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+          </exclusion>
+        </exclusions>
+      </dependency>
+      <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-sqlserver</artifactId>
+        <version>${ge-flyway-core.version}</version>
+        <exclusions>
+          <exclusion>
+            <groupId>com.microsoft.sqlserver</groupId>
+            <artifactId>mssql-jdbc</artifactId>
+          </exclusion>
+        </exclusions>
       </dependency>
       <dependency>
         <groupId>org.glassfish.jaxb</groupId>
         <artifactId>jaxb-runtime</artifactId>
         <version>2.3.2</version>
       </dependency>
-
       <dependency>
         <groupId>org.glassfish.jersey.containers</groupId>
         <artifactId>jersey-container-servlet</artifactId>
