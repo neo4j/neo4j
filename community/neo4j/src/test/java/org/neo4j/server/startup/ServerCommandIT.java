@@ -47,9 +47,11 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.neo4j.cli.ExitCode;
 import org.neo4j.configuration.BootloaderSettings;
+import org.neo4j.configuration.GraphDatabaseInternalSettings;
 import org.neo4j.configuration.GraphDatabaseSettings;
 import org.neo4j.configuration.connectors.HttpConnector;
 import org.neo4j.io.fs.FileSystemUtils;
+import org.neo4j.logging.log4j.SystemLogger;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.test.extension.DisabledForRoot;
 
@@ -96,6 +98,47 @@ abstract class ServerCommandIT extends ServerProcessTestBase {
                     .contains("Starting Neo4j failed: Address localhost:" + socket.getLocalPort()
                             + " is already in use, cannot bind to it.");
         }
+    }
+
+    @Test
+    void startShouldFailWithNiceOutputWhenTheUserLogReferencesTheConsoleFormat() throws IOException {
+        addConf(GraphDatabaseSettings.pagecache_memory, "hgb!C2/#C");
+        FileSystemUtils.writeString(
+                fs, config.get(GraphDatabaseSettings.user_logging_config_path), """
+                <Configuration>
+                    <Appenders>
+                        <Console name="ConsoleAppender" target="SYSTEM_OUT">
+                            <Neo4jConsoleLayout format="${config:internal.server.logs.console.format}"/>
+                        </Console>
+                    </Appenders>
+                    <Loggers>
+                        <Root level="INFO">
+                            <AppenderRef ref="ConsoleAppender"/>
+                        </Root>
+                    </Loggers>
+                </Configuration>
+                """, EmptyMemoryTracker.INSTANCE);
+        SystemLogger.installErrorListener();
+        var exitCode = execute("start");
+        assertThat(SystemLogger.errorsEncounteredDuringSetup())
+                .as("the console appender format must resolve on the filtered config")
+                .isFalse();
+        assertThat(exitCode).isEqualTo(ExitCode.FAIL);
+        assertThat(err.toString())
+                .contains(
+                        "Error: Error evaluating value for setting 'server.memory.pagecache.size'.",
+                        "Configuration contains errors.");
+    }
+
+    @Test
+    void startShouldFailWithNiceOutputWhenTheConsoleFormatIsNotAKnownFormat() {
+        addConf(GraphDatabaseInternalSettings.log_console_format, "MAGICAL");
+        int exitCode = execute("start");
+        assertThat(exitCode).isEqualTo(ExitCode.FAIL);
+        assertThat(err.toString())
+                .contains(
+                        "Error evaluating value for setting 'internal.server.logs.console.format'.",
+                        "'MAGICAL' not one of [PLAIN, JSON]");
     }
 
     @Test

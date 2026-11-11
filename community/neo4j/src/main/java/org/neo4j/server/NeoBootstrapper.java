@@ -22,11 +22,14 @@ package org.neo4j.server;
 import static java.lang.String.format;
 import static org.neo4j.configuration.GraphDatabaseInternalSettings.databases_root_path;
 import static org.neo4j.io.IOUtils.closeAllUnchecked;
+import static org.neo4j.logging.log4j.LogConfig.STRUCTURED_LOG_JSON_TEMPLATE_WITH_MESSAGE;
+import static org.neo4j.logging.log4j.LogConfig.createBuilderToOutputStream;
 import static org.neo4j.logging.log4j.LogConfig.createLoggerFromXmlConfig;
 import static org.neo4j.server.HeapDumpDiagnostics.INSTANCE;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.lang.management.MemoryUsage;
 import java.lang.reflect.InvocationTargetException;
@@ -56,6 +59,7 @@ import org.neo4j.kernel.impl.pagecache.ConfiguringPageCacheFactory;
 import org.neo4j.kernel.internal.GraphDatabaseAPI;
 import org.neo4j.kernel.internal.Version;
 import org.neo4j.kernel.lifecycle.LifecycleException;
+import org.neo4j.logging.FormattedLogFormat;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.logging.log4j.Log4jLogProvider;
 import org.neo4j.logging.log4j.Neo4jLoggerContext;
@@ -87,6 +91,7 @@ public abstract class NeoBootstrapper implements Bootstrapper {
 
     private volatile DatabaseManagementService databaseManagementService;
     private volatile Closeable userLogFileStream;
+    private volatile FormattedLogFormat consoleFormat = FormattedLogFormat.PLAIN;
     private Thread shutdownHook;
     private GraphDatabaseDependencies dependencies = GraphDatabaseDependencies.newDependencies();
     private final BufferingLog startupLog = new BufferingLog();
@@ -155,7 +160,20 @@ public abstract class NeoBootstrapper implements Bootstrapper {
         pidFile = config.get(BootloaderSettings.pid_file);
         writePidSilently();
 
-        Log4jLogProvider userLogProvider = setupLogging(config, daemonMode);
+        consoleFormat = config.get(GraphDatabaseInternalSettings.log_console_format);
+
+        Log4jLogProvider userLogProvider;
+        try {
+            userLogProvider = setupLogging(config, daemonMode);
+        } catch (Exception e) {
+            switchToErrorLoggingIfLoggingNotConfigured();
+            log.error(
+                    format(
+                            "Failed to configure logging from '%s'. Refusing to start.",
+                            config.get(GraphDatabaseSettings.user_logging_config_path)),
+                    e);
+            return INVALID_CONFIGURATION_ERROR_CODE;
+        }
         userLogFileStream = userLogProvider;
 
         dependencies = dependencies.userLogProvider(userLogProvider);
@@ -169,7 +187,12 @@ public abstract class NeoBootstrapper implements Bootstrapper {
         config.setLogger(log);
 
         if (SystemLogger.errorsEncounteredDuringSetup()) {
-            // Refuse to start if there was a problem setting up the logging.
+            // The user log configuration is the broken one, so report the captured errors through the fallback
+            // provider.
+            try (Log4jLogProvider errorProvider = createFallbackLogProvider(consoleFormat, System.out)) {
+                InternalLog errorLog = errorProvider.getLog(getClass());
+                SystemLogger.errorMessages().forEach(errorLog::error);
+            }
             return INVALID_CONFIGURATION_ERROR_CODE;
         }
 
@@ -432,11 +455,19 @@ public abstract class NeoBootstrapper implements Bootstrapper {
     private void switchToErrorLoggingIfLoggingNotConfigured() {
         // Logging isn't configured yet
         if (userLogFileStream == null) {
-            Log4jLogProvider outProvider = new Log4jLogProvider(System.out);
+            Log4jLogProvider outProvider = createFallbackLogProvider(consoleFormat, System.out);
             userLogFileStream = outProvider;
             log = outProvider.getLog(getClass());
             startupLog.replayInto(log);
         }
+    }
+
+    @VisibleForTesting
+    static Log4jLogProvider createFallbackLogProvider(FormattedLogFormat consoleFormat, OutputStream out) {
+        return new Log4jLogProvider(createBuilderToOutputStream(out, org.neo4j.logging.Level.INFO)
+                .withJsonLayout(
+                        consoleFormat == FormattedLogFormat.JSON ? STRUCTURED_LOG_JSON_TEMPLATE_WITH_MESSAGE : null)
+                .build());
     }
 
     private void daemonErrPrint(PrintStream daemonErr, String errMsg, Exception e) {

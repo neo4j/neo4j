@@ -21,9 +21,7 @@ package org.neo4j.logging.log4j;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.PrintStream;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,16 +50,14 @@ class SystemLoggerTest {
     private SuppressOutput suppressOutput;
 
     @Test
-    void interceptLoggingErrors() throws IOException {
+    void capturesLoggingErrors() throws IOException {
         SystemLogger.installErrorListener();
         try {
             Path log4jConfig = testDirectory.file("user-logs.xml");
             FileSystemUtils.writeString(fs, log4jConfig, "<Configuration><", EmptyMemoryTracker.INSTANCE);
             LogConfig.createLoggerFromXmlConfig(fs, log4jConfig);
             assertThat(SystemLogger.errorsEncounteredDuringSetup()).isTrue();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            SystemLogger.printErrorMessages(new PrintStream(out));
-            assertThat(out.toString()).contains("ERROR Error parsing");
+            assertThat(SystemLogger.errorMessages()).anyMatch(message -> message.contains("ERROR Error parsing"));
             assertThat(suppressOutput.getErrorVoice().containsMessage("[Fatal Error] user-logs.xml:1:17"))
                     .isTrue();
         } finally {

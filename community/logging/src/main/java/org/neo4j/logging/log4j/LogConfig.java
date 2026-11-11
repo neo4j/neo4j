@@ -75,6 +75,7 @@ public final class LogConfig {
 
     public static final String SERVER_LOGS_XML = "server-logs.xml";
     public static final String USER_LOGS_XML = "user-logs.xml";
+    public static final String CONSOLE_FORMAT_SETTING = "internal.server.logs.console.format";
     private static final Map<Path, String> KNOWN_DEFAULTS = Map.of(
             Path.of(SERVER_LOGS_XML),
             getString(LogConfig.class, "DEFAULT_SERVER_LOG", "default-server-logs.xml"),

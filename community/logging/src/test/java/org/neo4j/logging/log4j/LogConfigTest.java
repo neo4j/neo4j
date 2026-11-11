@@ -45,6 +45,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 import org.neo4j.io.fs.DefaultFileSystemAbstraction;
 import org.neo4j.io.fs.FileSystemUtils;
+import org.neo4j.logging.FormattedLogFormat;
 import org.neo4j.logging.Level;
 import org.neo4j.memory.EmptyMemoryTracker;
 import org.neo4j.test.extension.Inject;
@@ -345,6 +346,46 @@ class LogConfigTest {
 
         assertThat(suppressOutput.getOutputVoice().containsMessage(format(" %-5s test%n", Level.WARN)))
                 .isNotEqualTo(daemonMode);
+    }
+
+    @Test
+    void shouldWriteJsonConsoleOutputWhenTheFormatIsJson() throws IOException {
+        String xml = """
+                <Configuration>
+                   <Appenders>
+                       <Console name="ConsoleAppender" target="SYSTEM_OUT">
+                           <Neo4jConsoleLayout format="${config:internal.server.logs.console.format}"/>
+                       </Console>
+                   </Appenders>
+
+                   <Loggers>
+                       <Root level="INFO">
+                           <AppenderRef ref="ConsoleAppender"/>
+                       </Root>
+                   </Loggers>
+               </Configuration>
+               """;
+        Path xmlConfig = dir.homePath().resolve("user-logs.xml");
+        FileSystemUtils.writeString(fs, xmlConfig, xml, EmptyMemoryTracker.INSTANCE);
+        Map<String, Object> config = Map.of("internal.server.logs.console.format", FormattedLogFormat.JSON);
+        ctx = createLoggerFromXmlConfig(fs, xmlConfig, false, false, config::get, null, null);
+
+        logTestMessage();
+
+        assertJsonConsoleOutput();
+    }
+
+    private void logTestMessage() {
+        ExtendedLogger logger = ctx.getLogger("org.neo4j.classname");
+        logger.warn("test", newThrowable("stack"));
+    }
+
+    private void assertJsonConsoleOutput() {
+        assertThat(suppressOutput.getOutputVoice().toString())
+                .matches(format(
+                        "\\{\"time\":\"" + DATE_PATTERN
+                                + "\",\"level\":\"%s\",\"category\":\"o\\.n\\.classname\",\"message\":\"test\",\"stacktrace\":\"stack\"}%n",
+                        Level.WARN));
     }
 
     private static class MyStructure extends Neo4jMapMessage {

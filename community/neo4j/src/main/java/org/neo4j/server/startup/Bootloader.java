@@ -321,7 +321,11 @@ public abstract class Bootloader implements AutoCloseable {
                 BootloaderSettings.windows_service_name.name(),
                 BootloaderSettings.windows_tools_directory.name(),
                 BootloaderSettings.pid_file.name(),
-                GraphDatabaseInternalSettings.log_markers_enabled.name());
+                GraphDatabaseInternalSettings.log_markers_enabled.name(),
+                // logConfigWarnings parses user-logs.xml with the filtered config when validation fails before the
+                // full config is built, and the console format lookup throws if the filter drops the
+                // setting.
+                GraphDatabaseInternalSettings.log_console_format.name());
     }
 
     protected abstract Map<Setting<?>, Object> overriddenDefaultsValues();

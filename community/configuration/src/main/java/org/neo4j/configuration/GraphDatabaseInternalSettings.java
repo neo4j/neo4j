@@ -64,6 +64,7 @@ import java.util.Set;
 import org.neo4j.annotations.service.ServiceProvider;
 import org.neo4j.configuration.helpers.SocketAddress;
 import org.neo4j.graphdb.config.Setting;
+import org.neo4j.logging.FormattedLogFormat;
 import org.neo4j.logging.log4j.LogConfig;
 import org.neo4j.memory.HeapEstimatorCacheConfig;
 
@@ -108,6 +109,14 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
     @Description("Enable markers in debug log.")
     public static final Setting<Boolean> log_markers_enabled = newBuilder(
                     LogConfig.MARKERS_ENABLED_SETTING, BOOL, false)
+            .immutable()
+            .build();
+
+    @Internal
+    @Description("Format of the user log messages written to standard output. "
+            + "PLAIN writes text. JSON writes one JSON object per event.")
+    public static final Setting<FormattedLogFormat> log_console_format = newBuilder(
+                    LogConfig.CONSOLE_FORMAT_SETTING, ofEnum(FormattedLogFormat.class), FormattedLogFormat.PLAIN)
             .immutable()
             .build();
 

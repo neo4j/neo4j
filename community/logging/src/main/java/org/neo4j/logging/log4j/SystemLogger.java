@@ -20,7 +20,6 @@
 package org.neo4j.logging.log4j;
 
 import java.io.IOException;
-import java.io.PrintStream;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import org.apache.logging.log4j.Level;
@@ -29,7 +28,6 @@ import org.apache.logging.log4j.status.StatusListener;
 import org.apache.logging.log4j.status.StatusLogger;
 import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.logging.LoggerPrintStreamAdaptor;
-import org.neo4j.util.VisibleForTesting;
 
 public final class SystemLogger {
     private static final StatusLogger STATUS_LOGGER = StatusLogger.getLogger();
@@ -58,11 +56,11 @@ public final class SystemLogger {
         return ERROR_LISTENER.haveErrors();
     }
 
-    @VisibleForTesting
-    static void printErrorMessages(PrintStream errorOutput) {
-        if (ERROR_LISTENER.haveErrors()) {
-            ERROR_LISTENER.getErrors().forEach(errorOutput::println);
-        }
+    /**
+     * Returns a copy of the errors captured during logging setup.
+     */
+    public static List<String> errorMessages() {
+        return ERROR_LISTENER.getErrors();
     }
 
     public static void installStdRedirects(InternalLogProvider LogProvider) {
