@@ -1155,12 +1155,6 @@ class GQL_42N62_VariableNotDefinedTest extends VariableCheckingWithLocalCallable
       Seq.empty,
       compositionRestriction = NoLocalCallableBody
     ),
-    // this test currently fails with
-    // Invalid input 'SHOW': expected ',', 'AS', 'ORDER BY', 'LIMIT', 'OFFSET', 'RETURN', 'SKIP', 'WHERE' or <EOF> (line 3, column 1 (offset: 36))
-    // "mock"
-    // TODO: Fix
-    /*
-
     TestQuery(
       """SHOW INDEXES
         |YIELD type, entityType
@@ -1172,7 +1166,6 @@ class GQL_42N62_VariableNotDefinedTest extends VariableCheckingWithLocalCallable
       Seq("type", "entityType", "range"),
       compositionRestriction = NoLocalCallableBody
     ),
-     */
     TestQuery(
       """SHOW TRANSACTIONS""".stripMargin,
       Passes,
