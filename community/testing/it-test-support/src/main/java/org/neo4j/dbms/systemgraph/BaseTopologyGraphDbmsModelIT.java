@@ -143,7 +143,7 @@ public abstract class BaseTopologyGraphDbmsModelIT implements TopologyGraphDbmsM
             TopologyGraphDbmsModel.HostedOnMode mode,
             boolean initial,
             boolean wasHostedOn,
-            UUID raftMemberId) {
+            UUID allocationId) {
         try (var tx = db.beginTx()) {
             var database = findDatabase(databaseId, tx);
             var instance = findInstance(serverId, tx);
@@ -152,8 +152,8 @@ public abstract class BaseTopologyGraphDbmsModelIT implements TopologyGraphDbmsM
             if (initial) {
                 relationship.setProperty(HOSTED_ON_INITIAL_PROPERTY, true);
             }
-            if (mode == HostedOnMode.PRIMARY && raftMemberId != null) {
-                relationship.setProperty(HOSTED_ON_ALLOCATION_ID_PROPERTY, raftMemberId.toString());
+            if (mode == HostedOnMode.PRIMARY && allocationId != null) {
+                relationship.setProperty(HOSTED_ON_ALLOCATION_ID_PROPERTY, allocationId.toString());
             }
             tx.commit();
         }

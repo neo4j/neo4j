@@ -133,14 +133,25 @@ public interface TopologyGraphDbmsModelConstants {
     RelationshipType HOSTED_ON_RELATIONSHIP = RelationshipType.withName("HOSTED_ON");
     RelationshipType WAS_HOSTED_ON_RELATIONSHIP = RelationshipType.withName("WAS_HOSTED_ON");
     String HOSTED_ON_INSTALLED_AT_PROPERTY = "installed_at";
-    String HOSTED_ON_INITIAL_PROPERTY =
-            "bootstrapper"; // the key and the value mismatch here, because of backward compatibility
-    String HOSTED_ON_ALLOCATION_ID_PROPERTY =
-            "raftMemberId"; // the key and the value mismatch here, because of backward compatibility
     String HOSTED_ON_MODE_PROPERTY = "mode";
+
+    // the following 3 pairs are renames of the same property in 2026.11
+    @Deprecated
+    String HOSTED_ON_BOOTSTRAPPER_PROPERTY = "bootstrapper";
+
+    String HOSTED_ON_INITIAL_PROPERTY = "initial";
+
+    @Deprecated
+    String HOSTED_ON_RAFT_MEMBER_ID_PROPERTY = "raftMemberId";
+
+    String HOSTED_ON_ALLOCATION_ID_PROPERTY = "uuid";
+
+    @Deprecated
+    String WAS_HOSTED_ON_BOOTSTRAPPER_PROPERTY = "was_bootstrapper";
+
+    String WAS_HOSTED_ON_INITIAL_PROPERTY = "was_initial";
+
     String WAS_HOSTED_ON_REMOVED_AT_PROPERTY = "removed_at";
-    String WAS_HOSTED_ON_INITIAL_PROPERTY =
-            "was_bootstrapper"; // the key and the value mismatch here, because of backward compatibility
     Label TOPOLOGY_GRAPH_CONFIG_LABEL = Label.label("TopologyGraphSettings");
 
     @Deprecated
