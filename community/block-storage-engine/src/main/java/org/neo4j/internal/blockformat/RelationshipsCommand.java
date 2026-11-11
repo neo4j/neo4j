@@ -50,7 +50,7 @@ public class RelationshipsCommand extends X1XdCommand {
     public IndexData sparseIndexData;
     HeapTrackingIntArrayList createdSparseOutgoingTypes;
     HeapTrackingIntArrayList deletedSparseOutgoingTypes;
-    HeapTrackingLongArrayList deletedSparseIdMaps;
+    HeapTrackingArrayList<IdMap> deletedSparseIdMaps;
     HeapTrackingArrayList<IdMap> createdSparseIdMaps;
     HeapTrackingLongArrayList createdHugeRelationships;
     HeapTrackingLongArrayList deletedHugeRelationships;
@@ -124,7 +124,9 @@ public class RelationshipsCommand extends X1XdCommand {
         }
         if (deletedSparseIdMaps != null && !deletedSparseIdMaps.isEmpty()) {
             builder.append("\n  Deleted mapped relationship ids: [");
-            builder.append(format("%n    %s", deletedSparseIdMaps));
+            for (var r : deletedSparseIdMaps) {
+                builder.append(format("%n    %s", r.toString()));
+            }
             builder.append("\n  ]");
         }
         return builder.toString();
@@ -214,14 +216,6 @@ public class RelationshipsCommand extends X1XdCommand {
         return a.equals(b);
     }
 
-    private static boolean nullSafeLongListEquals(HeapTrackingLongArrayList a, HeapTrackingLongArrayList b) {
-        boolean aEmpty = a == null || a.isEmpty();
-        boolean bEmpty = b == null || b.isEmpty();
-        if (aEmpty && bEmpty) return true;
-        if (aEmpty != bEmpty) return false;
-        return a.equals(b);
-    }
-
     private boolean relationshipDataEquals(RelationshipsCommand that) {
         return Objects.equals(sparseIndexData, that.sparseIndexData)
                 && (((createdSparseOutgoingTypes == null || createdSparseOutgoingTypes.isEmpty())
@@ -235,7 +229,7 @@ public class RelationshipsCommand extends X1XdCommand {
                         || (deletedSparseOutgoingTypes != null
                                 && deletedSparseOutgoingTypes.equals(that.deletedSparseOutgoingTypes)))
                 && nullSafeCollectionEquals(createdSparseIdMaps, that.createdSparseIdMaps)
-                && nullSafeLongListEquals(deletedSparseIdMaps, that.deletedSparseIdMaps)
+                && nullSafeCollectionEquals(deletedSparseIdMaps, that.deletedSparseIdMaps)
                 && denseEdge == that.denseEdge
                 && nullSafeCollectionEquals(denseRelationships, that.denseRelationships)
                 && Objects.equals(createdHugeRelationships, that.createdHugeRelationships)
@@ -448,6 +442,7 @@ public class RelationshipsCommand extends X1XdCommand {
         public final long compactRelationshipId;
         public final boolean outgoing;
         public final Mode mode;
+        public final boolean movedFromSparse;
         public final byte[] data;
         public final boolean propertiesOffloaded;
         public final byte[] beforeData;
@@ -501,16 +496,19 @@ public class RelationshipsCommand extends X1XdCommand {
                 long compactRelationshipId,
                 boolean outgoing,
                 Mode mode,
+                boolean movedFromSparse,
                 byte[] data,
                 boolean propertiesOffloaded,
                 byte[] beforeData,
                 boolean beforePropertiesOffloaded,
                 IndexData indexData) {
+            assert !movedFromSparse || mode == Mode.CREATE;
             this.type = type;
             this.otherNodeId = otherNodeId;
             this.compactRelationshipId = compactRelationshipId;
             this.outgoing = outgoing;
             this.mode = mode;
+            this.movedFromSparse = movedFromSparse;
             this.data = data;
             this.propertiesOffloaded = propertiesOffloaded;
             this.beforeData = beforeData;
@@ -536,6 +534,7 @@ public class RelationshipsCommand extends X1XdCommand {
                     && compactRelationshipId == that.compactRelationshipId
                     && outgoing == that.outgoing
                     && mode == that.mode
+                    && movedFromSparse == that.movedFromSparse
                     && ((ArrayUtils.isEmpty(data) && ArrayUtils.isEmpty(that.data)) || Arrays.equals(data, that.data))
                     && propertiesOffloaded == that.propertiesOffloaded
                     && Arrays.equals(beforeData, that.beforeData)
@@ -551,6 +550,7 @@ public class RelationshipsCommand extends X1XdCommand {
                     compactRelationshipId,
                     outgoing,
                     mode,
+                    movedFromSparse,
                     Arrays.hashCode(data),
                     Arrays.hashCode(beforeData),
                     indexData);
@@ -568,8 +568,9 @@ public class RelationshipsCommand extends X1XdCommand {
 
         public String toString(Mask mask) {
             return format(
-                    "%s %s %d%s%s%s",
+                    "%s%s %s %d%s%s%s",
                     mode,
+                    movedFromSparse ? " moved" : "",
                     relationshipDataToString(type, outgoing, otherNodeId),
                     compactRelationshipId,
                     propertiesOffloaded ? " offloaded " : " ",

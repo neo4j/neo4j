@@ -20,8 +20,9 @@
 package org.neo4j.internal.blockformat;
 
 import java.io.IOException;
+import org.neo4j.collection.trackable.HeapTrackingArrayList;
 import org.neo4j.collection.trackable.HeapTrackingIntArrayList;
-import org.neo4j.collection.trackable.HeapTrackingLongArrayList;
+import org.neo4j.internal.blockformat.RelationshipsCommand.IdMap;
 import org.neo4j.io.fs.ReadableChannel;
 import org.neo4j.io.fs.WritableChannel;
 import org.neo4j.kernel.KernelVersion;
@@ -328,8 +329,18 @@ public class BlockCommandSerializationV2025_11 extends BlockCommandSerialization
 
         // Deleted mapped relationship ids from sparse
         if (numDeletedSparseIdMaps != 0) {
-            writeSortedLongArray(channel, command.deletedSparseIdMaps.sortThis().toArray());
+            serializeDeletedSparseIdMaps(channel, command.deletedSparseIdMaps);
         }
+    }
+
+    protected void serializeDeletedSparseIdMaps(WritableChannel channel, HeapTrackingArrayList<IdMap> idMaps)
+            throws IOException {
+        writeSortedLongArray(channel, sortedRelationshipIds(idMaps));
+    }
+
+    protected HeapTrackingArrayList<IdMap> deserializeDeletedSparseIdMaps(
+            ReadableChannel channel, int sizeCode, MemoryTracker memoryTracker) throws IOException {
+        return idMapsWithoutEnds(readSortedLongArray(channel, sizeCode), memoryTracker);
     }
 
     @Override
@@ -413,9 +424,8 @@ public class BlockCommandSerializationV2025_11 extends BlockCommandSerialization
 
         // Deleted mapped relationship ids from sparse
         if (sizeCodeDeletedSparseIdMaps != 0) {
-            long[] idMaps = readSortedLongArray(channel, sizeCodeDeletedSparseIdMaps);
-            command.deletedSparseIdMaps = HeapTrackingLongArrayList.newLongArrayList(command.memoryTracker);
-            command.deletedSparseIdMaps.addAll(idMaps);
+            command.deletedSparseIdMaps =
+                    deserializeDeletedSparseIdMaps(channel, sizeCodeDeletedSparseIdMaps, command.memoryTracker);
         }
     }
 

@@ -42,7 +42,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.eclipse.collections.api.LongIterable;
 import org.eclipse.collections.api.factory.primitive.IntSets;
 import org.eclipse.collections.api.map.primitive.IntObjectMap;
 import org.eclipse.collections.api.map.primitive.MutableIntObjectMap;
@@ -747,6 +746,10 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
                     idUpdates,
                     command);
         }
+        if (multiVersion) {
+            applyDeletedSparseIdMappings(command.createdSparseIdMaps);
+            applyCreatedSparseIdMappings(command.nodeId, command.deletedSparseIdMaps);
+        }
         applyHugeEntityData(command.nodeId, EntityType.RELATIONSHIP, command.hugeEntityProperties, null, null, true);
         if (command.createdHugeRelationships != null) {
             for (var iterator = command.createdHugeRelationships.longIterator(); iterator.hasNext(); ) {
@@ -907,14 +910,13 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
         }
     }
 
-    private void applyDeletedSparseIdMappings(LongIterable deletedSparseIdMaps) throws IOException {
+    private void applyDeletedSparseIdMappings(Iterable<IdMap> deletedSparseIdMaps) throws IOException {
         if (deletedSparseIdMaps == null) {
             return;
         }
-        var iter = deletedSparseIdMaps.longIterator();
-        while (iter.hasNext()) {
-            long relationshipId = iter.next();
-            stores.relationshipIdMapStore.delete(relationshipIdMapCursor(), relationshipId, idUpdates, cursorContext);
+        for (var id : deletedSparseIdMaps) {
+            stores.relationshipIdMapStore.delete(
+                    relationshipIdMapCursor(), id.relationshipId(), idUpdates, cursorContext);
         }
     }
 
@@ -927,7 +929,9 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
         var relationshipId = denseRelationship.relationshipId(nodeId);
         // Delete the mapped id before removing the actual relationship to make sure that readers
         // dont happen to pick up a reference that will be broken.
-        if (denseRelationship.outgoing && RelationshipId.isMapped(relationshipId)) {
+        if (!denseRelationship.movedFromSparse
+                && denseRelationship.outgoing
+                && RelationshipId.isMapped(relationshipId)) {
             stores.relationshipIdMapStore.delete(relationshipIdMapCursor(), relationshipId, idUpdates, cursorContext);
         }
         // Delete the relationship from the store
@@ -969,7 +973,10 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
         // Retrieve "external" relationship id
         var relationshipId = denseRelationship.relationshipId(nodeId);
         // Maintain mapped relationship ids
-        if (create && denseRelationship.outgoing && RelationshipId.isMapped(relationshipId)) {
+        if (create
+                && !denseRelationship.movedFromSparse
+                && denseRelationship.outgoing
+                && RelationshipId.isMapped(relationshipId)) {
             idMapRecord.init(relationshipId, true, nodeId, denseRelationship.otherNodeId, denseRelationship.type);
             stores.relationshipIdMapStore.write(relationshipIdMapCursor(), idMapRecord, idUpdates, cursorContext);
         }

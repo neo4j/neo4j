@@ -40,7 +40,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.neo4j.collection.trackable.HeapTrackingArrayList;
 import org.neo4j.collection.trackable.HeapTrackingIntArrayList;
-import org.neo4j.collection.trackable.HeapTrackingLongArrayList;
 import org.neo4j.common.EntityType;
 import org.neo4j.internal.blockformat.RelationshipsCommand.IdMap;
 import org.neo4j.internal.blockformat.VectorPropertyValueRecord.VectorRecordId;
@@ -787,7 +786,7 @@ public abstract class BlockCommandSerializationTestBase {
         }
         // Some mapped relationship ids?
         if (random.nextBoolean()) {
-            command.createdSparseIdMaps = randomCreatedSparseIdMaps();
+            command.createdSparseIdMaps = randomSparseIdMaps();
         }
         // Types can only be created, ok to have no groups but in that case x1 should probably be
         // empty (which is not that uncommon when nodes are created).
@@ -826,7 +825,10 @@ public abstract class BlockCommandSerializationTestBase {
         }
         // Some mapped relationship ids?
         if (random.nextBoolean()) {
-            command.createdSparseIdMaps = randomCreatedSparseIdMaps();
+            command.createdSparseIdMaps = randomSparseIdMaps();
+        }
+        if (random.nextBoolean()) {
+            command.deletedSparseIdMaps = randomSparseIdMaps();
         }
         // Groups/types can have been added and/or deleted
         if (random.nextBoolean()) {
@@ -866,7 +868,7 @@ public abstract class BlockCommandSerializationTestBase {
         }
         // Some deleted mapped relationship ids
         if (random.nextBoolean()) {
-            command.deletedSparseIdMaps = randomDeletedSparseIdMaps();
+            command.deletedSparseIdMaps = randomSparseIdMaps();
         }
         if (random.nextBoolean()) {
             command.deletedSparseOutgoingTypes = randomRelationshipTypes();
@@ -979,6 +981,7 @@ public abstract class BlockCommandSerializationTestBase {
                         relationshipId,
                         random.nextBoolean(),
                         mode,
+                        mode == Mode.CREATE && random.nextBoolean(),
                         data,
                         propertiesOffloaded,
                         beforeData,
@@ -1147,21 +1150,12 @@ public abstract class BlockCommandSerializationTestBase {
         return new DynamicRecord(id, randomIdSize(), true, BlockByteBuffer.wrap(data));
     }
 
-    private HeapTrackingArrayList<IdMap> randomCreatedSparseIdMaps() {
+    private HeapTrackingArrayList<IdMap> randomSparseIdMaps() {
         var n = random.nextInt(10);
         var l = HeapTrackingArrayList.<IdMap>newArrayList(memoryTracker);
         while (n-- > 0) {
             var idMap = new IdMap(randomLargeId(), random.nextLong(1L << 48), random.nextInt(1 << 30));
             l.add(idMap);
-        }
-        return l;
-    }
-
-    private HeapTrackingLongArrayList randomDeletedSparseIdMaps() {
-        var n = random.nextInt(20);
-        var l = HeapTrackingLongArrayList.newLongArrayList(memoryTracker);
-        while (n-- > 0) {
-            l.add(randomLargeId());
         }
         return l;
     }

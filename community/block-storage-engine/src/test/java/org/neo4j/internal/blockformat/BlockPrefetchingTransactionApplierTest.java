@@ -38,7 +38,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.neo4j.collection.trackable.HeapTrackingArrayList;
-import org.neo4j.collection.trackable.HeapTrackingLongArrayList;
 import org.neo4j.common.EntityType;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseInternalSettings;
@@ -317,8 +316,8 @@ class BlockPrefetchingTransactionApplierTest {
         var prefetcher = new TestPrefetcher();
         try (var applier = applier(prefetcher)) {
             var command = relsCommand(Mode.CREATE, nodeId);
-            command.deletedSparseIdMaps = HeapTrackingLongArrayList.newLongArrayList(command.memoryTracker);
-            command.deletedSparseIdMaps.add(relId);
+            command.deletedSparseIdMaps = HeapTrackingArrayList.newArrayList(command.memoryTracker);
+            command.deletedSparseIdMaps.add(new IdMap(relId, 3, 9));
             applier.handle(command);
         }
         assertThat(prefetcher.tasks)
@@ -580,7 +579,7 @@ class BlockPrefetchingTransactionApplierTest {
             relationships.denseEdge = true;
             relationships.denseRelationships = HeapTrackingArrayList.newArrayList(relationships.memoryTracker);
             relationships.denseRelationships.add(new RelationshipsCommand.DenseRelationship(
-                    0, 1, 2, true, Mode.CREATE, EMPTY_BYTE_ARRAY, false, null, false, null));
+                    0, 1, 2, true, Mode.CREATE, false, EMPTY_BYTE_ARRAY, false, null, false, null));
             applier.handle(relationships);
         }
 
@@ -607,7 +606,7 @@ class BlockPrefetchingTransactionApplierTest {
             var relationships = relsCommand(Mode.UPDATE, nodeId);
             relationships.denseRelationships = HeapTrackingArrayList.newArrayList(relationships.memoryTracker);
             relationships.denseRelationships.add(new RelationshipsCommand.DenseRelationship(
-                    1, 2, 3, true, denseRelationshipMode, EMPTY_BYTE_ARRAY, false, null, false, null));
+                    1, 2, 3, true, denseRelationshipMode, false, EMPTY_BYTE_ARRAY, false, null, false, null));
             applier.handle(relationships);
         }
 

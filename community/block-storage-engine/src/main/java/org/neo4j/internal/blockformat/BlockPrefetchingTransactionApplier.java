@@ -30,7 +30,6 @@ import org.eclipse.collections.api.list.primitive.MutableLongList;
 import org.eclipse.collections.api.set.primitive.MutableLongSet;
 import org.eclipse.collections.impl.set.mutable.primitive.LongHashSet;
 import org.neo4j.collection.trackable.HeapTrackingArrayList;
-import org.neo4j.collection.trackable.HeapTrackingLongArrayList;
 import org.neo4j.internal.blockformat.BlockCommand.Mode;
 import org.neo4j.internal.blockformat.RelationshipsCommand.IdMap;
 import org.neo4j.io.pagecache.context.CursorContext;
@@ -129,8 +128,8 @@ public class BlockPrefetchingTransactionApplier extends BlockCommand.Dispatcher.
         processBigValueRecords(command.deletedBigValueRecords);
         processVectorValueRecords(command.createdVectorValueRecords);
         processVectorValueRecords(command.deletedVectorValueRecords);
-        applyCreatedSparseIdMappings(command.createdSparseIdMaps);
-        applyDeletedSparseIdMappings(command.deletedSparseIdMaps);
+        processSparseIdMappings(command.createdSparseIdMaps);
+        processSparseIdMappings(command.deletedSparseIdMaps);
         processDenseRelationships(command);
     }
 
@@ -179,25 +178,13 @@ public class BlockPrefetchingTransactionApplier extends BlockCommand.Dispatcher.
         }
     }
 
-    private void applyCreatedSparseIdMappings(List<IdMap> createdSparseIdMaps) {
-        if (createdSparseIdMaps == null || createdSparseIdMaps.isEmpty()) {
+    private void processSparseIdMappings(List<IdMap> sparseIdMaps) {
+        if (sparseIdMaps == null || sparseIdMaps.isEmpty()) {
             return;
         }
-
         var pages = relationshipIdMapPages();
-        for (var id : createdSparseIdMaps) {
+        for (var id : sparseIdMaps) {
             pages.add(stores.relationshipIdMapStore.idPage(id.relationshipId()));
-        }
-    }
-
-    private void applyDeletedSparseIdMappings(HeapTrackingLongArrayList deletedSparseIdMaps) {
-        if (deletedSparseIdMaps == null || deletedSparseIdMaps.isEmpty()) {
-            return;
-        }
-        var pages = relationshipIdMapPages();
-        var iter = deletedSparseIdMaps.longIterator();
-        while (iter.hasNext()) {
-            pages.add(stores.relationshipIdMapStore.idPage(iter.next()));
         }
     }
 

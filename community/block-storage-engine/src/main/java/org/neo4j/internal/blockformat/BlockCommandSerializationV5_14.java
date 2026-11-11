@@ -648,7 +648,17 @@ public class BlockCommandSerializationV5_14 extends BlockCommandSerialization {
             indexData = new RelationshipsCommand.DenseRelationship.IndexData(indexValues, unchangedKeys);
         }
         return new RelationshipsCommand.DenseRelationship(
-                type, otherNodeId, relationshipId, outgoing, mode, data, propertiesOffloaded, null, false, indexData);
+                type,
+                otherNodeId,
+                relationshipId,
+                outgoing,
+                mode,
+                false,
+                data,
+                propertiesOffloaded,
+                null,
+                false,
+                indexData);
     }
 
     protected static boolean hasHugePropertiesData(RelationshipsCommand command) {
@@ -1258,10 +1268,8 @@ public class BlockCommandSerializationV5_14 extends BlockCommandSerialization {
 
         // Deleted mapped relationship ids from sparse
         if (sizeCodeDeletedSparseIdMaps != 0) {
-            long[] idMaps = readSortedLongArray(channel, sizeCodeDeletedSparseIdMaps);
             command.deletedSparseIdMaps =
-                    HeapTrackingLongArrayList.newLongArrayList(idMaps.length, command.memoryTracker);
-            command.deletedSparseIdMaps.addAll(idMaps);
+                    idMapsWithoutEnds(readSortedLongArray(channel, sizeCodeDeletedSparseIdMaps), command.memoryTracker);
         }
     }
 
@@ -1360,8 +1368,29 @@ public class BlockCommandSerializationV5_14 extends BlockCommandSerialization {
 
         // Deleted mapped relationship ids from sparse
         if (numDeletedSparseIdMaps != 0) {
-            writeSortedLongArray(channel, command.deletedSparseIdMaps.sortThis().toArray());
+            writeSortedLongArray(channel, sortedRelationshipIds(command.deletedSparseIdMaps));
         }
+    }
+
+    protected static long[] sortedRelationshipIds(List<RelationshipsCommand.IdMap> idMaps) {
+        return idMaps.stream()
+                .mapToLong(RelationshipsCommand.IdMap::relationshipId)
+                .sorted()
+                .toArray();
+    }
+
+    /**
+     * Formats before V2026_11 keep only the ids of deleted mappings. Only reverse application for mutliversion needs
+     * the other node and type.
+     */
+    protected static HeapTrackingArrayList<RelationshipsCommand.IdMap> idMapsWithoutEnds(
+            long[] relationshipIds, MemoryTracker memoryTracker) {
+        HeapTrackingArrayList<RelationshipsCommand.IdMap> idMaps =
+                HeapTrackingArrayList.newArrayList(relationshipIds.length, memoryTracker);
+        for (long relationshipId : relationshipIds) {
+            idMaps.add(new RelationshipsCommand.IdMap(relationshipId, BlockConstants.NULL, TokenConstants.NO_TOKEN));
+        }
+        return idMaps;
     }
 
     protected static void serializeSparseRelationshipsIndexData(

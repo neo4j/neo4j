@@ -20,9 +20,11 @@
 package org.neo4j.internal.blockformat;
 
 import java.io.IOException;
+import org.neo4j.collection.trackable.HeapTrackingArrayList;
 import org.neo4j.internal.blockformat.BlockCommand.BlockCommandType;
 import org.neo4j.internal.blockformat.BlockCommand.Mode;
 import org.neo4j.internal.blockformat.RelationshipsCommand.DenseRelationship;
+import org.neo4j.internal.blockformat.RelationshipsCommand.IdMap;
 import org.neo4j.io.fs.ReadableChannel;
 import org.neo4j.io.fs.WritableChannel;
 import org.neo4j.kernel.KernelVersion;
@@ -34,7 +36,7 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
 
     private static final int RELATIONSHIP_DENSE_MODE_DELETE = 0b00;
     private static final int RELATIONSHIP_DENSE_MODE_UPDATE = 0b01;
-    private static final int RELATIONSHIP_DENSE_MODE_UPDATE_WITH_BEFORE = 0b10;
+    private static final int RELATIONSHIP_DENSE_MODE_EXTENDED = 0b10;
     private static final int RELATIONSHIP_DENSE_MODE_CREATE = 0b11;
 
     private static final int RELATIONSHIP_DENSE_H1_ID_SIZE_CODE_MASK = 0b0000_0011;
@@ -57,6 +59,7 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
     private static final int RELATIONSHIP_DENSE_H2_DATA_OFFLOADED = 0b11;
 
     private static final int RELATIONSHIP_DENSE_H3_BEFORE_OFFLOADED = 0b1000_0000;
+    private static final int RELATIONSHIP_DENSE_H3_MOVED_FROM_SPARSE = 0b0100_0000;
     private static final int RELATIONSHIP_DENSE_H3_BEFORE_SIZE_CODE_MASK = 0b0000_0011;
     private static final int RELATIONSHIP_DENSE_H3_BEFORE_SIZE_CODE_SHIFT = 0;
 
@@ -82,13 +85,29 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
     }
 
     @Override
+    protected void serializeDeletedSparseIdMaps(WritableChannel channel, HeapTrackingArrayList<IdMap> idMaps)
+            throws IOException {
+        putCompactInt(channel, idMaps.size());
+        serializeRelationshipIdMap(channel, idMaps);
+    }
+
+    @Override
+    protected HeapTrackingArrayList<IdMap> deserializeDeletedSparseIdMaps(
+            ReadableChannel channel, int sizeCode, MemoryTracker memoryTracker) throws IOException {
+        int num = getCompactInt(channel, sizeCode);
+        HeapTrackingArrayList<IdMap> idMaps = HeapTrackingArrayList.newArrayList(num, memoryTracker);
+        deserializeRelationshipIdMap(channel, num, idMaps);
+        return idMaps;
+    }
+
+    @Override
     protected void serializeDenseRelationship(WritableChannel channel, DenseRelationship relationship, int previousType)
             throws IOException {
         // [mmTT,NNII]
         // I - size code of internal id
         // N - size code of other node id
         // T - size code of type delta
-        // m - mode: 11 created, 01 updated, 10 updated with before-image, 00 deleted (data is the before-image)
+        // m - mode: 11 created, 01 updated, 00 deleted (data is the before-image), 10 extended (third header)
         //
         // [oiUU,BBDD]
         // o - outgoing flag
@@ -97,8 +116,9 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
         // B - size code of before values for index data
         // D - size code of relationship data, 11 if offloaded
         //
-        // [o---,--SS] only when updated with before-image
+        // [om--,--SS] only when extended
         // o - before properties offloaded
+        // m - created by a move from sparse, otherwise updated with before-image
         // S - size code of before data
         //
         // .. internal id ..
@@ -110,9 +130,10 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
         assert relationship.type >= previousType : "Grouped by type, sorted ascending";
         assert !relationship.propertiesOffloaded || (relationship.data == null || relationship.data.length == 0);
         boolean withBefore = relationship.mode == Mode.UPDATE && relationship.beforeData != null;
+        boolean extended = withBefore || relationship.movedFromSparse;
         int typeDelta = relationship.type - previousType;
         int dataLength = nullSafeSize(relationship.data);
-        int modeBits = denseRelationshipModeToBits(relationship.mode, withBefore);
+        int modeBits = denseRelationshipModeToBits(relationship.mode, extended);
         channel.put(denseRelationshipHeader1(
                 modeBits, typeDelta, relationship.otherNodeId, relationship.compactRelationshipId));
 
@@ -125,7 +146,7 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
                 relationship.outgoing, indexData, indexUnchangedKeysLength, indexValuesLength, dataSizeCode));
 
         int beforeLength = withBefore ? relationship.beforeData.length : 0;
-        if (withBefore) {
+        if (extended) {
             channel.put(denseRelationshipHeader3(relationship, beforeLength));
         }
 
@@ -172,13 +193,17 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
 
     private static byte denseRelationshipHeader3(DenseRelationship relationship, int beforeLength) {
         return (byte) ((relationship.beforePropertiesOffloaded ? RELATIONSHIP_DENSE_H3_BEFORE_OFFLOADED : 0)
+                | (relationship.movedFromSparse ? RELATIONSHIP_DENSE_H3_MOVED_FROM_SPARSE : 0)
                 | (intSizeCode(beforeLength) << RELATIONSHIP_DENSE_H3_BEFORE_SIZE_CODE_SHIFT));
     }
 
-    private static int denseRelationshipModeToBits(Mode mode, boolean withBefore) {
+    private static int denseRelationshipModeToBits(Mode mode, boolean extended) {
+        if (extended) {
+            return RELATIONSHIP_DENSE_MODE_EXTENDED;
+        }
         return switch (mode) {
             case CREATE -> RELATIONSHIP_DENSE_MODE_CREATE;
-            case UPDATE -> withBefore ? RELATIONSHIP_DENSE_MODE_UPDATE_WITH_BEFORE : RELATIONSHIP_DENSE_MODE_UPDATE;
+            case UPDATE -> RELATIONSHIP_DENSE_MODE_UPDATE;
             case DELETE -> RELATIONSHIP_DENSE_MODE_DELETE;
         };
     }
@@ -189,8 +214,10 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
         byte header1 = channel.get();
         byte header2 = channel.get();
         int modeBits = (header1 & RELATIONSHIP_DENSE_H1_MODE_MASK) >> RELATIONSHIP_DENSE_H1_MODE_SHIFT;
-        boolean withBefore = modeBits == RELATIONSHIP_DENSE_MODE_UPDATE_WITH_BEFORE;
-        byte header3 = withBefore ? channel.get() : 0;
+        boolean extended = modeBits == RELATIONSHIP_DENSE_MODE_EXTENDED;
+        byte header3 = extended ? channel.get() : 0;
+        boolean movedFromSparse = (header3 & RELATIONSHIP_DENSE_H3_MOVED_FROM_SPARSE) != 0;
+        boolean withBefore = extended && !movedFromSparse;
 
         int idSizeCode =
                 (header1 & RELATIONSHIP_DENSE_H1_ID_SIZE_CODE_MASK) >> RELATIONSHIP_DENSE_H1_ID_SIZE_CODE_SHIFT;
@@ -214,7 +241,7 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
         long compactRelationshipId = getCompactLong(channel, idSizeCode);
         long otherNodeId = getCompactLong(channel, otherNodeSizeCode);
         int type = previousType + getCompactInt(channel, typeDeltaSizeCode);
-        var mode = denseRelationshipModeFromBits(modeBits);
+        var mode = denseRelationshipModeFromBits(modeBits, movedFromSparse);
 
         int dataLength = propertiesOffloaded ? 0 : getCompactInt(channel, dataSizeCode);
         var data = dataLength > 0 ? readBytes(channel, dataLength) : null;
@@ -231,6 +258,7 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
                 compactRelationshipId,
                 outgoing,
                 mode,
+                movedFromSparse,
                 data,
                 propertiesOffloaded,
                 beforeData,
@@ -238,10 +266,11 @@ public class BlockCommandSerializationV2026_11 extends BlockCommandSerialization
                 indexData);
     }
 
-    private static Mode denseRelationshipModeFromBits(int modeBits) {
+    private static Mode denseRelationshipModeFromBits(int modeBits, boolean movedFromSparse) {
         return switch (modeBits) {
             case RELATIONSHIP_DENSE_MODE_DELETE -> Mode.DELETE;
-            case RELATIONSHIP_DENSE_MODE_UPDATE, RELATIONSHIP_DENSE_MODE_UPDATE_WITH_BEFORE -> Mode.UPDATE;
+            case RELATIONSHIP_DENSE_MODE_UPDATE -> Mode.UPDATE;
+            case RELATIONSHIP_DENSE_MODE_EXTENDED -> movedFromSparse ? Mode.CREATE : Mode.UPDATE;
             case RELATIONSHIP_DENSE_MODE_CREATE -> Mode.CREATE;
             default -> throw new IllegalStateException("Unknown dense relationship mode " + modeBits);
         };

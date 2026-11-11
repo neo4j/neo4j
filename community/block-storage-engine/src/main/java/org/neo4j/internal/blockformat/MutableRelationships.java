@@ -735,6 +735,7 @@ public class MutableRelationships {
                 long compactRelationshipId,
                 boolean outgoing,
                 Mode mode,
+                boolean movedFromSparse,
                 byte[] data,
                 boolean propertiesOffloaded,
                 byte[] beforeData,
@@ -746,6 +747,7 @@ public class MutableRelationships {
                     compactRelationshipId,
                     outgoing,
                     mode,
+                    movedFromSparse,
                     data,
                     propertiesOffloaded,
                     beforeData,
@@ -762,6 +764,7 @@ public class MutableRelationships {
                 long otherNodeId,
                 long relationshipId,
                 boolean outgoing,
+                boolean movedFromSparse,
                 byte[] data,
                 boolean propertiesOffloaded,
                 DenseRelationship.IndexData indexData) {
@@ -772,6 +775,7 @@ public class MutableRelationships {
                     compactRelationshipId,
                     outgoing,
                     Mode.CREATE,
+                    movedFromSparse,
                     data,
                     propertiesOffloaded,
                     null,
@@ -786,6 +790,7 @@ public class MutableRelationships {
                     RelationshipId.toCompact(updated.relationshipId),
                     updated.outgoing,
                     Mode.UPDATE,
+                    false,
                     updated.getMergedProperties(),
                     updated.propertiesOffloaded,
                     beforeData,
@@ -800,6 +805,7 @@ public class MutableRelationships {
                     RelationshipId.toCompact(deleted.relationshipId),
                     deleted.outgoing,
                     Mode.DELETE,
+                    false,
                     beforeData,
                     beforePropertiesOffloaded,
                     null,
@@ -994,6 +1000,7 @@ public class MutableRelationships {
                         created.otherNodeId,
                         created.relationshipId,
                         created.outgoing,
+                        false,
                         created.getMergedProperties(),
                         created.propertiesOffloaded,
                         denseIndexDataIfNeeded(created));
@@ -1024,6 +1031,7 @@ public class MutableRelationships {
                         updated.otherNodeId,
                         updated.relationshipId,
                         updated.outgoing,
+                        true,
                         updated.getMergedProperties(),
                         updated.propertiesOffloaded,
                         denseIndexDataIfNeeded(updated));
@@ -1052,10 +1060,10 @@ public class MutableRelationships {
                 } else {
                     if (deleted.outgoing) {
                         if (command.deletedSparseIdMaps == null) {
-                            command.deletedSparseIdMaps =
-                                    HeapTrackingLongArrayList.newLongArrayList(command.memoryTracker);
+                            command.deletedSparseIdMaps = HeapTrackingArrayList.newArrayList(command.memoryTracker);
                         }
-                        command.deletedSparseIdMaps.add(deleted.relationshipId);
+                        command.deletedSparseIdMaps.add(new RelationshipsCommand.IdMap(
+                                deleted.relationshipId, deleted.otherNodeId, deleted.type));
                     }
                 }
                 // Maintain indexes
@@ -1116,6 +1124,7 @@ public class MutableRelationships {
                     sparseReader.currentOtherNodeId(),
                     sparseReader.currentRelationshipId(),
                     sparseReader.currentDirection() != RelationshipDirection.INCOMING,
+                    true,
                     properties,
                     sparseReader.currentPropertiesOffloaded(),
                     null /*No need for indexing when moving same thing to dense*/);
