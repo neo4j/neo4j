@@ -238,7 +238,8 @@ class MainIntegrationTest extends TestHarness {
         testWithUser("jackie", "levenPassword", false)
                 .args("-u jackie -p levenPassword -a neo4j://localhost:1234")
                 .run()
-                .assertFailure("Connection refused");
+                .assertFailure()
+                .errorOutputSatisfies(e -> assertThat(e).matches("Connection refused( \\(connect failed\\))?\\R"));
     }
 
     @Test
