@@ -19,6 +19,7 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.cardinality
 
+import org.neo4j.cypher.internal.ast.ChronologicalComparison
 import org.neo4j.cypher.internal.ast.IsSameRepresentation
 import org.neo4j.cypher.internal.ast.semantics.SemanticTable
 import org.neo4j.cypher.internal.compiler.planner.logical.Metrics.CardinalityModel
@@ -449,7 +450,6 @@ object CompositeExpressionSelectivityCalculator {
     ).getOrElse(Selectivity.ONE)
   }
 
-  @tailrec
   private def getPredicateSelectivity(
     assumedUniqueSelectivityPerPredicate: Selectivity,
     combiner: SelectivityCombiner
@@ -493,8 +493,16 @@ object CompositeExpressionSelectivityCalculator {
           assumedUniqueSelectivityPerPredicate
         )
 
-      // WHERE x.prop IS BEFORE/AFTER or IS SAME INSTANT, when positive
-      case expr @ AsChronologicalRangeSeekable(seekables) if !expr.isInstanceOf[Not] =>
+      // WHERE NOT (x.prop IS BEFORE/AFTER value), estimated as the complement of the positive comparison
+      case Not(inner: ChronologicalComparison) =>
+        getPredicateSelectivity(assumedUniqueSelectivityPerPredicate, combiner)(inner).negate
+
+      // WHERE x.prop IS SAME INSTANT, an exact seek over the instant representation span
+      case AsChronologicalRangeSeekable(seekables) if seekables.head.sameInstant =>
+        assumedUniqueSelectivityPerPredicate
+
+      // WHERE x.prop IS [NOT] BEFORE/AFTER, when the index solves it
+      case AsChronologicalRangeSeekable(seekables) =>
         ExpressionSelectivityCalculator.getPropertyPredicateRangeSelectivity(
           seekables.head.seekable,
           assumedUniqueSelectivityPerPredicate

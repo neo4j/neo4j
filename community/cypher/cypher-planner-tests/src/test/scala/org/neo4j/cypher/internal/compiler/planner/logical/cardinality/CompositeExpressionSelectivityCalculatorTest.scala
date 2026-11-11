@@ -164,6 +164,39 @@ class CompositeExpressionSelectivityCalculatorTest extends CypherPlannerTestSuit
         val eqSel = Math.pow(uniqueSelectivity, 1.0 / numProps)
         (1 - eqSel) * DEFAULT_RANGE_SEEK_FACTOR / 2 + eqSel
       }
+    ),
+    TestedPredicate(
+      "isBefore",
+      prop => isBefore(prop, literalInt(42)),
+      // This calculation is only correct for very low unique selectivities (a lot of distinct elements in the index).
+      (_, uniqueSelectivity, numProps) =>
+        (1 - Math.pow(uniqueSelectivity, 1.0 / numProps)) * DEFAULT_RANGE_SEEK_FACTOR
+    ),
+    TestedPredicate(
+      "isAfter",
+      prop => isAfter(prop, literalInt(42)),
+      // This calculation is only correct for very low unique selectivities (a lot of distinct elements in the index).
+      (_, uniqueSelectivity, numProps) =>
+        (1 - Math.pow(uniqueSelectivity, 1.0 / numProps)) * DEFAULT_RANGE_SEEK_FACTOR
+    ),
+    TestedPredicate(
+      "isNotBefore",
+      prop => not(isBefore(prop, literalInt(42))),
+      // Complement of the positive comparison
+      (_, uniqueSelectivity, numProps) =>
+        1 - (1 - Math.pow(uniqueSelectivity, 1.0 / numProps)) * DEFAULT_RANGE_SEEK_FACTOR
+    ),
+    TestedPredicate(
+      "isNotAfter",
+      prop => not(isAfter(prop, literalInt(42))),
+      // Complement of the positive comparison
+      (_, uniqueSelectivity, numProps) =>
+        1 - (1 - Math.pow(uniqueSelectivity, 1.0 / numProps)) * DEFAULT_RANGE_SEEK_FACTOR
+    ),
+    TestedPredicate(
+      "isSameInstant",
+      prop => isSameInstant(prop, literalInt(42)),
+      (_, uniqueSelectivity, numProps) => Math.pow(uniqueSelectivity, 1.0 / numProps)
     )
   )
 

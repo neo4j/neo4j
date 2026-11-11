@@ -201,6 +201,39 @@ abstract class ExpressionSelectivityCalculatorTest extends CypherPlannerTestSuit
     calculator(before.expr).factor should equal(calculator(lessThanPredicate.expr).factor)
   }
 
+  test("IS AFTER should be estimated like the equivalent inequality") {
+    val after = nPredicate(isAfter(nProp, literalInt(3)))
+    val greaterThanPredicate = nPredicate(nAnded(NonEmptyList(greaterThan(nProp, literalInt(3)))))
+
+    val calculator = setUpCalculator()
+
+    calculator(after.expr).factor should equal(calculator(greaterThanPredicate.expr).factor)
+  }
+
+  test("IS BEFORE and IS AFTER with the property on the right should be estimated like the equivalent inequality") {
+    val before = nPredicate(isBefore(literalInt(3), nProp))
+    val after = nPredicate(isAfter(literalInt(3), nProp))
+    val greaterThanPredicate = nPredicate(nAnded(NonEmptyList(greaterThan(nProp, literalInt(3)))))
+    val lessThanPredicate = nPredicate(nAnded(NonEmptyList(lessThan(nProp, literalInt(3)))))
+
+    val calculator = setUpCalculator()
+
+    calculator(before.expr).factor should equal(calculator(greaterThanPredicate.expr).factor)
+    calculator(after.expr).factor should equal(calculator(lessThanPredicate.expr).factor)
+  }
+
+  test("chronological comparisons with a label should be estimated like the equivalent inequality") {
+    val before = nPredicate(isBefore(nProp, literalInt(3)))
+    val after = nPredicate(isAfter(nProp, literalInt(3)))
+    val lessThanPredicate = nPredicate(nAnded(NonEmptyList(lessThan(nProp, literalInt(3)))))
+    val greaterThanPredicate = nPredicate(nAnded(NonEmptyList(greaterThan(nProp, literalInt(3)))))
+
+    val calculator = setUpCalculator(labelInfo = nIsPersonLabelInfo)
+
+    calculator(before.expr).factor should equal(calculator(lessThanPredicate.expr).factor)
+    calculator(after.expr).factor should equal(calculator(greaterThanPredicate.expr).factor)
+  }
+
   test("IS NOT BEFORE should be estimated like the negated inequality") {
     val notBefore = nPredicate(not(isBefore(nProp, literalInt(3))))
     val lessThanPredicate = nPredicate(not(nAnded(NonEmptyList(lessThan(nProp, literalInt(3))))))
@@ -223,16 +256,13 @@ abstract class ExpressionSelectivityCalculatorTest extends CypherPlannerTestSuit
     )
   }
 
-  test("IS SAME INSTANT should be estimated like the equivalent closed range") {
+  test("IS SAME INSTANT should be estimated like equality") {
     val sameInstant = nPredicate(isSameInstant(nProp, literalInt(3)))
-    val rangePredicate = nPredicate(nAnded(NonEmptyList(
-      greaterThanOrEqual(nProp, literalInt(3)),
-      lessThanOrEqual(nProp, literalInt(4))
-    )))
+    val equality = nPredicate(equals(nProp, literalInt(3)))
 
     val calculator = setUpCalculator()
 
-    calculator(sameInstant.expr).factor should equal(calculator(rangePredicate.expr).factor)
+    calculator(sameInstant.expr).factor should equal(calculator(equality.expr).factor)
   }
 
   test("IS SAME REPRESENTATION should be estimated like equality") {

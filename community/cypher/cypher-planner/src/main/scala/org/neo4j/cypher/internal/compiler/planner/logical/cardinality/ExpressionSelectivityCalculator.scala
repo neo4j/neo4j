@@ -258,7 +258,19 @@ case class ExpressionSelectivityCalculator(stats: GraphStatistics, combiner: Sel
     case Not(inner) =>
       apply(inner, labelInfo, relTypeInfo, existenceConstraints, typeConstraints).negate
 
-    // WHERE x.prop IS BEFORE/AFTER or IS SAME INSTANT that could benefit from an index.
+    // WHERE x.prop IS SAME INSTANT, an exact seek over the instant representation span; estimate like equality
+    case AsChronologicalRangeSeekable(seekables) if seekables.head.sameInstant =>
+      val chronological = seekables.head
+      calculateSelectivityForExactTemporalSeek(
+        chronological.seekable.ident,
+        chronological.seekable.property,
+        chronological.bound,
+        labelInfo,
+        relTypeInfo,
+        typeConstraints
+      )
+
+    // WHERE x.prop IS [NOT] BEFORE/AFTER that could benefit from an index.
     // A negated chronological comparison is handled above, so this is the positive range only.
     case AsChronologicalRangeSeekable(seekables) =>
       calculateSelectivityForValueRangeSeekable(seekables.head.seekable, labelInfo, relTypeInfo)
@@ -266,10 +278,10 @@ case class ExpressionSelectivityCalculator(stats: GraphStatistics, combiner: Sel
 
     // An exact key seek behaves like equality
     case IsSameRepresentation(AsVariableProperty(variable, prop), bound) =>
-      calculateSelectivityForSameRepresentation(variable, prop, bound, labelInfo, relTypeInfo, typeConstraints)
+      calculateSelectivityForExactTemporalSeek(variable, prop, bound, labelInfo, relTypeInfo, typeConstraints)
 
     case IsSameRepresentation(bound, AsVariableProperty(variable, prop)) =>
-      calculateSelectivityForSameRepresentation(variable, prop, bound, labelInfo, relTypeInfo, typeConstraints)
+      calculateSelectivityForExactTemporalSeek(variable, prop, bound, labelInfo, relTypeInfo, typeConstraints)
 
     // WHERE a.prop IS :: <TYPE> [NOT NULL]
     case IsTyped(LogicalProperty(variable: Variable, propertyKey), typeName) =>
@@ -541,7 +553,7 @@ case class ExpressionSelectivityCalculator(stats: GraphStatistics, combiner: Sel
     }
   }
 
-  private def calculateSelectivityForSameRepresentation(
+  private def calculateSelectivityForExactTemporalSeek(
     variable: LogicalVariable,
     prop: LogicalProperty,
     bound: Expression,
