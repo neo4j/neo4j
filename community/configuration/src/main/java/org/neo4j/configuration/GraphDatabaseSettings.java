@@ -187,10 +187,10 @@ public class GraphDatabaseSettings implements SettingsDeclaration {
             newBuilder("server.config.strict_validation.enabled", BOOL, true).build();
 
     @Description(
-            "Database format. This is the format that will be used for new databases. Valid values are `standard`, `aligned`, `high_limit` or `block`. "
+            "Database format. Changes the format for new databases. Valid values are `standard`, `aligned`, `high_limit`, or `block`. "
                     + "`block` is the default format. "
-                    + "The `aligned` format is essentially the `standard` format with some minimal padding at the end of pages such that a single "
-                    + "record will never cross a page boundary. The `high_limit` and unlimited `block` formats are available for Enterprise Edition only. "
+                    + "The `aligned` format is essentially the `standard` format with minimal padding at the end of pages, so that a single "
+                    + "record never crosses a page boundary."
                     + "Either `high_limit` or unlimited `block` is required if you have a graph that is larger than 34 billion nodes, 34 billion relationships, or 68 billion properties.")
     public static final Setting<String> db_format =
             newBuilder("db.format", STRING, "block").dynamic().build();
