@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.setMaxStackTraceElementsDisplayed;
 import static org.neo4j.storageengine.api.TransactionIdStore.UNKNOWN_TX_ID;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
+import static org.neo4j.wal.enveloped.LatestVersions.LATEST_KERNEL_VERSION;
 import static org.neo4j.wal.enveloped.LogEnvelopeHeaderSerializerV10.OFFSET_CHECKSUM;
 import static org.neo4j.wal.enveloped.LogsRepository.BASE_VERSION;
 
@@ -1138,7 +1139,7 @@ class EnvelopedLogFilesTest {
         // when
         try (var firstReader = registerExternalReader(BASE_VERSION);
                 var lastReader = registerExternalReader(BASE_VERSION + 1)) {
-            envelopedLogFiles.getLogFile().skip(10, 0, 0, 0, 0);
+            envelopedLogFiles.getLogFile().skip(10, 0, 0, 0, 0, LATEST_KERNEL_VERSION);
 
             // then
             assertThat(mirroringRepository.logVersions(false)).containsExactly(BASE_VERSION + 2);
@@ -1599,7 +1600,7 @@ class EnvelopedLogFilesTest {
         envelopedLogFiles.initialise();
 
         // simulated a joining member by skipping and writing the same entry
-        envelopedLogFiles.getLogFile().skip(1, entryChecksums[1], offset, -1, UNKNOWN_TX_ID);
+        envelopedLogFiles.getLogFile().skip(1, entryChecksums[1], offset, -1, UNKNOWN_TX_ID, LATEST_KERNEL_VERSION);
         writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(writeChannel, messageThree);
         writeChannel.prepareForFlush().flush();
@@ -3087,11 +3088,65 @@ class EnvelopedLogFilesTest {
         writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
         writeChannel.prepareForFlush().flush();
 
-        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID);
+        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID, LATEST_KERNEL_VERSION);
         envelopedLogFiles.close();
 
         assertThat(memoryTracker.estimatedHeapMemory()).isZero();
         assertThat(memoryTracker.usedNativeMemory()).isZero();
+    }
+
+    @Test
+    void shouldWriteTheSkippedToKernelVersionIntoTheNewHeader() throws IOException {
+        envelopedLogFiles.initialise();
+        assertThat(oldestHeaderKernelVersion()).isEqualTo(LATEST_KERNEL_VERSION);
+
+        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID, KernelVersion.GLORIOUS_FUTURE);
+
+        assertThat(oldestHeaderKernelVersion()).isEqualTo(KernelVersion.GLORIOUS_FUTURE);
+        assertThat(logHeaderFactory.getCurrentDatabaseVersion()).isEqualTo(KernelVersion.GLORIOUS_FUTURE);
+    }
+
+    // A merged log that a store copy already brought past the snapshot index must keep the version on disk.
+    @Test
+    void shouldKeepTheKernelVersionWhenSkippingToAnIndexTheLogAlreadyHas() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        writeChannel.prepareForFlush().flush();
+        long appendedIndex = writeChannel.currentIndex();
+
+        envelopedLogFiles.getLogFile().skip(appendedIndex, 1234, 0, -1, UNKNOWN_TX_ID, KernelVersion.GLORIOUS_FUTURE);
+
+        assertThat(envelopedLogFiles.getLogFile().currentWriteChannel().currentIndex())
+                .isEqualTo(appendedIndex);
+        assertThat(logHeaderFactory.getCurrentDatabaseVersion()).isEqualTo(LATEST_KERNEL_VERSION);
+    }
+
+    // The skip deletes every file before it writes the new header, so a missing version must be refused first.
+    @Test
+    void shouldRefuseToSkipWithoutAKernelVersionBeforeDeletingAnyFile() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        writeChannel.prepareForFlush().flush();
+        long appendedIndex = writeChannel.currentIndex();
+        long newestFileBefore = mirroringRepository.logVersionsRange().to();
+
+        assertThatThrownBy(() -> envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID, null))
+                .isInstanceOf(NullPointerException.class);
+
+        assertThat(mirroringRepository.logVersionsRange().to()).isEqualTo(newestFileBefore);
+        assertThat(envelopedLogFiles.getLogFile().currentWriteChannel().currentIndex())
+                .isEqualTo(appendedIndex);
+        try (var readChannel = envelopedLogFiles.openReadChannel(appendedIndex)) {
+            assertThat(readChannel).isNotNull();
+        }
+    }
+
+    private KernelVersion oldestHeaderKernelVersion() throws IOException {
+        try (var readChannel = envelopedLogFiles.openReadChannel()) {
+            return readChannel.logHeader().getKernelVersion();
+        }
     }
 
     @Test

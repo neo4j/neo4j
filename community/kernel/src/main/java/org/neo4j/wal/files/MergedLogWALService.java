@@ -30,6 +30,7 @@ import org.eclipse.collections.api.map.primitive.LongObjectMap;
 import org.neo4j.internal.helpers.ArrayUtil;
 import org.neo4j.io.fs.StoreChannel;
 import org.neo4j.io.memory.NativeScopedBuffer;
+import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.KernelVersionProvider;
 import org.neo4j.kernel.lifecycle.LifeSupport;
 import org.neo4j.kernel.lifecycle.LifecycleAdapter;
@@ -482,7 +483,7 @@ public class MergedLogWALService extends LifecycleAdapter implements WALService 
         }
 
         @Override
-        public void skip(long index, int checksum, int offset, long term, long maxTxId) {
+        public void skip(long index, int checksum, int offset, long term, long maxTxId, KernelVersion kernelVersion) {
             throw raftOwned();
         }
 

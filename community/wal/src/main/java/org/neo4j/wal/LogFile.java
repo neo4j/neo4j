@@ -29,6 +29,7 @@ import org.eclipse.collections.api.map.primitive.LongObjectMap;
 import org.neo4j.io.fs.ReadableChannel;
 import org.neo4j.io.fs.StoreChannel;
 import org.neo4j.io.memory.NativeScopedBuffer;
+import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.KernelVersionProvider;
 import org.neo4j.wal.enveloped.EnvelopeWriteChannel;
 import org.neo4j.wal.enveloped.InvalidLogEnvelopeReadException;
@@ -188,8 +189,10 @@ public interface LogFile extends VersionedFile, RotatableFile {
      * @param offset   the offset for the provided index.
      * @param term     the term for the provided index
      * @param maxTxId  the highest transaction id in the log up to and including the provided index
+     * @param kernelVersion the version entries after the provided index are written in
      */
-    void skip(long index, int checksum, int offset, long term, long maxTxId) throws IOException;
+    void skip(long index, int checksum, int offset, long term, long maxTxId, KernelVersion kernelVersion)
+            throws IOException;
 
     void updateWriteChannel(long index, int checksum, long index1, long term) throws IOException;
 

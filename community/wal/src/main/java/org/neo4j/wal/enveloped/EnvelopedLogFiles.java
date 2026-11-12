@@ -19,6 +19,7 @@
  */
 package org.neo4j.wal.enveloped;
 
+import static java.util.Objects.requireNonNull;
 import static org.neo4j.util.Preconditions.checkArgument;
 
 import java.io.IOException;
@@ -48,6 +49,7 @@ import org.neo4j.io.fs.StoreChannel;
 import org.neo4j.io.fs.filename.SequentialFileNameHelper;
 import org.neo4j.io.memory.HeapScopedBuffer;
 import org.neo4j.io.memory.NativeScopedBuffer;
+import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.KernelVersionProvider;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.logging.InternalLogProvider;
@@ -937,8 +939,11 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         }
 
         @Override
-        public void skip(long index, int checksum, int offset, long term, long maxTxId) throws IOException {
+        public void skip(long index, int checksum, int offset, long term, long maxTxId, KernelVersion kernelVersion)
+                throws IOException {
+            requireNonNull(kernelVersion);
             if (index > appendingChannel.currentIndex()) {
+                logHeaderFactory.setVersion(kernelVersion);
                 var prunedVersion = logsRepository.logVersionsRange().to();
                 pruneLock.lock();
                 try {
