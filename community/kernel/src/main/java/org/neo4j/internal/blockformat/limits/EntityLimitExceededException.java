@@ -23,6 +23,7 @@ import org.neo4j.common.EntityType;
 import org.neo4j.gqlstatus.ErrorGqlStatusObject;
 import org.neo4j.gqlstatus.ErrorGqlStatusObjectImplementation;
 import org.neo4j.gqlstatus.GqlException;
+import org.neo4j.gqlstatus.GqlParams;
 import org.neo4j.gqlstatus.GqlStatusInfoCodes;
 import org.neo4j.kernel.api.exceptions.Status;
 
@@ -37,13 +38,13 @@ public final class EntityLimitExceededException extends GqlException implements 
                     case NODE -> "node";
                     case RELATIONSHIP -> "relationship";
                 };
-        // TODO followup with a new better GQL code
-        ErrorGqlStatusObject gql = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_2DN01)
+        ErrorGqlStatusObject gql = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_2DN08)
+                .withParam(GqlParams.NumberParam.upper, max)
+                .withParam(GqlParams.StringParam.entityType, typeName)
+                .withParam(GqlParams.StringParam.entityType, typeName)
                 .build();
         return new EntityLimitExceededException(
-                gql,
-                "The transaction makes the database exceed the Community Edition limit of %d %ss. Delete some %ss and try again or upgrade to Enterprise Edition."
-                        .formatted(max, typeName, typeName));
+                gql, GqlStatusInfoCodes.STATUS_2DN08.getMessage(new Object[] {max, typeName, typeName}));
     }
 
     @Override

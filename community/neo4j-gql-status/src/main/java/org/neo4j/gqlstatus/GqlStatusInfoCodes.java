@@ -1587,6 +1587,15 @@ public enum GqlStatusInfoCodes implements GqlStatusInfo {
             "Unable to commit transaction because it still have non-closed inner transactions.",
             "inner transactions still open",
             ErrorClassification.CLIENT_ERROR),
+    STATUS_2DN08(
+            "Failed to commit transaction. The transaction exceeds the Community Edition limit of { %s } { %s }s. Delete some { %s }s and try again, or upgrade to Enterprise Edition.",
+            new GqlParams.GqlParam[] {
+                new NonSensitiveGqlParam(GqlParams.NumberParam.upper, List.of(NON_SENSITIVE_NUMBER)),
+                new NonSensitiveGqlParam(GqlParams.StringParam.entityType, List.of(SCHEMA)),
+                new NonSensitiveGqlParam(GqlParams.StringParam.entityType, List.of(SCHEMA))
+            },
+            "entity limit exceeded",
+            ErrorClassification.CLIENT_ERROR),
     STATUS_40000("", "", ErrorClassification.UNKNOWN),
     STATUS_40003("", "statement completion unknown", ErrorClassification.UNKNOWN),
     STATUS_40N01(
