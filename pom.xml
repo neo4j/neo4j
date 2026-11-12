@@ -169,6 +169,8 @@
     <lz4.version>1.12.0</lz4.version>
     <maven.build.timestamp.format>yyMMddHHmmssSSS</maven.build.timestamp.format>
     <maven.compiler.release>${vm.target.version}</maven.compiler.release>
+    <!-- dependency.analyze.skip affects dependency:analyze-only when run from CLI -->
+    <mdep.analyze.skip>${dependency.analyze.skip}</mdep.analyze.skip>
     <metrics.version>4.2.40</metrics.version>
     <!--
       It is strongly preferred that a module should NOT contain both Java and Scala sources.
@@ -2078,9 +2080,6 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-dependency-plugin</artifactId>
-        <configuration>
-          <skip>${dependency.analyze.skip}</skip>
-        </configuration>
         <executions>
           <!--
             Dependency analysis, fail on warnings if `dependency.analyze.failOnWarning` is true.
@@ -2097,6 +2096,7 @@
               <goal>analyze-only</goal>
             </goals>
             <configuration>
+              <skip>${dependency.analyze.skip}</skip>
               <failOnWarning>${dependency.analyze.failOnWarning}</failOnWarning>
 
               <!--

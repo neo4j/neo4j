@@ -107,7 +107,6 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-dependency-plugin</artifactId>
         <configuration>
-          <skip>false</skip>
           <artifactItems>
             <artifactItem>
               <groupId>org.neo4j.build</groupId>
