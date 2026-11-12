@@ -1684,42 +1684,44 @@ class AdministrationCommandTest extends CypherFunSuite with AstConstructionTestS
         }
       }
 
-      // e.g. FOR (n) WHERE n.prop1 IN [1, [2]]
+      // e.g. FOR (n) WHERE n.prop1 IN [1, [2]] or n.prop1 IN [1, {a: 2}]
       testVersions(
-        s"property rules using WHERE syntax with property IN List of literal value and non literal value should fail semantic checking($qualifierDescription)"
+        s"property rules using WHERE syntax with property IN List containing a list or map should fail semantic checking($qualifierDescription)"
       ) { version =>
         val expressionStringifier = ExpressionStringifier()
-        val expression =
-          In(
-            prop(varFor("n"), "prop1"),
-            listOf(literalInt(1), listOfString("stringValue"))
-          )(p) // n.prop IN [1, ['stringValue']]
+        Seq(
+          (listOfString("stringValue"), "[\"stringValue\"]"),
+          (mapOfInt("a" -> 2), "{a: 2}")
+        ).foreach { case (nested, element) =>
+          val expression = In(prop(varFor("n"), "prop1"), listOf(literalInt(1), nested))(p)
 
-        val privilege = GrantPrivilege(
-          GraphPrivilege(TraverseAction, HomeGraphScope()(p))(p),
-          false,
-          None,
-          qualifierFn(Some(varFor("n", p)), expression),
-          Seq(literalString("role1"))
-        )(p)
+          withClue(expressionStringifier(expression)) {
+            val privilege = GrantPrivilege(
+              GraphPrivilege(TraverseAction, HomeGraphScope()(p))(p),
+              false,
+              None,
+              qualifierFn(Some(varFor("n", p)), expression),
+              Seq(literalString("role1"))
+            )(p)
 
-        val result = privilege.semanticCheck.run(initialStateWithFeatureFlags, versionedSemanticContext(version))
-        result.errors.size shouldBe 1
-        result.errors.head.msg shouldBe "Failed to administer property rule. " +
-          s"The expression: `${expressionStringifier(expression)}` is not supported. " +
-          "All elements in a list must be literals of the same type for property-based access control."
-        result.errors.head.gqlStatusObject should be(
-          gqlStatus(
-            GqlStatusInfoCodes.STATUS_22NA0,
-            "error: data exception - invalid property-based access control rule. Failed to administer property rule."
-          )
-            .withCause(
-              GqlStatusInfoCodes.STATUS_22NAB,
-              "error: data exception - mixed type list for property-based access control rule. " +
-                s"The expression '${expressionStringifier(expression)}' is not supported. " +
-                "All elements in a list must be literals of the same type for property-based access control."
+            val result = privilege.semanticCheck.run(initialStateWithFeatureFlags, versionedSemanticContext(version))
+            result.errors.size shouldBe 1
+            result.errors.head.msg shouldBe "Failed to administer property rule. " +
+              s"The expression: `${expressionStringifier(expression)}` is not supported. " +
+              s"A list element must not be a list or map for property-based access control, but found `$element`."
+            result.errors.head.gqlStatusObject should be(
+              gqlStatus(
+                GqlStatusInfoCodes.STATUS_22NA0,
+                "error: data exception - invalid property-based access control rule. Failed to administer property rule."
+              )
+                .withCause(
+                  GqlStatusInfoCodes.STATUS_22N27,
+                  s"error: data exception - invalid entity type. Invalid input '$element' for a list element in a property-based access control rule. " +
+                    "Expected to be BOOLEAN, STRING, INTEGER, FLOAT, DATE, LOCAL TIME, ZONED TIME, LOCAL DATETIME, ZONED DATETIME, DURATION or POINT."
+                )
             )
-        )
+          }
+        }
       }
 
       // e.g. FOR (n) WHERE 1 IN n.prop1 — a scalar tested for membership in a list-valued property

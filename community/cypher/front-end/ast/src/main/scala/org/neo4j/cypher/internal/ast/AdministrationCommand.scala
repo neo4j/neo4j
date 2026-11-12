@@ -1819,13 +1819,19 @@ sealed abstract class PrivilegeCommand(
       }
     }
 
+    // A nested list or map is reported as such, like a list parameter holding one, rather than as a mixed list
     def checkTypesInList(listLiteral: ListLiteral): SemanticCheck =
-      if (
-        listLiteral.expressions.forall {
-          checkScalarExpression(_) == SemanticCheck.success
-        }
-      ) SemanticCheck.success
-      else error(SemanticError.mixedListInPBAC(stringifyExpression, expression.position))
+      listLiteral.expressions.collectFirst { case e @ (_: ListLiteral | _: MapExpression) => e } match {
+        case Some(collection) =>
+          error(SemanticError.collectionInListInPBAC(
+            stringifyExpression,
+            ExpressionStringifier.apply(_.asCanonicalStringVal).apply(collection),
+            expression.position
+          ))
+        case None if listLiteral.expressions.forall(checkScalarExpression(_) == SemanticCheck.success) =>
+          SemanticCheck.success
+        case None => error(SemanticError.mixedListInPBAC(stringifyExpression, expression.position))
+      }
 
     val unwrappedExpression = expression match {
       case Not(e: BooleanExpression) => e

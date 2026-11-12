@@ -184,32 +184,55 @@ public class ParameterWrongTypeException extends Neo4jException {
                 gql, String.format("Only %s values are accepted as password, got: %s", expectedType, inputType));
     }
 
-    public static ParameterWrongTypeException expectedParameterToBeLiteral(
+    /**
+     * The value types a property-based access control rule can compare against, as named in 22N27 errors. Shared by the
+     * parameter and list literal errors so that they report the same types.
+     */
+    public static final List<String> PROPERTY_RULE_SCALAR_TYPES = List.of(
+            "BOOLEAN",
+            "STRING",
+            "INTEGER",
+            "FLOAT",
+            "DATE",
+            "LOCAL TIME",
+            "ZONED TIME",
+            "LOCAL DATETIME",
+            "ZONED DATETIME",
+            "DURATION",
+            "POINT");
+
+    /** A parameter standing for one value of a property-based access control rule, which must be a scalar. */
+    public static ParameterWrongTypeException expectedParameterToBeSingleScalarValue(
             String paramName, String input, String prettifiedInput) {
-        var gql = getGql22G03_22N27(
+        return propertyRuleParameterError(
+                paramName,
+                input,
                 prettifiedInput,
-                GqlParams.StringParam.param.process(paramName),
-                List.of(
-                        "BOOLEAN",
-                        "STRING",
-                        "INTEGER",
-                        "FLOAT",
-                        "DATE",
-                        "LOCAL TIME",
-                        "ZONED TIME",
-                        "DURATION",
-                        "POINT",
-                        "LIST<BOOLEAN>",
-                        "LIST<STRING>",
-                        "LIST<INTEGER>",
-                        "LIST<FLOAT>",
-                        "LIST<DATE>",
-                        "LIST<LOCAL TIME>",
-                        "LIST<ZONED TIME>",
-                        "LIST<DURATION>",
-                        "LIST<POINT>"));
-        return new ParameterWrongTypeException(
-                gql, String.format("Expected parameter $%s to be a single literal value but was %s", paramName, input));
+                PROPERTY_RULE_SCALAR_TYPES,
+                "Expected parameter $%s to be a single scalar value for property-based access control, but was %s");
+    }
+
+    /** A parameter standing for a list in a property-based access control rule, whose elements must all be scalars. */
+    public static ParameterWrongTypeException expectedParameterToBeListOfScalarValues(
+            String paramName, String input, String prettifiedInput) {
+        return propertyRuleParameterError(
+                paramName,
+                input,
+                prettifiedInput,
+                PROPERTY_RULE_SCALAR_TYPES.stream()
+                        .map(type -> "LIST<" + type + ">")
+                        .toList(),
+                "Expected parameter $%s to be a list of scalar values for property-based access control, but was %s");
+    }
+
+    private static ParameterWrongTypeException propertyRuleParameterError(
+            String paramName,
+            String input,
+            String prettifiedInput,
+            List<String> expectedTypes,
+            String messageTemplate) {
+        var gql = getGql22G03_22N27(prettifiedInput, GqlParams.StringParam.param.process(paramName), expectedTypes);
+        return new ParameterWrongTypeException(gql, String.format(messageTemplate, paramName, input));
     }
 
     public static ParameterWrongTypeException parameterWrongType(

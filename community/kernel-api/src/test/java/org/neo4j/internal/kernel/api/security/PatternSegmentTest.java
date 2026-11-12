@@ -24,11 +24,15 @@ import static org.junit.jupiter.params.provider.Arguments.of;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.neo4j.graphdb.spatial.Point;
+import org.neo4j.values.storable.CoordinateReferenceSystem;
+import org.neo4j.values.storable.DurationValue;
 import org.neo4j.values.storable.Value;
 import org.neo4j.values.storable.Values;
 
@@ -62,6 +66,13 @@ public class PatternSegmentTest {
             of(Values.charArray(new char[] {'a', '\''}), "['a', '\\'']"),
             of(Values.stringArray(new String[0]), "[]"),
             of(Values.intArray(new int[] {1, 2}), "[1, 2]"),
+            of(
+                    Values.dateArray(new LocalDate[] {LocalDate.of(2020, 1, 1), LocalDate.of(2021, 1, 1)}),
+                    "[date('2020-01-01'), date('2021-01-01')]"),
+            of(Values.durationArray(new DurationValue[] {DurationValue.duration(0, 1, 0, 0)}), "[duration('P1D')]"),
+            of(
+                    Values.pointArray(new Point[] {Values.pointValue(CoordinateReferenceSystem.CARTESIAN, 1.0, 2.0)}),
+                    "[point({x: 1.0, y: 2.0, crs: 'cartesian'})]"),
         };
     }
 

@@ -35,6 +35,7 @@ import org.neo4j.cypher.internal.util.FunctionName
 import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.ProcedureName
 import org.neo4j.cypher.internal.util.symbols.CypherType
+import org.neo4j.exceptions.ParameterWrongTypeException
 import org.neo4j.gqlstatus.ErrorGqlStatusObject
 import org.neo4j.gqlstatus.ErrorGqlStatusObjectImplementation
 import org.neo4j.gqlstatus.GqlHelper
@@ -137,6 +138,25 @@ object SemanticError {
 
     val legacyMsg =
       s"Failed to administer property rule. The expression: `$expression` is not supported. All elements in a list must be literals of the same type for property-based access control."
+    SemanticError(gql, legacyMsg, position)
+
+  }
+
+  // A list or map literal inside a list. Uses the same 22N27 cause as a list parameter holding a list or map.
+  def collectionInListInPBAC(expression: String, element: String, position: InputPosition): SemanticError = {
+
+    val gql = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22NA0)
+      .atPosition(position.offset, position.line, position.column)
+      .withCause(ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22N27)
+        .withParam(GqlParams.StringParam.input, element)
+        .withParam(GqlParams.StringParam.context, "a list element in a property-based access control rule")
+        .withParam(GqlParams.ListParam.valueTypeList, ParameterWrongTypeException.PROPERTY_RULE_SCALAR_TYPES)
+        .withParam(GqlParams.StringParam.hint, "")
+        .atPosition(position.offset, position.line, position.column)
+        .build()).build()
+
+    val legacyMsg =
+      s"Failed to administer property rule. The expression: `$expression` is not supported. A list element must not be a list or map for property-based access control, but found `$element`."
     SemanticError(gql, legacyMsg, position)
 
   }

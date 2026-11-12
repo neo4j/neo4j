@@ -21,6 +21,7 @@ package org.neo4j.values.utils;
 
 import org.neo4j.values.AnyValue;
 import org.neo4j.values.storable.NoValue;
+import org.neo4j.values.storable.Value;
 import org.neo4j.values.storable.ValueGroup;
 import org.neo4j.values.virtual.ListValue;
 
@@ -35,6 +36,7 @@ public final class PropertyRuleValueValidation {
 
     public enum ListValidity {
         VALID,
+        NOT_STORABLE,
         CONTAINS_NULL,
         CONTAINS_NAN,
         MIXED_TYPES
@@ -42,16 +44,22 @@ public final class PropertyRuleValueValidation {
 
     /**
      * Validates the elements of a list intended for use in a property-based access control rule. A valid list contains
-     * no nulls, no NaN values, and is homogeneous in its value group.
+     * only storable values (no nested lists or maps), no nulls, no NaN values, and is homogeneous in its value group.
      */
     public static ListValidity validateListElements(ListValue list) {
-        // NULL takes precedence over NaN, which takes precedence over mixed types, regardless of element order
+        // A non-storable element takes precedence over NULL, which takes precedence over NaN, which takes precedence
+        // over mixed types, regardless of element order
+        boolean containsNull = false;
         boolean containsNaN = false;
         boolean mixedTypes = false;
         ValueGroup group = null;
         for (AnyValue value : list.asArray()) {
+            if (!(value instanceof Value)) {
+                return ListValidity.NOT_STORABLE;
+            }
             if (value instanceof NoValue) {
-                return ListValidity.CONTAINS_NULL;
+                containsNull = true;
+                continue;
             }
             containsNaN |= AnyValue.isNaN(value);
             ValueGroup valueGroup = value.valueRepresentation().valueGroup();
@@ -62,6 +70,9 @@ public final class PropertyRuleValueValidation {
             }
         }
 
+        if (containsNull) {
+            return ListValidity.CONTAINS_NULL;
+        }
         if (containsNaN) {
             return ListValidity.CONTAINS_NAN;
         }

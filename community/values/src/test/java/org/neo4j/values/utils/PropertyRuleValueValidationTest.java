@@ -27,6 +27,7 @@ import static org.neo4j.values.storable.Values.intValue;
 import static org.neo4j.values.storable.Values.stringValue;
 
 import org.junit.jupiter.api.Test;
+import org.neo4j.values.AnyValue;
 import org.neo4j.values.utils.PropertyRuleValueValidation.ListValidity;
 import org.neo4j.values.virtual.VirtualValues;
 
@@ -95,5 +96,29 @@ class PropertyRuleValueValidationTest {
                 ListValidity.CONTAINS_NAN,
                 PropertyRuleValueValidation.validateListElements(
                         VirtualValues.list(stringValue("a"), doubleValue(Double.NaN))));
+    }
+
+    @Test
+    void nestedListIsNotStorable() {
+        assertEquals(
+                ListValidity.NOT_STORABLE,
+                PropertyRuleValueValidation.validateListElements(
+                        VirtualValues.list(VirtualValues.list(intValue(1)), VirtualValues.list(intValue(2)))));
+    }
+
+    @Test
+    void mapIsNotStorable() {
+        assertEquals(
+                ListValidity.NOT_STORABLE,
+                PropertyRuleValueValidation.validateListElements(VirtualValues.list(
+                        stringValue("a"), VirtualValues.map(new String[] {"k"}, new AnyValue[] {stringValue("v")}))));
+    }
+
+    @Test
+    void notStorableTakesPrecedenceOverNull() {
+        assertEquals(
+                ListValidity.NOT_STORABLE,
+                PropertyRuleValueValidation.validateListElements(
+                        VirtualValues.list(NO_VALUE, VirtualValues.list(intValue(1)))));
     }
 }

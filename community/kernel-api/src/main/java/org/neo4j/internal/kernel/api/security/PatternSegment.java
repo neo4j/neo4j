@@ -24,12 +24,16 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.neo4j.internal.helpers.NameUtil;
 import org.neo4j.util.Preconditions;
+import org.neo4j.values.storable.ArrayValue;
 import org.neo4j.values.storable.DateTimeValue;
 import org.neo4j.values.storable.DateValue;
+import org.neo4j.values.storable.DurationArray;
 import org.neo4j.values.storable.DurationValue;
 import org.neo4j.values.storable.LocalDateTimeValue;
 import org.neo4j.values.storable.LocalTimeValue;
+import org.neo4j.values.storable.PointArray;
 import org.neo4j.values.storable.PointValue;
+import org.neo4j.values.storable.TemporalArray;
 import org.neo4j.values.storable.TextArray;
 import org.neo4j.values.storable.TextValue;
 import org.neo4j.values.storable.TimeValue;
@@ -57,11 +61,13 @@ public interface PatternSegment extends Segment {
                 // StringValue.prettyPrint() wraps the raw value in quotes without escaping; render as a
                 // Cypher string literal that round-trips through the parser instead
                 prettyPrintedValue = "'" + NameUtil.escapeSingleQuotes(textValue.stringValue()) + "'";
-            case TextArray textArray ->
-                // TextArray.prettyPrint() delegates to the same unescaped element rendering
-                prettyPrintedValue = IntStream.range(0, textArray.intSize())
-                        .mapToObj(i -> prettyPrintValue((Value) textArray.value(i)))
-                        .collect(Collectors.joining(", ", "[", "]"));
+            // TextArray.prettyPrint() delegates to the same unescaped element rendering, and the temporal and
+            // point arrays print bare values (e.g. [2020-01-01]) that do not parse; render each element as the
+            // single value would be rendered instead
+            case TextArray textArray -> prettyPrintedValue = prettyPrintElements(textArray);
+            case TemporalArray<?> temporalArray -> prettyPrintedValue = prettyPrintElements(temporalArray);
+            case DurationArray durationArray -> prettyPrintedValue = prettyPrintElements(durationArray);
+            case PointArray pointArray -> prettyPrintedValue = prettyPrintElements(pointArray);
             case DateValue ignored -> method = "date";
             case LocalDateTimeValue ignored -> method = "localdatetime";
             case DateTimeValue ignored -> method = "datetime";
@@ -72,6 +78,12 @@ public interface PatternSegment extends Segment {
             default -> {}
         }
         return method == null ? prettyPrintedValue : String.format("%s('%s')", method, prettyPrintedValue);
+    }
+
+    private String prettyPrintElements(ArrayValue array) {
+        return IntStream.range(0, array.intSize())
+                .mapToObj(i -> prettyPrintValue((Value) array.value(i)))
+                .collect(Collectors.joining(", ", "[", "]"));
     }
 
     PropertyRule buildPropertyRule(int securityProperty);
