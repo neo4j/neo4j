@@ -20,7 +20,6 @@
 package org.neo4j.wal.enveloped;
 
 import java.time.Clock;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.neo4j.configuration.DatabaseConfig;
 import org.neo4j.kernel.KernelVersion;
 import org.neo4j.storageengine.api.StoreId;
@@ -29,8 +28,6 @@ import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
 
 public class BaseLogHeaderFactory implements LogHeaderFactory {
-    // Once the store identifier is set or used for a log, then it cannot be changed.
-    private final AtomicBoolean storeIdentifierFinalized = new AtomicBoolean(false);
     private final DatabaseConfig config;
     private volatile KernelVersion currentAppendedDatabaseVersion;
     private volatile StoreIdentifier storeIdentifier;
@@ -74,7 +71,6 @@ public class BaseLogHeaderFactory implements LogHeaderFactory {
             int segmentSize,
             long preFileTerm,
             long preFileMaxTxId) {
-        storeIdentifierFinalized.set(true);
         KernelVersion version = getCurrentDatabaseVersion();
         LogFormat logFormat = logFormat();
         return logFormat.newHeader(
@@ -96,17 +92,7 @@ public class BaseLogHeaderFactory implements LogHeaderFactory {
 
     @Override
     public void setStoreIdentifier(StoreIdentifier storeIdentifier) {
-        if (storeIdentifierFinalized.compareAndSet(false, true)) {
-            this.storeIdentifier = storeIdentifier;
-        } else if (!storeIdentifier.equals(this.storeIdentifier)) {
-            throw new IllegalStateException(
-                    "Store identifier can not be changed current:" + this.storeIdentifier + " new:" + storeIdentifier);
-        }
-    }
-
-    @Override
-    public void allowStoreIdentifierChange() {
-        storeIdentifierFinalized.set(false);
+        this.storeIdentifier = storeIdentifier;
     }
 
     public KernelVersion getCurrentDatabaseVersion() {

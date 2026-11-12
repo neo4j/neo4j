@@ -36,6 +36,7 @@ import org.neo4j.kernel.lifecycle.LifeSupport;
 import org.neo4j.kernel.lifecycle.LifecycleAdapter;
 import org.neo4j.storageengine.api.LogMetadataProvider;
 import org.neo4j.storageengine.api.LogMetadataProviderImpl;
+import org.neo4j.storageengine.api.StoreIdentifier;
 import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogForceEvents;
 import org.neo4j.wal.LogFormatVersionProvider;
@@ -483,7 +484,14 @@ public class MergedLogWALService extends LifecycleAdapter implements WALService 
         }
 
         @Override
-        public void skip(long index, int checksum, int offset, long term, long maxTxId, KernelVersion kernelVersion) {
+        public void skip(
+                long index,
+                int checksum,
+                int offset,
+                long term,
+                long maxTxId,
+                KernelVersion kernelVersion,
+                StoreIdentifier storeIdentifier) {
             throw raftOwned();
         }
 
@@ -498,7 +506,7 @@ public class MergedLogWALService extends LifecycleAdapter implements WALService 
         }
 
         @Override
-        public long resetWriteChannelToLatestIndex(boolean allowStoreIdentifierChange) {
+        public long resetWriteChannelToLatestIndex() {
             throw raftOwned();
         }
 

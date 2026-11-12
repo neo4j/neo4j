@@ -39,6 +39,7 @@ import org.neo4j.test.utils.TestDirectory;
 import org.neo4j.wal.StoreChannelNativeAccessor;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.pruning.LogPruneThreshold;
 import org.neo4j.wal.pruning.ThresholdFactory;
 
@@ -93,8 +94,16 @@ class LogFileBinarySearchTest {
         var baseFolder = testDirectory.directory("logsFolder");
         walService = new EnvelopedWALService(
                 new LogsRepository(fs, new SequentialFileNameHelper(baseFolder, baseFileName)),
-                (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm, preFileMaxTxId) ->
-                        LOG_FORMAT.newHeader(
+                new LogHeaderFactory() {
+                    @Override
+                    public LogHeader createLogHeader(
+                            long fileVersion,
+                            long preFileIndex,
+                            int preFileChecksum,
+                            int segmentSize,
+                            long lastTerm,
+                            long preFileMaxTxId) {
+                        return LOG_FORMAT.newHeader(
                                 fileVersion,
                                 preFileIndex,
                                 lastTerm,
@@ -103,7 +112,15 @@ class LogFileBinarySearchTest {
                                 preFileChecksum,
                                 KernelVersion.GLORIOUS_FUTURE,
                                 UNSPECIFIED_CREATION_TIME,
-                                preFileMaxTxId),
+                                preFileMaxTxId);
+                    }
+
+                    @Override
+                    public void setStoreIdentifier(StoreIdentifier storeIdentifier) {}
+
+                    @Override
+                    public void setVersion(KernelVersion kernelVersion) {}
+                },
                 segmentBlockSize,
                 writeBufferedBlocks,
                 totalSegments,

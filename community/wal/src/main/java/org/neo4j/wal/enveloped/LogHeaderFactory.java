@@ -27,10 +27,24 @@ import org.neo4j.wal.entry.LogHeader;
 public interface LogHeaderFactory {
 
     // intended for cases when only reading the log
-    LogHeaderFactory THROWING_FACTORY =
-            (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm, preFileMaxTxId) -> {
-                throw new IllegalStateException("Cannot create log header");
-            };
+    LogHeaderFactory THROWING_FACTORY = new LogHeaderFactory() {
+        @Override
+        public LogHeader createLogHeader(
+                long fileVersion,
+                long preFileIndex,
+                int preFileChecksum,
+                int segmentSize,
+                long preFileTerm,
+                long preFileMaxTxId) {
+            throw new IllegalStateException("Cannot create log header");
+        }
+
+        @Override
+        public void setStoreIdentifier(StoreIdentifier storeIdentifier) {}
+
+        @Override
+        public void setVersion(KernelVersion kernelVersion) {}
+    };
 
     LogHeader createLogHeader(
             long fileVersion,
@@ -44,10 +58,7 @@ public interface LogHeaderFactory {
         return LogFormat.V11;
     }
 
-    // When starting, if we have logs we will replace the store identifier if one exists.
-    default void setStoreIdentifier(StoreIdentifier storeIdentifier) {}
+    void setStoreIdentifier(StoreIdentifier storeIdentifier);
 
-    default void setVersion(KernelVersion kernelVersion) {}
-
-    default void allowStoreIdentifierChange() {}
+    void setVersion(KernelVersion kernelVersion);
 }

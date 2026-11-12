@@ -89,6 +89,7 @@ import org.neo4j.wal.LogTracers;
 import org.neo4j.wal.StoreChannelNativeAccessor;
 import org.neo4j.wal.entry.LogFormat;
 import org.neo4j.wal.entry.LogHeader;
+import org.neo4j.wal.entry.LogHeaderReader;
 import org.neo4j.wal.enveloped.LogEnvelopeHeader.EnvelopeType;
 import org.neo4j.wal.pruning.ThresholdFactory;
 import org.neo4j.wal.rotation.LogRotateEvent;
@@ -102,6 +103,8 @@ class EnvelopedLogFilesTest {
     RandomSupport randomSupport;
 
     private static final String EIGHT_BYTES_MESSAGE = "message!";
+    private static final StoreIdentifier STORE_IDENTIFIER = StoreIdentifier.newStoreIdentifier(12345);
+    private static final StoreIdentifier OTHER_STORE_IDENTIFIER = StoreIdentifier.newStoreIdentifier(54321);
     public static final int writeBufferedBlocks = 2;
     private final int segmentBlockSize = 256;
     private final int totalSegments = 3;
@@ -188,10 +191,7 @@ class EnvelopedLogFilesTest {
         mirroringRepository = new LogsRepository(fileSystem, filesHelper);
         memoryTracker = new LocalMemoryTracker();
         logHeaderFactory = new BaseLogHeaderFactory(
-                new DatabaseConfig(DatabaseConfig.defaults()),
-                kernelVersion,
-                StoreIdentifier.newStoreIdentifier(12345),
-                clock);
+                new DatabaseConfig(DatabaseConfig.defaults()), kernelVersion, STORE_IDENTIFIER, clock);
         envelopedLogFiles = new EnvelopedLogFiles(
                 mirroringRepository,
                 logHeaderFactory,
@@ -1139,7 +1139,7 @@ class EnvelopedLogFilesTest {
         // when
         try (var firstReader = registerExternalReader(BASE_VERSION);
                 var lastReader = registerExternalReader(BASE_VERSION + 1)) {
-            envelopedLogFiles.getLogFile().skip(10, 0, 0, 0, 0, LATEST_KERNEL_VERSION);
+            envelopedLogFiles.getLogFile().skip(10, 0, 0, 0, 0, LATEST_KERNEL_VERSION, STORE_IDENTIFIER);
 
             // then
             assertThat(mirroringRepository.logVersions(false)).containsExactly(BASE_VERSION + 2);
@@ -1600,7 +1600,9 @@ class EnvelopedLogFilesTest {
         envelopedLogFiles.initialise();
 
         // simulated a joining member by skipping and writing the same entry
-        envelopedLogFiles.getLogFile().skip(1, entryChecksums[1], offset, -1, UNKNOWN_TX_ID, LATEST_KERNEL_VERSION);
+        envelopedLogFiles
+                .getLogFile()
+                .skip(1, entryChecksums[1], offset, -1, UNKNOWN_TX_ID, LATEST_KERNEL_VERSION, STORE_IDENTIFIER);
         writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
         writeData(writeChannel, messageThree);
         writeChannel.prepareForFlush().flush();
@@ -3088,7 +3090,7 @@ class EnvelopedLogFilesTest {
         writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
         writeChannel.prepareForFlush().flush();
 
-        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID, LATEST_KERNEL_VERSION);
+        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID, LATEST_KERNEL_VERSION, STORE_IDENTIFIER);
         envelopedLogFiles.close();
 
         assertThat(memoryTracker.estimatedHeapMemory()).isZero();
@@ -3100,7 +3102,9 @@ class EnvelopedLogFilesTest {
         envelopedLogFiles.initialise();
         assertThat(oldestHeaderKernelVersion()).isEqualTo(LATEST_KERNEL_VERSION);
 
-        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID, KernelVersion.GLORIOUS_FUTURE);
+        envelopedLogFiles
+                .getLogFile()
+                .skip(10, 1234, 0, -1, UNKNOWN_TX_ID, KernelVersion.GLORIOUS_FUTURE, STORE_IDENTIFIER);
 
         assertThat(oldestHeaderKernelVersion()).isEqualTo(KernelVersion.GLORIOUS_FUTURE);
         assertThat(logHeaderFactory.getCurrentDatabaseVersion()).isEqualTo(KernelVersion.GLORIOUS_FUTURE);
@@ -3115,7 +3119,9 @@ class EnvelopedLogFilesTest {
         writeChannel.prepareForFlush().flush();
         long appendedIndex = writeChannel.currentIndex();
 
-        envelopedLogFiles.getLogFile().skip(appendedIndex, 1234, 0, -1, UNKNOWN_TX_ID, KernelVersion.GLORIOUS_FUTURE);
+        envelopedLogFiles
+                .getLogFile()
+                .skip(appendedIndex, 1234, 0, -1, UNKNOWN_TX_ID, KernelVersion.GLORIOUS_FUTURE, STORE_IDENTIFIER);
 
         assertThat(envelopedLogFiles.getLogFile().currentWriteChannel().currentIndex())
                 .isEqualTo(appendedIndex);
@@ -3132,7 +3138,8 @@ class EnvelopedLogFilesTest {
         long appendedIndex = writeChannel.currentIndex();
         long newestFileBefore = mirroringRepository.logVersionsRange().to();
 
-        assertThatThrownBy(() -> envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID, null))
+        assertThatThrownBy(() ->
+                        envelopedLogFiles.getLogFile().skip(10, 1234, 0, -1, UNKNOWN_TX_ID, null, STORE_IDENTIFIER))
                 .isInstanceOf(NullPointerException.class);
 
         assertThat(mirroringRepository.logVersionsRange().to()).isEqualTo(newestFileBefore);
@@ -3141,6 +3148,63 @@ class EnvelopedLogFilesTest {
         try (var readChannel = envelopedLogFiles.openReadChannel(appendedIndex)) {
             assertThat(readChannel).isNotNull();
         }
+    }
+
+    // The new file's header is written after the skip, so it shows whether the skip left the identifier behind.
+    @Test
+    void shouldWriteTheSkippedToStoreIdentifierIntoTheNewHeaderAndTheFilesAfterIt() throws IOException {
+        envelopedLogFiles.initialise();
+        assertThat(newestHeaderStoreIdentifier()).isEqualTo(STORE_IDENTIFIER);
+
+        envelopedLogFiles
+                .getLogFile()
+                .skip(10, 1234, 0, -1, UNKNOWN_TX_ID, LATEST_KERNEL_VERSION, OTHER_STORE_IDENTIFIER);
+        assertThat(newestHeaderStoreIdentifier()).isEqualTo(OTHER_STORE_IDENTIFIER);
+
+        envelopedLogFiles.getLogFile().forceRotate();
+        assertThat(newestHeaderStoreIdentifier()).isEqualTo(OTHER_STORE_IDENTIFIER);
+    }
+
+    @Test
+    void shouldKeepTheStoreIdentifierWhenSkippingToAnIndexTheLogAlreadyHas() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        writeChannel.prepareForFlush().flush();
+        long appendedIndex = writeChannel.currentIndex();
+
+        envelopedLogFiles
+                .getLogFile()
+                .skip(appendedIndex, 1234, 0, -1, UNKNOWN_TX_ID, LATEST_KERNEL_VERSION, OTHER_STORE_IDENTIFIER);
+        envelopedLogFiles.getLogFile().forceRotate();
+
+        assertThat(newestHeaderStoreIdentifier()).isEqualTo(STORE_IDENTIFIER);
+    }
+
+    @Test
+    void shouldRefuseToSkipWithoutAStoreIdentifierBeforeDeletingAnyFile() throws IOException {
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        writeChannel.prepareForFlush().flush();
+        long appendedIndex = writeChannel.currentIndex();
+        long newestFileBefore = mirroringRepository.logVersionsRange().to();
+
+        assertThatThrownBy(() -> envelopedLogFiles
+                        .getLogFile()
+                        .skip(10, 1234, 0, -1, UNKNOWN_TX_ID, LATEST_KERNEL_VERSION, null))
+                .isInstanceOf(NullPointerException.class);
+
+        assertThat(mirroringRepository.logVersionsRange().to()).isEqualTo(newestFileBefore);
+        try (var readChannel = envelopedLogFiles.openReadChannel(appendedIndex)) {
+            assertThat(readChannel).isNotNull();
+        }
+    }
+
+    private StoreIdentifier newestHeaderStoreIdentifier() throws IOException {
+        var newest = mirroringRepository.pathFor(
+                mirroringRepository.logVersionsRange().to());
+        return LogHeaderReader.readLogHeader(fs, newest, memoryTracker).getStoreIdentifier();
     }
 
     private KernelVersion oldestHeaderKernelVersion() throws IOException {
@@ -3181,13 +3245,34 @@ class EnvelopedLogFilesTest {
         writeChannel.prepareForFlush().flush();
 
         // when - as after a store copy has replaced the log files
-        var latestLogIndex = envelopedLogFiles.getLogFile().resetWriteChannelToLatestIndex(false);
+        var latestLogIndex = envelopedLogFiles.getLogFile().resetWriteChannelToLatestIndex();
 
         // then - the write channel continues from the end of the log
         assertThat(latestLogIndex).isEqualTo(2);
         writeData(envelopedLogFiles.getLogFile().currentWriteChannel(), data);
         assertThat(envelopedLogFiles.getLogFile().currentWriteChannel().currentIndex())
                 .isEqualTo(3);
+    }
+
+    @Test
+    void shouldAdoptTheReplacedLogsStoreIdentifierOnReset() throws IOException {
+        // given - log files of another store, as a store copy brings them
+        logHeaderFactory.setStoreIdentifier(OTHER_STORE_IDENTIFIER);
+        envelopedLogFiles.initialise();
+        var writeChannel = envelopedLogFiles.getLogFile().currentWriteChannel();
+        writeData(writeChannel, EIGHT_BYTES_MESSAGE.getBytes(StandardCharsets.UTF_8));
+        writeChannel.prepareForFlush().flush();
+        envelopedLogFiles.close();
+        recreateEnvelopedLogFiles(LatestVersions.LATEST_KERNEL_VERSION);
+        assertThat(newestHeaderStoreIdentifier()).isEqualTo(OTHER_STORE_IDENTIFIER);
+
+        // when
+        envelopedLogFiles.getLogFile().resetWriteChannelToLatestIndex();
+        envelopedLogFiles.getLogFile().forceRotate();
+
+        // then - the factory was bootstrapped with STORE_IDENTIFIER, so only the reset can carry OTHER into the new
+        // file
+        assertThat(newestHeaderStoreIdentifier()).isEqualTo(OTHER_STORE_IDENTIFIER);
     }
 
     @Test
@@ -3208,7 +3293,7 @@ class EnvelopedLogFilesTest {
         assertThat(mirroringRepository.isEmpty()).isTrue();
 
         // when
-        var latestLogIndex = envelopedLogFiles.getLogFile().resetWriteChannelToLatestIndex(true);
+        var latestLogIndex = envelopedLogFiles.getLogFile().resetWriteChannelToLatestIndex();
 
         // then - creating the first log file is left to whoever seeds the store
         assertThat(latestLogIndex).isEqualTo(-1);

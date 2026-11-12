@@ -54,6 +54,7 @@ import org.neo4j.kernel.KernelVersionProvider;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.memory.MemoryTracker;
+import org.neo4j.storageengine.api.StoreIdentifier;
 import org.neo4j.util.VisibleForTesting;
 import org.neo4j.wal.LogFile;
 import org.neo4j.wal.LogForceEvents;
@@ -939,11 +940,20 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
         }
 
         @Override
-        public void skip(long index, int checksum, int offset, long term, long maxTxId, KernelVersion kernelVersion)
+        public void skip(
+                long index,
+                int checksum,
+                int offset,
+                long term,
+                long maxTxId,
+                KernelVersion kernelVersion,
+                StoreIdentifier storeIdentifier)
                 throws IOException {
             requireNonNull(kernelVersion);
+            requireNonNull(storeIdentifier);
             if (index > appendingChannel.currentIndex()) {
                 logHeaderFactory.setVersion(kernelVersion);
+                logHeaderFactory.setStoreIdentifier(storeIdentifier);
                 var prunedVersion = logsRepository.logVersionsRange().to();
                 pruneLock.lock();
                 try {
@@ -997,16 +1007,7 @@ class EnvelopedLogFiles implements EnvelopeReadChannelProvider, AutoCloseable {
          * log files have been replaced by a store copy. This method should not be used if there's a
          * chance that the log is corrupt.
          */
-        public long resetWriteChannelToLatestIndex(boolean allowStoreIdentifierChange) throws IOException {
-            if (allowStoreIdentifierChange) {
-                // TODO MERGELOG: It would be nicer if we didn't have to make the header factory mutable. The
-                // alternative
-                //                is to create a completely different EnvelopedLogFiles object when there's a need to
-                //                replace the store with a different one. However, this requires replacing references to
-                //                EnvelopedLogFiles with some sort of holder/manager in many places, so is left to a
-                //                followup.
-                logHeaderFactory.allowStoreIdentifierChange();
-            }
+        public long resetWriteChannelToLatestIndex() throws IOException {
             long latestVersion = logsRepository.latestVersion();
             return latestVersion >= 0 ? recoverLogTail(latestVersion, false) : -1;
         }

@@ -54,6 +54,7 @@ import org.neo4j.wal.PhysicalLogVersionedStoreChannel;
 import org.neo4j.wal.StoreChannelNativeAccessor;
 import org.neo4j.wal.WALService;
 import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.entry.LogHeaderReader;
 import org.neo4j.wal.pruning.ThresholdFactory;
 
@@ -216,8 +217,16 @@ class EnvelopeLogRangeFuzzerIT {
         var baseFolder = testDirectory.directory("logsFolder");
         return new EnvelopedWALService(
                 new LogsRepository(fs, new SequentialFileNameHelper(baseFolder, baseFileName)),
-                (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm, previousMaxTxId) ->
-                        LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE)
+                new LogHeaderFactory() {
+                    @Override
+                    public LogHeader createLogHeader(
+                            long fileVersion,
+                            long preFileIndex,
+                            int preFileChecksum,
+                            int segmentSize,
+                            long lastTerm,
+                            long previousMaxTxId) {
+                        return LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE)
                                 .newHeader(
                                         fileVersion,
                                         preFileIndex,
@@ -228,7 +237,15 @@ class EnvelopeLogRangeFuzzerIT {
                                         preFileChecksum,
                                         KernelVersion.GLORIOUS_FUTURE,
                                         UNSPECIFIED_CREATION_TIME,
-                                        previousMaxTxId),
+                                        previousMaxTxId);
+                    }
+
+                    @Override
+                    public void setStoreIdentifier(StoreIdentifier storeIdentifier) {}
+
+                    @Override
+                    public void setVersion(KernelVersion kernelVersion) {}
+                },
                 SEGMENT_BLOCK_SIZE,
                 4,
                 8,

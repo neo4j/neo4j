@@ -53,6 +53,7 @@ import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
 import org.neo4j.wal.StoreChannelNativeAccessor;
 import org.neo4j.wal.entry.LogFormat;
+import org.neo4j.wal.entry.LogHeader;
 import org.neo4j.wal.pruning.ThresholdFactory;
 
 /**
@@ -222,8 +223,16 @@ public class EnvelopedConcurrentLogFilesBinarySearchIT {
         var filesHelper = new SequentialFileNameHelper(baseFolder, "raft.log");
         return new EnvelopedWALService(
                 new LogsRepository(fs, filesHelper),
-                (fileVersion, preFileIndex, preFileChecksum, segmentSize, lastTerm, preFileMaxTxId) ->
-                        LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE)
+                new LogHeaderFactory() {
+                    @Override
+                    public LogHeader createLogHeader(
+                            long fileVersion,
+                            long preFileIndex,
+                            int preFileChecksum,
+                            int segmentSize,
+                            long lastTerm,
+                            long preFileMaxTxId) {
+                        return LogFormat.fromKernelVersion(KernelVersion.GLORIOUS_FUTURE)
                                 .newHeader(
                                         fileVersion,
                                         preFileIndex,
@@ -233,7 +242,15 @@ public class EnvelopedConcurrentLogFilesBinarySearchIT {
                                         preFileChecksum,
                                         KernelVersion.GLORIOUS_FUTURE,
                                         UNSPECIFIED_CREATION_TIME,
-                                        preFileMaxTxId),
+                                        preFileMaxTxId);
+                    }
+
+                    @Override
+                    public void setStoreIdentifier(StoreIdentifier storeIdentifier) {}
+
+                    @Override
+                    public void setVersion(KernelVersion kernelVersion) {}
+                },
                 SEGMENT_BLOCK_SIZE,
                 WRITE_BUFFERED_BLOCKS,
                 TOTAL_SEGMENTS,

@@ -74,6 +74,7 @@ import org.neo4j.memory.MemoryTracker;
 import org.neo4j.monitoring.DatabaseHealth;
 import org.neo4j.storageengine.AppendIndexProvider;
 import org.neo4j.storageengine.api.LogVersionRepository;
+import org.neo4j.storageengine.api.StoreIdentifier;
 import org.neo4j.util.Preconditions;
 import org.neo4j.util.VisibleForTesting;
 import org.neo4j.wal.LogEntryCursor;
@@ -483,7 +484,14 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
     }
 
     @Override
-    public void skip(long index, int checksum, int offset, long term, long maxTxId, KernelVersion kernelVersion) {
+    public void skip(
+            long index,
+            int checksum,
+            int offset,
+            long term,
+            long maxTxId,
+            KernelVersion kernelVersion,
+            StoreIdentifier storeIdentifier) {
         throw new UnsupportedOperationException("Not for transaction log files");
     }
 
@@ -498,7 +506,7 @@ public class TransactionLogFile extends LifecycleAdapter implements LogFile {
     }
 
     @Override
-    public long resetWriteChannelToLatestIndex(boolean b) {
+    public long resetWriteChannelToLatestIndex() {
         throw new UnsupportedOperationException("Not for transaction log files");
     }
 
