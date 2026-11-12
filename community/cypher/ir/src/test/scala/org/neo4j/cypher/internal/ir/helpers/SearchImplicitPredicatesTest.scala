@@ -33,41 +33,80 @@ import org.scalatest.matchers.should.Matchers
 
 class SearchImplicitPredicatesTest extends AnyFunSuite with Matchers with AstConstructionTestSupport {
   private val embedding = PropertyKeyToken("embedding", PropertyKeyId(0))
+  private val title = PropertyKeyToken("title", PropertyKeyId(1))
+  private val plot = PropertyKeyToken("plot", PropertyKeyId(2))
+  private val script = PropertyKeyToken("script", PropertyKeyId(3))
+  private val notes = PropertyKeyToken("notes", PropertyKeyId(4))
   private val movie = LabelToken("Movie", LabelId(0))
   private val other = LabelToken("Other", LabelId(1))
   private val acted = RelationshipTypeToken("ACTED_IN", RelTypeId(1))
   private val directed = RelationshipTypeToken("DIRECTED", RelTypeId(0))
 
-  Seq[(String, Expression, Option[PropertyKeyToken], Seq[LabelToken], Boolean)](
-    ("single indexed label", hasLabels("n", "Movie"), Some(embedding), Seq(movie), true),
-    ("index label subset", hasLabels("n", "Movie"), Some(embedding), Seq(movie, other), false),
-    ("another binding", hasLabels("m", "Movie"), Some(embedding), Seq(movie), false),
-    ("embedding existence", isNotNull(prop("n", "embedding")), Some(embedding), Seq(movie), true),
-    ("another property", isNotNull(prop("n", "other")), Some(embedding), Seq(movie), false),
-    ("no guaranteed property", isNotNull(prop("n", "embedding")), None, Seq(movie), false),
-    ("a guaranteed OR branch", ors(hasLabels("n", "Movie"), isNotNull(prop("n", "other"))), None, Seq(movie), true),
+  Seq[(String, Expression, Seq[PropertyKeyToken], Seq[LabelToken], Boolean)](
+    ("single indexed label", hasLabels("n", "Movie"), Seq(embedding), Seq(movie), true),
+    ("index label subset", hasLabels("n", "Movie"), Seq(embedding), Seq(movie, other), false),
+    ("another binding", hasLabels("m", "Movie"), Seq(embedding), Seq(movie), false),
+    ("embedding existence", isNotNull(prop("n", "embedding")), Seq(embedding), Seq(movie), true),
+    ("another property", isNotNull(prop("n", "other")), Seq(embedding), Seq(movie), false),
+    ("no guaranteed property", isNotNull(prop("n", "embedding")), Seq.empty, Seq(movie), false),
+    (
+      "complete property disjunction",
+      ors(isNotNull(prop("n", "title")), isNotNull(prop("n", "plot"))),
+      Seq(title, plot),
+      Seq(movie),
+      true
+    ),
+    (
+      "superset property disjunction",
+      ors(isNotNull(prop("n", "title")), isNotNull(prop("n", "plot")), isNotNull(prop("n", "other"))),
+      Seq(title, plot),
+      Seq(movie),
+      true
+    ),
+    ("property subset", isNotNull(prop("n", "title")), Seq(title, plot), Seq(movie), false),
+    (
+      "property conjunction",
+      ands(isNotNull(prop("n", "title")), isNotNull(prop("n", "plot"))),
+      Seq(title, plot),
+      Seq(movie),
+      false
+    ),
+    (
+      "property disjunction with another binding",
+      ors(isNotNull(prop("n", "title")), isNotNull(prop("m", "plot"))),
+      Seq(title, plot),
+      Seq(movie),
+      false
+    ),
+    (
+      "a guaranteed OR branch",
+      ors(hasLabels("n", "Movie"), isNotNull(prop("n", "other"))),
+      Seq.empty,
+      Seq(movie),
+      true
+    ),
     (
       "complete label disjunction",
       ors(hasLabels("n", "Movie"), hasLabels("n", "Other")),
-      None,
+      Seq.empty,
       Seq(movie, other),
       true
     ),
     (
       "superset label disjunction",
       ors(hasLabels("n", "Movie"), hasLabels("n", "Other"), hasLabels("n", "Book")),
-      None,
+      Seq.empty,
       Seq(movie, other),
       true
     ),
-    ("combined label disjunction", hasAnyLabel("n", "Movie", "Other"), None, Seq(movie, other), true),
-    ("wildcard label", hasALabel("n"), None, Seq(movie, other), true),
-    ("label conjunction", ands(hasLabels("n", "Movie"), hasLabels("n", "Other")), None, Seq(movie, other), false),
-    ("additional excluded label", not(hasLabels("n", "Book")), None, Seq(movie), false),
-    ("dynamic label", hasDynamicLabels(varFor("n"), parameter("labels", CTAny)), None, Seq(movie), false)
-  ).foreach { case (name, predicate, property, labels, implied) =>
+    ("combined label disjunction", hasAnyLabel("n", "Movie", "Other"), Seq.empty, Seq(movie, other), true),
+    ("wildcard label", hasALabel("n"), Seq.empty, Seq(movie, other), true),
+    ("label conjunction", ands(hasLabels("n", "Movie"), hasLabels("n", "Other")), Seq.empty, Seq(movie, other), false),
+    ("additional excluded label", not(hasLabels("n", "Book")), Seq.empty, Seq(movie), false),
+    ("dynamic label", hasDynamicLabels(varFor("n"), parameter("labels", CTAny)), Seq.empty, Seq(movie), false)
+  ).foreach { case (name, predicate, properties, labels, implied) =>
     test(s"node SEARCH implication: $name") {
-      SearchImplicitPredicates.solvedNodePredicates(varFor("n"), property, labels, Set(predicate)) shouldEqual
+      SearchImplicitPredicates.solvedNodePredicates(varFor("n"), properties, labels, Set(predicate)) shouldEqual
         (if (implied) Set(predicate) else Set.empty)
     }
   }
@@ -77,11 +116,22 @@ class SearchImplicitPredicatesTest extends AnyFunSuite with Matchers with AstCon
       Set[Expression](hasTypes("r", "DIRECTED"), isNotNull(prop("r", "embedding")), isNotNull(prop("r", "other")))
     SearchImplicitPredicates.solvedRelationshipPredicates(
       varFor("r"),
-      Some(embedding),
+      Seq(embedding),
       Seq(directed),
       predicates
     ) shouldEqual
       Set(hasTypes("r", "DIRECTED"), isNotNull(prop("r", "embedding")))
+  }
+
+  test("multi-property relationship SEARCH guarantees the full IS NOT NULL disjunction, but not a single property") {
+    val disjunction = ors(isNotNull(prop("r", "script")), isNotNull(prop("r", "notes")))
+    val singleProperty = isNotNull(prop("r", "script"))
+    SearchImplicitPredicates.solvedRelationshipPredicates(
+      varFor("r"),
+      Seq(script, notes),
+      Seq(directed),
+      Set(disjunction, singleProperty)
+    ) shouldEqual Set(disjunction)
   }
 
   Seq[(String, Expression, Boolean)](
@@ -101,7 +151,7 @@ class SearchImplicitPredicatesTest extends AnyFunSuite with Matchers with AstCon
     test(s"relationship SEARCH implication: $name") {
       SearchImplicitPredicates.solvedRelationshipPredicates(
         varFor("r"),
-        None,
+        Seq.empty,
         Seq(directed, acted),
         Set(predicate)
       ) shouldEqual
@@ -117,7 +167,12 @@ class SearchImplicitPredicatesTest extends AnyFunSuite with Matchers with AstCon
     ("negated property predicate", not(isNotNull(prop("n", "other"))), false)
   ).foreach { case (name, predicate, implied) =>
     test(s"compound node SEARCH implication: $name") {
-      SearchImplicitPredicates.solvedNodePredicates(varFor("n"), None, Seq(movie, other), Set(predicate)) shouldEqual
+      SearchImplicitPredicates.solvedNodePredicates(
+        varFor("n"),
+        Seq.empty,
+        Seq(movie, other),
+        Set(predicate)
+      ) shouldEqual
         (if (implied) Set(predicate) else Set.empty)
     }
   }
@@ -126,7 +181,7 @@ class SearchImplicitPredicatesTest extends AnyFunSuite with Matchers with AstCon
     test(s"compound wildcard SEARCH implication for index labels ${labels.map(_.name).mkString("|")}") {
       val predicate = not(ands(hasALabel("n"), not(hasLabels("n", "Movie"))))
 
-      SearchImplicitPredicates.solvedNodePredicates(varFor("n"), None, labels, Set(predicate)) shouldEqual
+      SearchImplicitPredicates.solvedNodePredicates(varFor("n"), Seq.empty, labels, Set(predicate)) shouldEqual
         (if (implied) Set(predicate) else Set.empty)
     }
 
@@ -136,7 +191,7 @@ class SearchImplicitPredicatesTest extends AnyFunSuite with Matchers with AstCon
         equals(prop("n", "other"), literalInt(1))
       )
 
-      SearchImplicitPredicates.solvedNodePredicates(varFor("n"), Some(embedding), labels, Set(predicate)) shouldEqual
+      SearchImplicitPredicates.solvedNodePredicates(varFor("n"), Seq(embedding), labels, Set(predicate)) shouldEqual
         (if (implied) Set(predicate) else Set.empty)
     }
   }
@@ -145,7 +200,12 @@ class SearchImplicitPredicatesTest extends AnyFunSuite with Matchers with AstCon
     test(s"node proof limit with ${additionalNames + 3} distinct names") {
       val labels = (0 until additionalNames).map(i => hasLabels("n", s"Label$i"))
       val tautology = not(ands((Seq(hasLabels("n", "Book"), not(hasLabels("n", "Book"))) ++ labels)*))
-      SearchImplicitPredicates.solvedNodePredicates(varFor("n"), None, Seq(movie, other), Set(tautology)) shouldEqual
+      SearchImplicitPredicates.solvedNodePredicates(
+        varFor("n"),
+        Seq.empty,
+        Seq(movie, other),
+        Set(tautology)
+      ) shouldEqual
         (if (implied) Set(tautology) else Set.empty)
     }
   }
@@ -154,7 +214,7 @@ class SearchImplicitPredicatesTest extends AnyFunSuite with Matchers with AstCon
     val predicate = not(ors(hasTypes("r", "OTHER"), hasTypes("r", "UNRELATED")))
     SearchImplicitPredicates.solvedRelationshipPredicates(
       varFor("r"),
-      None,
+      Seq.empty,
       Seq(directed, acted),
       Set(predicate)
     ) shouldEqual

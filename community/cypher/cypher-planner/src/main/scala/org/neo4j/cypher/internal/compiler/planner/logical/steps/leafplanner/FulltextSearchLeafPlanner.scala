@@ -76,7 +76,7 @@ case object FulltextSearchLeafPlanner extends LeafPlanner {
               val implicitlySolvedPredicates =
                 SearchImplicitPredicates.solvedNodePredicates(
                   resultVariable,
-                  guaranteedNonNullProperty(propertyKeyTokens),
+                  propertyKeyTokens,
                   labelTokens,
                   queryGraph.selections.flatPredicatesSet
                 )
@@ -128,7 +128,7 @@ case object FulltextSearchLeafPlanner extends LeafPlanner {
               val implicitlySolvedPredicates =
                 SearchImplicitPredicates.solvedRelationshipPredicates(
                   resultVariable,
-                  guaranteedNonNullProperty(propertyKeyTokens),
+                  propertyKeyTokens,
                   indexedTypes,
                   queryGraph.selections.flatPredicatesSet
                 )
@@ -190,16 +190,5 @@ case object FulltextSearchLeafPlanner extends LeafPlanner {
         getValueFromIndex = DoNotGetValue,
         entityType = entityType
       )
-    }
-
-  /**
-   * IS NOT NULL is only implicitly solved for a single-property index: a match from a multi-property
-   * fulltext index does not imply that any one particular property is non-null, since the match could
-   * have come from a different indexed property.
-   */
-  private def guaranteedNonNullProperty(propertyKeyTokens: Seq[PropertyKeyToken]): Option[PropertyKeyToken] =
-    propertyKeyTokens match {
-      case Seq(singleProperty) => Some(singleProperty)
-      case _                   => None
     }
 }

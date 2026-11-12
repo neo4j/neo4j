@@ -1556,7 +1556,7 @@ public class GraphDatabaseInternalSettings implements SettingsDeclaration {
 
     @Internal
     @Description(
-            "Feature flag to allow/disallow planning of vector SEARCH with simple patterns with predicates using a match-filter instead of a post-filter.")
+            "Feature flag to allow/disallow planning of SEARCH with simple patterns with predicates using a match-filter instead of a post-filter.")
     public static final Setting<Boolean> use_match_filter_for_simple_patterns = newBuilder(
                     "internal.cypher.use_match_filter_for_simple_patterns", BOOL, false)
             .build();

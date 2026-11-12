@@ -44,52 +44,66 @@ import org.neo4j.cypher.internal.util.tailrec.TailRecOption
  * Determines which query graph predicates are implicitly solved by a SEARCH index leaf plan.
  *
  * Shared by `VectorSearchLeafPlanner` and `FulltextSearchLeafPlanner`.
- * The planners differ only in which IS NOT NULL predicates a match from their index type implies.
- * Each caller supplies the property whose non-nullness the index guarantees, or None if there is no such property.
+ * Each caller supplies the indexed properties of which at least one is guaranteed to be non-null.
  *
- * Also used during AST-to-IR conversion to identify MATCH predicates guaranteed by a vector index.
+ * Also used during AST-to-IR conversion to identify MATCH predicates guaranteed by a SEARCH index.
  */
 object SearchImplicitPredicates {
 
   def solvedNodePredicates(
     searchVariable: LogicalVariable,
-    nonNullProperty: Option[PropertyKeyToken],
+    nonNullProperties: Seq[PropertyKeyToken],
     labelTokens: Seq[LabelToken],
     predicates: Set[Expression]
   ): Set[Expression] =
     solvedPredicates(
       searchVariable,
-      nonNullProperty,
+      nonNullProperties,
       predicates,
       new NodeIndexPredicates(searchVariable, labelTokens.map(_.name))
     )
 
   def solvedRelationshipPredicates(
     searchVariable: LogicalVariable,
-    nonNullProperty: Option[PropertyKeyToken],
+    nonNullProperties: Seq[PropertyKeyToken],
     relationshipTokens: Seq[RelationshipTypeToken],
     predicates: Set[Expression]
   ): Set[Expression] =
     solvedPredicates(
       searchVariable,
-      nonNullProperty,
+      nonNullProperties,
       predicates,
       new RelationshipIndexPredicates(searchVariable, relationshipTokens.map(_.name))
     )
 
   private def solvedPredicates(
     searchVariable: LogicalVariable,
-    nonNullProperty: Option[PropertyKeyToken],
+    nonNullProperties: Seq[PropertyKeyToken],
     predicates: Set[Expression],
     indexPredicates: IndexPredicates
   ): Set[Expression] = {
+    val nonNullPropertyNames = nonNullProperties.map(_.name)
+
+    def nonNullPropertiesInDisjunction(expression: Expression): Set[String] = expression match {
+      case IsNotNull(Property(`searchVariable`, property)) => Set(property.name)
+      case Or(lhs, rhs)     => nonNullPropertiesInDisjunction(lhs) ++ nonNullPropertiesInDisjunction(rhs)
+      case Ors(expressions) => expressions.flatMap(nonNullPropertiesInDisjunction).toSet
+      case _                => Set.empty
+    }
+
+    def coversNonNullProperties(expression: Expression): Boolean = {
+      val names = nonNullPropertiesInDisjunction(expression)
+      nonNullPropertyNames.nonEmpty && nonNullPropertyNames.forall(names.contains)
+    }
+
     def isImplied(expression: Expression): Boolean =
-      indexPredicates.implies(expression) || (expression match {
-        case IsNotNull(Property(`searchVariable`, property)) => nonNullProperty.exists(_.name == property.name)
-        case True()                                          => true
-        case Ands(expressions)                               => expressions.forall(isImplied)
-        case Ors(expressions)                                => expressions.exists(isImplied)
-        case _                                               => false
+      indexPredicates.implies(expression) || coversNonNullProperties(expression) || (expression match {
+        case True()            => true
+        case And(lhs, rhs)     => isImplied(lhs) && isImplied(rhs)
+        case Ands(expressions) => expressions.forall(isImplied)
+        case Or(lhs, rhs)      => isImplied(lhs) || isImplied(rhs)
+        case Ors(expressions)  => expressions.exists(isImplied)
+        case _                 => false
       })
 
     predicates.filter(isImplied)

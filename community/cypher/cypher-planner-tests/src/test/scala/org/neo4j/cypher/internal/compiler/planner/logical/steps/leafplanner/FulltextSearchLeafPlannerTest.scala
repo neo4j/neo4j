@@ -22,6 +22,7 @@ package org.neo4j.cypher.internal.compiler.planner.logical.steps.leafplanner
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
 import org.neo4j.cypher.internal.compiler.CypherPlannerTestSuite
+import org.neo4j.cypher.internal.compiler.helpers.LogicalPlanBuilder
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningTestSupport2
 import org.neo4j.cypher.internal.compiler.planner.logical.LogicalPlanningContext
 import org.neo4j.cypher.internal.compiler.planner.logical.ordering.InterestingOrderConfig
@@ -34,10 +35,7 @@ import org.neo4j.cypher.internal.ir.PatternRelationship
 import org.neo4j.cypher.internal.ir.QueryGraph
 import org.neo4j.cypher.internal.ir.Selections
 import org.neo4j.cypher.internal.ir.SimplePatternLength
-import org.neo4j.cypher.internal.logical.plans.DirectedRelationshipFulltextIndexSearch
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan
-import org.neo4j.cypher.internal.logical.plans.NodeFulltextIndexSearch
-import org.neo4j.cypher.internal.logical.plans.UndirectedRelationshipFulltextIndexSearch
 import org.neo4j.cypher.internal.util.symbols.CTNode
 import org.neo4j.cypher.internal.util.symbols.CTRelationship
 import org.neo4j.cypher.internal.util.symbols.invariantTypeSpec
@@ -71,14 +69,13 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
-      val plan = plans.head
-      plan shouldBe a[NodeFulltextIndexSearch]
-      val nodeFulltextSearch = plan.asInstanceOf[NodeFulltextIndexSearch]
-      nodeFulltextSearch.idName should equal(bindingVariable)
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .nodeFulltextIndexSearch("movie", Seq("Movie"), Seq("title", "plot"), "moviePlots", queryString, limit)
+          .build()
+      )
     }
   }
 
@@ -117,14 +114,20 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
-      val plan = plans.head
-      plan shouldBe a[DirectedRelationshipFulltextIndexSearch]
-      val relFulltextSearch = plan.asInstanceOf[DirectedRelationshipFulltextIndexSearch]
-      relFulltextSearch.idName shouldEqual Some(bindingVariable)
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .relationshipFulltextIndexSearch(
+            "(a)-[knows]->(b)",
+            Seq("ACTS_IN"),
+            Seq("script", "notes"),
+            "actsInScript",
+            queryString,
+            limit
+          )
+          .build()
+      )
     }
   }
 
@@ -163,18 +166,22 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
-      val plan = plans.head
-      plan shouldBe an[UndirectedRelationshipFulltextIndexSearch]
-      val relFulltextSearch = plan.asInstanceOf[UndirectedRelationshipFulltextIndexSearch]
-      relFulltextSearch.idName shouldEqual Some(bindingVariable)
       // An undirected pattern relationship keeps its nodes in pattern order; only INCOMING swaps them.
-      relFulltextSearch.startNode shouldEqual Some(from)
-      relFulltextSearch.endNode shouldEqual Some(to)
-      solvedPatternRelationships(plan, context) shouldEqual Set(patternRelationship)
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .relationshipFulltextIndexSearch(
+            "(a)-[knows]-(b)",
+            Seq("ACTS_IN"),
+            Seq("script", "notes"),
+            "actsInScript",
+            queryString,
+            limit
+          )
+          .build()
+      )
+      solvedPatternRelationships(plans.head, context) shouldEqual Set(patternRelationship)
     }
   }
 
@@ -393,14 +400,21 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
-      val plan = plans.head
-      plan shouldBe a[NodeFulltextIndexSearch]
-      val nodeFulltextSearch = plan.asInstanceOf[NodeFulltextIndexSearch]
-      nodeFulltextSearch.score should equal(Some(scoreVariable))
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .nodeFulltextIndexSearch(
+            "movie",
+            Seq("Movie"),
+            Seq("title", "plot"),
+            "moviePlots",
+            queryString,
+            limit,
+            score = "relevance"
+          )
+          .build()
+      )
     }
   }
 
@@ -427,13 +441,22 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
-      val nodeFulltextSearch = plans.head.asInstanceOf[NodeFulltextIndexSearch]
-      nodeFulltextSearch.analyzer should equal(Some(literalString("english")))
-      nodeFulltextSearch.skip should equal(Some(literalInt(5)))
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .nodeFulltextIndexSearch(
+            "movie",
+            Seq("Movie"),
+            Seq("title", "plot"),
+            "moviePlots",
+            queryString,
+            limit,
+            analyzer = Some(literalString("english")),
+            skip = Some(literalInt(5))
+          )
+          .build()
+      )
     }
   }
 
@@ -464,11 +487,21 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set(parameter) // Parameter is in argumentIds, so no error should occur
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
-      plans.head shouldBe a[NodeFulltextIndexSearch]
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .nodeFulltextIndexSearch(
+            "movie",
+            Seq("Movie"),
+            Seq("title", "plot"),
+            "moviePlots",
+            queryStringWithDeps,
+            limit,
+            argumentIds = Set("queryParam")
+          )
+          .build()
+      )
     }
   }
 
@@ -499,10 +532,13 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .nodeFulltextIndexSearch("movie", Seq("Movie"), Seq("info"), "movieInfo", queryString, limit)
+          .build()
+      )
       solvedPredicates(plans.head, context) shouldEqual Set(labelPredicate, isNotNullPredicate)
     }
   }
@@ -534,10 +570,13 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .nodeFulltextIndexSearch("movie", Seq("Movie"), Seq("title", "plot"), "moviePlots", queryString, limit)
+          .build()
+      )
       // A match on title OR plot does not imply that title in particular is non-null, so the predicate
       // must remain unsolved and be left for a Filter. The label predicate is still solved.
       solvedPredicates(plans.head, context) shouldEqual Set(labelPredicate)
@@ -578,10 +617,20 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .relationshipFulltextIndexSearch(
+            "(a)-[knows]->(b)",
+            Seq("CONTRIBUTED"),
+            Seq("summary"),
+            "contributed",
+            queryString,
+            limit
+          )
+          .build()
+      )
       solvedPredicates(plans.head, context) shouldEqual Set(typePredicate, isNotNullPredicate)
     }
   }
@@ -622,11 +671,20 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
-      plans.head shouldBe an[UndirectedRelationshipFulltextIndexSearch]
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .relationshipFulltextIndexSearch(
+            "(a)-[knows]-(b)",
+            Seq("CONTRIBUTED"),
+            Seq("summary"),
+            "contributed",
+            queryString,
+            limit
+          )
+          .build()
+      )
       solvedPredicates(plans.head, context) shouldEqual Set(typePredicate, isNotNullPredicate)
     }
   }
@@ -665,10 +723,20 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .relationshipFulltextIndexSearch(
+            "(a)-[knows]->(b)",
+            Seq("ACTS_IN"),
+            Seq("script", "notes"),
+            "actsInScript",
+            queryString,
+            limit
+          )
+          .build()
+      )
       solvedPredicates(plans.head, context) shouldEqual Set(typePredicate)
     }
   }
@@ -709,12 +777,119 @@ class FulltextSearchLeafPlannerTest extends CypherPlannerTestSuite with LogicalP
         argumentIds = Set.empty
       )
 
-      val planner = FulltextSearchLeafPlanner
-      val plans = planner(qg, InterestingOrderConfig.empty, context)
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
 
-      plans should have size 1
-      plans.head shouldBe an[UndirectedRelationshipFulltextIndexSearch]
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .relationshipFulltextIndexSearch(
+            "(a)-[knows]-(b)",
+            Seq("ACTS_IN"),
+            Seq("script", "notes"),
+            "actsInScript",
+            queryString,
+            limit
+          )
+          .build()
+      )
       solvedPredicates(plans.head, context) shouldEqual Set(typePredicate)
+    }
+  }
+
+  test("implicitly solves disjunctive IS NOT NULL across all indexed properties of a multi-property node index") {
+    val bindingVariable = v"movie"
+    new givenConfig {
+      addTypeToSemanticTable(bindingVariable, CTNode)
+      nodeFulltextIndexOn("moviePlots", Seq("Movie"), Seq("title", "plot"))
+    } withLogicalPlanningContext { (_, context) =>
+      val labelPredicate = hasLabels(bindingVariable, "Movie")
+      val disjunctiveIsNotNull = ors(
+        isNotNull(prop(bindingVariable, "title")),
+        isNotNull(prop(bindingVariable, "plot"))
+      )
+
+      val fulltextSearchClause = FulltextSearchClause(
+        resultVariable = bindingVariable,
+        indexName = "moviePlots",
+        queryString = queryString,
+        analyzer = None,
+        skip = None,
+        limit = limit,
+        scoreVariable = None,
+        matchFilterConfig = None
+      )
+
+      val qg = QueryGraph(
+        patternNodes = Set(bindingVariable),
+        selections = Selections.from(Seq(labelPredicate, disjunctiveIsNotNull)),
+        searchClause = Some(fulltextSearchClause),
+        argumentIds = Set.empty
+      )
+
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
+
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .nodeFulltextIndexSearch("movie", Seq("Movie"), Seq("title", "plot"), "moviePlots", queryString, limit)
+          .build()
+      )
+      solvedPredicates(plans.head, context) shouldEqual Set(labelPredicate, disjunctiveIsNotNull)
+    }
+  }
+
+  test(
+    "implicitly solves disjunctive IS NOT NULL across all indexed properties of a multi-property relationship index"
+  ) {
+    val bindingVariable = v"knows"
+    new givenConfig {
+      addTypeToSemanticTable(bindingVariable, CTRelationship)
+      relationshipFulltextIndexOn("actsInScript", Seq("ACTS_IN"), Seq("script", "notes"))
+    } withLogicalPlanningContext { (_, context) =>
+      val typePredicate = hasTypes(bindingVariable.name, "ACTS_IN")
+      val disjunctiveIsNotNull = ors(
+        isNotNull(prop(bindingVariable, "script")),
+        isNotNull(prop(bindingVariable, "notes"))
+      )
+
+      val fulltextSearchClause = FulltextSearchClause(
+        resultVariable = bindingVariable,
+        indexName = "actsInScript",
+        queryString = queryString,
+        analyzer = None,
+        skip = None,
+        limit = limit,
+        scoreVariable = None,
+        matchFilterConfig = None
+      )
+
+      val qg = QueryGraph(
+        patternNodes = Set(v"a", v"b"),
+        patternRelationships = Set(PatternRelationship(
+          variable = bindingVariable,
+          (v"a", v"b"),
+          dir = OUTGOING,
+          types = Seq(RelTypeName("ACTS_IN")(pos)),
+          length = SimplePatternLength
+        )),
+        selections = Selections.from(Seq(typePredicate, disjunctiveIsNotNull)),
+        searchClause = Some(fulltextSearchClause),
+        argumentIds = Set.empty
+      )
+
+      val plans = FulltextSearchLeafPlanner(qg, InterestingOrderConfig.empty, context)
+
+      plans shouldEqual Set(
+        new LogicalPlanBuilder(wholePlan = false)
+          .relationshipFulltextIndexSearch(
+            "(a)-[knows]->(b)",
+            Seq("ACTS_IN"),
+            Seq("script", "notes"),
+            "actsInScript",
+            queryString,
+            limit
+          )
+          .build()
+      )
+      solvedPredicates(plans.head, context) shouldEqual Set(typePredicate, disjunctiveIsNotNull)
     }
   }
 

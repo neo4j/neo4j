@@ -27,6 +27,7 @@ import org.neo4j.cypher.internal.compiler.helpers.QueryExpressionConstructionTes
 import org.neo4j.cypher.internal.compiler.planner.LogicalPlanningIntegrationTestSupport
 import org.neo4j.cypher.internal.compiler.planner.StatisticsBackedLogicalPlanningConfigurationBuilder
 import org.neo4j.cypher.internal.logical.plans.DynamicElement
+import org.neo4j.cypher.internal.planner.spi.DatabaseMode
 import org.neo4j.cypher.internal.util.test_helpers.GqlExceptionMatchers.gqlException
 import org.neo4j.cypher.internal.util.test_helpers.GqlExceptionMatchers.gqlStatus
 import org.neo4j.exceptions.IndexSearchException
@@ -48,6 +49,10 @@ class SearchMatchFilterPlanningIntegrationTest extends CypherPlannerTestSuite
       .addNodeVectorIndex("movieOrOther", Seq("Movie", "Other"), "embedding")
       .addNodeVectorIndex("movies", Seq("Movie"), "embedding")
       .addRelationshipVectorIndex("directedOrActedIn", Seq("DIRECTED", "ACTED_IN"), "embedding")
+      .addNodeFulltextIndex("movieOrOtherPlots", Seq("Movie", "Other"), Seq("plot"))
+      .addNodeFulltextIndex("movieTitlesOrPlots", Seq("Movie"), Seq("title", "plot"))
+      .addRelationshipFulltextIndex("directedOrActedInNotes", Seq("DIRECTED", "ACTED_IN"), Seq("notes"))
+      .addRelationshipFulltextIndex("directedScriptsOrNotes", Seq("DIRECTED"), Seq("script", "notes"))
       .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(true))
 
   test("search first and filter n afterwards when match-filter is disabled") {
@@ -473,4 +478,350 @@ class SearchMatchFilterPlanningIntegrationTest extends CypherPlannerTestSuite
     }
   }
 
+  test("search fulltext first and filter n afterwards when match-filter is disabled") {
+    val planner = plannerBuilder()
+      .withSetting(GraphDatabaseInternalSettings.use_match_filter_for_simple_patterns, Boolean.box(false))
+      .build()
+
+    val query =
+      """MATCH (n:Movie)
+        |SEARCH n IN (
+        |  FULLTEXT INDEX movieOrOtherPlots
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN n""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("n")
+      .filter("n:Movie")
+      .nodeFulltextIndexSearch("n", Seq("Movie", "Other"), Seq("plot"), "movieOrOtherPlots", "'genie'", "2")
+      .build()
+  }
+
+  test("restrict n candidates before fulltext SEARCH when match-filter is enabled") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (n:Movie)
+        |SEARCH n IN (
+        |  FULLTEXT INDEX movieOrOtherPlots
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN n""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("n")
+      .projection("record.inner_n AS n")
+      .unwind("group.rows AS record")
+      .apply()
+      .|.valueHashJoin("group.inner_n = n")
+      .|.|.nodeFulltextIndexSearch(
+        "n",
+        Seq("Movie", "Other"),
+        Seq("plot"),
+        "movieOrOtherPlots",
+        "'genie'",
+        "2",
+        argumentIds = Set("candidateIds", "groups"),
+        entityFilter = preparedEntityFilter(varFor("candidateIds"))
+      )
+      .|.unwind("groups AS group")
+      .|.argument("candidateIds", "groups")
+      .aggregation(
+        Map.empty,
+        Map(
+          "candidateIds" -> compileEntityFilter(id(varFor("inner_n")), "movieOrOtherPlots"),
+          "groups" -> collect(mapOf("inner_n" -> varFor("inner_n"), "rows" -> varFor("rows")))
+        )
+      )
+      .aggregation(Map("inner_n" -> varFor("inner_n")), Map("rows" -> collect(mapOf("inner_n" -> varFor("inner_n")))))
+      .nodeByLabelScan("inner_n", "Movie")
+      .build()
+  }
+
+  test("restrict r candidates before fulltext SEARCH when match-filter is enabled") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH ()-[r:DIRECTED]->()
+        |SEARCH r IN (
+        |  FULLTEXT INDEX directedOrActedInNotes
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN r""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("r")
+      .projection("record.inner_r AS r")
+      .unwind("group.rows AS record")
+      .apply()
+      .|.valueHashJoin("group.inner_r = r")
+      .|.|.relationshipFulltextIndexSearch(
+        "()-[r]->()",
+        Seq("DIRECTED", "ACTED_IN"),
+        Seq("notes"),
+        "directedOrActedInNotes",
+        "'genie'",
+        "2",
+        argumentIds = Set("candidateIds", "groups"),
+        entityFilter = preparedEntityFilter(varFor("candidateIds"))
+      )
+      .|.unwind("groups AS group")
+      .|.argument("candidateIds", "groups")
+      .aggregation(
+        Map.empty,
+        Map(
+          "candidateIds" -> compileEntityFilter(id(varFor("inner_r")), "directedOrActedInNotes"),
+          "groups" -> collect(mapOf("inner_r" -> varFor("inner_r"), "rows" -> varFor("rows")))
+        )
+      )
+      .aggregation(Map("inner_r" -> varFor("inner_r")), Map("rows" -> collect(mapOf("inner_r" -> varFor("inner_r")))))
+      .relationshipTypeScan("()-[inner_r:DIRECTED]->()")
+      .build()
+  }
+
+  test("search fulltext first when the index implies the label expression") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (n:Movie|Other)
+        |SEARCH n IN (
+        |  FULLTEXT INDEX movieOrOtherPlots
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN n""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("n")
+      .nodeFulltextIndexSearch("n", Seq("Movie", "Other"), Seq("plot"), "movieOrOtherPlots", "'genie'", "2")
+      .build()
+  }
+
+  test("search fulltext first when a single-property index implies IS NOT NULL") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (n:Movie|Other)
+        |WHERE n.plot IS NOT NULL
+        |SEARCH n IN (
+        |  FULLTEXT INDEX movieOrOtherPlots
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN n""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("n")
+      .nodeFulltextIndexSearch("n", Seq("Movie", "Other"), Seq("plot"), "movieOrOtherPlots", "'genie'", "2")
+      .build()
+  }
+
+  test("restrict n candidates before fulltext SEARCH when a multi-property index cannot imply IS NOT NULL") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (n:Movie)
+        |WHERE n.plot IS NOT NULL
+        |SEARCH n IN (
+        |  FULLTEXT INDEX movieTitlesOrPlots
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN n""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("n")
+      .projection("record.inner_n AS n")
+      .unwind("group.rows AS record")
+      .apply()
+      .|.valueHashJoin("group.inner_n = n")
+      .|.|.nodeFulltextIndexSearch(
+        "n",
+        Seq("Movie"),
+        Seq("title", "plot"),
+        "movieTitlesOrPlots",
+        "'genie'",
+        "2",
+        argumentIds = Set("candidateIds", "groups"),
+        entityFilter = preparedEntityFilter(varFor("candidateIds"))
+      )
+      .|.unwind("groups AS group")
+      .|.argument("candidateIds", "groups")
+      .aggregation(
+        Map.empty,
+        Map(
+          "candidateIds" -> compileEntityFilter(id(varFor("inner_n")), "movieTitlesOrPlots"),
+          "groups" -> collect(mapOf("inner_n" -> varFor("inner_n"), "rows" -> varFor("rows")))
+        )
+      )
+      .aggregation(Map("inner_n" -> varFor("inner_n")), Map("rows" -> collect(mapOf("inner_n" -> varFor("inner_n")))))
+      .filter("inner_n.plot IS NOT NULL")
+      .nodeByLabelScan("inner_n", "Movie")
+      .build()
+  }
+
+  test("search fulltext first when a multi-property node index implies a disjunctive IS NOT NULL") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (n:Movie)
+        |WHERE n.title IS NOT NULL OR n.plot IS NOT NULL
+        |SEARCH n IN (
+        |  FULLTEXT INDEX movieTitlesOrPlots
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN n""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("n")
+      .nodeFulltextIndexSearch("n", Seq("Movie"), Seq("title", "plot"), "movieTitlesOrPlots", "'genie'", "2")
+      .build()
+  }
+
+  test("search fulltext first when a multi-property relationship index implies a disjunctive IS NOT NULL") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH ()-[r:DIRECTED]->()
+        |WHERE r.script IS NOT NULL OR r.notes IS NOT NULL
+        |SEARCH r IN (
+        |  FULLTEXT INDEX directedScriptsOrNotes
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN r""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("r")
+      .relationshipFulltextIndexSearch(
+        "()-[r]->()",
+        Seq("DIRECTED"),
+        Seq("script", "notes"),
+        "directedScriptsOrNotes",
+        "'genie'",
+        "2"
+      )
+      .build()
+  }
+
+  test(
+    "restrict r candidates before fulltext SEARCH when a multi-property relationship index cannot imply IS NOT NULL"
+  ) {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH ()-[r:DIRECTED]->()
+        |WHERE r.script IS NOT NULL
+        |SEARCH r IN (
+        |  FULLTEXT INDEX directedScriptsOrNotes
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN r""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("r")
+      .projection("record.inner_r AS r")
+      .unwind("group.rows AS record")
+      .apply()
+      .|.valueHashJoin("group.inner_r = r")
+      .|.|.relationshipFulltextIndexSearch(
+        "()-[r]->()",
+        Seq("DIRECTED"),
+        Seq("script", "notes"),
+        "directedScriptsOrNotes",
+        "'genie'",
+        "2",
+        argumentIds = Set("candidateIds", "groups"),
+        entityFilter = preparedEntityFilter(varFor("candidateIds"))
+      )
+      .|.unwind("groups AS group")
+      .|.argument("candidateIds", "groups")
+      .aggregation(
+        Map.empty,
+        Map(
+          "candidateIds" -> compileEntityFilter(id(varFor("inner_r")), "directedScriptsOrNotes"),
+          "groups" -> collect(mapOf("inner_r" -> varFor("inner_r"), "rows" -> varFor("rows")))
+        )
+      )
+      .aggregation(Map("inner_r" -> varFor("inner_r")), Map("rows" -> collect(mapOf("inner_r" -> varFor("inner_r")))))
+      .filter("inner_r.script IS NOT NULL")
+      .relationshipTypeScan("()-[inner_r:DIRECTED]->()")
+      .build()
+  }
+
+  test("search fulltext first and filter n afterwards on a sharded property database") {
+    val planner = plannerBuilder()
+      .setDatabaseMode(DatabaseMode.SHARDED)
+      .build()
+
+    val query =
+      """MATCH (n:Movie)
+        |SEARCH n IN (
+        |  FULLTEXT INDEX movieOrOtherPlots
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN n""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("n")
+      .filter("n:Movie")
+      .nodeFulltextIndexSearch("n", Seq("Movie", "Other"), Seq("plot"), "movieOrOtherPlots", "'genie'", "2")
+      .build()
+  }
+
+  test("search fulltext first and filter r afterwards on a sharded property database") {
+    val planner = plannerBuilder()
+      .setDatabaseMode(DatabaseMode.SHARDED)
+      .build()
+
+    val query =
+      """MATCH ()-[r:DIRECTED]->()
+        |SEARCH r IN (
+        |  FULLTEXT INDEX directedOrActedInNotes
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN r""".stripMargin
+
+    planner.plan(CypherVersion.Cypher25, query) shouldEqual planner.planBuilder()
+      .produceResults("r")
+      .filter("r:DIRECTED")
+      .relationshipFulltextIndexSearch(
+        "()-[r]->()",
+        Seq("DIRECTED", "ACTED_IN"),
+        Seq("notes"),
+        "directedOrActedInNotes",
+        "'genie'",
+        "2"
+      )
+      .build()
+  }
+
+  test("report a missing node fulltext index when checking MATCH predicates") {
+    val planner = plannerBuilder().build()
+
+    val query =
+      """MATCH (n:Movie)
+        |SEARCH n IN (
+        |  FULLTEXT INDEX missing
+        |  FOR 'genie'
+        |  LIMIT 2
+        |)
+        |RETURN n""".stripMargin
+
+    the[IndexSearchException] thrownBy planner.plan(CypherVersion.Cypher25, query) should be(gqlException(
+      "22N69: The index 'missing' does not exist.",
+      gqlStatus(
+        GqlStatusInfoCodes.STATUS_22N69,
+        "error: data exception - index does not exist. The index 'missing' does not exist."
+      )
+    ))
+  }
 }

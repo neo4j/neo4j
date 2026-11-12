@@ -107,7 +107,7 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
               val implicitlySolvedPredicates =
                 SearchImplicitPredicates.solvedNodePredicates(
                   resultVariable,
-                  Some(propertyKeyToken),
+                  Seq(propertyKeyToken),
                   labelTokens,
                   queryGraph.selections.flatPredicatesSet
                 )
@@ -176,7 +176,7 @@ case object VectorSearchLeafPlanner extends LeafPlanner {
               val implicitlySolvedPredicates =
                 SearchImplicitPredicates.solvedRelationshipPredicates(
                   resultVariable,
-                  Some(propertyKeyToken),
+                  Seq(propertyKeyToken),
                   indexedTypes,
                   queryGraph.selections.flatPredicatesSet
                 )

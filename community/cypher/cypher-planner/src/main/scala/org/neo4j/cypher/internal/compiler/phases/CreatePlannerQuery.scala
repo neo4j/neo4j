@@ -26,7 +26,7 @@ import org.neo4j.cypher.internal.ast.UnionDistinct
 import org.neo4j.cypher.internal.ast.semantics.SemanticFeature
 import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.PlannerQueryBuilder
 import org.neo4j.cypher.internal.compiler.ast.convert.plannerQuery.StatementConverters
-import org.neo4j.cypher.internal.compiler.helpers.VectorSearchIndexPredicates
+import org.neo4j.cypher.internal.compiler.helpers.SearchIndexPredicates
 import org.neo4j.cypher.internal.frontend.phases.BaseState
 import org.neo4j.cypher.internal.frontend.phases.CompilationPhaseTracer.CompilationPhase.LOGICAL_PLANNING
 import org.neo4j.cypher.internal.frontend.phases.Namespacer
@@ -60,7 +60,7 @@ case object CreatePlannerQueryTransformer extends Phase[PlannerContext, BaseStat
         PlannerQueryBuilder.Config.fromPlannerConfig(context.config),
         isShardedDatabase = context.planContext.databaseMode == DatabaseMode.SHARDED,
         useMatchFilterForSimplePatterns = context.config.useMatchFilterForSimplePatterns(),
-        searchPredicatesSolvedByIndex = VectorSearchIndexPredicates.solvedPredicates(_, context.planContext)
+        searchPredicatesSolvedByIndex = SearchIndexPredicates.solvedPredicates(_, context.planContext)
       )
       val plannerQuery: PlannerQuery =
         if (context.semanticFeatures.contains(SemanticFeature.UseAsMultipleGraphsSelector))

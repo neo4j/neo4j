@@ -129,10 +129,7 @@ class SearchMatchFilterConverter(
   ): Option[PlannerQueryBuilder] = {
     for {
       search <- matchClause.search
-      if (isVectorSearch(search) &&
-        (!search.patternComplexity.isSimple ||
-          (useMatchFilterForSimplePatterns && hasMatchFilterWorthyPredicates(queryGraph, search.score)))) ||
-        (isFulltextSearch(search) && !search.patternComplexity.isSimple)
+      if shouldConvert(search, queryGraph)
     } yield {
       val importedVariables = acc.currentlyAvailableVariables // CALL (*) { ... }
       val isolatedMatchClause = matchClause.copy(search = None, optional = false)(matchClause.position)
@@ -150,15 +147,18 @@ class SearchMatchFilterConverter(
     }
   }
 
-  private def isVectorSearch(search: Search): Boolean = search.source match {
-    case IndexSource(SearchSource.Vector, _, _, _, _, _, _) => true
-    case _                                                  => false
-  }
-
-  private def isFulltextSearch(search: Search): Boolean = search.source match {
-    case IndexSource(SearchSource.Fulltext, _, _, _, _, _, _) => true
-    case _                                                    => false
-  }
+  private def shouldConvert(search: Search, queryGraph: => QueryGraph): Boolean =
+    search.source match {
+      case _: IndexSource if !search.patternComplexity.isSimple =>
+        true
+      case source: IndexSource =>
+        // Sharded property databases ignore entity filters on full-text search, so MATCH-filter would add aggregation overhead without improving recall.
+        useMatchFilterForSimplePatterns &&
+        !(isShardedDatabase && source.indexType == SearchSource.Fulltext) &&
+        hasMatchFilterWorthyPredicates(queryGraph, search.score)
+      case _ =>
+        false
+    }
 
   private def hasMatchFilterWorthyPredicates(
     queryGraph: QueryGraph,
