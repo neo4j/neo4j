@@ -680,27 +680,25 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
             throws IOException {
         try {
             return switch (denseRelationship.mode) {
-                // Either a new relationship or a relationship moved from sparse to dense.
                 case CREATE -> {
-                    createOrUpdateDenseRelationship(
+                    long relationshipId = insertRelationship(
                             nodeId,
                             version,
                             denseRelationship,
                             denseRelationship.data,
                             denseRelationship.propertiesOffloaded,
-                            true,
                             command,
                             denseUpdater);
+                    updateMappedRelationshipIdIfNeeded(nodeId, denseRelationship, relationshipId);
                     yield 1;
                 }
                 case UPDATE -> {
-                    createOrUpdateDenseRelationship(
+                    insertRelationship(
                             nodeId,
                             version,
                             denseRelationship,
                             denseRelationship.data,
                             denseRelationship.propertiesOffloaded,
-                            false,
                             command,
                             denseUpdater);
                     yield 0;
@@ -716,6 +714,17 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
                 throw e;
             }
             return 0;
+        }
+    }
+
+    private void updateMappedRelationshipIdIfNeeded(
+            long nodeId, RelationshipsCommand.DenseRelationship denseRelationship, long relationshipId)
+            throws IOException {
+        if (!denseRelationship.movedFromSparse
+                && denseRelationship.outgoing
+                && RelationshipId.isMapped(relationshipId)) {
+            idMapRecord.init(relationshipId, true, nodeId, denseRelationship.otherNodeId, denseRelationship.type);
+            stores.relationshipIdMapStore.write(relationshipIdMapCursor(), idMapRecord, idUpdates, cursorContext);
         }
     }
 
@@ -818,27 +827,26 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
                 yield 1;
             }
             case UPDATE -> {
-                createOrUpdateDenseRelationship(
+                insertRelationship(
                         command.nodeId,
                         version,
                         denseRelationship,
                         denseRelationship.beforeData,
                         denseRelationship.beforePropertiesOffloaded,
-                        false,
                         command,
                         denseUpdater);
                 yield 0;
             }
             case DELETE -> {
-                createOrUpdateDenseRelationship(
+                long relationshipId = insertRelationship(
                         command.nodeId,
                         version,
                         denseRelationship,
                         denseRelationship.data,
                         denseRelationship.propertiesOffloaded,
-                        true,
                         command,
                         denseUpdater);
+                updateMappedRelationshipIdIfNeeded(command.nodeId, denseRelationship, relationshipId);
                 yield -1;
             }
         });
@@ -955,17 +963,14 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
         }
     }
 
-    private void createOrUpdateDenseRelationship(
+    private long insertRelationship(
             long nodeId,
             BlockFormatVersion version,
             RelationshipsCommand.DenseRelationship denseRelationship,
             byte[] properties,
             boolean propertiesOffloaded,
-            boolean create,
             RelationshipsCommand command,
-            DenseRelationshipUpdater denseUpdater)
-            throws IOException {
-        // Creare or update the relationship
+            DenseRelationshipUpdater denseUpdater) {
         var data = properties != null ? BlockByteBuffer.wrap(properties) : BlockByteBuffer.EMPTY;
         denseUpdater.insertRelationship(
                 denseRelationship.compactRelationshipId,
@@ -976,20 +981,12 @@ public class BlockTransactionApplier extends BlockCommand.Dispatcher.Adapter imp
                 version,
                 data,
                 propertiesOffloaded);
-        // Retrieve "external" relationship id
-        var relationshipId = denseRelationship.relationshipId(nodeId);
-        // Maintain mapped relationship ids
-        if (create
-                && !denseRelationship.movedFromSparse
-                && denseRelationship.outgoing
-                && RelationshipId.isMapped(relationshipId)) {
-            idMapRecord.init(relationshipId, true, nodeId, denseRelationship.otherNodeId, denseRelationship.type);
-            stores.relationshipIdMapStore.write(relationshipIdMapCursor(), idMapRecord, idUpdates, cursorContext);
-        }
+        long externalRelationshipId = denseRelationship.relationshipId(nodeId);
         var indexData = denseRelationship.getIndexData();
         if (indexUpdates != null && indexData != null) {
-            updateDenseRelationshipIndexes(denseRelationship, command, indexData, relationshipId, data);
+            updateDenseRelationshipIndexes(denseRelationship, command, indexData, externalRelationshipId, data);
         }
+        return externalRelationshipId;
     }
 
     private void updateDenseRelationshipIndexes(
