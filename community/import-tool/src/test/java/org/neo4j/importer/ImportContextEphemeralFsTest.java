@@ -71,6 +71,7 @@ class ImportContextEphemeralFsTest {
             baseDir = importContext.baseDir();
             importContext.persistCliArgs();
             importContext.persistNodesPerRange(42L);
+            importContext.persistNeo4jVersion("2025.10.0");
             assertThat(ImportContext.wasSuccessful(fs, baseDir)).isFalse();
 
             importContext.markSuccessful();
@@ -80,10 +81,13 @@ class ImportContextEphemeralFsTest {
         assertThat(ImportContext.wasSuccessful(fs, baseDir)).isTrue();
         assertThat(contents(baseDir.resolve(ImportContext.NODES_PER_RANGE_FILE_NAME)))
                 .isEqualTo("42");
+        assertThat(contents(baseDir.resolve(ImportContext.NEO4J_VERSION_FILE_NAME)))
+                .isEqualTo("2025.10.0");
 
         try (var importContext =
                 ImportContext.create(fs, DB, baseDir, config, null, args, false, true, false, Duration.ofHours(1))) {
             assertThat(importContext.lastNodesPerRange()).isEqualTo(42L);
+            assertThat(ImportContext.readNeo4jVersion(fs, baseDir)).isEqualTo("2025.10.0");
         }
     }
 

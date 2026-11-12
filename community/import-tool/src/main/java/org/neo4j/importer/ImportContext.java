@@ -121,6 +121,7 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
     public static final String TEMP_FILE_SUFFIX = ".tmp";
     public static final String CHECKPOINT_FILE_NAME = "checkpoint";
     public static final String INPUT_FILES_FILE_NAME = "input-files";
+    public static final String NEO4J_VERSION_FILE_NAME = "neo4j-version";
 
     private static final HashFunction INPUT_FILES_HASH = Hashing.murmur3_128();
 
@@ -422,12 +423,7 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
      * later '--resume' replays.
      */
     public void persistCliArgs() {
-        try {
-            fs.mkdirs(baseDir());
-            writeProtected(baseDir(), CLI_ARGS_FILE_NAME, String.join("\n", originalArgs));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        persistProtected(CLI_ARGS_FILE_NAME, String.join("\n", originalArgs));
     }
 
     /**
@@ -445,8 +441,7 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
      */
     public void persistConfig() {
         try {
-            fs.mkdirs(baseDir());
-            writeProtected(baseDir(), CONFIG_FILE_NAME, asConfigFile(configValuesStringMapping(databaseConfig)));
+            persistProtected(CONFIG_FILE_NAME, asConfigFile(configValuesStringMapping(databaseConfig)));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -476,6 +471,25 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
         var file = new StringWriter();
         MapUtil.store(configValues, file);
         return file.toString();
+    }
+
+    /**
+     * Persists the Neo4j version the import runs with into the context directory. This is so that a resume can refuse
+     * to continue if run with another version.
+     * <p>
+     * Written {@link #writeProtected(Path, String, String) write-protected}.
+     */
+    public void persistNeo4jVersion(String version) {
+        persistProtected(NEO4J_VERSION_FILE_NAME, version);
+    }
+
+    /**
+     * Reads back the Neo4j version persisted by the attempt that owns the given context directory.
+     *
+     * @return the recorded version, or {@code null} if the attempt recorded none
+     */
+    public static String readNeo4jVersion(FileSystemAbstraction fs, Path contextDir) throws IOException {
+        return FileSystemUtils.readString(fs, contextDir.resolve(NEO4J_VERSION_FILE_NAME), EmptyMemoryTracker.INSTANCE);
     }
 
     @Override
@@ -541,8 +555,7 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
      */
     void persistInputFilesHash(ArrayList<Path> inputFiles) {
         try {
-            fs.mkdirs(baseDir());
-            writeProtected(baseDir(), INPUT_FILES_FILE_NAME, Long.toString(inputFilesHash(inputFiles)));
+            persistProtected(INPUT_FILES_FILE_NAME, Long.toString(inputFilesHash(inputFiles)));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -650,12 +663,7 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
      * {@link #writeProtected(Path, String, String) write-protected}, like the other records of an attempt.
      */
     public void markSuccessful() {
-        try {
-            fs.mkdirs(baseDir());
-            writeProtected(baseDir(), SUCCESS_FILE_NAME, "");
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        persistProtected(SUCCESS_FILE_NAME, "");
     }
 
     /**
@@ -732,6 +740,15 @@ public class ImportContext extends Monitor.Delegate implements InternalLogProvid
             }
         }
         acl.setAcl(entries);
+    }
+
+    private void persistProtected(String fileName, String content) {
+        try {
+            fs.mkdirs(baseDir());
+            writeProtected(baseDir(), fileName, content);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private void makeSureIsInBaseDir(Path path) {

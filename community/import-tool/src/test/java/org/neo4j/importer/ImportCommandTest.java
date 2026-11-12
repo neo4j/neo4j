@@ -41,6 +41,7 @@ import org.neo4j.cloud.storage.SchemeFileSystemAbstraction;
 import org.neo4j.common.EntityType;
 import org.neo4j.configuration.Config;
 import org.neo4j.configuration.GraphDatabaseSettings;
+import org.neo4j.kernel.internal.Version;
 import org.neo4j.test.extension.Inject;
 import org.neo4j.test.extension.testdirectory.TestDirectoryExtension;
 import org.neo4j.test.utils.TestDirectory;
@@ -539,12 +540,42 @@ class ImportCommandTest {
         assertThat(command.isResumable()).isTrue();
     }
 
+    @Test
+    void resumeAbortsWhenTheAttemptRanWithADifferentNeo4jVersion() throws IOException {
+        ExecutionContext ctx = homedExecutionContext();
+        ImportCommand.Full command = new ImportCommand.Full(ctx);
+        Path contextDir =
+                writePreviousAttemptCliArgs(command.loadNeo4jConfig("block"), "--nodes=old.csv", "--legacy=false");
+        Files.writeString(contextDir.resolve(ImportContext.NEO4J_VERSION_FILE_NAME), "some-other-version");
+        CommandLine.populateCommand(command, "--resume");
+
+        assertThatThrownBy(command::rerunFromPreviousAttempt)
+                .isInstanceOf(CommandFailedException.class)
+                .hasMessageContaining("was run with Neo4j version 'some-other-version'")
+                .hasMessageContaining("but this is Neo4j version '%s'".formatted(Version.getNeo4jVersion()));
+    }
+
+    @Test
+    void resumeAbortsWhenTheAttemptRecordedNoNeo4jVersion() throws IOException {
+        ExecutionContext ctx = homedExecutionContext();
+        ImportCommand.Full command = new ImportCommand.Full(ctx);
+        Path contextDir =
+                writePreviousAttemptCliArgs(command.loadNeo4jConfig("block"), "--nodes=old.csv", "--legacy=false");
+        Files.delete(contextDir.resolve(ImportContext.NEO4J_VERSION_FILE_NAME));
+        CommandLine.populateCommand(command, "--resume");
+
+        assertThatThrownBy(command::rerunFromPreviousAttempt)
+                .isInstanceOf(CommandFailedException.class)
+                .hasMessageContaining("did not record the Neo4j version it ran with");
+    }
+
     private Path writePreviousAttemptCliArgs(Config databaseConfig, String... cliArgs) throws IOException {
         Path logsDir = databaseConfig.get(GraphDatabaseSettings.logs_directory);
         Path contextDir =
                 logsDir.resolve(GraphDatabaseSettings.DEFAULT_DATABASE_NAME + "-admin-import-20200101.000000");
         Files.createDirectories(contextDir);
         Files.writeString(contextDir.resolve(ImportContext.CLI_ARGS_FILE_NAME), String.join("\n", cliArgs));
+        Files.writeString(contextDir.resolve(ImportContext.NEO4J_VERSION_FILE_NAME), Version.getNeo4jVersion());
         return contextDir;
     }
 

@@ -407,12 +407,14 @@ class ImportContextTest {
             importContext.persistCliArgs();
             importContext.persistConfig();
             importContext.persistInputFilesHash(new ArrayList<>(List.of(inputFile("nodes.csv", 10))));
+            importContext.persistNeo4jVersion("2025.10.0");
             importContext.markSuccessful();
 
             for (var fileName : List.of(
                     ImportContext.CLI_ARGS_FILE_NAME,
                     ImportContext.CONFIG_FILE_NAME,
                     ImportContext.INPUT_FILES_FILE_NAME,
+                    ImportContext.NEO4J_VERSION_FILE_NAME,
                     ImportContext.SUCCESS_FILE_NAME)) {
                 Path recorded = importContext.baseDir().resolve(fileName);
                 assertThat(recorded).isReadable();
@@ -873,6 +875,59 @@ class ImportContextTest {
                     .isThrownBy(importContext::lastNodesPerRange)
                     .withMessageContaining(nodesPerRangePath.toString())
                     .withRootCauseInstanceOf(NumberFormatException.class);
+        }
+    }
+
+    @Test
+    void neo4jVersionClearedWithRestOfContextWhenNotRetained() {
+        Path versionPath;
+        try (var importContext = getImportContext()) {
+            importContext.persistNeo4jVersion("2025.10.0");
+            versionPath = importContext.baseDir().resolve(ImportContext.NEO4J_VERSION_FILE_NAME);
+            assertThat(versionPath).exists().content().isEqualTo("2025.10.0");
+        }
+
+        assertThat(versionPath).doesNotExist();
+        assertThat(importsDir).exists().isEmptyDirectory();
+    }
+
+    @Test
+    void neo4jVersionRetainedWhenContextRetained() {
+        try (var importContext = getRetainingImportContext()) {
+            importContext.persistNeo4jVersion("2025.10.0");
+        }
+
+        assertThat(importsDir)
+                .exists()
+                .isNotEmptyDirectory()
+                .satisfies(dir -> assertThat(fs.listFiles(dir))
+                        .hasSize(1)
+                        .singleElement()
+                        .satisfies(contextDir -> assertThat(contextDir.resolve(ImportContext.NEO4J_VERSION_FILE_NAME))
+                                .exists()
+                                .content()
+                                .isEqualTo("2025.10.0")));
+    }
+
+    @Test
+    void neo4jVersionIsReadBackOnResume() throws IOException {
+        Path baseDir;
+        try (var importContext = getRetainingImportContext()) {
+            importContext.persistNeo4jVersion("2025.10.0");
+            baseDir = importContext.baseDir();
+        }
+
+        try (var importContext = getResumingRetainingImportContext(baseDir)) {
+            assertThat(ImportContext.readNeo4jVersion(fs, importContext.baseDir()))
+                    .isEqualTo("2025.10.0");
+        }
+    }
+
+    @Test
+    void noNeo4jVersionToReadWhenTheAttemptRecordedNone() throws IOException {
+        try (var importContext = getRetainingImportContext()) {
+            assertThat(ImportContext.readNeo4jVersion(fs, importContext.baseDir()))
+                    .isNull();
         }
     }
 

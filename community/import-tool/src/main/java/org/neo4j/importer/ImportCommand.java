@@ -108,6 +108,7 @@ import org.neo4j.kernel.api.index.IndexProvidersAccess;
 import org.neo4j.kernel.database.NormalizedDatabaseName;
 import org.neo4j.kernel.impl.index.schema.IndexImporterFactoryImpl;
 import org.neo4j.kernel.impl.util.Validators.DirectoryListing;
+import org.neo4j.kernel.internal.Version;
 import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.logging.internal.LogService;
 import org.neo4j.logging.internal.NullLogService;
@@ -771,6 +772,7 @@ public class ImportCommand {
                 importContext.persistConfig();
 
                 importContext.persistInputFilesHash(inputFiles);
+                importContext.persistNeo4jVersion(Version.getNeo4jVersion());
             }
         }
 
@@ -855,6 +857,7 @@ public class ImportCommand {
             Path previousAttempt = previousAttemptContextDir();
             adoptInvocationOf(previousAttempt);
             verifyPreviousAttemptIsResumable(previousAttempt);
+            validateVersionsMatching(previousAttempt);
             // only now does this command load its configuration the way the attempt being resumed asked for it
             verifyConfigStillMatches(previousAttempt);
             forceOverwriteDestinationForResume();
@@ -913,6 +916,27 @@ public class ImportCommand {
                                         + "to resume. Rerun the import itself if you want to import it again, which "
                                         + "overwrites the database.")
                                 .formatted(database.name()));
+            }
+        }
+
+        /**
+         * Refuses a resume under any version other than the one that left the state behind.
+         */
+        private void validateVersionsMatching(Path contextDir) throws IOException {
+            String recordedVersion = ImportContext.readNeo4jVersion(ctx.fs(), contextDir);
+            if (recordedVersion == null) {
+                throw new CommandFailedException(
+                        "ERROR: the import attempt being resumed did not record the Neo4j version it ran with. This "
+                                + "is a bug. Import again from the start.");
+            }
+            String currentVersion = Version.getNeo4jVersion();
+            if (!recordedVersion.equals(currentVersion)) {
+                throw new CommandFailedException(
+                        ("ERROR: the import attempt being resumed was run with Neo4j version '%s', but this is Neo4j "
+                                        + "version '%s'. A resumable import can only be resumed by the version that ran "
+                                        + "it. Import again from the start or resume this attempt with Neo4j version "
+                                        + "'%s'.")
+                                .formatted(recordedVersion, currentVersion, recordedVersion));
             }
         }
 
