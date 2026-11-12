@@ -23,6 +23,7 @@ import static java.util.concurrent.TimeUnit.MINUTES;
 import static org.neo4j.wal.entry.LogHeader.UNSPECIFIED_CREATION_TIME;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.NoSuchFileException;
 import java.time.Clock;
 import java.time.Duration;
@@ -196,7 +197,7 @@ public class EnvelopedConcurrentLogFilesBinarySearchIT {
                 try {
                     var channels = rangeReader.entryStreamChannels(fromIndex, toIndex);
                     IOUtils.closeAllSilently(channels.storeChannels());
-                } catch (NoSuchFileException e) {
+                } catch (NoSuchFileException | AccessDeniedException e) {
                     // Ignore this - it's still possible for a log version to get pruned after we've decided
                     // to read it, but before we've finished with it. In production this would get returned to
                     // the client as a failure to pull log entries.
