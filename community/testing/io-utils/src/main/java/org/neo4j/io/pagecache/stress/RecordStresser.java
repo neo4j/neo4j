@@ -87,6 +87,7 @@ public class RecordStresser implements Callable<Void> {
                             .describedAs("Record-local count must be less than or equal to thread-local count sum")
                             .isLessThanOrEqualTo(countSum);
                 } finally {
+                    cursor.unpin();
                     locks.unlock(recordId);
                 }
             }
