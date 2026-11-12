@@ -1698,7 +1698,7 @@ public final class CypherFunctions {
         } else if (!(replacement instanceof TextValue replacementText)) {
             throw notAString("string.regexReplace", replacement);
         } else {
-            return stringValue(pattern.matcher(inputText.stringValue()).replaceAll(replacementText.stringValue()));
+            return replaceAll(pattern, inputText.stringValue(), replacementText.stringValue());
         }
     }
 
@@ -1712,13 +1712,21 @@ public final class CypherFunctions {
         } else if (!(replacement instanceof TextValue replacementText)) {
             throw notAString("string.regexReplace", replacement);
         } else {
+            final Pattern pattern;
             try {
-                return stringValue(Pattern.compile(regexText.stringValue())
-                        .matcher(inputText.stringValue())
-                        .replaceAll(replacementText.stringValue()));
+                pattern = Pattern.compile(regexText.stringValue());
             } catch (PatternSyntaxException e) {
                 throw InvalidSemanticsException.invalidRegex(e.getMessage(), regexText.stringValue());
             }
+            return replaceAll(pattern, inputText.stringValue(), replacementText.stringValue());
+        }
+    }
+
+    private static AnyValue replaceAll(Pattern pattern, String input, String replacement) {
+        try {
+            return stringValue(pattern.matcher(input).replaceAll(replacement));
+        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
+            throw InvalidSemanticsException.invalidRegexReplacement(e.getMessage(), replacement);
         }
     }
 

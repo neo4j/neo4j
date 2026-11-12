@@ -95,6 +95,11 @@ public class InvalidSemanticsException extends Neo4jException {
         return new InvalidSemanticsException(gql, "Invalid Regex: " + errorMsg, null);
     }
 
+    public static InvalidSemanticsException invalidRegexReplacement(String errorMsg, String replacement) {
+        var gql = GqlHelper.getGql22000_22N11(replacement);
+        return new InvalidSemanticsException(gql, "Invalid regex replacement: " + errorMsg, null);
+    }
+
     public static InvalidSemanticsException accessingMultipleGraphsOnlySupportedOnCompositeDatabases(
             String legacyMessage) {
         var gql = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_42001)
