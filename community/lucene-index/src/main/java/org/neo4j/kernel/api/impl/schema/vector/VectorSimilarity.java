@@ -19,6 +19,8 @@
  */
 package org.neo4j.kernel.api.impl.schema.vector;
 
+import org.neo4j.configuration.Config;
+import org.neo4j.kernel.KernelVersion;
 import org.neo4j.kernel.api.vector.VectorSimilarityFunction;
 
 public enum VectorSimilarity {
@@ -28,7 +30,10 @@ public enum VectorSimilarity {
     private final VectorSimilarityFunction latestImplementation;
 
     VectorSimilarity() {
-        this.latestImplementation = VectorIndexVersion.V3_0.similarityFunction(name());
+        VectorIndexVersion latestVectorIndexVersion =
+                VectorIndexVersion.latestSupportedVersion(KernelVersion.getLatestVersion(Config.defaults()));
+
+        this.latestImplementation = latestVectorIndexVersion.similarityFunction(name());
     }
 
     public VectorSimilarityFunction latestImplementation() {
