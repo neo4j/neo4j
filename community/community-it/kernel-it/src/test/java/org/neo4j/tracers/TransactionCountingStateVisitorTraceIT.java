@@ -21,7 +21,7 @@ package org.neo4j.tracers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.neo4j.graphdb.RelationshipType.withName;
-import static org.neo4j.storageengine.api.txstate.TxStateVisitor.EMPTY;
+import static org.neo4j.storageengine.api.txstate.TxStateVisitor.Adapter.EMPTY;
 
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;

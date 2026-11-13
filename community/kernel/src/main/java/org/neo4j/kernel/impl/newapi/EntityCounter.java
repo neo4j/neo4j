@@ -21,7 +21,7 @@ package org.neo4j.kernel.impl.newapi;
 
 import static org.neo4j.function.Predicates.alwaysTrue;
 import static org.neo4j.internal.kernel.api.IndexQueryConstraints.unconstrained;
-import static org.neo4j.storageengine.api.txstate.TxStateVisitor.EMPTY;
+import static org.neo4j.storageengine.api.txstate.TxStateVisitor.Adapter.EMPTY;
 
 import java.util.ArrayList;
 import java.util.List;

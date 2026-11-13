@@ -81,6 +81,8 @@ public interface TxStateVisitor extends AutoCloseable {
     void close() throws KernelException;
 
     class Adapter implements TxStateVisitor {
+        public static final TxStateVisitor EMPTY = new Adapter();
+
         @Override
         public void visitCreatedNode(long id) {}
 
@@ -138,8 +140,6 @@ public interface TxStateVisitor extends AutoCloseable {
         @Override
         public void close() {}
     }
-
-    TxStateVisitor EMPTY = new Adapter();
 
     class Delegator implements TxStateVisitor {
         private final TxStateVisitor actual;
