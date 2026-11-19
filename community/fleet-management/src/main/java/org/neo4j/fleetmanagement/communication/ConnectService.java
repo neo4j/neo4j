@@ -38,6 +38,7 @@ import org.neo4j.fleetmanagement.configuration.State;
 import org.neo4j.fleetmanagement.topology.TopologyMapper;
 import org.neo4j.fleetmanagement.transactions.ITransactor;
 import org.neo4j.fleetmanagement.utils.FleetManagerVersion;
+import org.neo4j.fleetmanagement.utils.PayloadRedactor;
 import org.neo4j.io.fs.FileSystemAbstraction;
 
 public class ConnectService extends BaseService {
@@ -96,7 +97,8 @@ public class ConnectService extends BaseService {
         try {
             String payload = objectMapper.writeValueAsString(msg);
             this.fleetManagerLog.debug("Fleet manager connecting.");
-            this.fleetManagerLog.payload("Fleet manager connecting with payload: %s", payload);
+            this.fleetManagerLog.payload(
+                    "Fleet manager connecting with payload: %s", PayloadRedactor.redactPayloadForLog(payload));
             if (!upstream.isConnectionUrlDefault()) {
                 this.userLog.info("Fleet manager connecting to API at <%s>", upstream.getConnectionUrl());
             }
@@ -109,7 +111,7 @@ public class ConnectService extends BaseService {
             if (responseOk(responseCode) && responseBody != null) {
                 this.fleetManagerLog.payload(
                         "Fleet manager connect received response: %s",
-                        new String(responseBody, StandardCharsets.UTF_8));
+                        PayloadRedactor.redactPayloadForLog(new String(responseBody, StandardCharsets.UTF_8)));
                 ConfigurationResponse configurationResponse;
                 try {
                     configurationResponse = objectMapper.readValue(responseBody, ConfigurationResponse.class);

@@ -56,6 +56,10 @@ public class Logger {
         return debugEnabled;
     }
 
+    public static boolean isPayloadLoggingEnabled() {
+        return payloadLoggingEnabled;
+    }
+
     public static void setDebugEnabled(Boolean enabled) {
         debugEnabled = Boolean.TRUE.equals(enabled);
     }

@@ -37,7 +37,7 @@ import org.neo4j.logging.internal.NullLogService;
 class GenerateAndUploadDiagnosticsReportTest {
 
     private final GenerateAndUploadDiagnosticsReport handler =
-            new GenerateAndUploadDiagnosticsReport(NullLogService.getInstance(), null, null, null);
+            new GenerateAndUploadDiagnosticsReport(NullLogService.getInstance(), null, null, null, null);
 
     @BeforeAll
     static void beforeAll() {

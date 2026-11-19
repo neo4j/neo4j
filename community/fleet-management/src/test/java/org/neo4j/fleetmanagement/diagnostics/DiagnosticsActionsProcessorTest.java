@@ -51,7 +51,8 @@ class DiagnosticsActionsProcessorTest {
     @BeforeEach
     void setUp() {
         diagnosticsService = mock(DiagnosticsService.class);
-        processor = new DiagnosticsActionsProcessor(NullLogService.getInstance(), null, null, null, diagnosticsService);
+        processor = new DiagnosticsActionsProcessor(
+                NullLogService.getInstance(), null, null, null, diagnosticsService, null);
     }
 
     @AfterEach

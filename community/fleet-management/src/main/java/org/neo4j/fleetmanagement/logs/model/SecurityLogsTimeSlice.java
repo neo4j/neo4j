@@ -23,8 +23,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class SecurityLogsTimeSlice {
+    static final int MAX_KEYS = 10_000;
+    static final int MAX_FIELD_LENGTH = 400;
+    static final int MAX_VALUE_LENGTH = 400;
+
     private final Map<SecurityLogsDefaultAggregation.Key, SecurityLogsDefaultAggregation.Meta> securityLogs =
             new HashMap<>();
+    private long droppedLogs;
     private final long creationTime;
 
     public SecurityLogsTimeSlice() {
@@ -32,10 +37,19 @@ public class SecurityLogsTimeSlice {
     }
 
     public void add(SecurityLog log) {
-        var aggregationKey = SecurityLogsDefaultAggregation.Key.from(log);
-        securityLogs
-                .computeIfAbsent(aggregationKey, key -> new SecurityLogsDefaultAggregation.Meta())
-                .aggregate(log);
+        var truncatedLog = new SecurityLog(log);
+        truncatedLog.message = truncate(log.message);
+        var aggregationKey = SecurityLogsDefaultAggregation.Key.from(truncatedLog);
+        var meta = securityLogs.get(aggregationKey);
+        if (meta == null) {
+            if (securityLogs.size() >= MAX_KEYS) {
+                droppedLogs++;
+                return;
+            }
+            meta = new SecurityLogsDefaultAggregation.Meta();
+            securityLogs.put(aggregationKey, meta);
+        }
+        meta.aggregate(log);
     }
 
     public Map<SecurityLogsDefaultAggregation.Key, SecurityLogsDefaultAggregation.Meta> getLogs() {
@@ -44,5 +58,13 @@ public class SecurityLogsTimeSlice {
 
     public long getCreationTime() {
         return creationTime;
+    }
+
+    private static String truncate(String s) {
+        return s == null || s.length() <= MAX_FIELD_LENGTH ? s : s.substring(0, MAX_FIELD_LENGTH);
+    }
+
+    public long getDroppedLogs() {
+        return droppedLogs;
     }
 }

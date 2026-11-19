@@ -46,6 +46,35 @@ public class SecurityLog {
             "User authenticated to the Database for execution of the process that caused the log event")
     public String authenticatedUser;
 
+    public SecurityLog() {}
+
+    public SecurityLog(SecurityLog securityLog) {
+        this.timestamp = securityLog.timestamp;
+        this.message = securityLog.message;
+        this.source = securityLog.source;
+        this.level = securityLog.level;
+        this.database = securityLog.database;
+        this.executingUser = securityLog.executingUser;
+        this.authenticatedUser = securityLog.authenticatedUser;
+    }
+
+    public SecurityLog(
+            long timestamp,
+            String message,
+            String source,
+            String level,
+            String database,
+            String executingUser,
+            String authenticatedUser) {
+        this.timestamp = timestamp;
+        this.message = message;
+        this.source = source;
+        this.level = level;
+        this.database = database;
+        this.executingUser = executingUser;
+        this.authenticatedUser = authenticatedUser;
+    }
+
     @Override
     public String toString() {
         final StringBuilder sb = new StringBuilder("SecurityLog{");

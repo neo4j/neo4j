@@ -62,11 +62,11 @@ public class FleetActionResult {
                 + output + '\'' + '}';
     }
 
-    public <T> void serializeOutput(T output) throws JsonProcessingException {
+    public <T> void setSerializedOutput(T output) throws JsonProcessingException {
         this.output = OBJECT_MAPPER.writeValueAsString(output);
     }
 
-    public <T> void serializeError(T error) throws JsonProcessingException {
+    public <T> void setSerializedError(T error) throws JsonProcessingException {
         this.error = OBJECT_MAPPER.writeValueAsString(error);
     }
 

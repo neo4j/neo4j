@@ -20,7 +20,6 @@
 package org.neo4j.fleetmanagement.diagnostics;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -34,10 +33,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.neo4j.commandline.dbms.DiagnosticsReportGenerator;
 import org.neo4j.configuration.Config;
@@ -47,6 +48,7 @@ import org.neo4j.fleetmanagement.actions.FleetAction;
 import org.neo4j.fleetmanagement.actions.FleetActionHandler;
 import org.neo4j.fleetmanagement.actions.FleetActionResult;
 import org.neo4j.fleetmanagement.communication.Helpers;
+import org.neo4j.fleetmanagement.transactions.ITransactor;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.kernel.diagnostics.DiagnosticsLiveConnection;
 import org.neo4j.kernel.diagnostics.DiagnosticsReporterProgress;
@@ -58,8 +60,10 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
             (int) Duration.of(10, ChronoUnit.SECONDS).toMillis();
     private static final int UPLOAD_READ_TIMEOUT =
             (int) Duration.of(120, ChronoUnit.SECONDS).toMillis();
+    private static final Set<String> ALLOWED_DIAGNOSTICS_UPLOAD_BUCKETS = Set.of(
+            "production-fleet-management-api-diagnostic-reports", "staging-fleet-management-api-diagnostic-reports");
     private static final Pattern UPLOAD_DESTINATION_PATTERN = Pattern.compile(
-            "^(?<url>https://storage\\.googleapis\\.com/[a-z0-9]+-fleet-management-api-diagnostic-reports/.*)\\?(?<query>[\\S\\H]+)$");
+            "^(?<url>https://storage\\.googleapis\\.com)/(?<bucket>[a-z0-9]+-fleet-management-api-diagnostic-reports)/.*\\?(?<query>[\\S\\H]+)$");
     private static final Set<String> REPORT_CLASSIFIERS = Set.of(
             "logs",
             "config",
@@ -72,21 +76,37 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
             "servers",
             "indexes",
             "graphcounts");
+    private static final Set<String> UNAVAILABLE_CLASSIFIERS_COMMUNITY = Set.of("metrics");
+    private static final Pattern ANY_URL_PATTERN = Pattern.compile("https?://\\S+");
 
     private final LogService logService;
     private final Config config;
     private final FileSystemAbstraction fs;
     private final DatabaseManagementService databaseManagementService;
+    private final ITransactor transactor;
 
     public GenerateAndUploadDiagnosticsReport(
             LogService logService,
             Config config,
             FileSystemAbstraction fs,
-            DatabaseManagementService databaseManagementService) {
+            DatabaseManagementService databaseManagementService,
+            ITransactor transactor) {
         this.logService = logService;
         this.config = config;
         this.fs = fs;
         this.databaseManagementService = databaseManagementService;
+        this.transactor = transactor;
+    }
+
+    static Set<String> classifiersFor(String edition) {
+        var classifiers = new HashSet<String>();
+        for (var classifier : REPORT_CLASSIFIERS) {
+            if ("community".equals(edition) && UNAVAILABLE_CLASSIFIERS_COMMUNITY.contains(classifier)) {
+                continue;
+            }
+            classifiers.add(classifier);
+        }
+        return classifiers;
     }
 
     public FleetActionResult execute(FleetAction action) {
@@ -95,9 +115,19 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
         GenerateAndUploadReportActionPayload payload;
         try {
             payload = action.deserializePayload(GenerateAndUploadReportActionPayload.class);
-        } catch (JsonProcessingException e) {
+        } catch (Exception e) {
             log.error("Unable to parse payload", e);
-            return new FleetActionResult(action.id, FleetActionResult.Status.failed, e.getMessage(), null);
+            result.status = FleetActionResult.Status.failed;
+            result.error = e.getMessage();
+            result.output = "Unable to parse payload";
+            return result;
+        }
+
+        if (payload == null) {
+            result.status = FleetActionResult.Status.failed;
+            result.error = "No payload";
+            result.output = null;
+            return result;
         }
 
         log.info("Generating diagnostics report...");
@@ -107,11 +137,14 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
             Path homeDir = config.get(GraphDatabaseSettings.neo4j_home);
             Path confDir = config.get(GraphDatabaseSettings.configuration_directory);
             var ctx = FleetDiagnosticsExecutionContext.create(homeDir, confDir, this.fs);
-            reportDir = homeDir.resolve("diagnostics");
+            UUID.fromString(action.id); // to validate the id format & prevent path injection
+            reportDir = homeDir.resolve("diagnostics/" + action.id + "-" + System.currentTimeMillis());
             if (!fs.isDirectory(reportDir)) {
                 fs.mkdirs(reportDir);
             }
 
+            var versionAndEdition = transactor.getVersionAndEdition();
+            var classifiers = classifiersFor(versionAndEdition.edition);
             Set<String> dbNames = new TreeSet<>(databaseManagementService.listDatabases());
             String defaultDatabase = config.get(GraphDatabaseSettings.initial_default_database);
 
@@ -120,12 +153,14 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
                     new EmbeddedDiagnosticsLiveConnection(databaseManagementService, defaultDatabase)) {
                 DiagnosticsReportGenerator generator = new DiagnosticsReportGenerator(ctx, config, false);
                 reportFilePath = generator.generate(
-                        REPORT_CLASSIFIERS, reportDir, DiagnosticsReporterProgress.EMPTY, true, dbNames, connection);
+                        classifiers, reportDir, DiagnosticsReporterProgress.EMPTY, true, dbNames, connection);
             }
 
             if (reportFilePath == null) {
-                return new FleetActionResult(
-                        action.id, FleetActionResult.Status.failed, ctx.errAsString(), ctx.outAsString());
+                result.status = FleetActionResult.Status.failed;
+                result.error = ctx.errAsString();
+                result.setSerializedOutput(Map.of("logs", ctx.outAsString()));
+                return result;
             }
             reportFile = Path.of(reportFilePath).toFile();
 
@@ -133,11 +168,14 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
 
             upload(ctx, payload.uploadUrl(), reportFile, result);
 
-            log.info("Diagnostics report upload completed: %s", ctx.getExecutionOutput());
+            log.info("Diagnostics report upload completed");
         } catch (Exception e) {
             var redacted = redactUploadUrl(e);
             log.error("Failed to generate diagnostics report", redacted);
-            return new FleetActionResult(action.id, FleetActionResult.Status.failed, redacted.getMessage(), null);
+            result.status = FleetActionResult.Status.failed;
+            result.error = redacted.getMessage();
+            result.output = null;
+            return result;
         } finally {
             cleanupReport(reportFile, reportDir);
         }
@@ -148,8 +186,7 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
     public void upload(
             FleetDiagnosticsExecutionContext ctx, String signedUrl, File fileToUpload, FleetActionResult result)
             throws IOException, URISyntaxException, NoSuchAlgorithmException {
-        var uploadUrlMatcher = UPLOAD_DESTINATION_PATTERN.matcher(signedUrl);
-        if (!uploadUrlMatcher.matches()) {
+        if (!isValidUploadUrl(signedUrl)) {
             throw new IllegalArgumentException("Invalid upload url");
         }
 
@@ -171,16 +208,38 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
                 }
 
                 userLog.error("Error uploading report: " + ctx.errAsString());
-                result.serializeError(Map.of("responseCode", responseCode, "logs", ctx.errAsString()));
+                result.setSerializedError(Map.of("responseCode", responseCode, "logs", ctx.errAsString()));
                 result.status = FleetActionResult.Status.failed;
             } else {
-                var output = connection.getResponseMessage();
-                result.serializeOutput(Map.of("checksum", HexFormat.of().formatHex(digester.digest()), "logs", output));
+                var uploadResponse = connection.getResponseMessage();
+                var output = ctx.outAsString() + "\n" + uploadResponse;
+                result.setSerializedOutput(
+                        Map.of("checksum", HexFormat.of().formatHex(digester.digest()), "logs", output));
                 result.status = FleetActionResult.Status.success;
             }
         } finally {
             connection.disconnect();
         }
+    }
+
+    private boolean isValidUploadUrl(String uploadUrl) {
+        var uploadUrlMatcher = UPLOAD_DESTINATION_PATTERN.matcher(uploadUrl);
+        if (!uploadUrlMatcher.matches()) {
+            return false;
+        }
+
+        var query = uploadUrlMatcher.group("query");
+        if (query == null || !query.contains("X-Goog-Signature=") || !query.contains("X-Goog-Credential=")) {
+            return false;
+        }
+
+        // this is to restrict bucket names to known ones
+        var bucket = uploadUrlMatcher.group("bucket");
+        var customBucket = System.getenv("FLEET_MANAGEMENT_API_DIAGNOSTICS_UPLOAD_BUCKET");
+        if (customBucket == null || customBucket.isBlank()) {
+            return ALLOWED_DIAGNOSTICS_UPLOAD_BUCKETS.contains(bucket);
+        }
+        return customBucket.equals(bucket);
     }
 
     private static HttpURLConnection getConnection(String signedUrl, File fileToUpload)
@@ -213,7 +272,7 @@ public class GenerateAndUploadDiagnosticsReport extends FleetActionHandler {
         if (e == null || e.getMessage() == null) {
             return e;
         }
-        var matcher = UPLOAD_DESTINATION_PATTERN.matcher(e.getMessage());
+        var matcher = ANY_URL_PATTERN.matcher(e.getMessage());
         var redactedException = new Exception(matcher.replaceAll("<redacted>"));
         redactedException.setStackTrace(e.getStackTrace());
         return redactedException;

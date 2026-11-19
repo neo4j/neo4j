@@ -31,6 +31,7 @@ import org.neo4j.fleetmanagement.communication.upstream.Upstream;
 import org.neo4j.fleetmanagement.configuration.Configuration;
 import org.neo4j.fleetmanagement.configuration.State;
 import org.neo4j.fleetmanagement.transactions.ITransactor;
+import org.neo4j.fleetmanagement.utils.PayloadRedactor;
 
 public abstract class AbstractReportingService extends BaseService {
     protected final Upstream upstream;
@@ -53,7 +54,8 @@ public abstract class AbstractReportingService extends BaseService {
         try {
             String payload = objectMapper.writeValueAsString(msg);
             this.fleetManagerLog.debug("Fleet manager sending %s", messageName);
-            this.fleetManagerLog.payload("Fleet manager sending %s: %s", messageName, payload);
+            this.fleetManagerLog.payload(
+                    "Fleet manager sending %s: %s", messageName, PayloadRedactor.redactPayloadForLog(payload));
 
             Upstream.UpstreamPostRequest upstreamPostRequest = upstream.postTo(endpoint);
             var responseCode = upstreamPostRequest.transmit(payload.getBytes(StandardCharsets.UTF_8));
@@ -103,7 +105,7 @@ public abstract class AbstractReportingService extends BaseService {
         if (responseBody != null) {
             this.fleetManagerLog.payload(
                     "Fleet manager call with %s received response: %s",
-                    messageName, new String(responseBody, StandardCharsets.UTF_8));
+                    messageName, PayloadRedactor.redactPayloadForLog(new String(responseBody, StandardCharsets.UTF_8)));
         }
         return responseBody;
     }

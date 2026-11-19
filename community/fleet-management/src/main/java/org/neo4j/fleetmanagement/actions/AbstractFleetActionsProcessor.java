@@ -35,15 +35,20 @@ public abstract class AbstractFleetActionsProcessor implements FleetActionsProce
         }
 
         var value = evt.getNewValue();
-        if (!(value instanceof List<?> pendingActions) || pendingActions.isEmpty()) {
+        List<FleetAction> pendingActions = new ArrayList<>();
+        if (!(value instanceof List<?>)) {
             return;
         }
 
+        for (var actionObj : (List<?>) value) {
+            if (actionObj instanceof FleetAction) {
+                pendingActions.add((FleetAction) actionObj);
+            }
+        }
+
         var processableActions = new ArrayList<FleetAction>();
-        for (var actionObj : pendingActions) {
-            if (evt.getOldValue() == evt.getNewValue()
-                    || !(actionObj instanceof FleetAction action)
-                    || action.type == FleetAction.Type.NONE) {
+        for (var action : pendingActions) {
+            if (action.type == FleetAction.Type.NONE) {
                 continue;
             }
 

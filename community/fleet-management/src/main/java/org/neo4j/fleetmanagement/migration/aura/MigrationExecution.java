@@ -25,6 +25,7 @@ import static org.neo4j.export.DumpUploader.makeDumpUploader;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import org.apache.commons.io.FileUtils;
 import org.neo4j.cli.ContextInjectingFactory;
@@ -155,8 +156,10 @@ public class MigrationExecution {
     }
 
     private Path prepareDump(MigrationToAura migrationToAura) {
+        var migrationId = migrationToAura.migrationId;
         try {
-            var dumpDirectory = getDumpsRootDirectory().resolve("migration_" + migrationToAura.migrationId);
+            UUID.fromString(migrationId); // to validate the id format & prevent path injection
+            var dumpDirectory = getDumpsRootDirectory().resolve("migration_" + migrationId);
             if (validDumpExists(migrationToAura, migrationToAura.sourceDatabaseName, dumpDirectory)) {
                 return dumpDirectory;
             }

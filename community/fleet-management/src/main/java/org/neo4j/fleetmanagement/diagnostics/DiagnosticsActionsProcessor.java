@@ -31,6 +31,7 @@ import org.neo4j.dbms.api.DatabaseManagementService;
 import org.neo4j.fleetmanagement.actions.AbstractFleetActionsProcessor;
 import org.neo4j.fleetmanagement.actions.FleetAction;
 import org.neo4j.fleetmanagement.communication.DiagnosticsService;
+import org.neo4j.fleetmanagement.transactions.ITransactor;
 import org.neo4j.fleetmanagement.utils.Logger;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.kernel.diagnostics.EmbeddedDiagnosticsLiveConnection;
@@ -57,10 +58,11 @@ public class DiagnosticsActionsProcessor extends AbstractFleetActionsProcessor i
             Config config,
             FileSystemAbstraction fs,
             DatabaseManagementService databaseManagementService,
-            org.neo4j.fleetmanagement.communication.DiagnosticsService diagnosticsService) {
+            org.neo4j.fleetmanagement.communication.DiagnosticsService diagnosticsService,
+            ITransactor transactor) {
         this.diagnosticsService = diagnosticsService;
         this.diagnosticsReport =
-                new GenerateAndUploadDiagnosticsReport(logService, config, fs, databaseManagementService);
+                new GenerateAndUploadDiagnosticsReport(logService, config, fs, databaseManagementService, transactor);
     }
 
     @Override

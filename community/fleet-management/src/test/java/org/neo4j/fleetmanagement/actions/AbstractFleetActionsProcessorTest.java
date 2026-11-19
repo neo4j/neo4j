@@ -81,15 +81,6 @@ class AbstractFleetActionsProcessorTest {
     }
 
     @Test
-    void ignoresEventWhereOldAndNewAreTheSameInstance() {
-        var actions = List.of(action("a1"));
-
-        fire(actions, actions);
-
-        assertThat(processor.processed).isEmpty();
-    }
-
-    @Test
     void triggersOnConfigurationSetPendingActions() {
         var configuration = new Configuration();
         configuration.addPropertyChangeListener(processor);

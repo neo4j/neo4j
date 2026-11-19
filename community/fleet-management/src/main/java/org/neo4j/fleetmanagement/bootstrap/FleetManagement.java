@@ -135,8 +135,8 @@ public class FleetManagement extends LifecycleAdapter {
 
         var diagnosticsService =
                 new DiagnosticsService(transactor, upstream, this.state, configuration, serverIdentity);
-        var diagnosticsActionsProcessor =
-                new DiagnosticsActionsProcessor(logService, config, fs, databaseManagementService, diagnosticsService);
+        var diagnosticsActionsProcessor = new DiagnosticsActionsProcessor(
+                logService, config, fs, databaseManagementService, diagnosticsService, transactor);
         this.diagnosticsActionsProcessor = diagnosticsActionsProcessor;
         configuration.addPropertyChangeListener(diagnosticsActionsProcessor);
 

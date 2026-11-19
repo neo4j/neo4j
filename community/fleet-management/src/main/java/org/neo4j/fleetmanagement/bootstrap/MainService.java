@@ -138,6 +138,9 @@ public class MainService implements PropertyChangeListener {
             if (queryMonitorAdded) {
                 this.queryService.report(); // Flush any remaining logs
             }
+            if (securityLogMonitorAdded) {
+                this.securityLogsService.report(); // Flush any remaining logs
+            }
         } catch (Exception e) {
             // Ignore errors while flushing logs
         }
