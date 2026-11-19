@@ -129,8 +129,8 @@
     <guava.version>33.7.2-jre</guava.version>
     <!-- no more patch releases for jackson-annotations so different versioning from jackson -->
     <jackson.annotations.version>2.22</jackson.annotations.version>
-    <jackson.version>2.22.3</jackson.version>
-    <jackson3.version>3.2.3</jackson3.version>
+    <jackson.version>2.23.0</jackson.version>
+    <jackson3.version>3.3.0</jackson3.version>
     <jakarta.activation-api.version>1.2.2</jakarta.activation-api.version>
     <jakarta.inject.version>2.0.1</jakarta.inject.version>
     <jakarta.ws.rs-api.version>2.1.6</jakarta.ws.rs-api.version>
