@@ -113,7 +113,7 @@ case class RuntimeExpressionStringifier(tokenContext: ReadTokenContext, slots: S
       val varName = expressions.Variable(nameFromLongSlot(slots, e.offset, ctx))(InputPosition.NONE, isIsolated = false)
       ElementId.asInvocation(varName)(InputPosition.NONE).asCanonicalStringVal
     case e: VariableRef        => nameFromSlotOrAlias(e.variableName, ctx)
-    case e: ExpressionVariable => nameFromSlotOrAlias(e.name, ctx)
+    case e: ExpressionVariable => ctx.backtick(e.name)
     case e                     => throw new UnsupportedOperationException(s"Don't know how to stringify $e")
   }
 

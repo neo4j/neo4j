@@ -829,9 +829,9 @@ private class DefaultExpressionStringifier(
         val p = delimitedInner(ast)(x.predicate)
         noEagerConsumption(s"allReduce($a = $i, $rVar IN $rGroup | $r, $p)")
 
-      case ReduceExpression(ReduceScope(Variable(acc), Variable(identifier), expression), init, list) =>
-        val a = backtick(acc)
-        val v = backtick(identifier)
+      case ReduceExpression(ReduceScope(acc, identifier, expression), init, list) =>
+        val a = backtick(acc.name)
+        val v = backtick(identifier.name)
         val i = delimitedInner(ast)(init)
         val l = delimitedInner(ast, symbolicDelimiter = "|")(list)
         val e = delimitedInner(ast)(expression)

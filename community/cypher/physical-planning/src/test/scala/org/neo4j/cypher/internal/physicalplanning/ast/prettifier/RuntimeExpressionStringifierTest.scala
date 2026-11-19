@@ -258,7 +258,7 @@ class RuntimeExpressionStringifierTest extends CypherFunSuite with AstConstructi
     (NullCheckVariable(0, varFor("x")), "x"),
     (ReferenceFromSlot(0, "y"), "y"),
     (VariableRef("x"), "x"),
-    (ExpressionVariable(0, "x"), "x")
+    (ExpressionVariable(0, "e"), "e")
   )
 
   private val unsupportedRuntimeVariables = Table[RuntimeVariable](
@@ -300,7 +300,8 @@ class RuntimeExpressionStringifierTest extends CypherFunSuite with AstConstructi
         "`  x@10`.prop IS NOT NULL"
       ),
       (NodeElementIdFromSlot(4), "elementId(`  x@10`)"),
-      (RelationshipElementIdFromSlot(5), "elementId(`  r@11`)")
+      (RelationshipElementIdFromSlot(5), "elementId(`  r@11`)"),
+      (ExpressionVariable(0, "  e@3"), "`  e@3`")
     )
 
     forEvery(generatedVariables) { (expression, stringified) =>
@@ -310,6 +311,19 @@ class RuntimeExpressionStringifierTest extends CypherFunSuite with AstConstructi
 
   test("should backtick generated parameter names") {
     stringifier(ctx)(ParameterFromSlot(0, " p0", IntegerType(isNullable = false)(InputPosition.NONE))) shouldBe "$` p0`"
+  }
+
+  test("should stringify expression variables that have no slot") {
+    ctx(size(listComprehension(ExpressionVariable(0, "e"), listOf(nullLiteral), None, Some(nullLiteral)))) shouldBe
+      "size([e IN [NULL] | NULL])"
+    ctx(reduce(
+      ExpressionVariable(0, "acc"),
+      literalInt(0),
+      ExpressionVariable(1, "e"),
+      listOf(literalInt(1)),
+      literalInt(1)
+    )) shouldBe
+      "reduce(acc = 0, e IN [1] | 1)"
   }
 
   test("should resolve alias to original slot variable name") {
