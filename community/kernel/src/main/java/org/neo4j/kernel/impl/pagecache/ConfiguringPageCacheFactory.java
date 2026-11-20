@@ -21,9 +21,11 @@ package org.neo4j.kernel.impl.pagecache;
 
 import static java.util.function.Function.identity;
 import static org.neo4j.configuration.GraphDatabaseSettings.pagecache_async_io;
+import static org.neo4j.configuration.GraphDatabaseSettings.pagecache_buffered_flush_enabled;
 import static org.neo4j.configuration.GraphDatabaseSettings.pagecache_memory;
 import static org.neo4j.configuration.GraphDatabaseSettings.preallocate_store_files;
 import static org.neo4j.configuration.SettingValueParsers.BYTES;
+import static org.neo4j.io.pagecache.buffer.IOBufferFactory.DISABLED_BUFFER_FACTORY;
 import static org.neo4j.memory.MemoryGroup.PAGE_CACHE;
 
 import java.util.function.Function;
@@ -35,11 +37,13 @@ import org.neo4j.io.ByteUnit;
 import org.neo4j.io.fs.FileSystemAbstraction;
 import org.neo4j.io.os.OsBeanUtil;
 import org.neo4j.io.pagecache.PageCache;
+import org.neo4j.io.pagecache.buffer.IOBufferFactory;
 import org.neo4j.io.pagecache.impl.muninn.MuninnPageCache;
 import org.neo4j.io.pagecache.tracing.PageCacheTracer;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.memory.MachineMemory;
 import org.neo4j.memory.MemoryPools;
+import org.neo4j.memory.MemoryTracker;
 import org.neo4j.scheduler.JobScheduler;
 import org.neo4j.time.SystemNanoClock;
 
@@ -110,7 +114,7 @@ public class ConfiguringPageCacheFactory {
 
         var memoryPool = memoryPools.pool(PAGE_CACHE, pageCacheMaxMemory, false, null);
         var memoryTracker = memoryPool.getPoolMemoryTracker();
-        var bufferFactory = new ConfigurableIOBufferFactory(config, memoryTracker);
+        var bufferFactory = createBufferFactory(asyncIO, memoryTracker);
         var configuration = MuninnPageCache.forMemory(pageCacheMaxMemory)
                 .memoryTracker(memoryTracker)
                 .preTouch(config.get(GraphDatabaseInternalSettings.page_cache_allocator_pre_touch))
@@ -131,6 +135,16 @@ public class ConfiguringPageCacheFactory {
             log.info("Page cache is configured to use async IO provider, if available.");
         }
         return async;
+    }
+
+    private IOBufferFactory createBufferFactory(boolean asyncIO, MemoryTracker memoryTracker) {
+        if (asyncIO) {
+            if (config.get(pagecache_buffered_flush_enabled)) {
+                log.info("Page cache buffered flush is ignored because async IO is enabled.");
+            }
+            return DISABLED_BUFFER_FACTORY;
+        }
+        return new ConfigurableIOBufferFactory(config, memoryTracker);
     }
 
     private long getPageCacheMaxMemory(Config config) {

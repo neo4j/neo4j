@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.neo4j.configuration.GraphDatabaseSettings.pagecache_async_io;
+import static org.neo4j.configuration.GraphDatabaseSettings.pagecache_buffered_flush_enabled;
 import static org.neo4j.configuration.GraphDatabaseSettings.pagecache_memory;
 import static org.neo4j.configuration.GraphDatabaseSettings.preallocate_store_files;
 import static org.neo4j.io.pagecache.PageCache.PAGE_SIZE;
@@ -216,6 +217,53 @@ class ConfiguringPageCacheFactoryTest {
         try (var cache = factory.getOrCreatePageCache()) {
             LogAssertions.assertThat(logProvider)
                     .containsMessages("Page cache is configured to use async IO provider, if available.");
+        }
+    }
+
+    @Test
+    void asyncIoIgnoresBufferedFlush() {
+        Config config = Config.newBuilder()
+                .set(pagecache_async_io, true)
+                .set(pagecache_buffered_flush_enabled, true)
+                .build();
+
+        AssertableLogProvider logProvider = new AssertableLogProvider();
+        ConfiguringPageCacheFactory factory = new ConfiguringPageCacheFactory(
+                fs,
+                config,
+                PageCacheTracer.NULL,
+                logProvider.getLog(ConfiguringPageCacheFactory.class),
+                jobScheduler,
+                Clocks.nanoClock(),
+                new MemoryPools());
+
+        try (var cache = factory.getOrCreatePageCache();
+                var buffer = cache.getBufferFactory().createBuffer()) {
+            assertThat(buffer.isEnabled()).isFalse();
+            LogAssertions.assertThat(logProvider)
+                    .containsMessages("Page cache buffered flush is ignored because async IO is enabled.");
+        }
+    }
+
+    @Test
+    void bufferedFlushStaysEnabledWithoutAsyncIo() {
+        Config config = Config.newBuilder()
+                .set(pagecache_async_io, false)
+                .set(pagecache_buffered_flush_enabled, true)
+                .build();
+
+        ConfiguringPageCacheFactory factory = new ConfiguringPageCacheFactory(
+                fs,
+                config,
+                PageCacheTracer.NULL,
+                NullLog.getInstance(),
+                jobScheduler,
+                Clocks.nanoClock(),
+                new MemoryPools());
+
+        try (var cache = factory.getOrCreatePageCache();
+                var buffer = cache.getBufferFactory().createBuffer()) {
+            assertThat(buffer.isEnabled()).isTrue();
         }
     }
 }
