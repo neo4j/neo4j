@@ -21,6 +21,7 @@ package org.neo4j.bolt;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.neo4j.bolt.test.annotation.BoltTestExtension;
@@ -37,6 +38,8 @@ import org.neo4j.bolt.testing.messages.BoltWire;
 import org.neo4j.bolt.transport.Neo4jWithSocket;
 import org.neo4j.bolt.transport.Neo4jWithSocketExtension;
 import org.neo4j.configuration.connectors.BoltConnector;
+import org.neo4j.fabric.bolt.QueryRouterBookmark;
+import org.neo4j.fabric.bookmark.BookmarkFormat;
 import org.neo4j.graphdb.config.Setting;
 import org.neo4j.internal.kernel.api.exceptions.ProcedureException;
 import org.neo4j.test.extension.Inject;
@@ -57,12 +60,30 @@ public class KeepAliveIT {
     @SettingsFunction
     static void customizeSettings(Map<Setting<?>, Object> settings) {
         settings.put(BoltConnector.connection_keep_alive, Duration.ofMillis(20));
-        settings.put(BoltConnector.connection_keep_alive_streaming_scheduling_interval, Duration.ofMillis(10));
     }
 
     @BeforeEach
     void prepare() throws ProcedureException {
         ServerUtil.installSleepProcedure(this.server);
+    }
+
+    @ProtocolTest
+    @ExcludeWire(@Version(major = 4, minor = 2, range = 2))
+    void shouldSendNoOpForLongRunningTxBegin(BoltWire wire, @Authenticated BoltTestConnection connection)
+            throws InterruptedException {
+        var oneStepAheadBookmark = getBookmark();
+
+        // Will block Begin awaiting bookmark and accumulate NOOPs
+        connection.send(
+                wire.begin(beginMessageBuilder -> beginMessageBuilder.withBookmarks(List.of(oneStepAheadBookmark))));
+
+        // Move the bookmark count ahead one
+        var tx = server.graphDatabaseService().beginTx();
+        tx.execute("CALL boltissue.sleep(100)");
+        tx.execute("CREATE ()");
+        tx.commit();
+
+        BoltConnectionAssertions.assertThat(connection).receivesSuccess().hasReceivedNoopChunks();
     }
 
     @ProtocolTest
@@ -87,5 +108,13 @@ public class KeepAliveIT {
                 .receivesSuccess()
                 .hasReceivedNoopChunks(0)
                 .receivesSuccess();
+    }
+
+    private String getBookmark() {
+        return BookmarkFormat.serialize(new QueryRouterBookmark(
+                List.of(new QueryRouterBookmark.InternalGraphState(
+                        ServerUtil.getDatabaseId(this.server).databaseId().uuid(),
+                        ServerUtil.getLastClosedTransactionId(this.server) + 1)),
+                List.of()));
     }
 }
