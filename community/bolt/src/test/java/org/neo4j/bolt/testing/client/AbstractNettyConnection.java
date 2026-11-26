@@ -38,6 +38,7 @@ import java.io.IOException;
 import java.net.SocketAddress;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -69,6 +70,7 @@ public abstract sealed class AbstractNettyConnection implements BoltTestConnecti
 
     protected static final String LOGGING_HANDLER_NAME = "loggingHandler";
     protected static final String INBOUND_HANDLER_NAME = "notifyingChannelInboundHandler";
+
     public static final long RECV_TIMEOUT = 30_000_000_000L;
     public static final int READ_LOCK_TIMEOUT = 1_000;
 
@@ -85,6 +87,8 @@ public abstract sealed class AbstractNettyConnection implements BoltTestConnecti
     protected PrivateKey privateKey;
 
     private long noopCount;
+
+    private long receiveTimeoutNanos = RECV_TIMEOUT;
 
     public AbstractNettyConnection(EventLoopGroup eventLoopGroup) {
         this.eventLoopGroup = eventLoopGroup;
@@ -226,6 +230,13 @@ public abstract sealed class AbstractNettyConnection implements BoltTestConnecti
         }
 
         return null;
+    }
+
+    @Override
+    public BoltTestConnection withReceiveTimeout(Duration timeout) {
+        this.receiveTimeoutNanos = timeout.toNanos();
+
+        return this;
     }
 
     @Override
@@ -388,10 +399,12 @@ public abstract sealed class AbstractNettyConnection implements BoltTestConnecti
                     // of time
                     if (currentReadableBytes < length) {
                         var currentTime = System.nanoTime();
-                        if (currentTime - readInitializedAt > RECV_TIMEOUT) {
-                            var message = "Failed to receive expected message of " + length
-                                    + " bytes within deadline of 30 seconds (available bytes: " + currentReadableBytes
-                                    + "; channel: " + (this.channel.isOpen() ? "open" : "closed") + ")";
+                        if (currentTime - readInitializedAt > this.receiveTimeoutNanos) {
+                            var message =
+                                    "Failed to receive expected message of " + length + " bytes within deadline of "
+                                            + TimeUnit.NANOSECONDS.toSeconds(this.receiveTimeoutNanos)
+                                            + " seconds (available bytes: " + currentReadableBytes + "; channel: "
+                                            + (this.channel.isOpen() ? "open" : "closed") + ")";
 
                             throw new BoltTestClientReadTimeoutException(message);
                         }

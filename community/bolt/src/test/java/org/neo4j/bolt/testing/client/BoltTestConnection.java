@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.net.SocketAddress;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.neo4j.bolt.negotiation.ProtocolVersion;
@@ -88,6 +89,19 @@ public interface BoltTestConnection extends AutoCloseable {
      * @return a reference to this connection.
      */
     <T> BoltTestConnection setOption(ChannelOption<T> option, T value);
+
+    /**
+     * Configures the maximum amount of time to wait for a message to become available when receiving a response.
+     * <p>
+     * When configured, this value takes precedence over the default receive timeout, which is deliberately
+     * conservative in order to fail fast under normal circumstances. Tests which are known to exercise cold code
+     * paths on heavily contended machines (where first-time class loading, JIT compilation and similar work can
+     * dominate response times) may wish to opt into a more forgiving deadline.
+     *
+     * @param timeout a receive timeout.
+     * @return a reference to this connection.
+     */
+    BoltTestConnection withReceiveTimeout(Duration timeout);
 
     /**
      * Terminates the connection.
