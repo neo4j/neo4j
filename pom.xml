@@ -209,7 +209,7 @@
     <scala.wunused.conf.strict>-Wunused:imports,privates,locals</scala.wunused.conf.strict>
     <scala3.version>3.7.4</scala3.version>
     <scalatestplus.junit5.version>3.2.20.0</scalatestplus.junit5.version>
-    <shiro.version>3.0.1</shiro.version>
+    <shiro.version>3.0.2</shiro.version>
     <skip-scalastyle>false</skip-scalastyle>
     <slf4j.version>2.0.17</slf4j.version>
     <snappy-java.version>1.1.10.12</snappy-java.version>
