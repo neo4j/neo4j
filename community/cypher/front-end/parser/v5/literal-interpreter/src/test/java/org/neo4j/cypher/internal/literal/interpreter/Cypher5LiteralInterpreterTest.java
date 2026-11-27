@@ -297,6 +297,34 @@ public class Cypher5LiteralInterpreterTest {
     }
 
     @Test
+    void shouldRejectNonAsciiHexDigitsInUnicodeEscape() {
+        assertThatThrownBy(() -> parseExpression("'\\u٠٠٦٠'"))
+                .isInstanceOf(SyntaxException.class)
+                .hasMessageStartingWith("Invalid input '٠٠٦٠': expected four hexadecimal digits");
+        assertThatThrownBy(() -> parseExpression("'\\u００４１'"))
+                .isInstanceOf(SyntaxException.class)
+                .hasMessageStartingWith("Invalid input '００４１': expected four hexadecimal digits");
+        assertThatThrownBy(() -> parseExpression("'\\u+041'"))
+                .isInstanceOf(SyntaxException.class)
+                .hasMessageStartingWith("Invalid input '+041': expected four hexadecimal digits");
+        assertThatThrownBy(() -> parseExpression("'\\u-001'"))
+                .isInstanceOf(SyntaxException.class)
+                .hasMessageStartingWith("Invalid input '-001': expected four hexadecimal digits");
+    }
+
+    @Test
+    void shouldRejectTruncatedUnicodeEscapeAtEndOfLiteral() {
+        assertThatThrownBy(() -> parseExpression("'\\u12'"))
+                .isInstanceOf(SyntaxException.class)
+                .hasMessageStartingWith("Invalid input '12': expected four hexadecimal digits");
+    }
+
+    @Test
+    void shouldInterpretNulUnicodeEscape() {
+        assertThat(parseExpression("'a\\u0000b'")).isEqualTo("a\u0000b");
+    }
+
+    @Test
     void shouldInterpretNestedMap() {
         Map<?, ?> map1 = (Map<?, ?>) parseExpression("{k1: 1, map2: {k2: 2, map3: {k3: 3}}}");
 

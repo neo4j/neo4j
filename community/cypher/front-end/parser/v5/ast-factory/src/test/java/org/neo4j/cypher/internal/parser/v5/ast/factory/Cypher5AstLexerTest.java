@@ -94,6 +94,27 @@ class Cypher5AstLexerTest {
     }
 
     @Test
+    void failureOnNonAsciiHexDigitsInUnicodeEscape() {
+        assertInvalidUnicodeEscape("\\u٠٠٦٠", "٠٠٦٠");
+        assertInvalidUnicodeEscape("\\u００４１", "００４１");
+        assertInvalidUnicodeEscape("\\u+041", "+041");
+        assertInvalidUnicodeEscape("\\u-001", "-001");
+    }
+
+    @Test
+    void failureOnTruncatedUnicodeEscapeAtEndOfInput() {
+        assertInvalidUnicodeEscape("\\u12", "12");
+        assertInvalidUnicodeEscape("\\u", "");
+    }
+
+    private void assertInvalidUnicodeEscape(String in, String expectedHex) {
+        assertThatThrownBy(() -> Cypher5AstLexer.fromString(in, false))
+                .isInstanceOf(InvalidUnicodeLiteral.class)
+                .hasMessage("Invalid input '" + expectedHex
+                        + "': expected four hexadecimal digits specifying a unicode character");
+    }
+
+    @Test
     void offsetTableIncludesOffsetsForLastCharPlusOne() throws IOException {
         final var in = "\\u0020";
         assertThat(read(in).lexer.offsetTable()).containsExactly(0, 1, 1, 6, 1, 7);

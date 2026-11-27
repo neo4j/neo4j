@@ -42,6 +42,7 @@ import org.antlr.v4.runtime.tree.ParseTreeListener;
 import org.antlr.v4.runtime.tree.TerminalNode;
 import org.neo4j.cypher.internal.parser.AstRuleCtx;
 import org.neo4j.cypher.internal.parser.RecognitionExceptionWithGql;
+import org.neo4j.cypher.internal.parser.lexer.UnicodeEscapeReplacementReader;
 import org.neo4j.cypher.internal.parser.v5.Cypher5Lexer;
 import org.neo4j.cypher.internal.parser.v5.Cypher5Parser;
 import org.neo4j.exceptions.SyntaxException;
@@ -63,7 +64,7 @@ public class Cypher5LiteralInterpreter {
     private Cypher5LiteralInterpreter() {}
 
     public static Object parseExpression(String cypherExpression) {
-        final var builder = new LiteralInterpreterBuilder();
+        final var builder = new LiteralInterpreterBuilder(cypherExpression);
         var cypherLexer = new Cypher5Lexer(CharStreams.fromString(cypherExpression));
         var tokenStream = new CommonTokenStream(cypherLexer);
         var parser = new Cypher5Parser(tokenStream);
@@ -102,6 +103,11 @@ public class Cypher5LiteralInterpreter {
 class LiteralInterpreterBuilder implements ParseTreeListener {
     public static final ZoneId DEFAULT_ZONE_ID = ZoneId.systemDefault();
     private static final Object missingAst = new Object();
+    private final String cypherExpression;
+
+    LiteralInterpreterBuilder(String cypherExpression) {
+        this.cypherExpression = cypherExpression;
+    }
 
     @Override
     public void visitTerminal(TerminalNode terminalNode) {}
@@ -374,7 +380,8 @@ class LiteralInterpreterBuilder implements ParseTreeListener {
     }
 
     private void exitStringLiteral(Cypher5Parser.StringLiteralContext ctx) {
-        ctx.ast = cypherStringToString(ctx.getText().substring(1, ctx.getText().length() - 1));
+        ctx.ast =
+                cypherStringToString(ctx.getText().substring(1, ctx.getText().length() - 1), ctx.start.getStartIndex());
     }
 
     private void exitPropertyKeyName(Cypher5Parser.PropertyKeyNameContext ctx) {
@@ -406,7 +413,9 @@ class LiteralInterpreterBuilder implements ParseTreeListener {
         ctx.ast = null;
     }
 
-    private String cypherStringToString(String input) {
+    private record Escape(char value, int length) {}
+
+    private String cypherStringToString(String input, int literalOffset) {
         var pos = input.indexOf('\\');
         if (pos == -1) {
             return input;
@@ -416,25 +425,36 @@ class LiteralInterpreterBuilder implements ParseTreeListener {
             StringBuilder builder = null;
             while (pos != -1) {
                 if (pos == length - 1) throw SyntaxException.stringLiteralWithInvalidQuotes();
-                char replacement =
+                Escape escape =
                         switch (input.charAt(pos + 1)) {
-                            case 't' -> '\t';
-                            case 'b' -> '\b';
-                            case 'n' -> '\n';
-                            case 'r' -> '\r';
-                            case 'f' -> '\f';
-                            case '\'' -> '\'';
-                            case '"' -> '"';
-                            case '\\' -> '\\';
-                            case 'u' -> (char) Integer.parseInt(input.substring(pos + 2, pos + 2 + 4), 16);
-
-                            default -> Character.MIN_VALUE;
+                            case 't' -> new Escape('\t', 2);
+                            case 'b' -> new Escape('\b', 2);
+                            case 'n' -> new Escape('\n', 2);
+                            case 'r' -> new Escape('\r', 2);
+                            case 'f' -> new Escape('\f', 2);
+                            case '\'' -> new Escape('\'', 2);
+                            case '"' -> new Escape('"', 2);
+                            case '\\' -> new Escape('\\', 2);
+                            case 'u' -> {
+                                final int hexStart = pos + 2;
+                                final String hex = input.substring(hexStart, Math.min(hexStart + 4, length));
+                                int decoded = 0;
+                                boolean valid = hex.length() == 4;
+                                for (int i = 0; valid && i < 4; i++) {
+                                    int digit = UnicodeEscapeReplacementReader.hexDigit(hex.charAt(i));
+                                    if (digit < 0) valid = false;
+                                    else decoded = (decoded << 4) | digit;
+                                }
+                                if (!valid) throw invalidUnicodeLiteral(hex, literalOffset);
+                                yield new Escape((char) decoded, 6);
+                            }
+                            default -> null;
                         };
 
-                if (replacement != Character.MIN_VALUE) {
+                if (escape != null) {
                     if (builder == null) builder = new java.lang.StringBuilder(input.length());
-                    builder.append(input, start, pos).append(replacement);
-                    start = input.charAt(pos + 1) == 'u' ? pos + 6 : pos + 2;
+                    builder.append(input, start, pos).append(escape.value());
+                    start = pos + escape.length();
                 }
                 pos = input.indexOf('\\', pos + 2);
             }
@@ -443,6 +463,15 @@ class LiteralInterpreterBuilder implements ParseTreeListener {
                 return builder.append(input, start, input.length()).toString();
             else return builder.toString();
         }
+    }
+
+    private SyntaxException invalidUnicodeLiteral(String hex, int literalOffset) {
+        var msg = "Invalid input '%s': expected four hexadecimal digits specifying a unicode character".formatted(hex);
+        return SyntaxException.invalidInput(
+                cypherExpression,
+                List.of("four hexadecimal digits specifying a unicode character"),
+                msg,
+                literalOffset);
     }
 }
 

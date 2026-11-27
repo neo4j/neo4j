@@ -263,6 +263,18 @@ class LiteralsParserTest extends AstParsingTestBase
     "'\\ux111'" should notParse[Literal].withSyntaxErrorContaining(
       "Invalid input 'x111': expected four hexadecimal digits"
     )
+    "'\\u٠٠٦٠'" should notParse[Literal].withSyntaxErrorContaining(
+      "Invalid input '٠٠٦٠': expected four hexadecimal digits"
+    )
+    "'\\u００４１'" should notParse[Literal].withSyntaxErrorContaining(
+      "Invalid input '００４１': expected four hexadecimal digits"
+    )
+    "'\\u+041'" should notParse[Literal].withSyntaxErrorContaining(
+      "Invalid input '+041': expected four hexadecimal digits"
+    )
+    "'\\u-001'" should notParse[Literal].withSyntaxErrorContaining(
+      "Invalid input '-001': expected four hexadecimal digits"
+    )
   }
 
   test("arbitrary string literals") {
