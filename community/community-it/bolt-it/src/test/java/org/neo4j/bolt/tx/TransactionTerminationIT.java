@@ -20,8 +20,11 @@
 package org.neo4j.bolt.tx;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.neo4j.bolt.test.util.ServerUtil.resolveDependency;
 import static org.neo4j.bolt.testing.assertions.BoltConnectionAssertions.assertThat;
+import static org.neo4j.test.assertion.Assert.assertEventually;
 
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Timeout;
 import org.neo4j.bolt.test.annotation.BoltTestExtension;
 import org.neo4j.bolt.test.annotation.connection.initializer.Authenticated;
@@ -94,6 +97,22 @@ public class TransactionTerminationIT {
                         Pair.of(Status.Transaction.Terminated, GqlStatusInfoCodes.STATUS_50N42.getGqlStatus()),
                         Pair.of(Status.Transaction.LockClientStopped, GqlStatusInfoCodes.STATUS_50N42.getGqlStatus()))
                 .receivesSuccess();
+    }
+
+    @Timeout(15)
+    @ProtocolTest
+    void killTxViaClientDisconnection(BoltWire wire, @Authenticated BoltTestConnection connection) throws Exception {
+        var txManager = resolveDependency(server, TransactionManager.class);
+        var initialTxCount = txManager.getTransactionCount();
+        connection.send(wire.begin()).send(wire.run("UNWIND range(1, 2000000) AS i CREATE (n)"));
+
+        awaitTransactionStart();
+
+        assertThat(connection).receivesSuccess();
+
+        connection.close();
+
+        assertEventually(txManager::getTransactionCount, v -> v.equals(initialTxCount), 5, TimeUnit.SECONDS);
     }
 
     @Timeout(15)
