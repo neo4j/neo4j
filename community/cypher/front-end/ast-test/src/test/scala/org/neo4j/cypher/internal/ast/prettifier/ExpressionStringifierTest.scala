@@ -325,27 +325,27 @@ class ExpressionStringifierTest extends CypherFunSuite with PrecedenceLevelsTest
       varFor(
         "yo\u005c\u0075\u0030\u0030\u0036\u0030 union all match (yo) return \u005c\u0075\u0030\u0030\u0036\u0030yo"
       ),
-      "`yo\\\\u0060 union all match (yo) return \\\\u0060yo`",
+      "`yo\\u005cu0060 union all match (yo) return \\u005cu0060yo`",
       allVersions
     ),
     (
       varFor("\u005c\u0074 \u005c\u006e \u005c\u0066 \u005c\u0072 \u005c\u0062"),
-      "`\\t \\n \\f \\r \\b`",
+      "`\\u005ct \\u005cn \\u005cf \\u005cr \\u005cb`",
       allVersions
     ),
     (
       varFor("\\cantbeescaped"),
-      "`\\cantbeescaped`",
+      "`\\u005ccantbeescaped`",
       allVersions
     ),
     (
       varFor("a\\u"),
-      "`a\\u`",
+      "`a\\u005cu`",
       allVersions
     ),
     (
       varFor("a\\\\u0041"),
-      "`a\\\\u0041`",
+      "`a\\u005c\\u005cu0041`",
       allVersions
     ),
 

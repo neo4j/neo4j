@@ -19,10 +19,7 @@
  */
 package org.neo4j.util;
 
-import java.util.regex.Pattern;
-
 public final class Stringifier {
-    private static final Pattern UNICODE_ESCAPE_PATTERN = Pattern.compile("([^\\\\])(\\\\u[0-9]{4})");
 
     /*
      * Some strings (identifiers) were escaped with back-ticks to allow non-identifier characters
@@ -60,7 +57,10 @@ public final class Stringifier {
     }
 
     private static String addBackticks(String txt) {
-        String bt = txt.replace("`", "``");
-        return "`" + UNICODE_ESCAPE_PATTERN.matcher(bt).replaceAll("$1\\\\$2") + "`";
+        // Encode each literal backslash as the U+005C unicode escape (a backslash
+        // followed by u005c), not as a doubled backslash. The reader decodes one
+        // escape and does not recurse, so doubling would stay doubled.
+        final var bt = txt.replace("\\", "\\u005c").replace("`", "``");
+        return "`" + bt + "`";
     }
 }
