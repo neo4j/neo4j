@@ -119,14 +119,29 @@ public class UnicodeEscapeReplacementReader extends Reader {
     }
 
     private char parseUnicodeReplacement(int charPos) {
-        final var hexString = cypher.substring(min(charPos + 2, cypher.length()), min(charPos + 6, cypher.length()));
-        try {
-            return (char) Integer.parseInt(hexString, 16);
-        } catch (Exception e) {
-            var pos = inputPositionAt(charPos + 2);
-            var m = "Invalid input '%s': expected four hexadecimal digits specifying a unicode character";
-            throw new InvalidUnicodeLiteral(m.formatted(hexString), charPos, pos.line(), pos.column());
+        final int start = min(charPos + 2, cypher.length());
+        final int end = min(start + 4, cypher.length());
+        if (end - start != 4) throwInvalidUnicodeLiteral(cypher.substring(start, end), charPos);
+        char value = 0;
+        for (int i = start; i < end; i++) {
+            final int digit = hexDigit(cypher.charAt(i));
+            if (digit < 0) throwInvalidUnicodeLiteral(cypher.substring(start, end), charPos);
+            value = (char) ((value << 4) | digit);
         }
+        return value;
+    }
+
+    public static int hexDigit(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    }
+
+    private void throwInvalidUnicodeLiteral(String hexString, int charPos) {
+        var pos = inputPositionAt(charPos + 2);
+        var m = "Invalid input '%s': expected four hexadecimal digits specifying a unicode character";
+        throw new InvalidUnicodeLiteral(m.formatted(hexString), charPos, pos.line(), pos.column());
     }
 
     public int[] offsetTable() {

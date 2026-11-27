@@ -95,6 +95,27 @@ public class Cypher25AstLexerTest {
                 .containsExactly(expectedOffset, expectedCol, expectedLine);
     }
 
+    @Test
+    void failureOnNonAsciiHexDigitsInUnicodeEscape() {
+        assertInvalidUnicodeEscape("\\u٠٠٦٠", "٠٠٦٠");
+        assertInvalidUnicodeEscape("\\u００４１", "００４１");
+        assertInvalidUnicodeEscape("\\u+041", "+041");
+        assertInvalidUnicodeEscape("\\u-001", "-001");
+    }
+
+    @Test
+    void failureOnTruncatedUnicodeEscapeAtEndOfInput() {
+        assertInvalidUnicodeEscape("\\u12", "12");
+        assertInvalidUnicodeEscape("\\u", "");
+    }
+
+    private void assertInvalidUnicodeEscape(String in, String expectedHex) {
+        assertThatThrownBy(() -> Cypher25AstLexer.fromString(in, false))
+                .isInstanceOf(InvalidUnicodeLiteral.class)
+                .hasMessage("Invalid input '" + expectedHex
+                        + "': expected four hexadecimal digits specifying a unicode character");
+    }
+
     // Tests copied from javacc CypherCharStreamTest
 
     @Test

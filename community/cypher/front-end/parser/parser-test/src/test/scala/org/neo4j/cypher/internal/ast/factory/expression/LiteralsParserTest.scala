@@ -270,6 +270,22 @@ class LiteralsParserTest extends AstParsingTestBase
       case Cypher5JavaCc => _.withMessageStart("Invalid input 'x': expected four hexadecimal digits")
       case _             => _.withSyntaxErrorContaining("Invalid input 'x111': expected four hexadecimal digits")
     }
+    "'\\u٠٠٦٠'" should notParse[Literal].in {
+      case Cypher5JavaCc => _.withMessageStart("Invalid input '٠': expected four hexadecimal digits")
+      case _             => _.withSyntaxErrorContaining("Invalid input '٠٠٦٠': expected four hexadecimal digits")
+    }
+    "'\\u００４１'" should notParse[Literal].in {
+      case Cypher5JavaCc => _.withMessageStart("Invalid input '０': expected four hexadecimal digits")
+      case _             => _.withSyntaxErrorContaining("Invalid input '００４１': expected four hexadecimal digits")
+    }
+    "'\\u+041'" should notParse[Literal].in {
+      case Cypher5JavaCc => _.withMessageStart("Invalid input '+': expected four hexadecimal digits")
+      case _             => _.withSyntaxErrorContaining("Invalid input '+041': expected four hexadecimal digits")
+    }
+    "'\\u-001'" should notParse[Literal].in {
+      case Cypher5JavaCc => _.withMessageStart("Invalid input '-': expected four hexadecimal digits")
+      case _             => _.withSyntaxErrorContaining("Invalid input '-001': expected four hexadecimal digits")
+    }
   }
 
   test("arbitrary string literals") {
