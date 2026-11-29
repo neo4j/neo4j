@@ -35,9 +35,7 @@ import org.neo4j.cypher.internal.runtime.interpreted.pipes.StatefulShortestPathP
 import org.neo4j.cypher.internal.util.attribution.Id
 import org.neo4j.cypher.operations.CypherTypeValueMapper
 import org.neo4j.exceptions.CypherTypeException
-import org.neo4j.gqlstatus.ErrorGqlStatusObjectImplementation
-import org.neo4j.gqlstatus.GqlParams
-import org.neo4j.gqlstatus.GqlStatusInfoCodes
+import org.neo4j.gqlstatus.GqlHelper
 import org.neo4j.internal.kernel.api.helpers.traversal.SlotOrName
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.PGPathPropagatingBFS
 import org.neo4j.internal.kernel.api.helpers.traversal.ppbfs.PathTracer
@@ -182,20 +180,21 @@ object StatefulShortestPathPipe {
 
   def getPathCount(kExpression: Expression, inputRow: CypherRow, state: QueryState): Int = {
     kExpression.apply(inputRow, state) match {
-      case n: IntegralValue if n.longValue().toInt > 0 => n.longValue().toInt
       case n: IntegralValue =>
-        val gql = ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22003)
-          .withParam(GqlParams.StringParam.value, String.valueOf(n.longValue()))
-          .withCause(ErrorGqlStatusObjectImplementation.from(GqlStatusInfoCodes.STATUS_22N02)
-            .withParam(GqlParams.StringParam.option, "count").withParam(
-              GqlParams.NumberParam.value,
-              n.longValue().toInt
+        val count = n.longValue()
+        // Do not narrow with toInt. That keeps the low 32 bits, so a count of 2^32+1 becomes 1.
+        if (count > 0 && count <= Int.MaxValue) count.toInt
+        else {
+          val shown = count.toString
+          throw new InvalidArgumentsException(
+            GqlHelper.getGql22003_22N03("count", "INTEGER", "1", Int.MaxValue.toString, shown),
+            String.format(
+              "Count requires a positive integer argument no greater than %d, got `%s`",
+              Int.MaxValue,
+              shown
             )
-            .build).build
-        throw new InvalidArgumentsException(
-          gql,
-          String.format("Count requires positive integer argument, got `%d`", n.longValue().toInt)
-        )
+          )
+        }
       case v: Value => throw CypherTypeException.expectedInteger(
           s"Expected Integer but got ${v.getTypeName}",
           v.prettyPrint(),

@@ -159,6 +159,13 @@ class PathSelectorsSemanticAnalysisTest extends NameBasedSemanticAnalysisTestSui
     run().hasNoErrors
   }
 
+  // 4294967297 is 2^32+1. It must be rejected, not accepted as if it were SHORTEST 1.
+  test("MATCH SHORTEST 4294967297 ((a)-[]->(b))+ RETURN a") {
+    run().hasErrorMessages(
+      "The path count must be a positive integer no greater than 2147483647."
+    )
+  }
+
   // WHERE clauses in Parenthesized Path Patterns
 
   selectors.foreach { selector =>
