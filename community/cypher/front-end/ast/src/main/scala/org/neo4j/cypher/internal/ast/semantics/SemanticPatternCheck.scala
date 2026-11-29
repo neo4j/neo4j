@@ -287,30 +287,38 @@ object SemanticPatternCheck extends SemanticAnalysisTooling {
   }
 
   def check(selector: PatternPart.Selector): SemanticCheck = selector match {
-    case ShortestGroups(Left(countOfGroups)) if countOfGroups.value <= 0 =>
-      SemanticAnalysisToolingErrorWithGqlInfo.specifiedNumberOutOfRangeError(
-        "group count",
-        "INTEGER",
-        1,
-        Long.MaxValue,
-        String.valueOf(countOfGroups.value),
-        "The group count needs to be greater than 0.",
-        countOfGroups.position
-      )
+    case ShortestGroups(Left(countOfGroups)) =>
+      checkSelectorCountLiteral(countOfGroups, "group count", "The group count")
     case sel: CountedSelector => sel.count match {
-        case Left(count) if count.value <= 0 =>
-          SemanticAnalysisToolingErrorWithGqlInfo.specifiedNumberOutOfRangeError(
-            "path count",
-            "INTEGER",
-            1,
-            Long.MaxValue,
-            String.valueOf(count.value),
-            "The path count needs to be greater than 0.",
-            count.position
-          )
-        case _ => success
+        case Left(count) => checkSelectorCountLiteral(count, "path count", "The path count")
+        case _           => success
       }
     case _ => success
+  }
+
+  // PPBFS stores this count as a Java int. A literal outside that range must be rejected here:
+  // narrowing it with toInt keeps only the low 32 bits, so SHORTEST 4294967297 runs as SHORTEST 1.
+  private def checkSelectorCountLiteral(
+    count: PathLengthQuantifier,
+    component: String,
+    subject: String
+  ): SemanticCheck = {
+    val value = count.value.longValue()
+    if (value > 0 && value <= Int.MaxValue) success
+    else {
+      val legacyMessage =
+        if (value <= 0) s"$subject needs to be greater than 0."
+        else s"$subject must be a positive integer no greater than ${Int.MaxValue}."
+      SemanticAnalysisToolingErrorWithGqlInfo.specifiedNumberOutOfRangeError(
+        component,
+        "INTEGER",
+        1,
+        Int.MaxValue,
+        String.valueOf(value),
+        legacyMessage,
+        count.position
+      )
+    }
   }
 
   private def checkSelectorCount(selector: PatternPart.Selector): SemanticCheck =
