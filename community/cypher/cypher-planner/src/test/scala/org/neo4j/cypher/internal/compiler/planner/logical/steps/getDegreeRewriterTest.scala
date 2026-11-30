@@ -136,6 +136,19 @@ class GetDegreeRewriterExistsExpressionTest extends GetDegreeRewriterTestBase {
     getDegreeRewriter(incoming) should equal(expected)
   }
 
+  test(
+    s"Rewrite ${testNameExpr("(a)-[:FOO|FOO]->()")} to HasDegreeGreaterThan( (a)-[:FOO]->(), 0) without repeating the type"
+  ) {
+    val incoming = createIrExpressions(makeInputExpression(
+      from = Some("a"),
+      relationships = Seq("FOO", "FOO"),
+      scopeDependencies = Set(v"a")
+    ))
+    val expected = HasDegreeGreaterThan(v"a", Some(RelTypeName("FOO")(pos)), OUTGOING, literalInt(0))(pos)
+
+    getDegreeRewriter(incoming) should equal(expected)
+  }
+
   test(s"Does not rewrite ${testNameExpr("(a {prop: 5})-[:FOO]->()")} ") {
     val incoming = createIrExpressions(makeInputExpression(
       from = Some("a"),
@@ -364,6 +377,18 @@ class GetDegreeRewriterCountExpressionTest extends GetDegreeRewriterTestBase {
         GetDegree(v"a", Some(RelTypeName("FOO")(pos)), OUTGOING)(pos),
         GetDegree(v"a", Some(RelTypeName("BAR")(pos)), OUTGOING)(pos)
       )
+
+    getDegreeRewriter(incoming) should equal(expected)
+  }
+
+  test(s"Rewrite ${testNameExpr("(a)-[:FOO|FOO]->()")} to GetDegree( (a)-[:FOO]->() ) without summing the type twice") {
+    val incoming =
+      createIrExpressions(makeInputExpression(
+        from = Some("a"),
+        relationships = Seq("FOO", "FOO"),
+        scopeDependencies = Set(v"a")
+      ))
+    val expected = GetDegree(v"a", Some(RelTypeName("FOO")(pos)), OUTGOING)(pos)
 
     getDegreeRewriter(incoming) should equal(expected)
   }

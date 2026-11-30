@@ -201,6 +201,13 @@ class countStorePlannerTest extends CypherFunSuite with LogicalPlanningTestSuppo
     countStorePlanner(plannerQuery, context) should beCountPlanFor("r")
   }
 
+  test("should plan a count for rel count with duplicate disjunctive rel type") {
+    val context = newMockedLogicalPlanningContextWithFakeAttributes(mock[PlanContext])
+    val plannerQuery = producePlannerQuery("MATCH ()-[r:X|X]->()", "r")
+
+    countStorePlanner(plannerQuery, context) should beCountPlanFor("r")
+  }
+
   test("should plan a count for rel count with lhs label and rel type") {
     val context = newMockedLogicalPlanningContextWithFakeAttributes(mock[PlanContext])
     val plannerQuery = producePlannerQuery("MATCH (:Label1)-[r:X]->()", "r")

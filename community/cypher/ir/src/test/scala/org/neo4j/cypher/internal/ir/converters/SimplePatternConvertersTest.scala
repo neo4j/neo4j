@@ -29,6 +29,8 @@ import org.neo4j.cypher.internal.ir.SimplePatternLength
 import org.neo4j.cypher.internal.ir.VarPatternLength
 import org.neo4j.cypher.internal.ir.converters.SimplePatternConverters.convertRelationshipLength
 import org.neo4j.cypher.internal.ir.converters.SimplePatternConverters.convertSimplePattern
+import org.neo4j.cypher.internal.label_expressions.LabelExpression.Disjunctions
+import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.NonEmptyList
 import org.neo4j.cypher.internal.util.test_helpers.CypherFunSuite
 
@@ -192,5 +194,109 @@ class SimplePatternConvertersTest extends CypherFunSuite with AstConstructionTes
 
   test("relationship length: []") {
     convertRelationshipLength(None) shouldEqual SimplePatternLength
+  }
+
+  // (a)-[r:R|R]->(b)
+  test("relationship pattern with a disjunction over the same type") {
+    val ast = relationshipChain(
+      nodePat(Some("a")),
+      relPat(
+        name = Some("r"),
+        labelExpression = Some(Disjunctions(Seq(labelRelTypeLeaf("R"), labelRelTypeLeaf("R")))(InputPosition.NONE)),
+        length = None,
+        direction = SemanticDirection.OUTGOING
+      ),
+      nodePat(Some("b"))
+    )
+
+    val ir = NodeConnections(NonEmptyList(PatternRelationship(
+      variable = v"r",
+      boundaryNodes = (v"a", v"b"),
+      dir = SemanticDirection.OUTGOING,
+      types = List(relTypeName("R")),
+      length = SimplePatternLength
+    )))
+
+    convertSimplePattern(ast) shouldEqual ir
+  }
+
+  // (a)-[r:R|S|R]->(b)
+  test("relationship pattern with duplicate types in the disjunction") {
+    val ast = relationshipChain(
+      nodePat(Some("a")),
+      relPat(
+        name = Some("r"),
+        labelExpression = Some(Disjunctions(Seq(
+          labelRelTypeLeaf("R"),
+          labelRelTypeLeaf("S"),
+          labelRelTypeLeaf("R")
+        ))(InputPosition.NONE)),
+        length = None,
+        direction = SemanticDirection.OUTGOING
+      ),
+      nodePat(Some("b"))
+    )
+
+    val ir = NodeConnections(NonEmptyList(PatternRelationship(
+      variable = v"r",
+      boundaryNodes = (v"a", v"b"),
+      dir = SemanticDirection.OUTGOING,
+      types = List(relTypeName("R"), relTypeName("S")),
+      length = SimplePatternLength
+    )))
+
+    convertSimplePattern(ast) shouldEqual ir
+  }
+
+  // (a)-[r:R|R*0..5]->(b)
+  test("var-length relationship pattern with a disjunction over the same type") {
+    val ast = relationshipChain(
+      nodePat(Some("a")),
+      relPat(
+        name = Some("r"),
+        labelExpression = Some(Disjunctions(Seq(labelRelTypeLeaf("R"), labelRelTypeLeaf("R")))(InputPosition.NONE)),
+        length = Some(Some(range(Some(0), Some(5)))),
+        direction = SemanticDirection.OUTGOING
+      ),
+      nodePat(Some("b"))
+    )
+
+    val ir = NodeConnections(NonEmptyList(PatternRelationship(
+      variable = v"r",
+      boundaryNodes = (v"a", v"b"),
+      dir = SemanticDirection.OUTGOING,
+      types = List(relTypeName("R")),
+      length = VarPatternLength(0, Some(5))
+    )))
+
+    convertSimplePattern(ast) shouldEqual ir
+  }
+
+  // (a)-[r:R|S|R*0..5]->(b)
+  test("var-length relationship pattern with duplicate types in the disjunction") {
+    val ast = relationshipChain(
+      nodePat(Some("a")),
+      relPat(
+        name = Some("r"),
+        labelExpression = Some(Disjunctions(Seq(
+          labelRelTypeLeaf("R"),
+          labelRelTypeLeaf("S"),
+          labelRelTypeLeaf("R")
+        ))(InputPosition.NONE)),
+        length = Some(Some(range(Some(0), Some(5)))),
+        direction = SemanticDirection.OUTGOING
+      ),
+      nodePat(Some("b"))
+    )
+
+    val ir = NodeConnections(NonEmptyList(PatternRelationship(
+      variable = v"r",
+      boundaryNodes = (v"a", v"b"),
+      dir = SemanticDirection.OUTGOING,
+      types = List(relTypeName("R"), relTypeName("S")),
+      length = VarPatternLength(0, Some(5))
+    )))
+
+    convertSimplePattern(ast) shouldEqual ir
   }
 }

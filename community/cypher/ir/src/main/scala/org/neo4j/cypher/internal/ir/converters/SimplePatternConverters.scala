@@ -90,7 +90,7 @@ object SimplePatternConverters {
       variable = getRelationshipPatternVariableName(relationship),
       boundaryNodes = (getNodePatternVariableName(leftNode), getNodePatternVariableName(rightNode)),
       dir = relationship.direction,
-      types = getRelTypes(relationship.labelExpression),
+      types = getRelTypes(relationship.labelExpression).distinct,
       length = convertRelationshipLength(relationship.length)
     )
 
