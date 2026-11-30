@@ -484,7 +484,7 @@
             </excludedGroups>
             <!-- neo4j-browser is excluded because it has its own SBOM -->
             <excludedArtifacts>^((neo4j-browser))$</excludedArtifacts>
-            <includedScopes>compile</includedScopes>
+            <includedScopes>compile,runtime</includedScopes>
           </configuration>
           <executions>
             <execution>

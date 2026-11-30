@@ -17,6 +17,7 @@ Apache Software License, Version 2.0
   jackson-databind
   Java Native Access
   Jettison
+  Objenesis
   org.apiguardian:apiguardian-api
   org.opentest4j:opentest4j
 ------------------------------------------------------------------------------
@@ -330,8 +331,10 @@ This Agreement is governed by the laws of the State of New York and the intellec
 Eclipse Public License v2.0
   JUnit Jupiter (Aggregator)
   JUnit Jupiter API
+  JUnit Jupiter Engine
   JUnit Jupiter Params
   JUnit Platform Commons
+  JUnit Platform Engine API
 ------------------------------------------------------------------------------
 
 Eclipse Public License - v 2.0

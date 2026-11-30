@@ -24,6 +24,7 @@ Apache Software License, Version 2.0
   Apache Parquet Encodings
   Apache Parquet Format Structures
   Apache Parquet Hadoop
+  Apache Parquet Jackson
   Apache Shiro :: Cache
   Apache Shiro :: Configuration :: Core
   Apache Shiro :: Core
@@ -92,6 +93,7 @@ Apache Software License, Version 2.0
   Netty/Transport/Native/KQueue
   Netty/Transport/Native/Unix/Common
   Non-Blocking Reactive Foundation for the JVM
+  Objenesis
   org.apiguardian:apiguardian-api
   org.opentest4j:opentest4j
   picocli

@@ -22,6 +22,7 @@ Apache Software License, Version 2.0
   Byte Buddy (without dependencies)
   Byte Buddy agent
   mockito-4.6
+  Objenesis
   openCypher TCK API
   openCypher TCK Features and Graphs
   org.apiguardian:apiguardian-api

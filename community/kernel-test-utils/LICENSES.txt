@@ -19,6 +19,7 @@ Apache Software License, Version 2.0
   Apache Parquet Encodings
   Apache Parquet Format Structures
   Apache Parquet Hadoop
+  Apache Parquet Jackson
   AssertJ Core
   Awaitility
   Byte Buddy (without dependencies)
@@ -31,6 +32,7 @@ Apache Software License, Version 2.0
   Java Concurrency Tools Core Library
   Java Native Access
   Jettison
+  Objenesis
   org.apiguardian:apiguardian-api
   org.opentest4j:opentest4j
   snappy-java
