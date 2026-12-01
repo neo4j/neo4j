@@ -159,6 +159,22 @@ class countStorePlannerTest extends CypherPlannerTestSuite with LogicalPlanningT
     countStorePlanner(plannerQuery, context) should beCountPlanFor("r")
   }
 
+  test("should not plan a count for a relationship property with no relationship type") {
+    val context = newMockedLogicalPlanningContextWithFakeAttributes(mock[PlanContext])
+    val query = "MATCH ()-[r]->() RETURN count(r.prop)"
+    val (plannerQuery, _) = producePlannerQueryForPattern(query, appendReturn = false)
+
+    countStorePlanner(plannerQuery, context) should notBeCountPlan
+  }
+
+  test("should not plan a count for an endpoint property with no relationship type") {
+    val context = newMockedLogicalPlanningContextWithFakeAttributes(mock[PlanContext])
+    val query = "MATCH ()-[]->(n:Label) RETURN count(n.prop)"
+    val (plannerQuery, _) = producePlannerQueryForPattern(query, appendReturn = false)
+
+    countStorePlanner(plannerQuery, context) should notBeCountPlan
+  }
+
   test("should plan a count for rel count with lhs label and no type") {
     val context = newMockedLogicalPlanningContextWithFakeAttributes(mock[PlanContext])
     val plannerQuery = producePlannerQuery("MATCH (:Label1)-[r]->()", "r")
