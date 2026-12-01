@@ -39,7 +39,7 @@ import scala.collection.immutable.ListMap
 import scala.jdk.CollectionConverters.MapHasAsScala
 
 object ShowSchemaCommandHelper {
-  def escapeBackticks(str: String): String = str.replace("`", "``")
+  private def escapeBackticks(str: String): String = NameUtil.escapeBackticks(str)
 
   def createNodeIndexCommand(
     indexType: String,
@@ -152,7 +152,7 @@ object ShowSchemaCommandHelper {
     val sortedIndexConfig = ListMap(indexConfig.asMap().asScala.toSeq.sortBy(_._1): _*)
 
     sortedIndexConfig.foldLeft(configString) { (acc, entry) =>
-      val singleConfig: String = s"`${entry._1}`: ${configValueAsString(entry._2)}"
+      val singleConfig: String = s"${NameUtil.forceEscapeName(entry._1)}: ${configValueAsString(entry._2)}"
       acc.add(singleConfig)
     }
     configString.toString

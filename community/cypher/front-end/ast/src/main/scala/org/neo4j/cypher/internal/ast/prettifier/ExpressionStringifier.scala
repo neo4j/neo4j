@@ -139,8 +139,6 @@ import org.neo4j.cypher.internal.util.InputPosition
 import org.neo4j.cypher.internal.util.UnicodeHelper
 import org.neo4j.internal.helpers.Strings
 
-import java.util.regex.Pattern
-
 trait ExpressionStringifier {
   def apply(ast: Expression): String
   def apply(expressions: Seq[Expression], separator: String): String = expressions.map(apply).mkString(separator)
@@ -727,7 +725,7 @@ object ExpressionStringifier {
     }
   }
 
-  private val UNICODE_ESCAPE_PATTERN = Pattern.compile("([^\\\\])(\\\\u[0-9]{4})")
+  private val BACKSLASH_UNICODE = "\\u005c"
 
   /*
    * Some strings (identifiers) were escaped with back-ticks to allow non-identifier characters
@@ -736,8 +734,11 @@ object ExpressionStringifier {
    */
   def backtick(txt: String, alwaysBacktick: Boolean = false, globbing: Boolean = false): String = {
     def escaped = {
-      val bt = txt.replace("`", "``")
-      "`" + UNICODE_ESCAPE_PATTERN.matcher(bt).replaceAll("$1\\\\$2") + "`"
+      // Encode each literal backslash as the U+005C unicode escape (a backslash followed by u005c),
+      // not as a doubled backslash. The reader decodes one escape and does not recurse, so doubling
+      // would stay doubled.
+      val bt = txt.replace("\\", BACKSLASH_UNICODE).replace("`", "``")
+      "`" + bt + "`"
     }
     def orGlobbedCharacter(p: Int) = globbing && (p == '*'.asInstanceOf[Int] || p == '?'.asInstanceOf[Int])
 

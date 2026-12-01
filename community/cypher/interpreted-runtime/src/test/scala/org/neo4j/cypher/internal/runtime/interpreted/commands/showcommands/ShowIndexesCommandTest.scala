@@ -526,6 +526,16 @@ class ShowIndexesCommandTest extends ShowCommandTestBase {
     )
   }
 
+  test("configAsString should escape index config keys containing backticks, backslashes and unicode escape text") {
+    val indexConfig = IndexConfig.`with`("weird\\key", Values.intValue(1))
+      .withIfAbsent("\\u0060key", Values.stringValue("a value"))
+      .withIfAbsent("a`b", Values.intValue(1))
+
+    ShowSchemaCommandHelper.configAsString(indexConfig) should be(
+      "{`\\u005cu0060key`: 'a value',`a``b`: 1,`weird\\u005ckey`: 1}"
+    )
+  }
+
   test("show indexes should give back correct index info") {
     // Set-up which indexes to return:
     when(ctx.getAllIndexes()).thenReturn(Map(
