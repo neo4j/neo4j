@@ -272,9 +272,16 @@ case object countStorePlanner {
       notLoop(patternRelationships.head) &&
       patternNodes == patternRelationships.head.nodes
     ) { // MATCH ()-[r]->(), MATCH ()-[r:X]->(), MATCH ()-[r:X|Y]->()
-      val types = patternRelationships.head.types
-      // this means that the given type implies the predicate that we do the count on through constraint
-      if (types.forall(relTypeImpliesProperty(_, propertyKeyName, context))) {
+      val relationship = patternRelationships.head
+      // count(r.prop) can only be answered from the count store if every relationship type in the pattern
+      // implies the property through an existence constraint. This cannot be known for an endpoint property,
+      // or when the pattern has no relationship type.
+      val propertyIsImplied = propertyKeyName.isEmpty || (
+        variableName.contains(relationship.variable) &&
+          relationship.types.nonEmpty &&
+          relationship.types.forall(relTypeImpliesProperty(_, propertyKeyName, context))
+      )
+      if (propertyIsImplied) {
         trySolveRelationshipAggregation(
           query,
           columnName,

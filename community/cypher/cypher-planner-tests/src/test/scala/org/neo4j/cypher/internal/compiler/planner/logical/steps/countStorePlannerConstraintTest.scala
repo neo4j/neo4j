@@ -625,4 +625,60 @@ class countStorePlannerConstraintTest extends CypherPlannerTestSuite with Logica
       .relationshipCountFromCountStore("count(e.prop)", Some("A"), Seq("T"), None)
       .build())
   }
+
+  test(
+    "should not plan to obtain the count from count store when counting relationship properties on a directed relationship without a relationship type"
+  ) {
+    val query = "MATCH ()-[r]->() RETURN count(r.prop) AS c"
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100)
+      .setAllRelationshipsCardinality(100)
+      .build()
+
+    val plan = planner.plan(query).stripProduceResults
+
+    plan should equal(planner.subPlanBuilder()
+      .aggregation(Seq(), Seq("count(r.prop) AS c"))
+      .allRelationshipsScan("()-[r]->()")
+      .build())
+  }
+
+  test(
+    "should not plan to obtain the count from count store when counting properties of a relationship endpoint without a relationship type"
+  ) {
+    val query = "MATCH (a)-[r]->(b:B) RETURN count(b.prop) AS c"
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100)
+      .setLabelCardinality("B", 10)
+      .setAllRelationshipsCardinality(100)
+      .setRelationshipCardinality("()-[]->(:B)", 10)
+      .build()
+
+    val plan = planner.plan(query).stripProduceResults
+
+    plan should equal(planner.subPlanBuilder()
+      .aggregation(Seq(), Seq("count(b.prop) AS c"))
+      .expandAll("(b)<-[]-()")
+      .nodeByLabelScan("b", "B")
+      .build())
+  }
+
+  test(
+    "should not plan to obtain the count from count store when counting properties of a relationship endpoint with a relationship constraint on the property"
+  ) {
+    val query = "MATCH (a)-[r:R]->(b) RETURN count(b.prop) AS c"
+    val planner = plannerBuilder()
+      .setAllNodesCardinality(100)
+      .setAllRelationshipsCardinality(100)
+      .setRelationshipCardinality("()-[:R]->()", 10)
+      .addRelationshipExistenceConstraint("R", "prop")
+      .build()
+
+    val plan = planner.plan(query).stripProduceResults
+
+    plan should equal(planner.subPlanBuilder()
+      .aggregation(Seq(), Seq("count(b.prop) AS c"))
+      .relationshipTypeScan("()-[:R]->(b)")
+      .build())
+  }
 }
