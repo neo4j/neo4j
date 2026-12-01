@@ -21,7 +21,6 @@ package org.neo4j.fabric.stream;
 
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.atomic.AtomicLong;
 import org.neo4j.fabric.executor.Exceptions;
 import org.neo4j.kernel.api.exceptions.Status;
 import org.reactivestreams.Subscriber;
@@ -33,21 +32,19 @@ public class Rx2SyncStream {
     private final RecordSubscriber recordSubscriber;
     private final BlockingQueue<RecordOrError> buffer;
     private final int batchSize;
+    // Number of requested records that have not been consumed by the reader yet.
+    // Only accessed by the reader, so no synchronization is needed. The decision to request a new batch deliberately
+    // does not depend on what the producer has delivered so far, because the producer runs concurrently with the
+    // reader.
+    private int outstanding;
 
     public Rx2SyncStream(Flux<Record> records, int batchSize) {
         this.batchSize = batchSize;
-        // Why +2?
-        // One +1 is because a record denoting an error and a record denoting
-        // the end of the stream are also added to the buffer (They are mutually
-        // exclusive so +1 is enough).
-        // The second +1 is because there is a small race condition here:
-        // pendingRequested.decrementAndGet();
-        // buffer.add(new RecordOrError(record, null));
-        // Since those two operations are not performed atomically another thread
-        // can observe pendingRequested counter already decremented, but the record
-        // yet not added to the buffer. The thread can request another batch which
-        // might result in batch + 1 records in the buffer.
-        buffer = new ArrayBlockingQueue<>(batchSize + 2);
+        // A new batch is only requested when every record of the previous batch has been consumed by the reader
+        // (see outstanding), so the buffer is empty at that point and at most batchSize records can be added to it.
+        // The +1 is because a record denoting an error or the end of the stream is also added to the buffer
+        // (they are mutually exclusive, so +1 is enough).
+        buffer = new ArrayBlockingQueue<>(batchSize + 1);
         this.recordSubscriber = new RecordSubscriber();
         records.subscribeWith(recordSubscriber);
     }
@@ -70,6 +67,7 @@ public class Rx2SyncStream {
             throw Exceptions.transformUnexpectedError(Status.Statement.ExecutionFailed, recordOrError.error);
         }
 
+        outstanding--;
         return recordOrError.record;
     }
 
@@ -82,9 +80,8 @@ public class Rx2SyncStream {
     }
 
     private void maybeRequest() {
-        int buffered = buffer.size();
-        long pendingRequested = recordSubscriber.pendingRequested.get();
-        if (pendingRequested + buffered == 0) {
+        if (outstanding == 0) {
+            outstanding = batchSize;
             recordSubscriber.request(batchSize);
         }
     }
@@ -92,7 +89,6 @@ public class Rx2SyncStream {
     private class RecordSubscriber implements Subscriber<Record> {
 
         private volatile Subscription subscription;
-        private AtomicLong pendingRequested = new AtomicLong(0);
 
         @Override
         public void onSubscribe(Subscription subscription) {
@@ -101,7 +97,6 @@ public class Rx2SyncStream {
 
         @Override
         public void onNext(Record record) {
-            pendingRequested.decrementAndGet();
             buffer.add(new RecordOrError(record, null));
         }
 
@@ -116,7 +111,6 @@ public class Rx2SyncStream {
         }
 
         void request(long numberOfRecords) {
-            pendingRequested.addAndGet(numberOfRecords);
             subscription.request(numberOfRecords);
         }
 
