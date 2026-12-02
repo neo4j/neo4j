@@ -22,6 +22,10 @@
         <url>https://github.com/neo4j/neo4j</url>
     </scm>
 
+    <properties>
+        <ph-javacc-maven-plugin.version>4.1.5</ph-javacc-maven-plugin.version>
+    </properties>
+
     <profiles>
         <profile>
             <id>include-cypher</id>
@@ -106,7 +110,7 @@
             <dependency>
                 <groupId>org.reflections</groupId>
                 <artifactId>reflections</artifactId>
-                <version>0.10.2</version>
+                <version>${reflections.version}</version>
                 <exclusions>
                     <exclusion>
                         <groupId>com.google.guava</groupId>

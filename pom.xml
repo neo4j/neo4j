@@ -171,6 +171,7 @@
     <awssdk.version>2.31.20</awssdk.version>
     <guava.version>33.7.2-jre</guava.version>
     <reactor-netty.version>1.2.18</reactor-netty.version>
+    <reflections.version>0.10.2</reflections.version>
     <jsr305.version>3.0.2</jsr305.version>
     <awaitility.version>4.2.2</awaitility.version>
     <log4j.version>2.26.1</log4j.version>
