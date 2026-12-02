@@ -155,7 +155,7 @@
     <scala.plugin.recompileMode>all</scala.plugin.recompileMode>
     <scala.test.version>3.2.13</scala.test.version>
     <asm.version>9.7.1</asm.version>
-    <metrics.version>4.2.28</metrics.version>
+    <metrics.version>4.2.40</metrics.version>
     <scala.target.vm>${vm.target.version}</scala.target.vm>
     <jersey.version>2.46</jersey.version>
     <junit.version>5.11.2</junit.version>
@@ -168,18 +168,18 @@
     <jackson-databind.version>2.23.0</jackson-databind.version>
     <jackson.annotation.version>2.22</jackson.annotation.version>
     <amazon-sdk.version>1.12.772</amazon-sdk.version>
-    <awssdk.version>2.31.20</awssdk.version>
+    <awssdk.version>2.31.78</awssdk.version>
     <guava.version>33.7.2-jre</guava.version>
     <reactor-netty.version>1.2.18</reactor-netty.version>
     <reflections.version>0.10.2</reflections.version>
     <jsr305.version>3.0.2</jsr305.version>
     <awaitility.version>4.2.2</awaitility.version>
     <log4j.version>2.26.1</log4j.version>
-    <slf4j.version>2.0.9</slf4j.version>
+    <slf4j.version>2.0.20</slf4j.version>
     <neo4j-java-driver.version>5.28.15</neo4j-java-driver.version>
     <eclipse-collections.version>11.1.0</eclipse-collections.version>
     <parquet-floor.version>1.62</parquet-floor.version>
-    <picocli.version>4.7.6</picocli.version>
+    <picocli.version>4.7.7</picocli.version>
     <jakarta.activation-api.version>1.2.2</jakarta.activation-api.version>
     <jakarta.ws.rs-api.version>2.1.6</jakarta.ws.rs-api.version>
     <antlr.version>4.13.2</antlr.version> <!-- You MUST re-generate the parsers after changing this value! -->
@@ -1137,7 +1137,7 @@
       <dependency>
         <groupId>org.codehaus.jettison</groupId>
         <artifactId>jettison</artifactId>
-        <version>1.5.4</version>
+        <version>1.5.7</version>
       </dependency>
       <dependency>
         <groupId>net.java.dev.jna</groupId>
@@ -1241,7 +1241,7 @@
       <dependency>
         <groupId>org.bitbucket.b_c</groupId>
         <artifactId>jose4j</artifactId>
-        <version>0.9.6</version>
+        <version>0.9.7</version>
       </dependency>
       <dependency>
         <groupId>org.apache.commons</groupId>
@@ -1255,7 +1255,7 @@
       <dependency>
         <groupId>io.projectreactor</groupId>
         <artifactId>reactor-bom</artifactId>
-        <version>2025.0.8</version>
+        <version>2025.0.9</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
@@ -1606,7 +1606,7 @@
       <dependency>
         <groupId>org.jctools</groupId>
         <artifactId>jctools-core</artifactId>
-        <version>4.0.5</version>
+        <version>4.0.7</version>
       </dependency>
       <dependency>
         <groupId>commons-io</groupId>
@@ -1641,7 +1641,7 @@
       <dependency>
         <groupId>com.github.luben</groupId>
         <artifactId>zstd-jni</artifactId>
-        <version>1.5.7-25</version>
+        <version>1.5.7-29</version>
       </dependency>
 
       <!--
@@ -1910,12 +1910,12 @@
       <dependency>
         <groupId>com.google.protobuf</groupId>
         <artifactId>protobuf-java</artifactId>
-        <version>3.25.5</version>
+        <version>3.25.9</version>
       </dependency>
       <dependency>
         <groupId>com.google.protobuf</groupId>
         <artifactId>protobuf-java-util</artifactId>
-        <version>3.25.5</version>
+        <version>3.25.9</version>
       </dependency>
       <dependency>
         <groupId>com.google.errorprone</groupId>
