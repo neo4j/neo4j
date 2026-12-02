@@ -52,6 +52,7 @@ import static org.neo4j.token.api.TokenConstants.ANY_RELATIONSHIP_TYPE;
 import static org.neo4j.util.concurrent.OutOfOrderSequence.EMPTY_META;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.OpenOption;
@@ -839,6 +840,60 @@ class GBPTreeGenericCountsStoreTest {
             latch.release();
             checkpoint.get();
         }
+    }
+
+    @Test
+    void visitAllCountsMustNotModifySharedBoundaryKeysWhenSeekRestarts() throws Exception {
+        // given a counts store with enough counts in the tree to span multiple leaves
+        int numberOfCounts = 5_000;
+        AtomicLong txId = new AtomicLong(BASE_TX_ID);
+        writeNodeCounts(txId, numberOfCounts);
+        countsStore.checkpoint(FileFlushEvent.NULL, NULL_CONTEXT);
+        CountsKey minBefore = copyOf(CountsKey.MIN_COUNT);
+        CountsKey maxBefore = copyOf(CountsKey.MAX_COUNT);
+
+        // when visiting all counts, and concurrently rewriting the tree in a newer generation so that the seek must
+        // restart from the root
+        MutableBoolean modified = new MutableBoolean();
+        AtomicLong visited = new AtomicLong();
+        countsStore.visitAllCounts(
+                (key, count) -> {
+                    visited.incrementAndGet();
+                    if (modified.isFalse()) {
+                        modified.setTrue();
+                        try {
+                            // the first checkpoint ends the generation the seek started in, the second writes in the
+                            // new one
+                            for (int i = 0; i < 2; i++) {
+                                writeNodeCounts(txId, numberOfCounts);
+                                countsStore.checkpoint(FileFlushEvent.NULL, NULL_CONTEXT);
+                            }
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    }
+                },
+                NULL_CONTEXT);
+
+        // then the shared keys are untouched, so that later visits in this JVM still see all counts
+        assertThat(modified.isTrue()).isTrue();
+        assertThat(CountsKey.MIN_COUNT).isEqualTo(minBefore);
+        assertThat(CountsKey.MAX_COUNT).isEqualTo(maxBefore);
+        AtomicLong visitedAfter = new AtomicLong();
+        countsStore.visitAllCounts((key, count) -> visitedAfter.incrementAndGet(), NULL_CONTEXT);
+        assertThat(visitedAfter.get()).isEqualTo(numberOfCounts);
+    }
+
+    private void writeNodeCounts(AtomicLong txId, int numberOfCounts) {
+        try (CountUpdater updater = countsStore.updaterImpl(txId.incrementAndGet(), true, NULL_CONTEXT)) {
+            for (int labelId = 0; labelId < numberOfCounts; labelId++) {
+                updater.increment(nodeKey(labelId), 1);
+            }
+        }
+    }
+
+    private static CountsKey copyOf(CountsKey key) {
+        return new CountsKey((byte) key.type(), key.first(), key.second());
     }
 
     private CountsKey randomKey() {

@@ -299,8 +299,10 @@ public abstract class NativeIndexAccessor<KEY extends NativeIndexKey<KEY>> exten
             List<KEY> partitionEdges = tree.partitionedSeek(lowest, highest, partitions, cursorContext);
             Collection<IndexEntriesReader> readers = new ArrayList<>();
             for (int i = 0; i < partitionEdges.size() - 1; i++) {
-                Seeker<KEY, NullValue> seeker =
-                        tree.seek(partitionEdges.get(i), partitionEdges.get(i + 1), cursorContext);
+                Seeker<KEY, NullValue> seeker = tree.seek(
+                        layout.copyKey(partitionEdges.get(i)),
+                        layout.copyKey(partitionEdges.get(i + 1)),
+                        cursorContext);
                 readers.add(new IndexEntriesReader() {
                     @Override
                     public long next() {
