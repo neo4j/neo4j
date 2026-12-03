@@ -41,7 +41,6 @@ import java.util.Map;
 import org.neo4j.driver.Record;
 import org.neo4j.driver.Value;
 import org.neo4j.driver.exceptions.Neo4jException;
-import org.neo4j.driver.exceptions.value.LossyCoercion;
 import org.neo4j.driver.summary.InputPosition;
 import org.neo4j.driver.summary.Notification;
 import org.neo4j.driver.summary.Plan;
@@ -431,11 +430,7 @@ public final class DefaultResponseModule extends SimpleModule {
             } else if (value.hasType(typeSystem.INTEGER())) {
                 json.writeNumber(value.asLong());
             } else if (value.hasType(typeSystem.FLOAT())) {
-                try {
-                    json.writeNumber(value.asFloat());
-                } catch (LossyCoercion e) {
-                    json.writeNumber(value.asDouble());
-                }
+                json.writeNumber(value.asDouble());
             } else if (value.hasType(typeSystem.DATE())) {
                 json.writeString(value.asLocalDate().format(DateTimeFormatter.ISO_DATE));
             } else if (value.hasType(typeSystem.DATE_TIME())) {

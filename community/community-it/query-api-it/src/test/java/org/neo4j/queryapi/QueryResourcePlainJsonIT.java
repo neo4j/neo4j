@@ -95,6 +95,18 @@ class QueryResourcePlainJsonIT {
     }
 
     @Test
+    void doubleType() throws IOException, InterruptedException {
+        var response = testClient.autoCommit(QueryRequest.newBuilder()
+                .statement("RETURN 1049995.75 as aDouble")
+                .build());
+
+        QueryResponseAssertions.assertThat(response)
+                .wasSuccessful()
+                .hasFieldNames("aDouble")
+                .hasRecords(List.of(List.of(1049995.75)));
+    }
+
+    @Test
     void temporalTypes() throws IOException, InterruptedException {
         var response = testClient.autoCommit(QueryRequest.newBuilder()
                 .statement("RETURN datetime('2015-06-24T12:50:35.556+0100') AS theOffsetDateTime, "
