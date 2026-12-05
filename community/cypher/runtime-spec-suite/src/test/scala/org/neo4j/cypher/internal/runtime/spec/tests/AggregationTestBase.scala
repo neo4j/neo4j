@@ -1958,7 +1958,7 @@ abstract class AggregationTestBase[CONTEXT <: RuntimeContext](
     val runtimeResult = execute(logicalQuery, runtime)
 
     // then
-    runtimeResult should beColumns("p").withRows(singleRow(4))
+    runtimeResult should beColumns("p").withRows(singleRow(4.0))
   }
 
   test("should handle percentileCont with distinct") {
@@ -1983,7 +1983,7 @@ abstract class AggregationTestBase[CONTEXT <: RuntimeContext](
     val runtimeResult = execute(logicalQuery, runtime)
 
     // then
-    runtimeResult should beColumns("p").withRows(singleRow(2))
+    runtimeResult should beColumns("p").withRows(singleRow(2.0))
   }
 
   test("percentileCont should return null for empty input") {
@@ -2023,7 +2023,7 @@ abstract class AggregationTestBase[CONTEXT <: RuntimeContext](
     val runtimeResult = execute(logicalQuery, runtime)
 
     // then
-    runtimeResult should beColumns("p").withRows(singleRow(11))
+    runtimeResult should beColumns("p").withRows(singleRow(11.0))
   }
 
   test("aggregation on rhs should handle lhs rows with extra slots") {
