@@ -33,6 +33,7 @@ import org.neo4j.cypher.internal.runtime.interpreted.commands.expressions.Variab
 import org.neo4j.kernel.impl.util.ValueUtils
 import org.neo4j.memory.EmptyMemoryTracker
 import org.neo4j.values.AnyValue
+import org.neo4j.values.storable.DoubleValue
 import org.neo4j.values.storable.Values.doubleValue
 
 trait PercentileTest {
@@ -155,6 +156,21 @@ abstract class BasePercentileContTest extends InterpretedRuntimeTestSuite with P
 
   def createAggregator(inner: Expression, perc: Expression) =
     new PercentileContFunction(inner, perc, EmptyMemoryTracker.INSTANCE, order)
+
+  // percentileCont() is documented to always return a FLOAT,
+  // also when no interpolation is needed and the input is INTEGER
+  test("singleIntegerShouldReturnFloat") {
+    val values = List(1)
+    val result = getPercentile(0.5, values)
+    result shouldBe a[DoubleValue]
+    result should equal(doubleValue(1.0))
+  }
+
+  test("exactIndexIntegerShouldReturnFloat") {
+    val values = List(1, 2, 3)
+    getPercentile(0.5, values) shouldBe a[DoubleValue]
+    getPercentile(1.0, values) shouldBe a[DoubleValue]
+  }
 
   test("singleOne") {
     val values = List(1.0)

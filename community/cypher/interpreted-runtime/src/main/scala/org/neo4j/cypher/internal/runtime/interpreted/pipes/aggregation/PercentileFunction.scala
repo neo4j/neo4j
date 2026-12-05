@@ -121,22 +121,28 @@ object PercentileContFunction {
     percentile: Double,
     order: ArgumentOrder
   ): NumberValue = {
-    if (percentile == 1.0 || count == 1) {
-      if (order == ArgumentDesc) data.get(0) else data.get(count - 1)
-    } else {
-      val floatIdx = percentile * (count - 1)
-      val floor = floatIdx.toInt
-      val ceil = math.ceil(floatIdx).toInt
-      if (order == ArgumentDesc) {
-        if (ceil == floor || floor == count - 1) data.get(count - 1 - floor)
-        else data.get(count - 1 - floor).times(ceil - floatIdx)
-          .plus(data.get(count - 1 - ceil).times(floatIdx - floor))
+    val result: NumberValue =
+      if (percentile == 1.0 || count == 1) {
+        if (order == ArgumentDesc) data.get(0) else data.get(count - 1)
       } else {
-        if (ceil == floor || floor == count - 1) data.get(floor)
-        else data.get(floor).times(ceil - floatIdx)
-          .plus(data.get(ceil).times(floatIdx - floor))
+        val floatIdx = percentile * (count - 1)
+        val floor = floatIdx.toInt
+        val ceil = math.ceil(floatIdx).toInt
+        if (order == ArgumentDesc) {
+          if (ceil == floor || floor == count - 1) data.get(count - 1 - floor)
+          else data.get(count - 1 - floor).times(ceil - floatIdx)
+            .plus(data.get(count - 1 - ceil).times(floatIdx - floor))
+        } else {
+          if (ceil == floor || floor == count - 1) data.get(floor)
+          else data.get(floor).times(ceil - floatIdx)
+            .plus(data.get(ceil).times(floatIdx - floor))
+        }
       }
-    }
+
+    // percentileCont() is documented to always return a FLOAT,
+    // so make sure we do not leak the (possibly INTEGER) input value in the
+    // non-interpolating cases (count == 1, percentile == 1.0 or exact index).
+    Values.doubleValue(result.doubleValue())
   }
 }
 
