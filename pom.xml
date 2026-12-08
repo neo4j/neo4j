@@ -185,7 +185,7 @@
      - Please note that when updating this dependency (i.e. due to a security vulnerability or bug) that the corresponding driver dependency also
      - needs updating.
      -->
-    <netty.version>4.2.19.Final</netty.version>
+    <netty.version>4.2.21.Final</netty.version>
     <opencypher.version>1.0.0-M23</opencypher.version>
     <opentest4j.version>1.3.0</opentest4j.version>
     <oshi-common.version>7.7.0</oshi-common.version>
