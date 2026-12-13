@@ -333,6 +333,22 @@ class DatabaseAvailabilityGuardTest {
         verify(log, mode).info(anyString(), Mockito.any(Object[].class));
     }
 
+
+    @Test
+    void waitingForAvailabilityPreservesInterruptFlag() {
+        DatabaseAvailabilityGuard availabilityGuard = getDatabaseAvailabilityGuard(clock, log);
+        availabilityGuard.require(REQUIREMENT_1);
+        try {
+            Thread.currentThread().interrupt();
+            assertFalse(availabilityGuard.isAvailable(10_000));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            // Clear the flag so it does not leak into other tests.
+            Thread.interrupted();
+            availabilityGuard.fulfill(REQUIREMENT_1);
+        }
+    }
+
     private DatabaseAvailabilityGuard getDatabaseAvailabilityGuard(Clock clock, InternalLog log) {
         DatabaseAvailabilityGuard availabilityGuard = createAvailabilityGuard(clock, log);
         life.add(availabilityGuard);
