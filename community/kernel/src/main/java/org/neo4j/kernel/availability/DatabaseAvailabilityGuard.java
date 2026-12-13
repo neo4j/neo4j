@@ -201,7 +201,7 @@ public class DatabaseAvailabilityGuard extends LifecycleAdapter implements Avail
             try {
                 Thread.sleep(10);
             } catch (InterruptedException e) {
-                Thread.interrupted();
+                Thread.currentThread().interrupt();
                 break;
             }
             availability = availability();
