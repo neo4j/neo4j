@@ -119,6 +119,48 @@ public class RangeIndexPointAndDurationEqualityEdgeCaseIT {
         testSpec.runTest(db);
     }
 
+    public static Stream<String> zeroLiterals() {
+        return Stream.of("0", "0.0", "-0.0");
+    }
+
+    @ParameterizedTest
+    @MethodSource("zeroLiterals")
+    void shouldMatchSignedZerosInCompositeIndex(String zero) {
+        try (var tx = db.beginTx()) {
+            tx.execute(
+                            """
+                            CREATE (:Zero {id: 'negative', p: -0.0, q: 1}),
+                                   (:Zero {id: 'positive', p: 0, q: 1}),
+                                   (:Zero {id: 'negative-low', p: -0.0, q: 0}),
+                                   (:Zero {id: 'negative-high', p: -0.0, q: 2}),
+                                   (:Zero {id: 'positive-low', p: 0, q: 0}),
+                                   (:Zero {id: 'positive-high', p: 0, q: 2}),
+                                   (:Zero {id: 'nonzero', p: 1, q: 1})
+                            """)
+                    .close();
+            tx.commit();
+        }
+
+        String predicate = "WHERE n.p = %s AND n.q = 1 RETURN n.id AS id".formatted(zero);
+        try (var tx = db.beginTx();
+                var result = tx.execute("MATCH (n:Zero) " + predicate)) {
+            assertThat(result.columnAs("id").stream().toList()).containsExactlyInAnyOrder("negative", "positive");
+        }
+
+        try (var tx = db.beginTx()) {
+            tx.schema().indexFor(Label.label("Zero")).on("p").on("q").create();
+            tx.commit();
+        }
+        try (var tx = db.beginTx()) {
+            tx.schema().awaitIndexesOnline(1, TimeUnit.MINUTES);
+        }
+
+        try (var tx = db.beginTx();
+                var result = tx.execute("MATCH (n:Zero) USING RANGE INDEX n:Zero(p, q) " + predicate)) {
+            assertThat(result.columnAs("id").stream().toList()).containsExactlyInAnyOrder("negative", "positive");
+        }
+    }
+
     enum EntityType {
         NODE,
         RELATIONSHIP;
