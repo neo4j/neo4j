@@ -28,7 +28,7 @@ import org.neo4j.internal.kernel.api.PropertyIndexQuery;
 import org.neo4j.internal.kernel.api.RelationshipTraversalCursor;
 import org.neo4j.internal.kernel.api.TokenSet;
 import org.neo4j.internal.kernel.api.security.AccessMode;
-import org.neo4j.internal.kernel.api.security.NodeVisibilityById;
+import org.neo4j.internal.kernel.api.security.VisibilityById;
 import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.internal.schema.IndexRemovalSnapshot;
 import org.neo4j.kernel.api.txstate.TransactionState;
@@ -45,7 +45,7 @@ public class DefaultNodeValueIndexCursor extends DefaultEntityValueIndexCursor<D
     private DefaultNodeCursor internalNodeCursor;
     private TraceablePropertyCursor propertyCursor;
     private int[] propertyIds;
-    private NodeVisibilityById visibilityById;
+    private VisibilityById visibilityById;
     private AccessControlDataProvider accessControlDataProvider;
 
     DefaultNodeValueIndexCursor(
@@ -89,8 +89,8 @@ public class DefaultNodeValueIndexCursor extends DefaultEntityValueIndexCursor<D
     protected final boolean canAccessEntityAndProperties(long reference) {
         if (visibilityById != null && !txStateHolder.hasTxStateWithChanges()) {
             int decision = visibilityById.decide(reference);
-            if (decision != NodeVisibilityById.UNKNOWN) {
-                return decision == NodeVisibilityById.VISIBLE;
+            if (decision != VisibilityById.UNKNOWN) {
+                return decision == VisibilityById.VISIBLE;
             }
         }
         return canAccessEntityAndProperties(reference, accessMode, true);

@@ -35,12 +35,12 @@ import org.neo4j.internal.kernel.api.LabelsSupplier;
 import org.neo4j.internal.kernel.api.RelTypeSupplier;
 import org.neo4j.internal.kernel.api.TokenSet;
 import org.neo4j.internal.kernel.api.security.AccessMode;
-import org.neo4j.internal.kernel.api.security.NodeVisibilityById;
 import org.neo4j.internal.kernel.api.security.PermissionState;
 import org.neo4j.internal.kernel.api.security.PrivilegeAction;
 import org.neo4j.internal.kernel.api.security.PropertyRule;
 import org.neo4j.internal.kernel.api.security.SelectedPropertiesProvider;
 import org.neo4j.internal.kernel.api.security.StaticAccessMode;
+import org.neo4j.internal.kernel.api.security.VisibilityById;
 import org.neo4j.messages.MessageUtil;
 import org.neo4j.storageengine.api.PropertySelection;
 import org.neo4j.token.api.TokenConstants;
@@ -132,7 +132,7 @@ public class RestrictedAccessMode extends WrappedAccessMode {
     }
 
     @Override
-    public NodeVisibilityById nodeVisibilityById(int label) {
+    public VisibilityById nodeVisibilityById(int label) {
         // Valid only when the other mode would let every node with this label through
         if (wrapping.allowsTraverseAllNodesWithLabel(label)) {
             return original.nodeVisibilityById(label);
@@ -141,7 +141,7 @@ public class RestrictedAccessMode extends WrappedAccessMode {
     }
 
     @Override
-    public NodeVisibilityById nodeVisibilityById(int[] labels, int[] propertyKeys) {
+    public VisibilityById nodeVisibilityById(int[] labels, int[] propertyKeys) {
         if (wrapping.allowsTraverseAndReadAllMatchingNodeProperties(labels, propertyKeys)) {
             return original.nodeVisibilityById(labels, propertyKeys);
         }
@@ -156,6 +156,34 @@ public class RestrictedAccessMode extends WrappedAccessMode {
             return original.countVisibleNodes(label);
         }
         return allowsAll(original, label) ? wrapping.countVisibleNodes(label) : -1;
+    }
+
+    @Override
+    public VisibilityById relationshipRejectionById(int[] relTypes) {
+        // A rejection by either mode is final, so the two combine without conditions
+        VisibilityById first = original.relationshipRejectionById(relTypes);
+        VisibilityById second = wrapping.relationshipRejectionById(relTypes);
+        if (first == null || second == null) {
+            return first == null ? second : first;
+        }
+        return id -> first.decide(id) == VisibilityById.HIDDEN || second.decide(id) == VisibilityById.HIDDEN
+                ? VisibilityById.HIDDEN
+                : VisibilityById.UNKNOWN;
+    }
+
+    @Override
+    public long countVisibleRelationships(int relType) {
+        if (allowsAllRelationships(wrapping, relType)) {
+            return original.countVisibleRelationships(relType);
+        }
+        return allowsAllRelationships(original, relType) ? wrapping.countVisibleRelationships(relType) : -1;
+    }
+
+    private static boolean allowsAllRelationships(AccessMode mode, int relType) {
+        boolean types = relType == TokenConstants.ANY_RELATIONSHIP_TYPE
+                ? mode.allowsTraverseAllRelTypes()
+                : mode.allowsTraverseAllRelsWithType(relType);
+        return types && mode.allowsTraverseAllLabels();
     }
 
     private static boolean allowsAll(AccessMode mode, int label) {

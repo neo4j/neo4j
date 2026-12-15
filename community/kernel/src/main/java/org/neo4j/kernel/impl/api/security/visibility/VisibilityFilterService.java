@@ -174,7 +174,7 @@ public final class VisibilityFilterService extends LifecycleAdapter {
             return;
         }
         binding.retire();
-        if (binding.counts().isReliable()) {
+        if (binding.counts().isReliable() && binding.relationshipCounts().isReliable()) {
             ClassStoreFile.write(fs, classFile, binding, lastCommittedTransactionId.getAsLong(), log);
         }
     }
@@ -334,7 +334,7 @@ public final class VisibilityFilterService extends LifecycleAdapter {
      * out the new class of every node whose declared inputs, labels or existence change, and marks those nodes as
      * unknown in the class store, so that readers decide from the properties until
      * {@link CommitClassUpdates#publish} runs after the commit. The committing transaction holds exclusive locks on
-     * these nodes, so no other writer changes them in between.
+     * these nodes and relationships, so no other writer changes them in between.
      *
      * @return the pending updates; the caller must call {@code publish} or {@code abort} on it.
      */

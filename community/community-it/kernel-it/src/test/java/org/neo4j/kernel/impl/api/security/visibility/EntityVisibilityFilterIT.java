@@ -289,6 +289,91 @@ class EntityVisibilityFilterIT {
         assertThat(count("bob", "MATCH (n:Doc) RETURN count(n) AS c")).isEqualTo(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"block", "aligned"})
+    void relationshipClassStoreFollowsCommittedChanges(String format) {
+        start(format, "test-team", false);
+        createGraph();
+        write("CREATE RANGE INDEX wrote_name FOR ()-[r:WROTE]-() ON (r.name)");
+        assertRelationships("r1", "r1,r2,r3,r4");
+
+        // the relationship's own class
+        write("MATCH ()-[r {name: 'r1'}]->() SET r.team = 'FINANCE'");
+        assertRelationships("", "r1,r2,r3,r4");
+        write("MATCH ()-[r {name: 'r1'}]->() SET r.team = 'ALL'");
+        assertRelationships("r1", "r1,r2,r3,r4");
+
+        // an end node's class moves the relationship's count cell
+        write("MATCH (n {name: 'd1'}) SET n.team = 'FINANCE'");
+        assertRelationships("", "r1,r2,r3,r4");
+
+        // created and deleted relationships
+        write("MATCH (p {name: 'p1'}), (d {name: 'd4'}) CREATE (p)-[:WROTE {name: 'r5'}]->(d)");
+        assertRelationships("r5", "r1,r2,r3,r4,r5");
+        write("MATCH ()-[r {name: 'r5'}]->() DELETE r");
+        assertRelationships("", "r1,r2,r3,r4");
+        write("MATCH (n {name: 'p2'}) DETACH DELETE n");
+        assertRelationships("", "r1,r2,r4");
+
+        // node and relationship changes in one transaction
+        write("""
+                MATCH (d {name: 'd1'}), (p {name: 'p1'})
+                SET d.team = 'ALL'
+                CREATE (d)-[:WROTE {name: 'r6', team: 'FINANCE'}]->(p)
+                """);
+        assertRelationships("r1", "r1,r2,r4,r6");
+
+        // a rolled back change leaves the classes as they were
+        try (Transaction tx = db.beginTx()) {
+            tx.execute("MATCH ()-[r {name: 'r1'}]->() SET r.team = 'BOARD'")
+                    .close();
+            tx.execute("MATCH (n {name: 'p1'}) SET n.team = 'BOARD'")
+                    .close();
+            tx.rollback();
+        }
+        assertRelationships("r1", "r1,r2,r4,r6");
+
+        // filtered callers may not change a relationship's declared input
+        assertThatThrownBy(() -> write("alice", "MATCH ()-[r {name: 'r2'}]->() SET r.team = 'FINANCE'"))
+                .hasMessageContaining("team");
+
+        restart(format, "test-team");
+        assertRelationships("r1", "r1,r2,r4,r6");
+    }
+
+    /**
+     * Checks every relationship read path against the expected names, for bob and alice, and that the paths agree
+     * with each other for every caller: type scan, all-relationships scan, index seek, expansion, and the counts.
+     * Every decision must come from the class stores, not from per-entity filter calls.
+     */
+    private void assertRelationships(String bob, String alice) {
+        assertThat(names("bob", "MATCH ()-[r:WROTE]->() RETURN r.name AS name ORDER BY name"))
+                .isEqualTo(bob);
+        assertThat(names("alice", "MATCH ()-[r:WROTE]->() RETURN r.name AS name ORDER BY name"))
+                .isEqualTo(alice);
+        TeamFilterFactory.ACCEPT_CALLS.set(0);
+        for (String user : new String[] {"bob", "alice", "carol", "admin"}) {
+            String listed = names(user, "MATCH ()-[r:WROTE]->() RETURN r.name AS name ORDER BY name");
+            long size = listed.isEmpty() ? 0 : listed.split(",").length;
+            assertThat(names(user, "MATCH ()-[r]->() RETURN r.name AS name ORDER BY name"))
+                    .as(user + " all relationships")
+                    .isEqualTo(listed);
+            assertThat(names(user, "MATCH ()-[r:WROTE]->() WHERE r.name >= 'r' RETURN r.name AS name ORDER BY name"))
+                    .as(user + " index seek")
+                    .isEqualTo(listed);
+            assertThat(names(user, "MATCH (a)-[r:WROTE]->(b) RETURN r.name AS name ORDER BY name"))
+                    .as(user + " expansion")
+                    .isEqualTo(listed);
+            assertThat(count(user, "MATCH ()-[r:WROTE]->() RETURN count(r) AS c"))
+                    .as(user + " count by type")
+                    .isEqualTo(size);
+            assertThat(count(user, "MATCH ()-[r]->() RETURN count(r) AS c"))
+                    .as(user + " count of all")
+                    .isEqualTo(size);
+        }
+        assertThat(TeamFilterFactory.ACCEPT_CALLS.get()).isZero();
+    }
+
     // ---- Durability -----------------------------------------------------------------------------------------------
 
     @ParameterizedTest

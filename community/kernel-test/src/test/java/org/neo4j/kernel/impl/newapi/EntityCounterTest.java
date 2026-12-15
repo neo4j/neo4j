@@ -86,7 +86,9 @@ class EntityCounterTest {
             throw TransactionTerminatedHelper.transactionTerminated(Status.Transaction.Terminated);
         });
 
-        assertThatThrownBy(() -> countsForRelationship(counter, mock(AccessMode.class)))
+        AccessMode accessMode = mock(AccessMode.class);
+        when(accessMode.countVisibleRelationships(anyInt())).thenReturn(-1L); // no counts per visibility class
+        assertThatThrownBy(() -> countsForRelationship(counter, accessMode))
                 .isInstanceOf(TransactionTerminatedException.class);
 
         assertThat(scanned.intValue()).isEqualTo(CHECK_PERIOD); // we should check for termination every 100_000 rels

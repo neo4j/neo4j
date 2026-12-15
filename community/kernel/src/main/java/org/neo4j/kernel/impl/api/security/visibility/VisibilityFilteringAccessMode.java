@@ -30,11 +30,11 @@ import org.neo4j.internal.kernel.api.LabelsSupplier;
 import org.neo4j.internal.kernel.api.RelTypeSupplier;
 import org.neo4j.internal.kernel.api.TokenSet;
 import org.neo4j.internal.kernel.api.security.AccessMode;
-import org.neo4j.internal.kernel.api.security.NodeVisibilityById;
 import org.neo4j.internal.kernel.api.security.PermissionState;
 import org.neo4j.internal.kernel.api.security.PrivilegeAction;
 import org.neo4j.internal.kernel.api.security.PropertyRule;
 import org.neo4j.internal.kernel.api.security.SelectedPropertiesProvider;
+import org.neo4j.internal.kernel.api.security.VisibilityById;
 import org.neo4j.kernel.api.security.visibility.BoundFilter;
 import org.neo4j.storageengine.api.PropertySelection;
 import org.neo4j.token.api.TokenConstants;
@@ -122,6 +122,13 @@ final class VisibilityFilteringAccessMode implements AccessMode {
         if (relationshipDecisions == null) {
             return accept(new EntityView(false, new int[] {type}, provider, binding.tokens()));
         }
+        long relationshipId = provider.committedEntityReference();
+        if (relationshipId >= 0) {
+            int classId = binding.relationshipClass(relationshipId);
+            if (classId != ClassTable.UNKNOWN) {
+                return relationshipDecisions.visible(classId);
+            }
+        }
         Value[] inputs = inputs(provider, binding.relationshipKeyIds());
         return relationshipDecisions.visible(binding.relationshipClasses().idFor(inputs));
     }
@@ -166,18 +173,18 @@ final class VisibilityFilteringAccessMode implements AccessMode {
         return nodeDecisions != null && binding.classStoreReady();
     }
 
-    private NodeVisibilityById byId() {
+    private VisibilityById byId() {
         return nodeId -> {
             int classId = binding.nodeClass(nodeId);
             if (classId == ClassTable.UNKNOWN) {
-                return NodeVisibilityById.UNKNOWN;
+                return VisibilityById.UNKNOWN;
             }
-            return nodeDecisions.visible(classId) ? NodeVisibilityById.VISIBLE : NodeVisibilityById.HIDDEN;
+            return nodeDecisions.visible(classId) ? VisibilityById.VISIBLE : VisibilityById.HIDDEN;
         };
     }
 
     @Override
-    public NodeVisibilityById nodeVisibilityById(int label) {
+    public VisibilityById nodeVisibilityById(int label) {
         if (classStoreUsable() && binding.everyNodeInScope(label) && original.allowsTraverseAllNodesWithLabel(label)) {
             return byId();
         }
@@ -185,7 +192,7 @@ final class VisibilityFilteringAccessMode implements AccessMode {
     }
 
     @Override
-    public NodeVisibilityById nodeVisibilityById(int[] labels, int[] propertyKeys) {
+    public VisibilityById nodeVisibilityById(int[] labels, int[] propertyKeys) {
         if (!classStoreUsable() || labels.length == 0) {
             return null;
         }
@@ -206,6 +213,46 @@ final class VisibilityFilteringAccessMode implements AccessMode {
             return -1;
         }
         return binding.countNodes(label, nodeDecisions::visible);
+    }
+
+    @Override
+    public VisibilityById relationshipRejectionById(int[] relTypes) {
+        if (relationshipDecisions == null || !binding.classStoreReady() || relTypes.length == 0) {
+            return null;
+        }
+        for (int type : relTypes) {
+            if (!binding.relationshipInScope(type)) {
+                return null; // the relationship's own class does not decide for this type
+            }
+        }
+        return relationshipId -> {
+            int classId = binding.relationshipClass(relationshipId);
+            return classId != ClassTable.UNKNOWN && !relationshipDecisions.visible(classId)
+                    ? VisibilityById.HIDDEN
+                    : VisibilityById.UNKNOWN;
+        };
+    }
+
+    @Override
+    public long countVisibleRelationships(int relType) {
+        boolean originalAllowsAll = original.allowsTraverseAllLabels()
+                && (relType == TokenConstants.ANY_RELATIONSHIP_TYPE
+                        ? original.allowsTraverseAllRelTypes()
+                        : original.allowsTraverseAllRelsWithType(relType));
+        // End nodes are counted by class, so every node must be in the filter's scope whatever its labels
+        if (!classStoreUsable() || relationshipDecisions == null || !binding.allNodesInScope() || !originalAllowsAll) {
+            return -1;
+        }
+        IntPredicate relationshipVisible;
+        if (relType == TokenConstants.ANY_RELATIONSHIP_TYPE) {
+            if (!binding.relationshipInScope(TokenConstants.ANY_RELATIONSHIP_TYPE)) {
+                return -1; // scope differs per type: the cells of all types cannot be summed with one predicate
+            }
+            relationshipVisible = relationshipDecisions::visible;
+        } else {
+            relationshipVisible = binding.relationshipInScope(relType) ? relationshipDecisions::visible : null;
+        }
+        return binding.relationshipCounts().count(relType, relationshipVisible, nodeDecisions::visible);
     }
 
     // ---- Fast paths that would bypass the filter: always "no" ---------------------------------------------------

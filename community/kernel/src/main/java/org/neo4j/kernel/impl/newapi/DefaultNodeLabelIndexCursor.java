@@ -30,7 +30,7 @@ import org.neo4j.internal.kernel.api.PropertyCursor;
 import org.neo4j.internal.kernel.api.RelationshipTraversalCursor;
 import org.neo4j.internal.kernel.api.TokenSet;
 import org.neo4j.internal.kernel.api.security.AccessMode;
-import org.neo4j.internal.kernel.api.security.NodeVisibilityById;
+import org.neo4j.internal.kernel.api.security.VisibilityById;
 import org.neo4j.internal.schema.IndexOrder;
 import org.neo4j.kernel.api.StatementConstants;
 import org.neo4j.kernel.api.txstate.TransactionState;
@@ -43,7 +43,7 @@ public class DefaultNodeLabelIndexCursor extends DefaultEntityTokenIndexCursor<D
         implements NodeLabelIndexCursor {
     private final InternalCursorFactory internalCursors;
     private DefaultNodeCursor internalNodeCursor;
-    private NodeVisibilityById visibilityById;
+    private VisibilityById visibilityById;
 
     DefaultNodeLabelIndexCursor(
             CursorPool<DefaultNodeLabelIndexCursor> pool,
@@ -100,8 +100,8 @@ public class DefaultNodeLabelIndexCursor extends DefaultEntityTokenIndexCursor<D
         }
         if (visibilityById != null && !txStateHolder.hasTxStateWithChanges()) {
             int decision = visibilityById.decide(entityReference);
-            if (decision != NodeVisibilityById.UNKNOWN) {
-                return decision == NodeVisibilityById.VISIBLE;
+            if (decision != VisibilityById.UNKNOWN) {
+                return decision == VisibilityById.VISIBLE;
             }
         }
         ensureInternalCursor();

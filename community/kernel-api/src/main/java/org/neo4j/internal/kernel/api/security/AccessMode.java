@@ -617,7 +617,7 @@ public interface AccessMode {
      * @param label the label being scanned.
      * @return a per-id decider valid for the rest of the transaction, or {@code null} to decide the normal way.
      */
-    default NodeVisibilityById nodeVisibilityById(int label) {
+    default VisibilityById nodeVisibilityById(int label) {
         return null;
     }
 
@@ -630,7 +630,7 @@ public interface AccessMode {
      * @param propertyKeys the properties of the index schema.
      * @return a per-id decider valid for the rest of the transaction, or {@code null} to decide the normal way.
      */
-    default NodeVisibilityById nodeVisibilityById(int[] labels, int[] propertyKeys) {
+    default VisibilityById nodeVisibilityById(int[] labels, int[] propertyKeys) {
         return null;
     }
 
@@ -642,6 +642,31 @@ public interface AccessMode {
      *         count must be computed the normal way.
      */
     default long countVisibleNodes(int label) {
+        return -1;
+    }
+
+    /**
+     * Early rejection for relationship index scans (entity visibility filter). Non-null when a relationship of
+     * these types can be found hidden from its id alone. Only {@link VisibilityById#HIDDEN} is final: a relationship
+     * that is not rejected still takes the normal check, which includes its end nodes.
+     *
+     * @param relTypes the relationship types the scan can return.
+     * @return a per-id decider valid for the rest of the transaction, or {@code null}.
+     */
+    default VisibilityById relationshipRejectionById(int[] relTypes) {
+        return null;
+    }
+
+    /**
+     * Relationship counts kept per visibility class of the relationship and of its two end nodes (entity
+     * visibility filter).
+     *
+     * @param relType a relationship type token id, or
+     *        {@link org.neo4j.token.api.TokenConstants#ANY_RELATIONSHIP_TYPE}.
+     * @return the exact number of committed relationships of this type, with any end node labels, that the caller
+     *         may see, or {@code -1} if the count must be computed the normal way.
+     */
+    default long countVisibleRelationships(int relType) {
         return -1;
     }
 

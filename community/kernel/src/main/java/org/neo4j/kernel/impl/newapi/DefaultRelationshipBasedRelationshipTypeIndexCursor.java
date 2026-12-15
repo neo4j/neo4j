@@ -26,6 +26,7 @@ import org.neo4j.internal.kernel.api.NodeCursor;
 import org.neo4j.internal.kernel.api.PropertyCursor;
 import org.neo4j.internal.kernel.api.RelationshipTypeIndexCursor;
 import org.neo4j.internal.kernel.api.security.AccessMode;
+import org.neo4j.internal.kernel.api.security.VisibilityById;
 import org.neo4j.internal.schema.IndexOrder;
 import org.neo4j.internal.schema.StorageEngineIndexingBehaviour;
 import org.neo4j.kernel.api.txstate.TransactionState;
@@ -41,6 +42,7 @@ public class DefaultRelationshipBasedRelationshipTypeIndexCursor
         implements InternalRelationshipTypeIndexCursor {
 
     private final DefaultRelationshipScanCursor relationshipScanCursor;
+    private VisibilityById rejectionById;
 
     DefaultRelationshipBasedRelationshipTypeIndexCursor(
             CursorPool<DefaultRelationshipBasedRelationshipTypeIndexCursor> pool,
@@ -78,7 +80,13 @@ public class DefaultRelationshipBasedRelationshipTypeIndexCursor
     @Override
     protected final boolean allowedToSeeAllEntitiesWithToken(int token) {
         AccessMode accessMode = accessModeProvider.getAccessMode();
-        return accessMode.allowsTraverseAllRelsWithType(token);
+        if (accessMode.allowsTraverseAllRelsWithType(token)) {
+            rejectionById = null;
+            return true;
+        }
+        // Entity visibility filter: reject hidden relationships from their id, without loading them
+        rejectionById = accessMode.relationshipRejectionById(new int[] {token});
+        return false;
     }
 
     @Override
@@ -144,6 +152,11 @@ public class DefaultRelationshipBasedRelationshipTypeIndexCursor
 
     @Override
     protected boolean allowedToSeeEntity(long entityReference) {
+        if (rejectionById != null
+                && !txStateHolder.hasTxStateWithChanges()
+                && rejectionById.decide(entityReference) == VisibilityById.HIDDEN) {
+            return false;
+        }
         read.singleRelationship(entityReference, relationshipScanCursor);
         return relationshipScanCursor.next();
     }

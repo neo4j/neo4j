@@ -201,6 +201,16 @@ final class EntityCounter {
                     memoryTracker);
         }
 
+        if (!multiVersioned
+                && startLabelId == TokenConstants.ANY_LABEL
+                && endLabelId == TokenConstants.ANY_LABEL
+                && !txStateHolder.hasTxStateWithChanges()) {
+            // Entity visibility filter: committed counts kept per visibility class
+            long visible = accessMode.countVisibleRelationships(typeId);
+            if (visible >= 0) {
+                return visible;
+            }
+        }
         return countRelationshipByScan(
                 startLabelId, typeId, endLabelId, cursors, read, schemaRead, cursorContext, memoryTracker);
     }

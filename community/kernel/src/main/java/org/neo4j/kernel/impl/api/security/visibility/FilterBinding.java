@@ -38,9 +38,11 @@ import org.neo4j.kernel.api.security.visibility.FilterConfig;
 import org.neo4j.logging.InternalLog;
 import org.neo4j.storageengine.api.PropertySelection;
 import org.neo4j.storageengine.api.StorageEngine;
+import org.neo4j.storageengine.api.StorageEntityCursor;
 import org.neo4j.storageengine.api.StorageNodeCursor;
 import org.neo4j.storageengine.api.StoragePropertyCursor;
 import org.neo4j.storageengine.api.StorageReader;
+import org.neo4j.storageengine.api.StorageRelationshipScanCursor;
 import org.neo4j.storageengine.api.cursor.StoreCursors;
 import org.neo4j.token.TokenHolders;
 import org.neo4j.token.api.TokenConstants;
@@ -66,6 +68,8 @@ final class FilterBinding {
     private final Set<String> declaredKeyNames;
     private final NodeClassStore classStore = new NodeClassStore();
     private final ClassCounts counts = new ClassCounts();
+    private final RelationshipClassStore relationshipClassStore = new RelationshipClassStore();
+    private final RelationshipClassCounts relationshipCounts = new RelationshipClassCounts();
     private final Map<Integer, Boolean> protectedKeys = new ConcurrentHashMap<>();
     private final Map<Integer, Boolean> labelScope = new ConcurrentHashMap<>();
     private final Map<Integer, Boolean> typeScope = new ConcurrentHashMap<>();
@@ -140,29 +144,53 @@ final class FilterBinding {
         classStoreReady = false;
     }
 
-    /** Fills the class store and counts with one scan of the nodes. */
+    /** Fills the class stores and counts with one scan of the nodes, then one of the relationships. */
     long rebuild(StorageEngine storageEngine, CursorContextFactory contextFactory, InternalLog log) {
         long start = System.nanoTime();
         long nodes = 0;
-        int[] keyIds = nodeKeyIds();
-        PropertySelection selection = selection(keyIds);
+        long relationships = 0;
+        int[] nodeKeys = nodeKeyIds();
+        PropertySelection nodeSelection = selection(nodeKeys);
+        int[] relationshipKeys = relationshipKeyIds();
+        PropertySelection relationshipSelection = selection(relationshipKeys);
         try (CursorContext context = contextFactory.create("visibilityClassRebuild");
                 StorageReader reader = storageEngine.newReader();
                 StoreCursors storeCursors = storageEngine.createStorageCursors(context);
                 StorageNodeCursor nodeCursor = reader.allocateNodeCursor(context, storeCursors, INSTANCE);
+                StorageRelationshipScanCursor relationshipCursor =
+                        reader.allocateRelationshipScanCursor(context, storeCursors, INSTANCE);
                 StoragePropertyCursor propertyCursor = reader.allocatePropertyCursor(context, storeCursors, INSTANCE)) {
             nodeCursor.scan();
             while (nodeCursor.next()) {
-                int classId = nodeClasses.idFor(read(nodeCursor, propertyCursor, keyIds, selection));
+                int classId = nodeClasses.idFor(read(nodeCursor, propertyCursor, nodeKeys, nodeSelection));
                 classStore.set(nodeCursor.entityReference(), classId);
                 counts.add(nodeCursor.labels(), classId, 1);
                 nodes++;
             }
+            relationshipCursor.scan();
+            while (relationshipCursor.next()) {
+                int classId = relationshipClasses.idFor(
+                        read(relationshipCursor, propertyCursor, relationshipKeys, relationshipSelection));
+                relationshipClassStore.set(relationshipCursor.entityReference(), classId);
+                relationshipCounts.add(
+                        relationshipCursor.type(),
+                        classId,
+                        classStore.get(relationshipCursor.sourceNodeReference()),
+                        classStore.get(relationshipCursor.targetNodeReference()),
+                        1);
+                relationships++;
+            }
         }
         log.info(
-                "Rebuilt visibility classes of %d nodes into %d classes in %d ms for filter %s",
-                nodes, nodeClasses.size() - ClassTable.FIRST, (System.nanoTime() - start) / 1_000_000, name);
-        return nodes;
+                "Rebuilt visibility classes of %d nodes (%d classes) and %d relationships (%d classes) in %d ms for "
+                        + "filter %s",
+                nodes,
+                nodeClasses.size() - ClassTable.FIRST,
+                relationships,
+                relationshipClasses.size() - ClassTable.FIRST,
+                (System.nanoTime() - start) / 1_000_000,
+                name);
+        return nodes + relationships;
     }
 
     // ---- What the access mode and the commit path read ----------------------------------------------------------
@@ -209,6 +237,22 @@ final class FilterBinding {
 
     ClassCounts counts() {
         return counts;
+    }
+
+    RelationshipClassStore relationshipClassStore() {
+        return relationshipClassStore;
+    }
+
+    RelationshipClassCounts relationshipCounts() {
+        return relationshipCounts;
+    }
+
+    int relationshipClass(long relationshipId) {
+        return classStoreReady ? relationshipClassStore.get(relationshipId) : ClassTable.UNKNOWN;
+    }
+
+    boolean allNodesInScope() {
+        return allNodesInScope;
     }
 
     TokenHolders tokens() {
@@ -306,9 +350,9 @@ final class FilterBinding {
         return known.length == 0 ? null : PropertySelection.selection(known);
     }
 
-    /** Reads the declared inputs of the node a storage cursor is positioned on. */
+    /** Reads the declared inputs of the entity a storage cursor is positioned on. */
     static Value[] read(
-            StorageNodeCursor nodeCursor,
+            StorageEntityCursor nodeCursor,
             StoragePropertyCursor propertyCursor,
             int[] keyIds,
             PropertySelection selection) {

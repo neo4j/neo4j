@@ -20,25 +20,25 @@
 package org.neo4j.internal.kernel.api.security;
 
 /**
- * Decides a node's visibility from its id alone, before the node is loaded. An access mode hands one out for a
- * scan when, for every node the scan can return, a single remaining check is decidable from kept per-id state,
- * such as an entity visibility filter's visibility class.
+ * Decides an entity's visibility from its id alone, before the entity is loaded. An access mode hands one out for
+ * a scan when a remaining check is decidable from kept per-id state, such as an entity visibility filter's
+ * visibility class.
  *
- * <p>Answers reflect committed state only. A cursor must not ask about nodes when its transaction has changes of
- * its own, and must take the normal path when the answer is {@link #UNKNOWN}.
+ * <p>Answers reflect committed state only. A cursor must not ask when its transaction has changes of its own, and
+ * must take the normal path when the answer is {@link #UNKNOWN}.
  */
 @FunctionalInterface
-public interface NodeVisibilityById {
-    /** Decide the normal way: load the node and run the traverse check. */
+public interface VisibilityById {
+    /** Decide the normal way: load the entity and run the traverse check. */
     int UNKNOWN = 0;
-    /** The node is visible; no further check is needed. */
+    /** The entity is visible; no further check is needed. */
     int VISIBLE = 1;
-    /** The node is hidden. */
+    /** The entity is hidden. */
     int HIDDEN = 2;
 
     /**
-     * @param nodeId a node id returned by the scan.
+     * @param entityId an entity id returned by the scan.
      * @return {@link #VISIBLE}, {@link #HIDDEN} or {@link #UNKNOWN}.
      */
-    int decide(long nodeId);
+    int decide(long entityId);
 }

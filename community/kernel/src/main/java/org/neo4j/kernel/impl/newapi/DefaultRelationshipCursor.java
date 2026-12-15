@@ -162,11 +162,15 @@ abstract class DefaultRelationshipCursor<SELF extends DefaultRelationshipCursor<
     private AccessControlDataProvider getSelectedPropertiesProvider() {
         if (accessControlDataProvider == null) {
             accessControlDataProvider = new AccessControlDataProvider(
-                    () -> storeCursor::properties,
-                    internalCursors,
-                    applyAccessModeToTxState,
-                    this::txStateProperties,
-                    () -> read);
+                            () -> storeCursor::properties,
+                            internalCursors,
+                            applyAccessModeToTxState,
+                            this::txStateProperties,
+                            () -> read)
+                    .withCommittedEntityReference(
+                            () -> currentAddedInTx == LongReference.NULL && !txStateHolder.hasTxStateWithChanges()
+                                    ? storeCursor.entityReference()
+                                    : -1);
         }
         return accessControlDataProvider;
     }

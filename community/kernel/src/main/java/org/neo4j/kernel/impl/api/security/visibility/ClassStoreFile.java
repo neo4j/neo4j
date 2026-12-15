@@ -40,14 +40,15 @@ import org.neo4j.values.storable.Value;
 import org.neo4j.values.storable.Values;
 
 /**
- * The class store and counts as written on clean shutdown. Layout: magic, binding identity (filter, version,
- * settings), declared node keys, last
- * committed transaction id, node classes (inputs per class id), class id per node up to the high id, count cells.
+ * The class stores and counts as written on clean shutdown. Layout: magic, binding identity (filter, version,
+ * settings), declared node keys, last committed transaction id, node classes (inputs per class id), class id per
+ * node up to the high id, node count cells; then declared relationship keys, relationship classes, (id, class) per
+ * relationship, relationship count cells.
  * Supported input types: strings, integral and floating point numbers, booleans, and arrays of them. Any other type
  * skips the write, and the next start rebuilds.
  */
 final class ClassStoreFile {
-    private static final int MAGIC = 0x56495331; // "VIS1"
+    private static final int MAGIC = 0x56495332; // "VIS2"
 
     private ClassStoreFile() {}
 
@@ -91,6 +92,7 @@ final class ClassStoreFile {
             if (failure[0] != null) {
                 throw failure[0];
             }
+            writeRelationships(out, binding);
         } catch (IOException | IllegalArgumentException e) {
             log.warn("Could not write visibility classes; they will be rebuilt on next start", e);
             try {
@@ -142,12 +144,95 @@ final class ClassStoreFile {
             for (long i = 0; i < cells; i++) {
                 binding.counts().restore(in.readLong(), in.readLong());
             }
-            log.info("Loaded visibility classes: %d classes, node high id %d", size - ClassTable.FIRST, highId);
+            if (!loadRelationships(in, binding)) {
+                log.info("Visibility class file has other declared relationship inputs; rebuilding");
+                return false;
+            }
+            log.info(
+                    "Loaded visibility classes: %d node classes, node high id %d, %d relationships",
+                    size - ClassTable.FIRST,
+                    highId,
+                    binding.relationshipClassStore().size());
             return true;
         } catch (IOException | RuntimeException e) {
             log.warn("Could not read visibility class file; rebuilding", e);
             return false;
         }
+    }
+
+    private static void writeRelationships(DataOutputStream out, FilterBinding binding) throws IOException {
+        ClassTable classes = binding.relationshipClasses();
+        String[] keys = classes.keys();
+        out.writeInt(keys.length);
+        for (String key : keys) {
+            out.writeUTF(key);
+        }
+        int size = classes.size();
+        out.writeInt(size);
+        for (int id = ClassTable.FIRST; id < size; id++) {
+            for (Value value : classes.inputs(id)) {
+                writeValue(out, value);
+            }
+        }
+        RelationshipClassStore store = binding.relationshipClassStore();
+        out.writeLong(store.size());
+        IOException[] failure = {null};
+        store.forEach((relationshipId, classId) -> {
+            try {
+                out.writeLong(relationshipId);
+                out.writeInt(classId);
+            } catch (IOException e) {
+                failure[0] = e;
+            }
+        });
+        long[] cells = {0};
+        binding.relationshipCounts().forEach((cell, count) -> cells[0]++);
+        out.writeLong(cells[0]);
+        binding.relationshipCounts().forEach((cell, count) -> {
+            try {
+                out.writeInt(cell.type());
+                out.writeInt(cell.relationshipClass());
+                out.writeInt(cell.startClass());
+                out.writeInt(cell.endClass());
+                out.writeLong(count);
+            } catch (IOException e) {
+                failure[0] = e;
+            }
+        });
+        if (failure[0] != null) {
+            throw failure[0];
+        }
+    }
+
+    private static boolean loadRelationships(DataInputStream in, FilterBinding binding) throws IOException {
+        ClassTable classes = binding.relationshipClasses();
+        String[] keys = new String[in.readInt()];
+        for (int i = 0; i < keys.length; i++) {
+            keys[i] = in.readUTF();
+        }
+        if (!Arrays.equals(keys, classes.keys())) {
+            return false;
+        }
+        int size = in.readInt();
+        for (int id = ClassTable.FIRST; id < size; id++) {
+            Value[] inputs = new Value[classes.keyCount()];
+            for (int i = 0; i < inputs.length; i++) {
+                inputs[i] = readValue(in);
+            }
+            classes.restore(id, inputs);
+        }
+        RelationshipClassStore store = binding.relationshipClassStore();
+        long entries = in.readLong();
+        for (long i = 0; i < entries; i++) {
+            store.set(in.readLong(), in.readInt());
+        }
+        long cells = in.readLong();
+        for (long i = 0; i < cells; i++) {
+            RelationshipClassCounts.Cell cell =
+                    new RelationshipClassCounts.Cell(in.readInt(), in.readInt(), in.readInt(), in.readInt());
+            binding.relationshipCounts().restore(cell, in.readLong());
+        }
+        return true;
     }
 
     private static void writeValue(DataOutputStream out, Value value) throws IOException {
