@@ -40,6 +40,7 @@ import org.neo4j.internal.schema.IndexQuery.IndexQueryType;
 import org.neo4j.internal.schema.IndexType;
 import org.neo4j.logging.LogProvider;
 import org.neo4j.token.api.TokenConstants;
+import org.neo4j.values.storable.NumberValue;
 import org.neo4j.values.storable.Value;
 import org.neo4j.values.storable.ValueGroup;
 import org.neo4j.values.storable.Values;
@@ -69,7 +70,14 @@ public class RangeIndexReader extends NativeIndexReader<RangeKey> {
             return false;
         }
 
+        boolean needsFiltering = false;
         for (int i = 0; i < predicates.length; i++) {
+            if (needsFiltering) {
+                // A widened exact prefix cannot constrain subsequent slots in lexicographic order.
+                treeKeyFrom.initValueAsLowest(i, ValueGroup.UNKNOWN);
+                treeKeyTo.initValueAsHighest(i, ValueGroup.UNKNOWN);
+                continue;
+            }
             PropertyIndexQuery predicate = predicates[i];
             switch (predicate.type()) {
                 case EXISTS -> {
@@ -79,8 +87,16 @@ public class RangeIndexReader extends NativeIndexReader<RangeKey> {
 
                 case EXACT -> {
                     ExactPredicate exactPredicate = (PropertyIndexQuery.ExactPredicate) predicate;
-                    treeKeyFrom.initFromValue(i, exactPredicate.value(), NEUTRAL);
-                    treeKeyTo.initFromValue(i, exactPredicate.value(), NEUTRAL);
+                    Value value = exactPredicate.value();
+                    if (value instanceof NumberValue number && number.doubleValue() == 0.0) {
+                        // Numeric equality treats signed zeros alike, but the index orders them separately.
+                        treeKeyFrom.initFromValue(i, Values.doubleValue(-0.0), NEUTRAL);
+                        treeKeyTo.initFromValue(i, Values.doubleValue(0.0), NEUTRAL);
+                        needsFiltering = true;
+                    } else {
+                        treeKeyFrom.initFromValue(i, value, NEUTRAL);
+                        treeKeyTo.initFromValue(i, value, NEUTRAL);
+                    }
                 }
 
                 case RANGE -> {
@@ -98,7 +114,7 @@ public class RangeIndexReader extends NativeIndexReader<RangeKey> {
                 default -> throw invalidPredicate(IllegalArgumentException::new, predicate);
             }
         }
-        return false;
+        return needsFiltering;
     }
 
     // all slots are required to be initialized such that the keys can be copied when scanning in parallel
