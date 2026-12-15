@@ -28,6 +28,7 @@ import org.neo4j.internal.kernel.api.PropertyIndexQuery;
 import org.neo4j.internal.kernel.api.RelationshipTraversalCursor;
 import org.neo4j.internal.kernel.api.TokenSet;
 import org.neo4j.internal.kernel.api.security.AccessMode;
+import org.neo4j.internal.kernel.api.security.NodeVisibilityById;
 import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.internal.schema.IndexRemovalSnapshot;
 import org.neo4j.kernel.api.txstate.TransactionState;
@@ -44,6 +45,7 @@ public class DefaultNodeValueIndexCursor extends DefaultEntityValueIndexCursor<D
     private DefaultNodeCursor internalNodeCursor;
     private TraceablePropertyCursor propertyCursor;
     private int[] propertyIds;
+    private NodeVisibilityById visibilityById;
     private AccessControlDataProvider accessControlDataProvider;
 
     DefaultNodeValueIndexCursor(
@@ -64,7 +66,13 @@ public class DefaultNodeValueIndexCursor extends DefaultEntityValueIndexCursor<D
     protected boolean canAccessAllDescribedEntities(IndexDescriptor descriptor) {
         propertyIds = descriptor.schema().getPropertyIds();
         int[] labelIds = descriptor.schema().getEntityTokenIds();
-        return accessMode.allowsTraverseAndReadAllMatchingNodeProperties(labelIds, propertyIds);
+        if (accessMode.allowsTraverseAndReadAllMatchingNodeProperties(labelIds, propertyIds)) {
+            visibilityById = null;
+            return true;
+        }
+        // Entity visibility filter: decide from the node id, without loading the node, where the mode can
+        visibilityById = accessMode.nodeVisibilityById(labelIds, propertyIds);
+        return false;
     }
 
     @Override
@@ -79,6 +87,12 @@ public class DefaultNodeValueIndexCursor extends DefaultEntityValueIndexCursor<D
 
     @Override
     protected final boolean canAccessEntityAndProperties(long reference) {
+        if (visibilityById != null && !txStateHolder.hasTxStateWithChanges()) {
+            int decision = visibilityById.decide(reference);
+            if (decision != NodeVisibilityById.UNKNOWN) {
+                return decision == NodeVisibilityById.VISIBLE;
+            }
+        }
         return canAccessEntityAndProperties(reference, accessMode, true);
     }
 

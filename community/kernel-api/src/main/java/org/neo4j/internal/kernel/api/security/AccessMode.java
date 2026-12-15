@@ -611,6 +611,41 @@ public interface AccessMode {
     }
 
     /**
+     * Shortcut for a label scan (entity visibility filter). Non-null only when, for every node with this label, the
+     * one check left after RBAC and PBAC can be decided from the node id alone.
+     *
+     * @param label the label being scanned.
+     * @return a per-id decider valid for the rest of the transaction, or {@code null} to decide the normal way.
+     */
+    default NodeVisibilityById nodeVisibilityById(int label) {
+        return null;
+    }
+
+    /**
+     * Shortcut for a node value index (entity visibility filter). Non-null only when, for every node in the index,
+     * the one check left after RBAC and PBAC, including reading the indexed properties, can be decided from the
+     * node id alone.
+     *
+     * @param labels the labels of the index schema.
+     * @param propertyKeys the properties of the index schema.
+     * @return a per-id decider valid for the rest of the transaction, or {@code null} to decide the normal way.
+     */
+    default NodeVisibilityById nodeVisibilityById(int[] labels, int[] propertyKeys) {
+        return null;
+    }
+
+    /**
+     * Counts kept per visibility class (entity visibility filter).
+     *
+     * @param label a label token id, or {@link org.neo4j.token.api.TokenConstants#ANY_LABEL}.
+     * @return the exact number of committed nodes with this label that the caller may see, or {@code -1} if the
+     *         count must be computed the normal way.
+     */
+    default long countVisibleNodes(int label) {
+        return -1;
+    }
+
+    /**
      * @return true if the user is allowed to read the property id 'propertyKey' on all nodes
      */
     default boolean allowsReadPropertyAllLabels(int propertyKey) {

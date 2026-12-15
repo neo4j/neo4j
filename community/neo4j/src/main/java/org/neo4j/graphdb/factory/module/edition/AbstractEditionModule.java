@@ -80,6 +80,7 @@ import org.neo4j.procedure.builtin.SpdBuiltInProcedures;
 import org.neo4j.procedure.builtin.SpecialBuiltInProcedures;
 import org.neo4j.procedure.builtin.TokenProcedures;
 import org.neo4j.procedure.builtin.VectorIndexProcedures;
+import org.neo4j.procedure.builtin.VisibilityFilterProcedures;
 import org.neo4j.procedure.builtin.routing.RoutingProcedureInstaller;
 import org.neo4j.procedure.impl.ProcedureConfig;
 import org.neo4j.server.config.AuthConfigProvider;
@@ -109,6 +110,7 @@ public abstract class AbstractEditionModule {
         globalProcedures.registerProcedure(FulltextProcedures.class);
         globalProcedures.registerProcedure(VectorIndexProcedures.class);
         globalProcedures.registerProcedure(DataCollectorProcedures.class);
+        globalProcedures.registerProcedure(VisibilityFilterProcedures.class);
         registerTemporalFunctions(globalProcedures, procedureConfig);
         registerFleetManagementProcedures(globalProcedures, globalModule);
 

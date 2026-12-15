@@ -67,8 +67,9 @@ class EntityCounterTest {
             throw TransactionTerminatedHelper.transactionTerminated(Status.Transaction.Terminated);
         });
 
-        assertThatThrownBy(() -> countsForNode(counter, mock(AccessMode.class)))
-                .isInstanceOf(TransactionTerminatedException.class);
+        AccessMode accessMode = mock(AccessMode.class);
+        when(accessMode.countVisibleNodes(anyInt())).thenReturn(-1L); // no counts per visibility class
+        assertThatThrownBy(() -> countsForNode(counter, accessMode)).isInstanceOf(TransactionTerminatedException.class);
 
         assertThat(scanned.intValue()).isEqualTo(CHECK_PERIOD); // we should check for termination every 100_000 nodes
         verify(nodes).close();

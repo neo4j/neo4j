@@ -29,6 +29,8 @@ import org.neo4j.internal.kernel.api.NodeLabelIndexCursor;
 import org.neo4j.internal.kernel.api.PropertyCursor;
 import org.neo4j.internal.kernel.api.RelationshipTraversalCursor;
 import org.neo4j.internal.kernel.api.TokenSet;
+import org.neo4j.internal.kernel.api.security.AccessMode;
+import org.neo4j.internal.kernel.api.security.NodeVisibilityById;
 import org.neo4j.internal.schema.IndexOrder;
 import org.neo4j.kernel.api.StatementConstants;
 import org.neo4j.kernel.api.txstate.TransactionState;
@@ -41,6 +43,7 @@ public class DefaultNodeLabelIndexCursor extends DefaultEntityTokenIndexCursor<D
         implements NodeLabelIndexCursor {
     private final InternalCursorFactory internalCursors;
     private DefaultNodeCursor internalNodeCursor;
+    private NodeVisibilityById visibilityById;
 
     DefaultNodeLabelIndexCursor(
             CursorPool<DefaultNodeLabelIndexCursor> pool,
@@ -80,13 +83,26 @@ public class DefaultNodeLabelIndexCursor extends DefaultEntityTokenIndexCursor<D
 
     @Override
     protected boolean allowedToSeeAllEntitiesWithToken(int token) {
-        return accessModeProvider.getAccessMode().allowsTraverseAllNodesWithLabel(token);
+        AccessMode accessMode = accessModeProvider.getAccessMode();
+        if (accessMode.allowsTraverseAllNodesWithLabel(token)) {
+            visibilityById = null;
+            return true;
+        }
+        // Entity visibility filter: decide from the node id, without loading the node, where the mode can
+        visibilityById = accessMode.nodeVisibilityById(token);
+        return false;
     }
 
     @Override
     protected boolean allowedToSeeEntity(long entityReference) {
         if (accessModeProvider.getAccessMode().allowsTraverseAllLabels()) {
             return true;
+        }
+        if (visibilityById != null && !txStateHolder.hasTxStateWithChanges()) {
+            int decision = visibilityById.decide(entityReference);
+            if (decision != NodeVisibilityById.UNKNOWN) {
+                return decision == NodeVisibilityById.VISIBLE;
+            }
         }
         ensureInternalCursor();
         read.singleNode(entityReference, internalNodeCursor);

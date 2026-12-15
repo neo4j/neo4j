@@ -158,6 +158,32 @@ public interface ProcedureITBase {
                         "WRITE",
                         false),
                 proc(
+                        "db.visibility.bind",
+                        "(filter :: STRING, config = {} :: MAP) :: (filter :: STRING, version :: STRING, config :: MAP, "
+                                + "declaredNodeInputs :: LIST<STRING>, declaredRelationshipInputs :: LIST<STRING>, "
+                                + "classStore :: BOOLEAN, classes :: INTEGER)",
+                        "Binds an entity visibility filter to the current database, replacing any binding, and rebuilds its "
+                                + "visibility class store. Writes to the database wait while the store is rebuilt.",
+                        stringArray("admin"),
+                        "DBMS",
+                        false),
+                proc(
+                        "db.visibility.unbind",
+                        "()",
+                        "Removes the entity visibility filter from the current database.",
+                        stringArray("admin"),
+                        "DBMS",
+                        false),
+                proc(
+                        "db.visibility.show",
+                        "() :: (filter :: STRING, version :: STRING, config :: MAP, "
+                                + "declaredNodeInputs :: LIST<STRING>, declaredRelationshipInputs :: LIST<STRING>, "
+                                + "classStore :: BOOLEAN, classes :: INTEGER)",
+                        "Shows the entity visibility filter bound to the current database, if any.",
+                        stringArray("reader", "editor", "publisher", "architect", "admin"),
+                        "READ",
+                        false),
+                proc(
                         "db.clearQueryCaches",
                         "() :: (value :: STRING)",
                         "Clears all query caches.",

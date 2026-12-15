@@ -35,6 +35,7 @@ import org.neo4j.internal.kernel.api.LabelsSupplier;
 import org.neo4j.internal.kernel.api.RelTypeSupplier;
 import org.neo4j.internal.kernel.api.TokenSet;
 import org.neo4j.internal.kernel.api.security.AccessMode;
+import org.neo4j.internal.kernel.api.security.NodeVisibilityById;
 import org.neo4j.internal.kernel.api.security.PermissionState;
 import org.neo4j.internal.kernel.api.security.PrivilegeAction;
 import org.neo4j.internal.kernel.api.security.PropertyRule;
@@ -42,6 +43,7 @@ import org.neo4j.internal.kernel.api.security.SelectedPropertiesProvider;
 import org.neo4j.internal.kernel.api.security.StaticAccessMode;
 import org.neo4j.messages.MessageUtil;
 import org.neo4j.storageengine.api.PropertySelection;
+import org.neo4j.token.api.TokenConstants;
 
 /**
  * Access mode that restricts the original access mode with the restricting mode. Allows things that both the
@@ -127,6 +129,39 @@ public class RestrictedAccessMode extends WrappedAccessMode {
     public boolean hasApplicableTraverseNodeAllowPropertyRules(int label) {
         return original.hasApplicableTraverseNodeAllowPropertyRules(label)
                 || wrapping.hasApplicableTraverseNodeAllowPropertyRules(label);
+    }
+
+    @Override
+    public NodeVisibilityById nodeVisibilityById(int label) {
+        // Valid only when the other mode would let every node with this label through
+        if (wrapping.allowsTraverseAllNodesWithLabel(label)) {
+            return original.nodeVisibilityById(label);
+        }
+        return original.allowsTraverseAllNodesWithLabel(label) ? wrapping.nodeVisibilityById(label) : null;
+    }
+
+    @Override
+    public NodeVisibilityById nodeVisibilityById(int[] labels, int[] propertyKeys) {
+        if (wrapping.allowsTraverseAndReadAllMatchingNodeProperties(labels, propertyKeys)) {
+            return original.nodeVisibilityById(labels, propertyKeys);
+        }
+        return original.allowsTraverseAndReadAllMatchingNodeProperties(labels, propertyKeys)
+                ? wrapping.nodeVisibilityById(labels, propertyKeys)
+                : null;
+    }
+
+    @Override
+    public long countVisibleNodes(int label) {
+        if (allowsAll(wrapping, label)) {
+            return original.countVisibleNodes(label);
+        }
+        return allowsAll(original, label) ? wrapping.countVisibleNodes(label) : -1;
+    }
+
+    private static boolean allowsAll(AccessMode mode, int label) {
+        return label == TokenConstants.ANY_LABEL
+                ? mode.allowsTraverseAllLabels()
+                : mode.allowsTraverseAllNodesWithLabel(label);
     }
 
     @Override

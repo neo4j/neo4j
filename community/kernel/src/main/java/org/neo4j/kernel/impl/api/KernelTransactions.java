@@ -79,6 +79,7 @@ import org.neo4j.kernel.database.PrivilegeDatabaseReferenceImpl;
 import org.neo4j.kernel.impl.api.chunk.TransactionRollbackProcess;
 import org.neo4j.kernel.impl.api.index.IndexingService;
 import org.neo4j.kernel.impl.api.index.stats.IndexStatisticsStore;
+import org.neo4j.kernel.impl.api.security.visibility.VisibilityFilterService;
 import org.neo4j.kernel.impl.api.state.ConstraintIndexCreator;
 import org.neo4j.kernel.impl.api.transaction.monitor.TransactionMonitoringRecord;
 import org.neo4j.kernel.impl.api.transaction.serial.DatabaseSerialGuard;
@@ -182,6 +183,7 @@ public class KernelTransactions extends LifecycleAdapter
     private final TopologyGraphDbmsModel.HostedOnMode mode;
     private final DatabaseSerialGuard databaseSerialGuard;
     private final RaftUpgradeBarrier raftUpgradeBarrier;
+    private final VisibilityFilterService visibilityFilter;
     private final TransactionStateBehaviour transactionStateBehaviour;
     private final Log log;
     private final DatabaseMonitors databaseMonitors;
@@ -293,6 +295,9 @@ public class KernelTransactions extends LifecycleAdapter
         this.databaseSerialGuard = multiVersioned ? new MultiVersionDatabaseSerialGuard(allTransactions) : EMPTY_GUARD;
         // Created (and gated) by Database; NO_OP unless this is the raft-triggered upgrade.
         this.raftUpgradeBarrier = raftUpgradeBarrier;
+        this.visibilityFilter = databaseDependencies.containsDependency(VisibilityFilterService.class)
+                ? databaseDependencies.resolveDependency(VisibilityFilterService.class)
+                : null;
 
         doBlockNewTransactions();
     }
@@ -312,6 +317,10 @@ public class KernelTransactions extends LifecycleAdapter
                 sessionDatabase,
                 securityLog,
                 startTimeMillis);
+        if (visibilityFilter != null && loginContext != LoginContext.AUTH_DISABLED) {
+            // Entity visibility filter: bound to the caller here, so every path that opens a transaction gets it
+            securityContext = visibilityFilter.restrict(securityContext);
+        }
         var tx = newKernelTransaction(type, clientInfo, timeout, securityContext, procedureView, startTimeMillis);
         databaseSerialGuard.acquireSerialLock(tx);
         return tx;
