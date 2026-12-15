@@ -161,6 +161,34 @@ class RangeIndexAccessorTest extends GenericNativeIndexAccessorTests<RangeKey> {
         }
     }
 
+    @ParameterizedTest
+    @MethodSource("zeroValues")
+    void shouldMatchBothSignedZerosForExactSeek(Value zero) throws Exception {
+        processAll(
+                EagerValueIndexEntryUpdate.add(1, INDEX_DESCRIPTOR, Values.longValue(0)),
+                EagerValueIndexEntryUpdate.add(2, INDEX_DESCRIPTOR, Values.doubleValue(-0.0)),
+                EagerValueIndexEntryUpdate.add(3, INDEX_DESCRIPTOR, Values.doubleValue(0.0)),
+                EagerValueIndexEntryUpdate.add(4, INDEX_DESCRIPTOR, Values.floatValue(-0.0f)),
+                EagerValueIndexEntryUpdate.add(5, INDEX_DESCRIPTOR, Values.floatValue(0.0f)),
+                EagerValueIndexEntryUpdate.add(6, INDEX_DESCRIPTOR, Values.doubleValue(-Double.MIN_VALUE)),
+                EagerValueIndexEntryUpdate.add(7, INDEX_DESCRIPTOR, Values.doubleValue(Double.MIN_VALUE)));
+
+        try (ValueIndexReader reader = accessor.newValueReader(NO_USAGE_TRACKING);
+                NodeValueIterator result = query(reader, PropertyIndexQuery.exact(0, zero))) {
+            assertEntityIdHits(new long[] {1, 2, 3, 4, 5}, result);
+        }
+    }
+
+    private static Stream<Value> zeroValues() {
+        return Stream.of(
+                Values.intValue(0),
+                Values.longValue(0),
+                Values.floatValue(0.0f),
+                Values.floatValue(-0.0f),
+                Values.doubleValue(0.0),
+                Values.doubleValue(-0.0));
+    }
+
     @Test
     void shouldReturnExtremeDateTimesForOpenEndedRangePredicates() throws Exception {
         // given
