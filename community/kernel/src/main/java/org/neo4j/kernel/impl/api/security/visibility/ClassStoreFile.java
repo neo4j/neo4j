@@ -48,7 +48,7 @@ import org.neo4j.values.storable.Values;
  * skips the write, and the next start rebuilds.
  */
 final class ClassStoreFile {
-    private static final int MAGIC = 0x56495332; // "VIS2"
+    private static final int MAGIC = 0x56495333; // "VIS3"
 
     private ClassStoreFile() {}
 
@@ -185,6 +185,7 @@ final class ClassStoreFile {
                 failure[0] = e;
             }
         });
+        out.writeUTF(binding.relationshipCounts().state().name());
         long[] cells = {0};
         binding.relationshipCounts().forEach((cell, count) -> cells[0]++);
         out.writeLong(cells[0]);
@@ -226,12 +227,14 @@ final class ClassStoreFile {
         for (long i = 0; i < entries; i++) {
             store.set(in.readLong(), in.readInt());
         }
+        RelationshipClassCounts.State state = RelationshipClassCounts.State.valueOf(in.readUTF());
         long cells = in.readLong();
         for (long i = 0; i < cells; i++) {
             RelationshipClassCounts.Cell cell =
                     new RelationshipClassCounts.Cell(in.readInt(), in.readInt(), in.readInt(), in.readInt());
             binding.relationshipCounts().restore(cell, in.readLong());
         }
+        binding.relationshipCounts().restoreState(state);
         return true;
     }
 

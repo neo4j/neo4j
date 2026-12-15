@@ -28,6 +28,7 @@ import org.neo4j.internal.kernel.api.KernelReadTracer;
 import org.neo4j.internal.kernel.api.NodeCursor;
 import org.neo4j.internal.kernel.api.Read;
 import org.neo4j.internal.kernel.api.RelationshipTraversalCursor;
+import org.neo4j.internal.kernel.api.security.VisibilityById;
 import org.neo4j.kernel.api.AccessModeProvider;
 import org.neo4j.kernel.api.txstate.TxStateHolder;
 import org.neo4j.storageengine.api.LongReference;
@@ -192,8 +193,13 @@ public class DefaultRelationshipTraversalCursor extends DefaultRelationshipCurso
             return true;
         }
         // need to check only neighbour node because we came here from the source node
+        long neighbour = chooseNeighbourReferenceForSecurityCheck();
+        int byId = endNodeById(neighbour);
+        if (byId != VisibilityById.UNKNOWN) {
+            return byId == VisibilityById.VISIBLE;
+        }
         var nodeCursor = getSecurityNodeCursor();
-        read.singleNode(chooseNeighbourReferenceForSecurityCheck(), nodeCursor);
+        read.singleNode(neighbour, nodeCursor);
         return nodeCursor.next();
     }
 

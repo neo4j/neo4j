@@ -69,7 +69,7 @@ final class FilterBinding {
     private final NodeClassStore classStore = new NodeClassStore();
     private final ClassCounts counts = new ClassCounts();
     private final RelationshipClassStore relationshipClassStore = new RelationshipClassStore();
-    private final RelationshipClassCounts relationshipCounts = new RelationshipClassCounts();
+    private final RelationshipClassCounts relationshipCounts;
     private final Map<Integer, Boolean> protectedKeys = new ConcurrentHashMap<>();
     private final Map<Integer, Boolean> labelScope = new ConcurrentHashMap<>();
     private final Map<Integer, Boolean> typeScope = new ConcurrentHashMap<>();
@@ -84,7 +84,9 @@ final class FilterBinding {
             FilterConfig config,
             EntityVisibilityFilter filter,
             boolean classStoreEnabled,
+            long maxRelationshipCountCells,
             TokenHolders tokens) {
+        this.relationshipCounts = new RelationshipClassCounts(maxRelationshipCountCells);
         this.name = name;
         this.config = config;
         this.filter = filter;
@@ -183,13 +185,14 @@ final class FilterBinding {
         }
         log.info(
                 "Rebuilt visibility classes of %d nodes (%d classes) and %d relationships (%d classes) in %d ms for "
-                        + "filter %s",
+                        + "filter %s; relationship counts %s",
                 nodes,
                 nodeClasses.size() - ClassTable.FIRST,
                 relationships,
                 relationshipClasses.size() - ClassTable.FIRST,
                 (System.nanoTime() - start) / 1_000_000,
-                name);
+                name,
+                relationshipCounts.state());
         return nodes + relationships;
     }
 

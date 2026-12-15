@@ -185,7 +185,10 @@ final class VisibilityFilteringAccessMode implements AccessMode {
 
     @Override
     public VisibilityById nodeVisibilityById(int label) {
-        if (classStoreUsable() && binding.everyNodeInScope(label) && original.allowsTraverseAllNodesWithLabel(label)) {
+        boolean originalAllowsAll = label == TokenConstants.ANY_LABEL
+                ? original.allowsTraverseAllLabels()
+                : original.allowsTraverseAllNodesWithLabel(label);
+        if (classStoreUsable() && binding.everyNodeInScope(label) && originalAllowsAll) {
             return byId();
         }
         return null;

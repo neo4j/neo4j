@@ -285,7 +285,9 @@ public final class CommitClassUpdates {
             long nodeId = nodes.ids()[i];
             nodeClassAfter.put(nodeId, nodes.classesAfter()[i]);
             boolean existsBeforeAndAfter = nodes.labelsBefore()[i] != null && nodes.labelsAfter()[i] != null;
-            if (existsBeforeAndAfter && nodes.classesBefore()[i] != nodes.classesAfter()[i]) {
+            if (existsBeforeAndAfter
+                    && nodes.classesBefore()[i] != nodes.classesAfter()[i]
+                    && binding.relationshipCounts().isReliable()) {
                 // The node's committed relationships change count cells
                 nodeCursor.single(nodeId);
                 if (nodeCursor.next()) {

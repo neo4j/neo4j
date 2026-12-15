@@ -24,6 +24,7 @@ import org.eclipse.collections.impl.iterator.ImmutableEmptyLongIterator;
 import org.eclipse.collections.impl.set.mutable.primitive.LongHashSet;
 import org.neo4j.internal.kernel.api.Read;
 import org.neo4j.internal.kernel.api.RelationshipScanCursor;
+import org.neo4j.internal.kernel.api.security.VisibilityById;
 import org.neo4j.kernel.api.AccessModeProvider;
 import org.neo4j.kernel.api.txstate.TxStateHolder;
 import org.neo4j.storageengine.api.AllRelationshipsScan;
@@ -105,18 +106,27 @@ public class DefaultRelationshipScanCursor extends DefaultRelationshipCursor<Def
             return true;
         }
 
-        var nodeCursor = getSecurityNodeCursor();
-
         boolean useTxStateRef = applyAccessModeToTxState && currentAddedInTx != LongReference.NULL;
         long sourceNode = useTxStateRef ? txStateSourceNodeReference : storeCursor.sourceNodeReference();
-        read.singleNode(sourceNode, nodeCursor);
-        if (nodeCursor.next()) {
-            long targetNode = useTxStateRef ? txStateTargetNodeReference : storeCursor.targetNodeReference();
+        long targetNode = useTxStateRef ? txStateTargetNodeReference : storeCursor.targetNodeReference();
+        int source = endNodeById(sourceNode);
+        int target = source == VisibilityById.HIDDEN ? VisibilityById.UNKNOWN : endNodeById(targetNode);
+        if (source == VisibilityById.HIDDEN || target == VisibilityById.HIDDEN) {
+            return false;
+        }
+
+        var nodeCursor = getSecurityNodeCursor();
+        if (source != VisibilityById.VISIBLE) {
+            read.singleNode(sourceNode, nodeCursor);
+            if (!nodeCursor.next()) {
+                return false;
+            }
+        }
+        if (target != VisibilityById.VISIBLE) {
             read.singleNode(targetNode, nodeCursor);
             return nodeCursor.next();
         }
-
-        return false;
+        return true;
     }
 
     @Override

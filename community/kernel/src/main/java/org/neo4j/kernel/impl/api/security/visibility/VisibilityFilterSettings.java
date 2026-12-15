@@ -21,6 +21,7 @@ package org.neo4j.kernel.impl.api.security.visibility;
 
 import static org.neo4j.configuration.SettingImpl.newBuilder;
 import static org.neo4j.configuration.SettingValueParsers.BOOL;
+import static org.neo4j.configuration.SettingValueParsers.LONG;
 import static org.neo4j.configuration.SettingValueParsers.STRING;
 
 import org.neo4j.annotations.service.ServiceProvider;
@@ -41,5 +42,13 @@ public class VisibilityFilterSettings implements SettingsDeclaration {
             + "Only applies when `db.security.visibility_filter` names a filter with declared inputs.")
     public static final Setting<Boolean> visibility_class_store = newBuilder(
                     "db.security.visibility_filter.class_store_enabled", BOOL, true)
+            .build();
+
+    @Description("The most relationship count cells to keep, one per (type, relationship class, start node class, end "
+            + "node class) that occurs. Past it, filtered relationship counts are computed by scanning, and a node "
+            + "class change no longer walks the node's relationships at commit. The number of cells grows with the "
+            + "cube of the number of classes, up to the number of relationships.")
+    public static final Setting<Long> relationship_count_cells_max = newBuilder(
+                    "db.security.visibility_filter.relationship_count_cells_max", LONG, 1_000_000L)
             .build();
 }

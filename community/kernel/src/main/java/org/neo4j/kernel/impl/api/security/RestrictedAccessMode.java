@@ -134,10 +134,10 @@ public class RestrictedAccessMode extends WrappedAccessMode {
     @Override
     public VisibilityById nodeVisibilityById(int label) {
         // Valid only when the other mode would let every node with this label through
-        if (wrapping.allowsTraverseAllNodesWithLabel(label)) {
+        if (allowsAll(wrapping, label)) {
             return original.nodeVisibilityById(label);
         }
-        return original.allowsTraverseAllNodesWithLabel(label) ? wrapping.nodeVisibilityById(label) : null;
+        return allowsAll(original, label) ? wrapping.nodeVisibilityById(label) : null;
     }
 
     @Override

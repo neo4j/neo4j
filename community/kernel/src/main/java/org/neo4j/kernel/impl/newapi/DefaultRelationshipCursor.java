@@ -25,6 +25,7 @@ import org.neo4j.internal.kernel.api.PropertyCursor;
 import org.neo4j.internal.kernel.api.Read;
 import org.neo4j.internal.kernel.api.RelationshipCursor;
 import org.neo4j.internal.kernel.api.security.AccessMode;
+import org.neo4j.internal.kernel.api.security.VisibilityById;
 import org.neo4j.kernel.api.AccessModeProvider;
 import org.neo4j.kernel.api.txstate.TxStateHolder;
 import org.neo4j.storageengine.api.LongReference;
@@ -32,6 +33,7 @@ import org.neo4j.storageengine.api.PropertySelection;
 import org.neo4j.storageengine.api.Reference;
 import org.neo4j.storageengine.api.StorageProperty;
 import org.neo4j.storageengine.api.StorageRelationshipCursor;
+import org.neo4j.token.api.TokenConstants;
 
 abstract class DefaultRelationshipCursor<SELF extends DefaultRelationshipCursor<?>> extends TraceableCursorImpl<SELF>
         implements RelationshipCursor {
@@ -56,6 +58,7 @@ abstract class DefaultRelationshipCursor<SELF extends DefaultRelationshipCursor<
     private AccessMode accessMode;
     private boolean allowAllRelationships;
     protected boolean allowAllNodes;
+    private VisibilityById endNodesById;
     private AccessControlDataProvider accessControlDataProvider;
     private DefaultNodeCursor securityNodeCursor;
 
@@ -86,6 +89,8 @@ abstract class DefaultRelationshipCursor<SELF extends DefaultRelationshipCursor<
         this.accessMode = accessModeProvider.getAccessMode();
         this.allowAllRelationships = accessMode.allowsTraverseAllRelTypes();
         this.allowAllNodes = accessMode.allowsTraverseAllLabels();
+        // Entity visibility filter: decide end nodes from their ids, without loading them, where the mode can
+        this.endNodesById = allowAllNodes ? null : accessMode.nodeVisibilityById(TokenConstants.ANY_LABEL);
     }
 
     @Override
@@ -158,6 +163,19 @@ abstract class DefaultRelationshipCursor<SELF extends DefaultRelationshipCursor<
     }
 
     protected abstract boolean allowedToTraverseEndNodes();
+
+    /**
+     * Decides a committed end node from its id, where the access mode allows it.
+     *
+     * @return {@link VisibilityById#VISIBLE}, {@link VisibilityById#HIDDEN}, or {@link VisibilityById#UNKNOWN} to
+     *         load the node and check it the normal way.
+     */
+    protected final int endNodeById(long nodeId) {
+        if (endNodesById == null || txStateHolder.hasTxStateWithChanges()) {
+            return VisibilityById.UNKNOWN;
+        }
+        return endNodesById.decide(nodeId);
+    }
 
     private AccessControlDataProvider getSelectedPropertiesProvider() {
         if (accessControlDataProvider == null) {

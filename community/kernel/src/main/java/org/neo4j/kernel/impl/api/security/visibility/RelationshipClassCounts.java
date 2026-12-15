@@ -32,32 +32,69 @@ import org.neo4j.token.api.TokenConstants;
  *
  * <p>The end node classes are part of the cell, so a node whose class changes moves the cells of its
  * relationships. If an update ever meets an unknown class, the counts become unreliable and stop answering until
- * the next rebuild; callers then count the normal way.
+ * the next rebuild; callers then count the normal way. The number of cells grows with the cube of the number of
+ * classes, up to the number of relationships; past a limit the counts turn off for good, for this binding.
  */
 final class RelationshipClassCounts {
     /** One count cell. */
     record Cell(int type, int relationshipClass, int startClass, int endClass) {}
 
+    /** Whether the counts answer, and if not, why. */
+    enum State {
+        RELIABLE,
+        /** An update met an unknown class: a rebuild brings the counts back. */
+        UNKNOWN_CLASS,
+        /** More cells than the limit: the counts stay off for this binding. */
+        TOO_MANY_CELLS
+    }
+
     private final ConcurrentHashMap<Cell, AtomicLong> cells = new ConcurrentHashMap<>();
-    private volatile boolean reliable = true;
+    private final long maxCells;
+    private volatile State state = State.RELIABLE;
+
+    RelationshipClassCounts(long maxCells) {
+        this.maxCells = maxCells;
+    }
 
     void add(int type, int relationshipClass, int startClass, int endClass, long delta) {
+        if (state != State.RELIABLE) {
+            return;
+        }
         if (relationshipClass == ClassTable.UNKNOWN
                 || startClass == ClassTable.UNKNOWN
                 || endClass == ClassTable.UNKNOWN) {
-            reliable = false;
+            turnOff(State.UNKNOWN_CLASS);
             return;
         }
         add(new Cell(type, relationshipClass, startClass, endClass), delta);
         add(new Cell(TokenConstants.ANY_RELATIONSHIP_TYPE, relationshipClass, startClass, endClass), delta);
+        if (cells.size() > maxCells) {
+            turnOff(State.TOO_MANY_CELLS);
+        }
     }
 
     private void add(Cell cell, long delta) {
         cells.computeIfAbsent(cell, k -> new AtomicLong()).addAndGet(delta);
     }
 
+    private void turnOff(State reason) {
+        state = reason;
+        cells.clear();
+    }
+
+    State state() {
+        return state;
+    }
+
     boolean isReliable() {
-        return reliable;
+        return state == State.RELIABLE;
+    }
+
+    /** Restores a state written on shutdown. */
+    void restoreState(State restored) {
+        if (restored != State.RELIABLE) {
+            turnOff(restored);
+        }
     }
 
     /**
@@ -66,7 +103,7 @@ final class RelationshipClassCounts {
      * @return the number of relationships of {@code type} that pass, or -1 if the counts are unreliable.
      */
     long count(int type, IntPredicate relationshipVisible, IntPredicate nodeVisible) {
-        if (!reliable) {
+        if (state != State.RELIABLE) {
             return -1;
         }
         long total = 0;

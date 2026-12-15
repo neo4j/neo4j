@@ -174,7 +174,8 @@ public final class VisibilityFilterService extends LifecycleAdapter {
             return;
         }
         binding.retire();
-        if (binding.counts().isReliable() && binding.relationshipCounts().isReliable()) {
+        if (binding.counts().isReliable()
+                && binding.relationshipCounts().state() != RelationshipClassCounts.State.UNKNOWN_CLASS) {
             ClassStoreFile.write(fs, classFile, binding, lastCommittedTransactionId.getAsLong(), log);
         }
     }
@@ -186,7 +187,13 @@ public final class VisibilityFilterService extends LifecycleAdapter {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "No entity visibility filter named '" + name + "' was found on the class path"));
         EntityVisibilityFilter filter = factory.create(new FilterContext(databaseName, config, filterConfig, log));
-        FilterBinding binding = new FilterBinding(name, filterConfig, filter, classStoreEnabled, tokens);
+        FilterBinding binding = new FilterBinding(
+                name,
+                filterConfig,
+                filter,
+                classStoreEnabled,
+                config.get(VisibilityFilterSettings.relationship_count_cells_max),
+                tokens);
         log.info(
                 "Entity visibility filter '%s' version %s bound to database %s with %s%s",
                 name,

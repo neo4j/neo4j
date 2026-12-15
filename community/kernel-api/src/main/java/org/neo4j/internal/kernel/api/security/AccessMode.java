@@ -614,7 +614,8 @@ public interface AccessMode {
      * Shortcut for a label scan (entity visibility filter). Non-null only when, for every node with this label, the
      * one check left after RBAC and PBAC can be decided from the node id alone.
      *
-     * @param label the label being scanned.
+     * @param label the label being scanned, or {@link org.neo4j.token.api.TokenConstants#ANY_LABEL} for any node
+     *        (used for the end nodes of relationships).
      * @return a per-id decider valid for the rest of the transaction, or {@code null} to decide the normal way.
      */
     default VisibilityById nodeVisibilityById(int label) {

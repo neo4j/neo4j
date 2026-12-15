@@ -74,6 +74,7 @@ class EntityVisibilityFilterIT {
     private TestDirectory directory;
 
     private DatabaseManagementService dbms;
+    private long relationshipCountCellsMax = 1_000_000;
     private GraphDatabaseAPI db;
 
     @AfterEach
@@ -94,6 +95,7 @@ class EntityVisibilityFilterIT {
                 .setFileSystem(new UncloseableDelegatingFileSystemAbstraction(fileSystem))
                 .setConfig(db_format, format)
                 .setConfig(VisibilityFilterSettings.visibility_filter, filter)
+                .setConfig(VisibilityFilterSettings.relationship_count_cells_max, relationshipCountCellsMax)
                 .setConfig(
                         GraphDatabaseInternalSettings.security_aware_planner_ast_predicate_inserter_enabled,
                         securityAwarePlanner)
@@ -339,6 +341,21 @@ class EntityVisibilityFilterIT {
 
         restart(format, "test-team");
         assertRelationships("r1", "r1,r2,r4,r6");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"block", "aligned"})
+    void relationshipCountsPastTheCellLimitFallBackToScans(String format) {
+        relationshipCountCellsMax = 3; // the graph has more (type, class, start class, end class) cells
+        start(format, "test-team", false);
+        createGraph();
+        assertRelationships("r1", "r1,r2,r3,r4");
+        write("MATCH (n {name: 'd1'}) SET n.team = 'FINANCE'");
+        assertRelationships("", "r1,r2,r3,r4");
+        restart(format, "test-team");
+        assertRelationships("", "r1,r2,r3,r4");
+        write("MATCH (n {name: 'd1'}) SET n.team = 'ALL'");
+        assertRelationships("r1", "r1,r2,r3,r4");
     }
 
     /**
