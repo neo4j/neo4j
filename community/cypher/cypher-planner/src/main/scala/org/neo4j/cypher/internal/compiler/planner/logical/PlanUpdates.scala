@@ -21,6 +21,9 @@ package org.neo4j.cypher.internal.compiler.planner.logical
 
 import org.neo4j.cypher.internal.compiler.planner.logical.ordering.InterestingOrderConfig
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.LogicalPlanProducer
+import org.neo4j.cypher.internal.compiler.planner.logical.steps.index.RelationshipIndexSeekPlanProvider
+import org.neo4j.cypher.internal.compiler.planner.logical.steps.leafplanner.LeafPlanner
+import org.neo4j.cypher.internal.compiler.planner.logical.steps.leafplanner.index.RelationshipIndexLeafPlanner
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.leafplanner.index.mergeNodeUniqueIndexSeekLeafPlanner
 import org.neo4j.cypher.internal.compiler.planner.logical.steps.leafplanner.index.mergeRelationshipUniqueIndexSeekLeafPlanner
 import org.neo4j.cypher.internal.expressions.ContainerIndex
@@ -51,7 +54,10 @@ import org.neo4j.cypher.internal.ir.SetRelationshipPropertyPattern
 import org.neo4j.cypher.internal.ir.SimpleMutatingPattern
 import org.neo4j.cypher.internal.ir.SinglePlannerQuery
 import org.neo4j.cypher.internal.ir.ast.IRExpression
+import org.neo4j.cypher.internal.logical.plans.DirectedRelationshipIndexSeek
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan
+import org.neo4j.cypher.internal.logical.plans.NodeUniqueIndexSeek
+import org.neo4j.cypher.internal.util.Cardinality
 import org.neo4j.cypher.internal.util.Foldable.FoldableAny
 import org.neo4j.cypher.internal.util.symbols.CTList
 import org.neo4j.cypher.internal.util.symbols.CTNode
@@ -320,10 +326,31 @@ case object PlanUpdates extends UpdatesPlanner {
     val producer: LogicalPlanProducer = context.staticComponents.logicalPlanProducer
 
     // Merge needs to make sure that found nodes have all the expected properties, so we use AssertSame operators here
-    val leafPlannerList = LeafPlannerList(IndexedSeq(
-      mergeNodeUniqueIndexSeekLeafPlanner,
-      mergeRelationshipUniqueIndexSeekLeafPlanner
-    ))
+    val mergeLeaves: LeafPlanner = (qg, order, ctx) => {
+      val nodes = mergeNodeUniqueIndexSeekLeafPlanner(qg, order, ctx)
+      val relationships = mergeRelationshipUniqueIndexSeekLeafPlanner(qg, order, ctx)
+      val endpoints = nodes.collect { case n: NodeUniqueIndexSeek => n.idName -> n.label.nameId }.toMap
+      // Preserve AssertSame and unique relationship plans. For two unique endpoints,
+      // compare a selective lookup with the estimated number of parallel relationships.
+      if (qg.patternRelationships.size == 1 && nodes.size == 2 && endpoints.size == 2 && relationships.isEmpty) {
+        val seeks = RelationshipIndexLeafPlanner(Seq(RelationshipIndexSeekPlanProvider))(qg, order, ctx)
+        val selective = seeks.filter {
+          case seek: DirectedRelationshipIndexSeek if seek.valueExpr.exact =>
+            val stats = ctx.statistics
+            val start = seek.startNode.flatMap(endpoints.get)
+            val end = seek.endNode.flatMap(endpoints.get)
+            val typ = Some(seek.typeToken.nameId)
+            val pairs = stats.nodesWithLabelCardinality(start) * stats.nodesWithLabelCardinality(end)
+            val rows = ctx.staticComponents.planningAttributes.cardinalities.get(seek.id)
+            start.isDefined && end.isDefined && rows <= Cardinality.SINGLE &&
+            stats.patternStepCardinality(start, typ, None) > pairs &&
+            stats.patternStepCardinality(None, typ, end) > pairs
+          case _ => false
+        }
+        if (selective.nonEmpty) selective else nodes
+      } else nodes ++ relationships
+    }
+    val leafPlannerList = LeafPlannerList(IndexedSeq(mergeLeaves))
     val leafPlanners = PriorityLeafPlannerList(leafPlannerList, context.plannerState.config.leafPlanners)
 
     val innerContext: LogicalPlanningContext =

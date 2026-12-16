@@ -36,6 +36,7 @@ import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.crea
 import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.createRelationship
 import org.neo4j.cypher.internal.logical.builder.AbstractLogicalPlanBuilder.createRelationshipWithDynamicType
 import org.neo4j.cypher.internal.logical.plans.AssertSameNode
+import org.neo4j.cypher.internal.logical.plans.DirectedRelationshipIndexSeek
 import org.neo4j.cypher.internal.logical.plans.IndexOrderNone
 import org.neo4j.cypher.internal.logical.plans.NodeUniqueIndexSeek
 import org.neo4j.cypher.internal.util.attribution.Id
@@ -56,6 +57,28 @@ class MergeRelationshipPlanningIntegrationTest
       .setRelationshipCardinality("()-[:R]->(:A)", 100)
       .setRelationshipCardinality("(:A)-[:R]->(:A)", 100)
       .build()
+
+  test("MERGE should seek a selective relationship index between unique endpoints with many parallel edges") {
+    val cfg = plannerBuilder()
+      .setAllNodesCardinality(502)
+      .setLabelCardinality("Payment", 500)
+      .setLabelCardinality("Account", 2)
+      .setRelationshipCardinality("()-[:TRANSFER]->()", 500)
+      .setRelationshipCardinality("(:Account)-[:TRANSFER]->()", 500)
+      .setRelationshipCardinality("()-[:TRANSFER]->(:Account)", 500)
+      .setRelationshipCardinality("(:Account)-[:TRANSFER]->(:Account)", 500)
+      .addNodeIndex("Account", Seq("id"), existsSelectivity = 1.0, uniqueSelectivity = 0.5, isUnique = true)
+      .addRelationshipIndex("TRANSFER", Seq("id"), existsSelectivity = 1.0, uniqueSelectivity = 0.002, isUnique = false)
+      .build()
+
+    val plan = cfg.plan(
+      """MATCH (p:Payment)
+        |MERGE (a:Account {id:p.fromId})-[r:TRANSFER {id:p.id}]->(b:Account {id:p.toId})
+        |RETURN count(r) AS matched""".stripMargin
+    )
+
+    plan shouldBe using[DirectedRelationshipIndexSeek]
+  }
 
   test("should plan simple expand") {
     val cfg = plannerConfigForSimpleExpandTests()
