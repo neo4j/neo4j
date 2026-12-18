@@ -19,6 +19,7 @@
  */
 package org.neo4j.cypher.internal.compiler.planner.logical.steps
 
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.when
 import org.neo4j.cypher.internal.ast.AstConstructionTestSupport.VariableStringInterpolator
 import org.neo4j.cypher.internal.ast.IrHint
@@ -172,6 +173,38 @@ class OuterHashJoinTest extends CypherPlannerTestSuite with LogicalPlanningTestS
       context.staticComponents.planningAttributes.solveds.get(p.id).asSinglePlannerQuery.lastQueryGraph.allHints
     } foreach {
       _ should equal(theHint)
+    }
+  }
+
+  private val byProperty = RequiredOrderCandidate.asc(prop("b", "x"))
+  private val fallback = v"c" -> function("coalesce", prop("b", "y"), literalInt(-10))
+  private val byFallback = RequiredOrderCandidate.asc(v"c", Map(fallback))
+
+  for (
+    (name, requested, expected) <- Seq(
+      ("direct property", byProperty, byProperty),
+      ("coalesce alias", byFallback, RequiredOrderCandidate.empty),
+      ("safe prefix", byProperty.asc(v"c", Map(fallback)).asc(bNode), byProperty),
+      ("property of a preserved join key", byProperty.asc(prop("a", "x")), byProperty)
+    )
+  ) {
+    test(s"outer join should request only null-preserving order on its optional input: $name") {
+      val optionalQg = QueryGraph(
+        patternNodes = Set(aNode, bNode),
+        patternRelationships = Set(r1Rel),
+        argumentIds = Set(aNode)
+      )
+      val strategy = newMockedStrategy(newMockedLogicalPlan(bNode.name))
+      val context = newMockedLogicalPlanningContext(planContext = newMockedPlanContext(), strategy = strategy)
+      val requestedOrder = InterestingOrderConfig(InterestingOrder.empty, InterestingOrder.required(requested))
+
+      OuterHashJoinSolverFactory.solver(optionalQg, QueryGraph.empty, requestedOrder, context)
+
+      verify(strategy).plan(
+        optionalQg.removeArguments(),
+        InterestingOrderConfig(InterestingOrder.empty, InterestingOrder.required(expected)),
+        context
+      )
     }
   }
 

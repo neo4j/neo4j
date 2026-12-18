@@ -29,6 +29,7 @@ import org.neo4j.cypher.internal.expressions.LogicalVariable
 import org.neo4j.cypher.internal.ir.QueryGraph
 import org.neo4j.cypher.internal.ir.helpers.CachedFunction
 import org.neo4j.cypher.internal.ir.ordering.ColumnOrder
+import org.neo4j.cypher.internal.ir.ordering.InterestingOrder
 import org.neo4j.cypher.internal.logical.plans.CachedProperties
 import org.neo4j.cypher.internal.logical.plans.LogicalLeafPlan
 import org.neo4j.cypher.internal.logical.plans.LogicalPlan
@@ -37,6 +38,22 @@ import org.neo4j.cypher.internal.util.Rewriter
 import org.neo4j.cypher.internal.util.bottomUp
 
 trait OptionalSolverFactory {
+
+  /**
+   * Only push a prefix whose projected values are NULL on a padded row. Join keys
+   * retain their values from the preserved side even when the optional side has no match.
+   */
+  protected def nullPaddedOrder(
+    order: InterestingOrder,
+    preserved: Set[LogicalVariable] = Set.empty
+  ): InterestingOrder =
+    order.mapOrderCandidates(_.takeWhile { column =>
+      ColumnOrder.projectExpression(column.expression, column.projections) match {
+        case v: LogicalVariable                     => !preserved(v)
+        case LogicalProperty(v: LogicalVariable, _) => !preserved(v)
+        case _                                      => false
+      }
+    })
 
   /**
    * Return a Solver for an OPTIONAL MATCH.
@@ -78,29 +95,9 @@ case object ApplyOptionalSolverFactory extends OptionalSolverFactory {
     interestingOrderConfig: InterestingOrderConfig,
     context: LogicalPlanningContext
   ): OptionalSolverFactory.Solver = {
-    new ApplyOptionalSolver(optionalQg, enclosingQg, keepOnlyKnownNullInNullOutColumns(interestingOrderConfig), context)
-  }
-
-  /**
-   * Projecting literals, coalesce(), IS NOT NULL, etc, under Optional might incorrectly set the result to NULL.
-   */
-  private def keepOnlyKnownNullInNullOutColumns(interestingOrderConfig: InterestingOrderConfig)
-    : InterestingOrderConfig = {
-
-    def knownNullInNullOutExpression(co: ColumnOrder): Boolean = {
-      ColumnOrder.projectExpression(co.expression, co.projections) match {
-        case _: LogicalVariable                     => true
-        case LogicalProperty(_: LogicalVariable, _) => true
-        case _                                      => false
-      }
-    }
-
-    InterestingOrderConfig(
-      orderToReportAndSolve =
-        interestingOrderConfig
-          .orderToSolve // we don't verify solved InterestingOrder for Optional anyway
-          .mapOrderCandidates(_.takeWhile(knownNullInNullOutExpression))
-    )
+    // We don't verify solved InterestingOrder for Optional.
+    val innerOrder = InterestingOrderConfig(nullPaddedOrder(interestingOrderConfig.orderToSolve))
+    new ApplyOptionalSolver(optionalQg, enclosingQg, innerOrder, context)
   }
 
   private class ApplyOptionalSolver(
@@ -228,8 +225,12 @@ case object OuterHashJoinSolverFactory extends OptionalSolverFactory {
           .removeArguments()
           .removeHints(solvedHints)
 
+      val innerOrder = InterestingOrderConfig(
+        orderToReport = nullPaddedOrder(interestingOrderConfig.orderToReport, joinNodes),
+        orderToSolve = nullPaddedOrder(interestingOrderConfig.orderToSolve, joinNodes)
+      )
       val BestResults(side2Plan, side2SortedPlan, side2ExtraPropertiesPlan) =
-        context.staticComponents.queryGraphSolver.plan(rhsQG, interestingOrderConfig, context)
+        context.staticComponents.queryGraphSolver.plan(rhsQG, innerOrder, context)
 
       (side1Plan: LogicalPlan) => {
         if (joinNodes.subsetOf(side1Plan.availableSymbols)) {

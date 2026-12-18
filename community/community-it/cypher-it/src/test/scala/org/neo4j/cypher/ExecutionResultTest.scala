@@ -48,6 +48,20 @@ class ExecutionResultTest extends ExecutionEngineFunSuite {
     assertTrue(pattern.matcher(stringDump).find(), "Columns did not appear in the expected order: \n" + stringDump)
   }
 
+  test("ORDER BY LIMIT should use the fallback value for unmatched OPTIONAL MATCH rows") {
+    execute("UNWIND range(1, 30) AS i CREATE (:A {id: i}), (:B {x: 1})")
+    execute("MATCH (a:A), (b:B) WHERE a.id <= 5 CREATE (a)-[:R]->(b)")
+
+    val result = execute(
+      """MATCH (a:A)
+        |OPTIONAL MATCH (a)-[:R*1..3]->(b:B)
+        |RETURN coalesce(b.x, -10) AS value
+        |ORDER BY value LIMIT 10""".stripMargin
+    )
+
+    result.columnAs[Long]("value").toList should equal(List.fill(10)(-10L))
+  }
+
   test("correctLabelStatisticsForCreate") {
     val result = execute("CREATE (n:foo:bar)")
     val stats = result.queryStatistics()
