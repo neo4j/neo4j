@@ -25,6 +25,7 @@ import org.neo4j.internal.kernel.api.NodeCursor;
 import org.neo4j.internal.kernel.api.PropertyCursor;
 import org.neo4j.internal.kernel.api.PropertyIndexQuery;
 import org.neo4j.internal.kernel.api.RelationshipValueIndexCursor;
+import org.neo4j.internal.kernel.api.security.VisibilityById;
 import org.neo4j.internal.schema.IndexDescriptor;
 import org.neo4j.internal.schema.IndexRemovalSnapshot;
 import org.neo4j.kernel.api.txstate.TransactionState;
@@ -40,6 +41,7 @@ public class DefaultRelationshipValueIndexCursor
     private TraceablePropertyCursor securityPropertyCursor;
     private int[] propertyIds;
     private AccessControlDataProvider accessControlDataProvider;
+    private VisibilityById rejectionById;
 
     DefaultRelationshipValueIndexCursor(
             CursorPool<DefaultRelationshipValueIndexCursor> pool,
@@ -144,7 +146,13 @@ public class DefaultRelationshipValueIndexCursor
         propertyIds = descriptor.schema().getPropertyIds();
         int[] relTypes = descriptor.schema().getEntityTokenIds();
 
-        return accessMode.allowsTraverseAndReadAllMatchingRelProperties(relTypes, propertyIds);
+        if (accessMode.allowsTraverseAndReadAllMatchingRelProperties(relTypes, propertyIds)) {
+            rejectionById = null;
+            return true;
+        }
+        // Entity visibility filter: reject hidden relationships from their id, without loading them
+        rejectionById = accessMode.relationshipRejectionById(relTypes);
+        return false;
     }
 
     @Override
@@ -156,6 +164,11 @@ public class DefaultRelationshipValueIndexCursor
 
     @Override
     protected final boolean canAccessEntityAndProperties(long reference) {
+        if (rejectionById != null
+                && !txStateHolder.hasTxStateWithChanges()
+                && rejectionById.decide(reference) == VisibilityById.HIDDEN) {
+            return false;
+        }
         read.singleRelationship(reference, relationshipScanCursor);
         if (!relationshipScanCursor.next()) {
             // This relationship is not visible to this security context

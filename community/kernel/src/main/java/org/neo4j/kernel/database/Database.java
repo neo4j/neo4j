@@ -130,6 +130,7 @@ import org.neo4j.kernel.impl.api.index.IndexProviderMap;
 import org.neo4j.kernel.impl.api.index.IndexingService;
 import org.neo4j.kernel.impl.api.index.IndexingServiceFactory;
 import org.neo4j.kernel.impl.api.index.stats.IndexStatisticsStore;
+import org.neo4j.kernel.impl.api.security.visibility.VisibilityFilterService;
 import org.neo4j.kernel.impl.api.state.ConstraintIndexCreator;
 import org.neo4j.kernel.impl.api.transaction.monitor.KernelTransactionMonitor;
 import org.neo4j.kernel.impl.api.transaction.monitor.TransactionMonitorScheduler;
@@ -636,6 +637,25 @@ public class Database extends AbstractDatabase {
                 }
             }
         }));
+
+        // Entity visibility filter: after tokens and the transaction log are loaded, so that the class store can be
+        // loaded or rebuilt on start, before transactions are accepted
+        VisibilityFilterService visibilityFilterService = VisibilityFilterService.create(
+                databaseConfig,
+                namedDatabaseId,
+                storageEngine,
+                tokenHolders,
+                fs,
+                databaseLayout,
+                cursorContextFactory,
+                internalLogProvider,
+                () -> databaseDependencies
+                        .resolveDependency(TransactionIdStore.class)
+                        .getLastCommittedTransactionId());
+        if (visibilityFilterService != null) {
+            life.add(visibilityFilterService);
+            databaseDependencies.satisfyDependency(visibilityFilterService);
+        }
 
         // Token indexes
         var indexStoreViewLocks = storageEngine.indexingBehaviour().requireCoordinationLocks()

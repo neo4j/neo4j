@@ -137,6 +137,8 @@ import org.neo4j.kernel.impl.api.parallel.ExecutionContextCursorTracer;
 import org.neo4j.kernel.impl.api.parallel.ExecutionContextProcedureKernelTransaction;
 import org.neo4j.kernel.impl.api.parallel.ParallelAccessCheck;
 import org.neo4j.kernel.impl.api.parallel.ThreadExecutionContext;
+import org.neo4j.kernel.impl.api.security.visibility.CommitClassUpdates;
+import org.neo4j.kernel.impl.api.security.visibility.VisibilityFilterService;
 import org.neo4j.kernel.impl.api.state.ConstraintIndexCreator;
 import org.neo4j.kernel.impl.api.state.TxState;
 import org.neo4j.kernel.impl.api.transaction.serial.DatabaseSerialGuard;
@@ -324,6 +326,7 @@ public class KernelTransactionImplementation
     private Monitor monitor;
     private final ExceptionHandlerService exceptionHandlerService;
     private final StoreCursors transactionalCursors;
+    private final VisibilityFilterService visibilityFilter;
 
     private final AvailabilityGuard availabilityGuard;
 
@@ -450,6 +453,9 @@ public class KernelTransactionImplementation
         AssertOpen assertOpen = this::assertOpenWithParallelAccessCheck;
         this.entityLocks = new EntityLocks(storageLocks, currentStatement::lockTracer, lockClient, assertOpen);
         this.procedures = createProcedures(this, dependencies, assertOpen);
+        this.visibilityFilter = dependencies.containsDependency(VisibilityFilterService.class)
+                ? dependencies.resolveDependency(VisibilityFilterService.class)
+                : null;
         AccessModeProvider accessModeProvider = () -> securityContext().mode();
         this.schemaRead = createSchemaRead(
                 schemaState,
@@ -1342,6 +1348,7 @@ public class KernelTransactionImplementation
 
     private long commitTransaction() throws KernelException {
         Throwable exception = null;
+        CommitClassUpdates classUpdates = null;
         boolean success = false;
         long txId = READ_ONLY_ID;
         try (TransactionWriteEvent transactionWriteEvent = transactionEvent.beginCommitEvent()) {
@@ -1353,6 +1360,11 @@ public class KernelTransactionImplementation
 
             // Convert changes into commands and commit
             if (hasChanges()) {
+                if (visibilityFilter != null) {
+                    // Visibility classes of changed nodes read as unknown until publish(), after the commit
+                    classUpdates = visibilityFilter.prepareCommit(
+                            txState, storageReader, transactionalCursors, cursorContext, memoryTracker);
+                }
                 schemaTransactionVersionReset();
                 lockClient.prepareForCommit();
 
@@ -1379,9 +1391,15 @@ public class KernelTransactionImplementation
         } finally {
             try {
                 if (!success) {
+                    if (classUpdates != null) {
+                        classUpdates.abort();
+                    }
                     commit = false;
                     rollbackTransaction();
                 } else {
+                    if (classUpdates != null) {
+                        classUpdates.publish();
+                    }
                     transactionId = txId;
                     afterCommit();
                 }

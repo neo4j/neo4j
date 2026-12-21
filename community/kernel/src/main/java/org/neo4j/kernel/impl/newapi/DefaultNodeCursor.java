@@ -363,15 +363,19 @@ public class DefaultNodeCursor extends TraceableCursorImpl<DefaultNodeCursor> im
     private AccessControlDataProvider getSelectedPropertiesProvider() {
         if (accessControlDataProvider == null) {
             accessControlDataProvider = new AccessControlDataProvider(
-                    () -> (propertyCursor, selection) -> {
-                        if (storeCursor.entityReference() != NULL) {
-                            storeCursor.properties(propertyCursor, selection);
-                        }
-                    },
-                    internalCursors,
-                    applyAccessModeToTxState,
-                    this::txStateProperties,
-                    () -> read);
+                            () -> (propertyCursor, selection) -> {
+                                if (storeCursor.entityReference() != NULL) {
+                                    storeCursor.properties(propertyCursor, selection);
+                                }
+                            },
+                            internalCursors,
+                            applyAccessModeToTxState,
+                            this::txStateProperties,
+                            () -> read)
+                    .withCommittedEntityReference(
+                            () -> currentAddedInChunk == NULL && !txStateHolder.hasTxStateWithChanges()
+                                    ? storeCursor.entityReference()
+                                    : -1);
         }
         return accessControlDataProvider;
     }

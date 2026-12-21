@@ -29,4 +29,14 @@ import org.neo4j.values.storable.Value;
 @FunctionalInterface
 public interface SelectedPropertiesProvider {
     IntObjectMap<Value> get(PropertySelection selection);
+
+    /**
+     * The id of the entity whose properties this provider reads, when the entity has no changes in the current
+     * transaction, so that state kept per committed entity id applies to it.
+     *
+     * @return the entity id, or {@code -1} if unknown or changed in this transaction.
+     */
+    default long committedEntityReference() {
+        return -1;
+    }
 }

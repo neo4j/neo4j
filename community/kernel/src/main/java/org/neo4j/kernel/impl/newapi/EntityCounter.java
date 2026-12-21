@@ -95,6 +95,13 @@ final class EntityCounter {
             return countsForNodeInTxState(
                     labelId, storageReader, cursorContext, storageCursors, txStateHolder, memoryTracker);
         }
+        if (!multiVersioned && !txStateHolder.hasTxStateWithChanges()) {
+            // Entity visibility filter: committed counts kept per visibility class
+            long visible = accessMode.countVisibleNodes(labelId);
+            if (visible >= 0) {
+                return visible;
+            }
+        }
         // Scanning adheres security and isolation requirements and includes transaction state too
         return countNodesByScan(labelId, cursors, cursorContext, memoryTracker, read);
     }
@@ -194,6 +201,16 @@ final class EntityCounter {
                     memoryTracker);
         }
 
+        if (!multiVersioned
+                && startLabelId == TokenConstants.ANY_LABEL
+                && endLabelId == TokenConstants.ANY_LABEL
+                && !txStateHolder.hasTxStateWithChanges()) {
+            // Entity visibility filter: committed counts kept per visibility class
+            long visible = accessMode.countVisibleRelationships(typeId);
+            if (visible >= 0) {
+                return visible;
+            }
+        }
         return countRelationshipByScan(
                 startLabelId, typeId, endLabelId, cursors, read, schemaRead, cursorContext, memoryTracker);
     }

@@ -20,6 +20,7 @@
 package org.neo4j.kernel.impl.newapi;
 
 import java.util.function.BiConsumer;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.eclipse.collections.api.factory.primitive.IntObjectMaps;
 import org.eclipse.collections.api.map.primitive.IntObjectMap;
@@ -50,6 +51,7 @@ class AccessControlDataProvider implements SelectedPropertiesProvider, AutoClose
 
     private StoragePropertyCursor propertyCursor;
     private DefaultNodeCursor nodeCursor;
+    private LongSupplier committedEntityReference = () -> -1;
 
     public AccessControlDataProvider(
             Supplier<BiConsumer<StoragePropertyCursor, PropertySelection>> propertyInitializer,
@@ -62,6 +64,20 @@ class AccessControlDataProvider implements SelectedPropertiesProvider, AutoClose
         this.applyAccessModeToTxState = applyAccessModeToTxState;
         this.txStateProperties = txStateProperties;
         this.readSupplier = readSupplier;
+    }
+
+    /**
+     * @param committedEntityReference the id of the entity being checked when it has no changes in this transaction,
+     *        otherwise -1; lets an access mode use state kept per committed entity id.
+     */
+    AccessControlDataProvider withCommittedEntityReference(LongSupplier committedEntityReference) {
+        this.committedEntityReference = committedEntityReference;
+        return this;
+    }
+
+    @Override
+    public long committedEntityReference() {
+        return committedEntityReference.getAsLong();
     }
 
     @Override
