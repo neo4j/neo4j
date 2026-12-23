@@ -107,16 +107,22 @@ class FulltextIndexTransactionStateVisitor extends TxStateVisitor.Adapter {
 
     @Override
     public void visitDeletedNode(long id) {
-        modifiedEntityIdsInThisTransaction.add(id);
+        // Node and relationship ids are allocated independently, so only deletions of the entity type
+        // covered by this index may hide entities from the base index reader.
+        if (visitingNodes) {
+            modifiedEntityIdsInThisTransaction.add(id);
+        }
     }
 
     @Override
     public void visitRelationshipModifications(RelationshipModifications modifications) {
         modifications.creations().forEach((id, type, start, end, addedProps, removedProps) -> indexRelationship(id));
-        modifications
-                .deletions()
-                .forEach((id, type, start, end, addedProps, noDeletedProps) ->
-                        modifiedEntityIdsInThisTransaction.add(id));
+        if (!visitingNodes) {
+            modifications
+                    .deletions()
+                    .forEach((id, type, start, end, addedProps, noDeletedProps) ->
+                            modifiedEntityIdsInThisTransaction.add(id));
+        }
         modifications.updates().forEach((id, type, start, end, addedProps, removedProps) -> indexRelationship(id));
     }
 
