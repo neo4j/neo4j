@@ -178,7 +178,7 @@ case class RepeatSlottedPipe(
           previouslyBoundRelationships,
           previouslyBoundRelationshipGroups,
           _,
-          previouslyBoundNodes,
+          _,
           previouslyBoundNodeGroups
         ) =>
         val relationshipsSeen = HeapTrackingCollections.newLongSet(tracker)
@@ -196,9 +196,9 @@ case class RepeatSlottedPipe(
         }
 
         val nodesSeen = HeapTrackingCollections.newLongSet(tracker)
-        val nodeIterator = previouslyBoundNodes.iterator
+        val nodeIterator = constraint.previouslyBoundNodeGetters.iterator
         while (nodeIterator.hasNext) {
-          nodesSeen.add(outerRowForReading.getLongAt(nodeIterator.next().offset))
+          nodesSeen.add(nodeIterator.next().applyAsLong(outerRowForReading))
         }
 
         val nodeGroupIterator = previouslyBoundNodeGroups.iterator
@@ -557,7 +557,9 @@ object RepeatSlottedPipe {
     innerNodes: Array[Slot],
     previouslyBoundNodes: Array[Slot],
     previouslyBoundNodeGroups: Array[Slot]
-  ) extends TraversalModeConstraint
+  ) extends TraversalModeConstraint {
+    val previouslyBoundNodeGetters = previouslyBoundNodes.map(slot => makeGetPrimitiveNodeFromSlotFunctionFor(slot))
+  }
 
   case object WalkModeConstraint extends TraversalModeConstraint
 
