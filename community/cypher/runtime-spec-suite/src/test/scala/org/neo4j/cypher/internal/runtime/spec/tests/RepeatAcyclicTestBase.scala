@@ -2296,6 +2296,28 @@ abstract class RepeatAcyclicTestBase[CONTEXT <: RuntimeContext](
     ))
   }
 
+  test("should expand into a bound end when the start is unwound") {
+    val (n1, n2, _, _, _, _, _) = smallChainGraph
+
+    // The first node input and the unwound start share an offset in different slot arrays.
+    val logicalQuery = new LogicalQueryBuilder(this)
+      .produceResults("me", "you")
+      .repeatAcyclic(`(me) [(a)-[r]->(b)]{0,1} (you)`.copy(expansionMode = ExpandInto))
+      .|.filter("NOT a_inner = b_inner", isRepeatAcyclic("b_inner"))
+      .|.expandAll("(a_inner)-[r_inner]->(b_inner)")
+      .|.argument("me", "a_inner")
+      .unwind("[start] AS me")
+      .input(nodes = Seq("you", "start"), nullable = false)
+      .build()
+
+    val input = inputValues(Array[Any](n2, n1), Array[Any](n1, n1))
+    val runtimeResult = execute(logicalQuery, runtime, input)
+
+    runtimeResult should beColumns("me", "you").withRows(inAnyOrder(
+      Seq(Array(n1, n2), Array(n1, n1))
+    ))
+  }
+
   test("should work with into when end node is projected from user function") {
     //          (n1:START)
     //        ↗     ↘
