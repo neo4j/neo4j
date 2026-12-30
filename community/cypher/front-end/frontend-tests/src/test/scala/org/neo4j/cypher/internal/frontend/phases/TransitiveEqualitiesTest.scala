@@ -90,10 +90,10 @@ class TransitiveEqualitiesTest extends CypherFunSuite with AstConstructionTestSu
     )
   }
 
+  // NOT distinguishes false from null, so a null conjunction must not be rewritten into a false one
   test("MATCH (a)-->(b) WHERE NOT (a.prop = b.prop AND b.prop = 42)") {
-    assertRewritten(
-      "MATCH (a)-->(b) WHERE NOT (a.prop = b.prop AND b.prop = 42) RETURN a",
-      "MATCH (a)-->(b) WHERE NOT (a.prop = 42 AND b.prop = 42) RETURN a"
+    assertNotRewritten(
+      "MATCH (a)-->(b) WHERE NOT (a.prop = b.prop AND b.prop = 42) RETURN a"
     )
   }
 
@@ -148,9 +148,8 @@ class TransitiveEqualitiesTest extends CypherFunSuite with AstConstructionTestSu
   }
 
   test("MATCH (a) WHERE EXISTS {MATCH (a)-->(b) WHERE NOT (a.prop = b.prop AND b.prop = 42)}") {
-    assertRewritten(
-      "MATCH (a) WHERE EXISTS {MATCH (a)-->(b) WHERE NOT (a.prop = b.prop AND b.prop = 42)} RETURN a",
-      "MATCH (a) WHERE EXISTS {MATCH (a)-->(b) WHERE NOT (a.prop = 42 AND b.prop = 42)} RETURN a"
+    assertNotRewritten(
+      "MATCH (a) WHERE EXISTS {MATCH (a)-->(b) WHERE NOT (a.prop = b.prop AND b.prop = 42)} RETURN a"
     )
   }
 
@@ -307,5 +306,11 @@ class TransitiveEqualitiesTest extends CypherFunSuite with AstConstructionTestSu
       val query = s"MATCH (n) WHERE n.a = 123 AND ($pred) RETURN n"
       assertNotRewritten(query)
     }
+  }
+
+  test("should not rewrite a conjunction nested under IS NULL") {
+    assertNotRewritten(
+      "MATCH (a) WHERE (a.x = 0 AND a.uid = a.x) IS NULL RETURN a.uid"
+    )
   }
 }

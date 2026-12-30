@@ -20,6 +20,7 @@ import org.neo4j.cypher.internal.ast.Where
 import org.neo4j.cypher.internal.expressions.And
 import org.neo4j.cypher.internal.expressions.Equals
 import org.neo4j.cypher.internal.expressions.Expression
+import org.neo4j.cypher.internal.expressions.Or
 import org.neo4j.cypher.internal.expressions.Property
 import org.neo4j.cypher.internal.frontend.phases.factories.PlanPipelineTransformerConfig
 import org.neo4j.cypher.internal.frontend.phases.factories.PlanPipelineTransformerFactory
@@ -128,14 +129,25 @@ case class transitiveEqualities(cancellationChecker: CancellationChecker) extend
 
   // NOTE that this might introduce duplicate predicates, however at a later rewrite
   // when AND is turned into ANDS we remove all duplicates
-  private val whereRewriter: Rewriter = bottomUp(Rewriter.lift {
+  private val whereRewriter: Rewriter = Rewriter.lift {
+    case where: Where =>
+      where.copy(expression = rewriteInConjunctiveContext(where.expression))(where.position)
+  }
+
+  // Only substitute equalities into conjunctions that sit in a context which does not distinguish
+  // `false` from `null`. In three-valued logic `(a.x = 0 AND a.uid = a.x)` can evaluate to `null`,
+  // and replacing it with `(a.x = 0 AND a.uid = 0)` under an `IS NULL` test (or under `NOT`)
+  // would turn that `null` into `false` (or `true`), changing the result.
+  private def rewriteInConjunctiveContext(e: Expression): Expression = e match {
     // Do not rewrite if there are multiple scopes in the WHERE clause to avoid to leak variables between different scopes
     case and: And if and.containsScopeExpression =>
       and
     case and @ And(lhs, rhs) =>
-      val transitions = collect(lhs) ++ collect(rhs)
+      val newLhs = rewriteInConjunctiveContext(lhs)
+      val newRhs = rewriteInConjunctiveContext(rhs)
+      val transitions = collect(newLhs) ++ collect(newRhs)
       val inner = andRewriter(transitions)
-      val newAnd = and.copy(lhs = lhs.endoRewrite(inner), rhs = rhs.endoRewrite(inner))(and.position)
+      val newAnd = and.copy(lhs = newLhs.endoRewrite(inner), rhs = newRhs.endoRewrite(inner))(and.position)
 
       // ALSO take care of case WHERE b.prop = a.prop AND b.prop = 42
       // turns into WHERE b.prop = a.prop AND b.prop = 42 AND a.prop = 42
@@ -143,7 +155,12 @@ case class transitiveEqualities(cancellationChecker: CancellationChecker) extend
         case (acc, (prop, expr)) =>
           And(acc, Equals(prop, expr)(acc.position))(acc.position)
       }
-  })
+    case or @ Or(lhs, rhs) =>
+      val newLhs = rewriteInConjunctiveContext(lhs)
+      val newRhs = rewriteInConjunctiveContext(rhs)
+      or.copy(lhs = newLhs, rhs = newRhs)(or.position)
+    case other => other
+  }
 
   private def andRewriter(transitions: Transitions): Rewriter = {
     val onlyVisitAndEquals: RewriterStopper = {
