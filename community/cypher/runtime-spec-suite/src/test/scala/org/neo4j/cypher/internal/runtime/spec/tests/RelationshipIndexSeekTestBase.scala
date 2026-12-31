@@ -1069,6 +1069,47 @@ abstract class RelationshipIndexSeekTestBase[CONTEXT <: RuntimeContext](
     runtimeResult should beColumns("r", "prop").withRows(inAnyOrder(expected))
   }
 
+  for (
+    (name, integer, floating, integerType, floatingType) <- Seq(
+      ("numbers", Values.longValue(1), Values.doubleValue(1.0), "INTEGER NOT NULL", "FLOAT NOT NULL"),
+      (
+        "numeric arrays",
+        Values.longArray(Array(1L, 2L)),
+        Values.doubleArray(Array(1.0, 2.0)),
+        "LIST<INTEGER NOT NULL> NOT NULL",
+        "LIST<FLOAT NOT NULL> NOT NULL"
+      )
+    )
+  ) {
+    test(s"range exact seek should cache the stored types of equal $name") {
+      val (integerEntity, floatingEntity) = givenGraph {
+        relationshipIndex(IndexType.RANGE, "R", "prop")
+        val (_, rels) = circleGraph(2)
+        rels.head.setProperty("prop", integer.asObject())
+        rels(1).setProperty("prop", floating.asObject())
+        (rels.head, rels(1))
+      }
+
+      for (lookFor <- Seq(integer, floating)) {
+        val logicalQuery = new LogicalQueryBuilder(this)
+          .produceResults("r", "prop", "type")
+          .projection("valueType(prop) AS type")
+          .projection("cacheR[r.prop] AS prop")
+          .relationshipIndexOperator(
+            "()-[r:R(prop = ???)]->()",
+            getValue = _ => GetValue,
+            paramExpr = Some(toExpression(lookFor)),
+            indexType = IndexType.RANGE
+          )
+          .build()
+
+        execute(logicalQuery, runtime) should beColumns("r", "prop", "type").withRows(
+          Seq(Array[Any](integerEntity, integer, integerType), Array[Any](floatingEntity, floating, floatingType))
+        )
+      }
+    }
+  }
+
   testWithIndex(_.supportsValues(EXACT), "undirected exact seek should cache properties") { index =>
     val propertyType = randomAmong(index.provideValueSupport(EXACT))
     val relationships = givenGraph(indexedRandomCircleGraph(index.indexType, propertyType))

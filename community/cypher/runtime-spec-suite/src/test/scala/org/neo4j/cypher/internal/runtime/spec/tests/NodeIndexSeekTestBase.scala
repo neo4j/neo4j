@@ -1170,6 +1170,47 @@ abstract class NodeIndexSeekTestBase[CONTEXT <: RuntimeContext](
     runtimeResult should beColumns("x", "prop").withRows(expected)
   }
 
+  for (
+    (name, integer, floating, integerType, floatingType) <- Seq(
+      ("numbers", Values.longValue(1), Values.doubleValue(1.0), "INTEGER NOT NULL", "FLOAT NOT NULL"),
+      (
+        "numeric arrays",
+        Values.longArray(Array(1L, 2L)),
+        Values.doubleArray(Array(1.0, 2.0)),
+        "LIST<INTEGER NOT NULL> NOT NULL",
+        "LIST<FLOAT NOT NULL> NOT NULL"
+      )
+    )
+  ) {
+    test(s"range exact seek should cache the stored types of equal $name") {
+      val (integerEntity, floatingEntity) = givenGraph {
+        nodeIndex(IndexType.RANGE, "Honey", "prop")
+        val nodes = nodeGraph(2, "Honey")
+        nodes.head.setProperty("prop", integer.asObject())
+        nodes(1).setProperty("prop", floating.asObject())
+        (nodes.head, nodes(1))
+      }
+
+      for (lookFor <- Seq(integer, floating)) {
+        val logicalQuery = new LogicalQueryBuilder(this)
+          .produceResults("x", "prop", "type")
+          .projection("valueType(prop) AS type")
+          .projection("cache[x.prop] AS prop")
+          .nodeIndexOperator(
+            "x:Honey(prop = ???)",
+            getValue = _ => GetValue,
+            paramExpr = Some(toExpression(lookFor)),
+            indexType = IndexType.RANGE
+          )
+          .build()
+
+        execute(logicalQuery, runtime) should beColumns("x", "prop", "type").withRows(
+          Seq(Array[Any](integerEntity, integer, integerType), Array[Any](floatingEntity, floating, floatingType))
+        )
+      }
+    }
+  }
+
   testWithIndex(_.supportsValues(RANGE), "should cache properties") { index =>
     val propertyType = randomAmong(index.provideValueSupport(RANGE))
     val nodes = givenGraph(defaultRandomIndexedNodePropertyGraph(index.indexType, propertyType))

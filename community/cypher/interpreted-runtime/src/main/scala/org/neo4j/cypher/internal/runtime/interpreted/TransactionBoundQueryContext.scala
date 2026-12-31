@@ -139,6 +139,7 @@ import org.neo4j.values.AnyValue
 import org.neo4j.values.ValueMapper
 import org.neo4j.values.storable.TextValue
 import org.neo4j.values.storable.Value
+import org.neo4j.values.storable.ValueGroup
 import org.neo4j.values.storable.Values
 import org.neo4j.values.virtual.IntegralRangeListValue
 import org.neo4j.values.virtual.ListValue
@@ -1069,6 +1070,17 @@ private[internal] class TransactionBoundReadQueryContext(
     throw new NoSuchElementException(s"No such ${indexType.toString.toLowerCase(Locale.ROOT)} index exists.")
   }
 
+  private def canUseExactPredicateValues(index: IndexReadSession, queries: Seq[PropertyIndexQuery]): Boolean = {
+    val supportsReturningValues = index.reference().getCapability.supportsReturningValues()
+    queries.forall {
+      case predicate: ExactPredicate =>
+        // Numerically equal index keys can have different stored representations, including arrays.
+        val group = predicate.valueGroup()
+        !supportsReturningValues || (group != ValueGroup.NUMBER && group != ValueGroup.NUMBER_ARRAY)
+      case _ => false
+    }
+  }
+
   private def innerNodeIndexSeek(
     index: IndexReadSession,
     needsValues: Boolean,
@@ -1079,8 +1091,7 @@ private[internal] class TransactionBoundReadQueryContext(
 
     val nodeCursor: NodeValueIndexCursor = allocateAndTraceNodeValueIndexCursor()
     val actualValues =
-      if (needsValues && queries.forall(_.isInstanceOf[ExactPredicate])) {
-        // We don't need property values from the index for an exact seek
+      if (needsValues && canUseExactPredicateValues(index, queries)) {
         queries.map(_.asInstanceOf[ExactPredicate].value()).toArray
       } else {
         null
@@ -1111,11 +1122,9 @@ private[internal] class TransactionBoundReadQueryContext(
 
     val relCursor = allocateAndTraceRelationshipValueIndexCursor()
     val actualValues =
-      if (needsValues && queries.forall(_.isInstanceOf[ExactPredicate]))
-        // We don't need property values from the index for an exact seek
-        {
-          queries.map(_.asInstanceOf[ExactPredicate].value()).toArray
-        } else {
+      if (needsValues && canUseExactPredicateValues(index, queries)) {
+        queries.map(_.asInstanceOf[ExactPredicate].value()).toArray
+      } else {
         null
       }
     val needsValuesFromIndexSeek = actualValues == null && needsValues
