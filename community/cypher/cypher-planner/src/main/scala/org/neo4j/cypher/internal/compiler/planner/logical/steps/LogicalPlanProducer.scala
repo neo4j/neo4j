@@ -5313,17 +5313,11 @@ case class LogicalPlanProducer(
   }
 
   /**
-   * Currently we consider all updates, except MERGE, as invalidating provided order
+   * All updates, including MERGE, can invalidate a provided order: they may modify a property
+   * the order depends on, or create nodes/relationships that change a degree-based order.
    */
-  private def invalidatesProvidedOrder(plan: LogicalPlan, executionModel: ExecutionModel): Boolean = {
-    (plan match {
-      // MERGE will either be ordered by its inner plan or create a single row which by
-      // definition is ordered. However, if you do ON MATCH SET ... that might invalidate the
-      // inner ordering.
-      case m: Merge => m.onMatch.nonEmpty
-      case _        => plan.isUpdatingPlan
-    }) || executionModel.invalidatesProvidedOrder(plan)
-  }
+  private def invalidatesProvidedOrder(plan: LogicalPlan, executionModel: ExecutionModel): Boolean =
+    plan.isUpdatingPlan || executionModel.invalidatesProvidedOrder(plan)
 
   private def invalidatesProvidedOrderRecursive(plan: LogicalPlan, executionModel: ExecutionModel): Boolean =
     plan.folder.treeExists {
