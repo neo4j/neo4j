@@ -127,15 +127,15 @@ class OrderWithUpdatesPlanningIntegrationTestBase(useIDPConnectComponents: Boole
     )
   }
 
-  test("Merge node should not eliminate provided order and cause planning Sort") {
-    shouldRetainProvidedSortOrder(
+  test("Merge node should eliminate provided order and cause planning Sort") {
+    shouldEliminateProvidedSortOrder(
       "MERGE (x:N)",
       { case _: Merge => true }
     )
   }
 
-  test("Merge relationship should not eliminate provided order and cause planning Sort") {
-    shouldRetainProvidedSortOrder(
+  test("Merge relationship should eliminate provided order and cause planning Sort") {
+    shouldEliminateProvidedSortOrder(
       "MERGE ()-[x:R]-()",
       { case _: Merge => true }
     )
@@ -225,8 +225,8 @@ class OrderWithUpdatesPlanningIntegrationTestBase(useIDPConnectComponents: Boole
     )
   }
 
-  test("MERGE node + ON CREATE with update should not eliminate provided order and cause planning Sort") {
-    shouldRetainProvidedSortOrder(
+  test("MERGE node + ON CREATE with update should eliminate provided order and cause planning Sort") {
+    shouldEliminateProvidedSortOrder(
       "MERGE (x) ON CREATE SET x.prop = 1",
       { case _: Merge => true }
     )
@@ -239,8 +239,8 @@ class OrderWithUpdatesPlanningIntegrationTestBase(useIDPConnectComponents: Boole
     )
   }
 
-  test("Merge relationship + ON CREATE should not eliminate provided order and cause planning Sort") {
-    shouldRetainProvidedSortOrder(
+  test("Merge relationship + ON CREATE should eliminate provided order and cause planning Sort") {
+    shouldEliminateProvidedSortOrder(
       "MERGE ()-[x:R]-() ON CREATE set x.prop = 1",
       { case _: Merge => true }
     )

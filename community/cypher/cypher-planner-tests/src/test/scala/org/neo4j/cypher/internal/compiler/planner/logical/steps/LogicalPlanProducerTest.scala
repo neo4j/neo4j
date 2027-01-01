@@ -621,8 +621,8 @@ class LogicalPlanProducerTest extends CypherPlannerTestSuite with LogicalPlannin
     )
   }
 
-  test("MERGE without ON MATCH should not eliminate provided order") {
-    shouldRetainProvidedOrder(ctx =>
+  test("MERGE without ON MATCH should eliminate provided order") {
+    shouldEliminateProvidedOrder(ctx =>
       ctx.producer.planMerge(
         ctx.lhs,
         Seq(CreateNode(v"n", Set(), Set(), None)),
